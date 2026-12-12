@@ -40,11 +40,14 @@ target_sources(ValleyS PRIVATE
     Source/Engine/AudioEngine.cpp
     Source/Engine/AudioDeviceHelper.cpp
     Source/Engine/MidiFunctions.cpp
+    Source/Engine/Exporter.cpp
+    Source/Engine/SelfTest.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp
     Source/UI/DevicePanel.cpp
     Source/UI/PianoRoll.cpp
+    Source/UI/ExportWindow.cpp
     Source/UI/AudioSettingsWindow.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
@@ -74,6 +77,19 @@ target_link_libraries(ValleyS PRIVATE
 if (MSVC)
     # Los textos en español (acentos, ñ) están en UTF-8
     target_compile_options(ValleyS PRIVATE /utf-8 /bigobj)
+endif()
+
+# Codificador de MP3 (LAME). En Windows lo instala vcpkg en la compilación de GitHub.
+find_path(LAME_INCLUDE_DIR lame/lame.h)
+find_library(LAME_LIBRARY NAMES mp3lame libmp3lame libmp3lame-static mp3lame-static)
+
+if (LAME_INCLUDE_DIR AND LAME_LIBRARY)
+    message(STATUS "MP3: LAME encontrado (${LAME_LIBRARY})")
+    target_include_directories(ValleyS PRIVATE "${LAME_INCLUDE_DIR}")
+    target_link_libraries(ValleyS PRIVATE "${LAME_LIBRARY}")
+    target_compile_definitions(ValleyS PRIVATE VALLEY_HAS_LAME=1)
+else()
+    message(STATUS "MP3: LAME no encontrado, la exportación a MP3 estará desactivada")
 endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")

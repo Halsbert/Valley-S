@@ -49,6 +49,18 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - **▸ n** en un clip: despliega la carpeta de tomas; clic en una toma para elegir cuál suena.
 - **Clic derecho** en un clip: copiar, duplicar, borrar, tomas.
 
+## Proyectos y exportación
+
+- **Archivo ▾**: nuevo, abrir, **abrir reciente**, guardar, guardar como y **exportar**.
+- **Autoguardado** cada 2 minutos. Si Valley S. se cierra de golpe, al abrirlo te ofrece recuperar el trabajo.
+- **Exportar** (Ctrl+E): WAV (16 o 24 bits) o MP3 (128, 192 o 320 kbps), a 44,1 o 48 kHz,
+  toda la canción o solo el ciclo. Por defecto se guarda en `Música\Valley S`.
+- La **automatización** de un clip viaja con él al moverlo, copiarlo, duplicarlo o pegarlo, y se borra con él.
+- **Doble clic en el nombre** de un clip para renombrarlo.
+- **Compás** (2/4, 3/4, 4/4, 6/8…) junto al tempo.
+- **Autoprueba**: `"Valley S.exe" --selftest carpeta` crea un proyecto completo, lo guarda, lo reabre,
+  comprueba que no se pierde nada y exporta a WAV y MP3. Se ejecuta sola en cada compilación de GitHub.
+
 ## Piano roll
 
 Doble clic en un clip MIDI para abrirlo en la pestaña **Piano roll** (abajo).
@@ -82,12 +94,15 @@ Source/
     AudioEngine            Motor, proyecto, instrumento, tempo
     AudioDeviceHelper      Diagnóstico y reparación del audio
     MidiFunctions          Cuantizar, humanizar, transponer, legato...
+    Exporter               Exportar a WAV y MP3 (LAME)
+    SelfTest               Autoprueba (--selftest)
   UI/
     MainComponent          Ventana principal y atajos
     TransportBar           Barra superior (transporte, tempo, metrónomo)
     TrackArea              Pistas y timeline
     DevicePanel            Franja inferior: pestañas Instrumento / Piano roll y teclado
     PianoRoll              Editor de notas, velocidad y automatización
+    ExportWindow           Ventana de exportación
     AudioSettingsWindow    Ajustes de audio con diagnóstico
     ValleyLookAndFeel      Aspecto visual
 ```
@@ -102,7 +117,9 @@ Source/
   - Automatización de parámetros al estilo Ableton dentro del piano roll
 - [x] Repaso de la escritura MIDI de Logic (herramientas, última duración/velocidad, etiqueta de ayuda,
       cuantización no destructiva, swing, escalas, Note Repeat…)
-- [ ] Próximo: «ponernos en serio» (guardar/abrir fiable, exportar a WAV, huecos de uso real)
+- [x] «Ponernos en serio»: guardar/abrir comprobado, autoguardado y recuperación, recientes,
+      exportar a WAV/MP3, automatización que viaja con el clip, renombrar clips, compás
+- [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)
 - [ ] Fase 3: sampler con time-stretch al estilo Ableton
 - [ ] Fase 4: instrumentos propios
 - [ ] Fase 5: efectos propios

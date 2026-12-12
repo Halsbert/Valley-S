@@ -22,6 +22,7 @@ struct DevicePanel::Knob  : public juce::Component
             slider.setDoubleClickReturnValue (true, r.getLength() > 0.0f ? (*def - r.getStart()) / r.getLength() : 0.0);
         }
 
+        slider.onDragStart = [this] { param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName()); };
         slider.onValueChange = [this]
         {
             param->setNormalisedParameter ((float) slider.getValue(), juce::sendNotificationSync);

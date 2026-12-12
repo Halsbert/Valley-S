@@ -57,10 +57,23 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     bpmSlider.setRange (20.0, 300.0, 0.1);
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 60, 26);
     bpmSlider.onValueChange = [this] { audio.setBpm (bpmSlider.getValue()); };
+    bpmSlider.onDragStart = [this] { audio.getEdit().getUndoManager().beginNewTransaction (txt ("Cambiar tempo")); };
     addAndMakeVisible (bpmSlider);
 
     bpmLabel.setColour (juce::Label::textColourId, Colours::textDim);
     addAndMakeVisible (bpmLabel);
+
+    // Compás
+    const char* sigs[] = { "2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8" };
+
+    for (int i = 0; i < (int) std::size (sigs); ++i)
+        timeSigBox.addItem (sigs[i], i + 1);
+
+    timeSigBox.setTooltip (txt ("Compás"));
+    timeSigBox.setWantsKeyboardFocus (false);
+    timeSigBox.setMouseClickGrabsKeyboardFocus (false);
+    timeSigBox.onChange = [this] { audio.setTimeSignature (timeSigBox.getText()); };
+    addAndMakeVisible (timeSigBox);
 
     positionLabel.setJustificationType (juce::Justification::centred);
     positionLabel.setFont (juce::FontOptions (22.0f, juce::Font::bold));
@@ -85,6 +98,7 @@ TransportBar::~TransportBar()
 void TransportBar::refreshFromProject()
 {
     bpmSlider.setValue (audio.getBpm(), juce::dontSendNotification);
+    timeSigBox.setText (audio.getTimeSignature(), juce::dontSendNotification);
     timerCallback();
 }
 
@@ -93,16 +107,30 @@ void TransportBar::showFileMenu()
     juce::PopupMenu m;
     m.addItem (1, txt ("Nuevo\tCtrl+N"));
     m.addItem (2, txt ("Abrir…\tCtrl+O"));
+
+    auto recent = audio.getRecentProjects();
+    juce::PopupMenu recentMenu;
+
+    for (int i = 0; i < recent.size(); ++i)
+        recentMenu.addItem (100 + i, juce::File (recent[i]).getFileNameWithoutExtension());
+
+    m.addSubMenu (txt ("Abrir reciente"), recentMenu, ! recent.isEmpty());
     m.addSeparator();
     m.addItem (3, txt ("Guardar\tCtrl+S"));
     m.addItem (4, txt ("Guardar como…\tCtrl+Mayús+S"));
+    m.addSeparator();
+    m.addItem (5, txt ("Exportar (WAV / MP3)…\tCtrl+E"));
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this, recent] (int r)
     {
         if (r == 1 && onNew)     onNew();
         if (r == 2 && onOpen)    onOpen();
         if (r == 3 && onSave)    onSave();
         if (r == 4 && onSaveAs)  onSaveAs();
+        if (r == 5 && onExport)  onExport();
+
+        if (r >= 100 && r - 100 < recent.size() && onOpenRecent)
+            onOpenRecent (juce::File (recent[r - 100]));
     });
 }
 
@@ -190,6 +218,9 @@ void TransportBar::timerCallback()
     if (! bpmSlider.isMouseButtonDown() && std::abs (bpmSlider.getValue() - audio.getBpm()) > 0.01)
         bpmSlider.setValue (audio.getBpm(), juce::dontSendNotification);
 
+    if (! timeSigBox.isPopupActive() && timeSigBox.getText() != audio.getTimeSignature())
+        timeSigBox.setText (audio.getTimeSignature(), juce::dontSendNotification);
+
     updateStates();
 }
 
@@ -212,10 +243,10 @@ void TransportBar::resized()
 
     audioButton.setBounds (r.removeFromRight (70));
     r.removeFromRight (8);
-    projectLabel.setBounds (r.removeFromRight (juce::jmin (170, juce::jmax (0, r.getWidth() - 820))));
+    projectLabel.setBounds (r.removeFromRight (juce::jmin (170, juce::jmax (0, r.getWidth() - 900))));
 
     // Centro: transporte + posición + grabación + tempo
-    const int centreWidth = 42 * 4 + 10 + 140 + 10 + 104 + 8 + 60 + 10 + 36 + 104 + 8 + 96;
+    const int centreWidth = 42 * 4 + 10 + 140 + 10 + 104 + 8 + 60 + 10 + 36 + 104 + 6 + 66 + 8 + 96;
     auto c = r.withSizeKeepingCentre (juce::jmin (centreWidth, r.getWidth()), r.getHeight());
 
     toStartButton.setBounds (c.removeFromLeft (42));
@@ -231,6 +262,8 @@ void TransportBar::resized()
     c.removeFromLeft (10);
     bpmLabel.setBounds (c.removeFromLeft (36));
     bpmSlider.setBounds (c.removeFromLeft (104));
+    c.removeFromLeft (6);
+    timeSigBox.setBounds (c.removeFromLeft (66));
     c.removeFromLeft (8);
     metronomeButton.setBounds (c.removeFromLeft (96));
 }

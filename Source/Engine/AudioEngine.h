@@ -51,6 +51,13 @@ namespace valley
         juce::String getProjectName() const;
         juce::File getProjectsFolder() const;
 
+        // Proyectos recientes, autoguardado y recuperación
+        juce::StringArray getRecentProjects() const;
+        bool hasRecoverableAutosave() const;
+        bool recoverAutosave();
+        void discardAutosave();
+        void autosaveNow();
+
         /** Se llama cada vez que se crea o abre un proyecto (la interfaz se reconstruye). */
         std::function<void()> onProjectChanged;
         /** Se llama cuando se añaden, borran o seleccionan pistas. */
@@ -79,6 +86,9 @@ namespace valley
         bool isMetronomeOn() const;
         void setMetronomeOn (bool);
 
+        juce::String getTimeSignature() const;
+        void setTimeSignature (const juce::String&);   // "4/4", "3/4", "6/8"...
+
         bool isCycleOn() const;
         void setCycleOn (bool);
         te::BeatRange getCycleRange() const;
@@ -90,6 +100,14 @@ namespace valley
         bool isRecording() const;
         const RecordSettings& getRecordSettings() const    { return recordSettings; }
         void setRecordSettings (const RecordSettings&);
+
+        //==============================================================================
+        // Automatización que acompaña a los clips (como en Ableton)
+        /** Mueve (o copia) los puntos de automatización de un tramo de una pista a otra posición/pista. */
+        void transferAutomation (te::AudioTrack& source, te::BeatRange sourceRange,
+                                 te::AudioTrack& dest, double deltaBeats, bool copy);
+        /** Borra los puntos de automatización de un tramo de la pista. */
+        void removeAutomation (te::AudioTrack&, te::BeatRange);
 
         //==============================================================================
         // Audio
@@ -116,6 +134,11 @@ namespace valley
         te::EditItemID recordingTrackID;
         juce::Array<te::EditItemID> clipsBeforeRecording;
         int timerTicks = 0;
+        juce::RecentlyOpenedFilesList recentFiles;
+
+        void addToRecent (const juce::File&);
+        juce::File getAutosaveFile() const;
+        juce::File getAutosaveInfoFile() const;
 
         void setEdit (std::unique_ptr<te::Edit>, bool isUntitledProject);
         void prepareEdit();

@@ -18,7 +18,8 @@ namespace valley
         /** Refresca todo tras abrir o crear un proyecto. */
         void refreshFromProject();
 
-        std::function<void()> onNew, onOpen, onSave, onSaveAs, onAudioSettings;
+        std::function<void()> onNew, onOpen, onSave, onSaveAs, onAudioSettings, onExport;
+        std::function<void (const juce::File&)> onOpenRecent;
 
     private:
         AudioEngine& audio;
@@ -30,6 +31,7 @@ namespace valley
         juce::TextButton metronomeButton { valley::txt ("Metrónomo") };
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::Label bpmLabel { {}, "BPM" };
+        juce::ComboBox timeSigBox;
         juce::Label positionLabel, projectLabel;
         juce::TextButton audioButton { valley::txt ("Audio") };
 

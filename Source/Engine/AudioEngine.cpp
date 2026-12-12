@@ -112,6 +112,7 @@ AudioEngine::~AudioEngine()
 {
     stopTimer();
     saveSettings();
+    discardAutosave();   // cierre normal: no hay nada que recuperar
     keyboardForwarder.reset();
 
     if (edit != nullptr)
@@ -134,6 +135,9 @@ void AudioEngine::loadSettings()
     recordSettings.mode     = (RecordMode) settingsFile->getIntValue ("recordMode", (int) RecordMode::takes);
     recordSettings.countIn  = settingsFile->getBoolValue ("countIn", true);
     recordSettings.quantise = settingsFile->getValue ("recordQuantise", "(none)");
+
+    recentFiles.setMaxNumberOfItems (10);
+    recentFiles.restoreFromString (settingsFile->getValue ("recentProjects"));
 }
 
 void AudioEngine::saveSettings()
@@ -144,6 +148,7 @@ void AudioEngine::saveSettings()
     settingsFile->setValue ("recordMode", (int) recordSettings.mode);
     settingsFile->setValue ("countIn", recordSettings.countIn);
     settingsFile->setValue ("recordQuantise", recordSettings.quantise);
+    settingsFile->setValue ("recentProjects", recentFiles.toString());
     settingsFile->saveIfNeeded();
 }
 
@@ -193,6 +198,7 @@ bool AudioEngine::openProject (const juce::File& file)
         return false;
 
     setEdit (std::move (loaded), false);
+    addToRecent (file);
     return true;
 }
 
@@ -201,7 +207,15 @@ bool AudioEngine::saveProject (std::function<void (bool)> onDone)
     if (edit == nullptr || untitled)
         return false;
 
-    te::EditFileOperations (*edit).save (true, true, false, std::move (onDone));
+    te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
+    {
+        if (ok)
+            discardAutosave();
+
+        if (onDone)
+            onDone (ok);
+    });
+
     return true;
 }
 
@@ -213,8 +227,95 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
     auto file = target.withFileExtension (projectExtension);
     edit->editFileRetriever = [file] { return file; };
     untitled = false;
+    addToRecent (file);
 
-    te::EditFileOperations (*edit).save (true, true, false, std::move (onDone));
+    te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
+    {
+        if (ok)
+            discardAutosave();
+
+        if (onDone)
+            onDone (ok);
+    });
+}
+
+//==============================================================================
+void AudioEngine::addToRecent (const juce::File& f)
+{
+    recentFiles.addFile (f);
+    saveSettings();
+}
+
+juce::StringArray AudioEngine::getRecentProjects() const
+{
+    juce::StringArray result;
+
+    for (int i = 0; i < recentFiles.getNumFiles(); ++i)
+        if (recentFiles.getFile (i).existsAsFile())
+            result.add (recentFiles.getFile (i).getFullPathName());
+
+    return result;
+}
+
+juce::File AudioEngine::getAutosaveFile() const
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+             .getChildFile ("Valley S").getChildFile ("Autoguardado").getChildFile (juce::String ("autoguardado") + projectExtension);
+}
+
+juce::File AudioEngine::getAutosaveInfoFile() const
+{
+    return getAutosaveFile().withFileExtension (".txt");
+}
+
+void AudioEngine::autosaveNow()
+{
+    if (edit == nullptr || ! edit->hasChangedSinceSaved() || isRecording())
+        return;
+
+    auto f = getAutosaveFile();
+    f.getParentDirectory().createDirectory();
+
+    if (te::EditFileOperations (*edit).writeToFile (f, false))
+        getAutosaveInfoFile().replaceWithText (untitled ? juce::String() : edit->editFileRetriever().getFullPathName());
+}
+
+bool AudioEngine::hasRecoverableAutosave() const
+{
+    return getAutosaveFile().existsAsFile();
+}
+
+void AudioEngine::discardAutosave()
+{
+    getAutosaveFile().deleteFile();
+    getAutosaveInfoFile().deleteFile();
+}
+
+bool AudioEngine::recoverAutosave()
+{
+    auto f = getAutosaveFile();
+
+    if (! f.existsAsFile())
+        return false;
+
+    // Se copia a la carpeta temporal para no pisar el autoguardado mientras se trabaja
+    auto copy = createUntitledFile();
+    f.copyFileTo (copy);
+    auto original = juce::File (getAutosaveInfoFile().loadFileAsString().trim());
+
+    auto loaded = te::loadEditFromFile (engine, copy);
+
+    if (loaded == nullptr)
+        return false;
+
+    bool hasOriginal = original != juce::File() && original.getParentDirectory().isDirectory();
+    setEdit (std::move (loaded), ! hasOriginal);
+
+    if (hasOriginal)
+        edit->editFileRetriever = [original] { return original; };
+
+    edit->markAsChanged();   // lo recuperado aún no está guardado en el proyecto
+    return true;
 }
 
 void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledProject)
@@ -578,6 +679,10 @@ void AudioEngine::timerCallback()
     // Los teclados MIDI se pueden conectar con la app abierta: los enganchamos solos
     if (++timerTicks % 10 == 0)
         connectMidiInputs();
+
+    // Autoguardado cada 2 minutos si hay cambios
+    if (timerTicks % 1200 == 0)
+        autosaveNow();
 }
 
 //==============================================================================
@@ -597,6 +702,125 @@ void AudioEngine::setBpm (double bpm)
 
 bool AudioEngine::isMetronomeOn() const        { return edit->clickTrackEnabled.get(); }
 void AudioEngine::setMetronomeOn (bool on)     { edit->clickTrackEnabled = on; }
+
+juce::String AudioEngine::getTimeSignature() const
+{
+    if (auto* ts = edit->tempoSequence.getTimeSig (0))
+        return ts->getStringTimeSig();
+
+    return "4/4";
+}
+
+void AudioEngine::setTimeSignature (const juce::String& s)
+{
+    if (auto* ts = edit->tempoSequence.getTimeSig (0))
+    {
+        edit->getUndoManager().beginNewTransaction (txt ("Cambiar compás"));
+        ts->setStringTimeSig (s);
+    }
+}
+
+//==============================================================================
+namespace
+{
+    // Parámetros automatizables de una pista, en orden estable (plugin a plugin)
+    std::vector<std::pair<te::Plugin*, juce::Array<te::AutomatableParameter*>>> getTrackParams (te::AudioTrack& t)
+    {
+        std::vector<std::pair<te::Plugin*, juce::Array<te::AutomatableParameter*>>> result;
+
+        for (auto* p : t.pluginList.getPlugins())
+            result.push_back ({ p, p->getAutomatableParameters() });
+
+        return result;
+    }
+}
+
+void AudioEngine::removeAutomation (te::AudioTrack& track, te::BeatRange range)
+{
+    auto timeRange = edit->tempoSequence.toTime (range);
+
+    for (auto& [plugin, params] : getTrackParams (track))
+        for (auto* param : params)
+            if (param->getCurve().getNumPoints() > 0)
+                param->getCurve().removePoints (te::EditTimeRange (timeRange), &edit->getUndoManager());
+}
+
+void AudioEngine::transferAutomation (te::AudioTrack& source, te::BeatRange sourceRange,
+                                      te::AudioTrack& dest, double deltaBeats, bool copy)
+{
+    auto& tempo = edit->tempoSequence;
+    auto* um = &edit->getUndoManager();
+    auto srcTime = tempo.toTime (sourceRange);
+    auto destRange = te::BeatRange (sourceRange.getStart() + te::BeatDuration::fromBeats (deltaBeats), sourceRange.getLength());
+    auto destTime = tempo.toTime (destRange);
+
+    auto srcParams = getTrackParams (source);
+    auto dstParams = getTrackParams (dest);
+
+    for (size_t pi = 0; pi < srcParams.size(); ++pi)
+    {
+        auto* srcPlugin = srcParams[pi].first;
+
+        // El plugin equivalente en la pista de destino (mismo tipo, mismo orden)
+        te::Plugin* dstPlugin = nullptr;
+        juce::Array<te::AutomatableParameter*> dstList;
+
+        if (&source == &dest)
+        {
+            dstPlugin = srcPlugin;
+            dstList = srcParams[pi].second;
+        }
+        else
+        {
+            for (auto& [p, list] : dstParams)
+            {
+                if (p->getPluginType() == srcPlugin->getPluginType())
+                {
+                    dstPlugin = p;
+                    dstList = list;
+                    break;
+                }
+            }
+        }
+
+        auto& srcList = srcParams[pi].second;
+
+        for (int i = 0; i < srcList.size(); ++i)
+        {
+            auto& srcCurve = srcList[i]->getCurve();
+
+            if (srcCurve.getNumPoints() == 0)
+                continue;
+
+            // Puntos del tramo de origen
+            struct Pt { double beat; float value, curve; };
+            std::vector<Pt> pts;
+
+            for (int k = 0; k < srcCurve.getNumPoints(); ++k)
+            {
+                auto t = srcCurve.getPointTime (k);
+
+                if (t >= srcTime.getStart() && t < srcTime.getEnd())
+                    pts.push_back ({ tempo.toBeats (t).inBeats(), srcCurve.getPointValue (k), srcCurve.getPointCurve (k) });
+            }
+
+            if (pts.empty())
+                continue;
+
+            if (! copy)
+                srcCurve.removePoints (te::EditTimeRange (srcTime), um);
+
+            if (dstPlugin == nullptr || i >= dstList.size())
+                continue;
+
+            auto& dstCurve = dstList[i]->getCurve();
+            dstCurve.removePoints (te::EditTimeRange (destTime), um);
+
+            for (auto& pt : pts)
+                dstCurve.addPoint (tempo.toTime (te::BeatPosition::fromBeats (pt.beat + deltaBeats)), pt.value, pt.curve, um);
+        }
+    }
+}
 
 bool AudioEngine::isCycleOn() const            { return edit->getTransport().looping.get(); }
 void AudioEngine::setCycleOn (bool on)         { edit->getTransport().looping = on; }

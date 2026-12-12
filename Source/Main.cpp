@@ -3,6 +3,9 @@
 
 namespace valley
 {
+    void startSelfTest (const juce::File&);
+    void stopSelfTest();
+
     class MainWindow  : public juce::DocumentWindow
     {
     public:
@@ -32,14 +35,24 @@ namespace valley
         const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
         bool moreThanOneInstanceAllowed() override             { return false; }
 
-        void initialise (const juce::String&) override
+        void initialise (const juce::String& commandLine) override
         {
+            // Autoprueba: Valley S.exe --selftest <carpeta>
+            if (commandLine.contains ("--selftest"))
+            {
+                auto folder = commandLine.fromFirstOccurrenceOf ("--selftest", false, false).trim().unquoted();
+                startSelfTest (folder.isNotEmpty() ? juce::File::getCurrentWorkingDirectory().getChildFile (folder)
+                                                   : juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ValleySSelfTest"));
+                return;
+            }
+
             audio = std::make_unique<AudioEngine>();
             window = std::make_unique<MainWindow> (*audio);
         }
 
         void shutdown() override
         {
+            stopSelfTest();
             window.reset();
             audio.reset();
         }

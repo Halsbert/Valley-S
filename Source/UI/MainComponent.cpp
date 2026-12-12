@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "UI/AudioSettingsWindow.h"
+#include "UI/ExportWindow.h"
 
 namespace valley
 {
@@ -47,12 +48,45 @@ MainComponent::MainComponent (AudioEngine& a)
     transportBar.onSave          = [this] { saveProject(); };
     transportBar.onSaveAs        = [this] { saveProjectAs(); };
     transportBar.onAudioSettings = [this] { AudioSettingsPanel::show (audio); };
+    transportBar.onExport        = [this] { ExportPanel::show (audio); };
+    transportBar.onOpenRecent    = [this] (const juce::File& f)
+    {
+        confirmDiscardChanges ([this, f]
+        {
+            if (! audio.openProject (f))
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                  .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                                  .withTitle (txt ("No se pudo abrir"))
+                                                  .withMessage (f.getFullPathName())
+                                                  .withButton ("OK", 0), nullptr);
+        });
+    };
 
     audio.onProjectChanged = [this] { onProjectChanged(); };
     audio.onTracksChanged  = [this] { trackArea.rebuild(); devicePanel.rebuild(); };
 
     setWantsKeyboardFocus (true);
     setSize (1280, 800);
+
+    // Si la última vez Valley S. no se cerró bien, se ofrece recuperar el trabajo
+    if (audio.hasRecoverableAutosave())
+    {
+        juce::MessageManager::callAsync ([this]
+        {
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                              .withTitle (txt ("Recuperar proyecto"))
+                                              .withMessage (txt ("Valley S. no se cerró correctamente la última vez.\n"
+                                                                 "¿Quieres recuperar el último autoguardado?"))
+                                              .withButton (txt ("Recuperar"), 1)
+                                              .withButton (txt ("Descartar"), 0),
+                                          [this] (int result)
+                                          {
+                                              if (result == 1)  audio.recoverAutosave();
+                                              else              audio.discardAutosave();
+                                          });
+        });
+    }
 
     // Si al arrancar no se pudo abrir ninguna salida de audio, lo decimos claramente
     if (! audio.getAudioReport().ok)
@@ -159,6 +193,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     }
 
     if (code == 'O')  { openProject(); return true; }
+    if (code == 'E')  { ExportPanel::show (audio); return true; }
     if (code == 'N')  { newProject();  return true; }
 
     return false;

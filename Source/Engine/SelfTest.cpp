@@ -1,0 +1,232 @@
+/*
+    Autoprueba de Valley S.  (Valley S.exe --selftest <carpeta>)
+
+    Crea un proyecto con de todo, lo guarda, lo vuelve a abrir y comprueba que no
+    se ha perdido nada. Después exporta a WAV (y a MP3 si está disponible).
+    Escribe el resultado en la consola y sale con código 0 si todo fue bien.
+*/
+
+#include "AudioEngine.h"
+#include "Exporter.h"
+#include <iostream>
+
+namespace valley
+{
+
+namespace
+{
+    class SelfTest  : private juce::Timer
+    {
+    public:
+        explicit SelfTest (juce::File dir)  : folder (dir)
+        {
+            folder.createDirectory();
+            juce::MessageManager::callAsync ([this] { run(); });
+        }
+
+    private:
+        juce::File folder;
+        std::unique_ptr<AudioEngine> audio;
+        std::unique_ptr<Exporter> exporter;
+        int failures = 0;
+        bool exportDone = false;
+        juce::String exportError;
+
+        void check (bool ok, const juce::String& what)
+        {
+            std::cout << (ok ? "  OK    " : "  FALLO ") << what.toStdString() << std::endl;
+
+            if (! ok)
+                ++failures;
+        }
+
+        void run()
+        {
+            std::cout << "== Autoprueba de Valley S. ==" << std::endl;
+            audio = std::make_unique<AudioEngine>();
+            auto& edit = audio->getEdit();
+            auto& tempo = edit.tempoSequence;
+
+            // --- Construye un proyecto ---
+            audio->setBpm (97.0);
+            audio->setTimeSignature ("3/4");
+            audio->setCycleRange ({ te::BeatPosition::fromBeats (3.0), te::BeatPosition::fromBeats (9.0) });
+            audio->setCycleOn (true);
+            audio->setMetronomeOn (true);
+
+            auto* track2 = audio->addInstrumentTrack();
+            auto* track1 = audio->getTracks().getFirst();
+            track1->setName ("Bajo");
+
+            if (auto* vp = track1->getVolumePlugin())
+                vp->setVolumeDb (-6.0f);
+
+            auto clip = track1->insertMIDIClip ("Mi clip", tempo.toTime (te::BeatRange (te::BeatPosition::fromBeats (3.0),
+                                                                                       te::BeatDuration::fromBeats (6.0))), nullptr);
+            auto& seq = clip->getSequence();
+            seq.addNote (48, te::BeatPosition::fromBeats (0.0), te::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+            seq.addNote (55, te::BeatPosition::fromBeats (1.5), te::BeatDuration::fromBeats (0.37), 64, 0, nullptr);
+            seq.getNotes()[1]->setMute (true, nullptr);
+
+            // Una toma más
+            juce::MidiMessageSequence take;
+            take.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90), tempo.toTime (te::BeatPosition::fromBeats (3.5)).inSeconds());
+            take.addEvent (juce::MidiMessage::noteOff (1, 60), tempo.toTime (te::BeatPosition::fromBeats (4.5)).inSeconds());
+            take.updateMatchedPairs();
+            clip->addTake (take, te::MidiList::NoteAutomationType::none);
+            clip->setCurrentTake (0);
+
+            // Cuantización, swing y escala del clip
+            auto q = clip->getQuantisation();
+            q.setType ("1/4 beat");
+            q.setProportion (0.5f);
+            clip->setQuantisation (q);
+            clip->setGrooveTemplate ("Basic 8th Swing");
+            clip->setGrooveStrength (0.4f);
+            clip->state.setProperty ("valleyScaleRoot", 2, nullptr);
+            clip->state.setProperty ("valleyScaleIndex", 1, nullptr);
+
+            // Automatización del corte del filtro dentro del clip
+            te::AutomatableParameter* cutoff = nullptr;
+
+            if (auto* synth = AudioEngine::getInstrumentOf (*track1))
+                for (auto* p : synth->getAutomatableParameters())
+                    if (p->paramID == "filterFreq")
+                        cutoff = p;
+
+            check (cutoff != nullptr, "el sinte tiene corte de filtro");
+
+            if (cutoff != nullptr)
+            {
+                cutoff->getCurve().addPoint (tempo.toTime (te::BeatPosition::fromBeats (4.0)), 40.0f, 0.0f, nullptr);
+                cutoff->getCurve().addPoint (tempo.toTime (te::BeatPosition::fromBeats (7.0)), 110.0f, 0.0f, nullptr);
+            }
+
+            // La automatización se mueve con el clip (de la pista 1 a la 2, 6 tiempos más tarde)
+            audio->transferAutomation (*track1, clip->getEditBeatRange(), *track2, 6.0, true);
+
+            // --- Guarda y vuelve a abrir ---
+            clip = nullptr;   // el proyecto se va a cerrar: no hay que quedarse con sus clips
+            auto file = folder.getChildFile ("autoprueba.valleys");
+            file.deleteFile();
+            check (te::EditFileOperations (edit).writeToFile (file, false) && file.existsAsFile(), "guardar el proyecto");
+            check (audio->openProject (file), "abrir el proyecto guardado");
+
+            auto& e2 = audio->getEdit();
+            auto tracks = audio->getTracks();
+            check (tracks.size() == 2, "2 pistas");
+            check (tracks.size() > 0 && tracks[0]->getName() == "Bajo", "nombre de pista");
+            check (std::abs (audio->getBpm() - 97.0) < 0.01, "tempo 97");
+            check (audio->getTimeSignature() == "3/4", "compás 3/4");
+            check (audio->isCycleOn(), "ciclo activado");
+            check (std::abs (audio->getCycleRange().getStart().inBeats() - 3.0) < 0.01, "inicio del ciclo");
+            check (audio->isMetronomeOn(), "metrónomo");
+
+            if (tracks.size() == 2)
+            {
+                if (auto* vp = tracks[0]->getVolumePlugin())
+                    check (std::abs (vp->getVolumeDb() + 6.0f) < 0.1f, "volumen -6 dB");
+
+                check (AudioEngine::getInstrumentOf (*tracks[0]) != nullptr && AudioEngine::getInstrumentOf (*tracks[1]) != nullptr,
+                       "cada pista conserva su sinte");
+
+                auto* mc = dynamic_cast<te::MidiClip*> (tracks[0]->getClips().getFirst());
+                check (mc != nullptr && mc->getName() == "Mi clip", "clip y su nombre");
+
+                if (mc != nullptr)
+                {
+                    check (mc->getNumTakes (false) == 2, "2 tomas");
+                    auto& notes = mc->getSequence().getNotes();
+                    check (notes.size() == 2, "2 notas en la toma actual");
+
+                    if (notes.size() == 2)
+                    {
+                        check (notes[1]->isMute(), "nota silenciada");
+                        check (std::abs (notes[1]->getLengthBeats().inBeats() - 0.37) < 0.001, "duración libre de la nota");
+                        check (notes[1]->getVelocity() == 64, "velocidad de la nota");
+                    }
+
+                    check (mc->getQuantisation().getType (false) == "1/4 beat", "cuantización del clip");
+                    check (std::abs (mc->getQuantisation().getProportion() - 0.5f) < 0.01f, "fuerza de cuantización");
+                    check (mc->getGrooveTemplate() == "Basic 8th Swing", "swing del clip");
+                    check ((int) mc->state.getProperty ("valleyScaleRoot", -1) == 2, "escala del clip");
+                }
+
+                auto countPoints = [] (te::AudioTrack& t)
+                {
+                    int n = 0;
+
+                    if (auto* synth = AudioEngine::getInstrumentOf (t))
+                        for (auto* p : synth->getAutomatableParameters())
+                            if (p->paramID == "filterFreq")
+                                n = p->getCurve().getNumPoints();
+
+                    return n;
+                };
+
+                check (countPoints (*tracks[0]) == 2, "automatización guardada");
+                check (countPoints (*tracks[1]) == 2, "automatización copiada con el clip");
+            }
+
+            juce::ignoreUnused (e2);
+
+            // --- Exporta ---
+            exporter = std::make_unique<Exporter> (audio->getEdit());
+            ExportSettings s;
+            s.range = ExportSettings::Range::song;
+            exporter->start (folder.getChildFile ("autoprueba.wav"), s, [this] (juce::String err)
+            {
+                exportError = err;
+                exportDone = true;
+            });
+
+            startTimer (100);
+        }
+
+        void timerCallback() override
+        {
+            static int ticks = 0;
+
+            if (! exportDone && ++ticks < 600)
+                return;
+
+            stopTimer();
+            auto wav = folder.getChildFile ("autoprueba.wav");
+            check (exportDone && exportError.isEmpty() && wav.getSize() > 10000, "exportar a WAV  " + exportError);
+
+            if (Exporter::canExportMp3())
+            {
+                std::atomic<float> progress { 0.0f };
+                std::atomic<bool> stop { false };
+                auto mp3 = folder.getChildFile ("autoprueba.mp3");
+                auto err = encodeToMp3 (wav, mp3, 320, progress, stop);
+                check (err.isEmpty() && mp3.getSize() > 1000, "codificar a MP3  " + err);
+            }
+            else
+            {
+                std::cout << "  --    MP3 no disponible en esta compilación" << std::endl;
+            }
+
+            std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
+
+            exporter.reset();
+            audio.reset();
+            juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (failures == 0 ? 0 : 1);
+            juce::JUCEApplicationBase::quit();
+        }
+    };
+
+    std::unique_ptr<SelfTest> selfTest;
+}
+
+void startSelfTest (const juce::File& folder)
+{
+    selfTest = std::make_unique<SelfTest> (folder);
+}
+
+void stopSelfTest()
+{
+    selfTest.reset();
+}
+
+}

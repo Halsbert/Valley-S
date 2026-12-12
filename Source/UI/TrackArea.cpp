@@ -36,6 +36,7 @@ struct TrackArea::TrackHeader  : public juce::Component
         if (auto* vp = track.getVolumePlugin())
             volume.setValue (vp->getVolumeDb(), juce::dontSendNotification);
 
+        volume.onDragStart = [this] { track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista")); };
         volume.onValueChange = [this]
         {
             if (auto* vp = track.getVolumePlugin())
@@ -969,6 +970,29 @@ void TrackArea::mouseUp (const juce::MouseEvent&)
     if (drag == Drag::moveCycle && ! dragMoved)
         audio.setCycleOn (! audio.isCycleOn());
 
+    // La automatización dibujada bajo un clip viaja con él (como en Ableton)
+    if (drag == Drag::moveClips && dragMoved)
+    {
+        auto tracks = audio.getTracks();
+
+        for (auto& o : dragOriginals)
+        {
+            auto* c = findClip (o.id);
+            auto* sourceTrack = tracks[o.trackIndex];
+            auto* destTrack = c != nullptr ? dynamic_cast<te::AudioTrack*> (c->getTrack()) : nullptr;
+
+            if (c == nullptr || sourceTrack == nullptr || destTrack == nullptr)
+                continue;
+
+            auto delta = c->getStartBeat().inBeats() - o.startBeat;
+
+            if (std::abs (delta) > 1.0e-6 || sourceTrack != destTrack || dragCopied)
+                audio.transferAutomation (*sourceTrack,
+                                          { te::BeatPosition::fromBeats (o.startBeat), te::BeatPosition::fromBeats (o.endBeat) },
+                                          *destTrack, delta, dragCopied);
+        }
+    }
+
     drag = Drag::none;
     dragOriginals.clear();
     resized();
@@ -990,6 +1014,9 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
     if (hit.type == Hit::emptyTrack && hit.trackIndex >= 0)
         createClipAt (hit.trackIndex, xToBeat ((float) e.x));
+    else if (hit.type == Hit::clipBody && hit.clip != nullptr
+              && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 18)
+        showRenameEditor (*hit.clip, getClipBounds (*hit.clip, hit.trackIndex).removeFromTop (18));   // doble clic en el nombre: renombrar
     else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
         onClipDoubleClicked (*asMidi (hit.clip));
 }
@@ -1023,6 +1050,58 @@ void TrackArea::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
 }
 
 //==============================================================================
+te::AudioTrack* TrackArea::findTrack (te::EditItemID id) const
+{
+    for (auto* t : audio.getTracks())
+        if (t->itemID == id)
+            return t;
+
+    return nullptr;
+}
+
+void TrackArea::showRenameEditor (te::Clip& clip, juce::Rectangle<int> area)
+{
+    auto id = clip.itemID;
+    renameEditor = std::make_unique<juce::TextEditor>();
+    renameEditor->setText (clip.getName(), false);
+    renameEditor->selectAll();
+    renameEditor->setFont (juce::FontOptions (12.0f));
+    renameEditor->setBounds (area.withWidth (juce::jmax (140, area.getWidth())).expanded (0, 2));
+    addAndMakeVisible (*renameEditor);
+    renameEditor->grabKeyboardFocus();
+
+    auto commit = [this, id] (bool apply)
+    {
+        if (renameEditor == nullptr)
+            return;
+
+        auto text = renameEditor->getText().trim();
+
+        if (apply && text.isNotEmpty())
+        {
+            if (auto* c = findClip (id))
+            {
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Renombrar clip"));
+                c->setName (text);
+            }
+        }
+
+        // Se borra después, para no destruir el editor dentro de su propio aviso
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TrackArea> (this)]
+        {
+            if (safe != nullptr)
+            {
+                safe->renameEditor.reset();
+                safe->repaint();
+            }
+        });
+    };
+
+    renameEditor->onReturnKey = [commit] { commit (true); };
+    renameEditor->onEscapeKey = [commit] { commit (false); };
+    renameEditor->onFocusLost = [commit] { commit (true); };
+}
+
 void TrackArea::toggleExpanded (te::Clip& c)
 {
     if (expandedClips.contains (c.itemID))
@@ -1065,7 +1144,13 @@ void TrackArea::deleteSelected()
     audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar clips"));
 
     for (auto* c : clips)
+    {
+        // Con el clip se va su automatización
+        if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+            audio.removeAutomation (*t, c->getEditBeatRange());
+
         c->removeFromParent();
+    }
 
     selectedClips.clear();
     resized();
@@ -1094,7 +1179,8 @@ void TrackArea::copySelected()
     for (auto* c : clips)
         clipboard.push_back ({ te::ClipCopy::fromClip (*c),
                                c->getStartBeat().inBeats() - firstBeat,
-                               tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) - firstTrack });
+                               tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) - firstTrack,
+                               c->getTrack()->itemID, c->getEditBeatRange() });
 }
 
 void TrackArea::paste()
@@ -1116,8 +1202,13 @@ void TrackArea::paste()
 
         if (auto* c = te::insertClipCopy (*track, item.copy.withNewItemID (edit)))
         {
-            c->setStart (edit.tempoSequence.toTime (te::BeatPosition::fromBeats (baseBeat + item.beatOffset)), false, true);
+            auto newStart = baseBeat + item.beatOffset;
+            c->setStart (edit.tempoSequence.toTime (te::BeatPosition::fromBeats (newStart)), false, true);
             selectedClips.add (c->itemID);
+
+            if (auto* source = findTrack (item.sourceTrack))
+                audio.transferAutomation (*source, item.sourceRange, *track,
+                                          newStart - item.sourceRange.getStart().inBeats(), true);
         }
     }
 
@@ -1153,6 +1244,9 @@ void TrackArea::duplicateSelected()
         {
             copy->setStart (edit.tempoSequence.toTime (te::BeatPosition::fromBeats (c->getStartBeat().inBeats() + offset)), false, true);
             selectedClips.add (copy->itemID);
+
+            if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                audio.transferAutomation (*t, c->getEditBeatRange(), *t, offset, true);
         }
     }
 

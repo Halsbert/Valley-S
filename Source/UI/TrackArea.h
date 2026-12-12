@@ -65,7 +65,8 @@ namespace valley
         te::EditItemID editedClip;
 
         // Portapapeles (copias del estado de los clips)
-        struct ClipboardItem { te::ClipCopy copy; double beatOffset; int trackOffset; };
+        struct ClipboardItem { te::ClipCopy copy; double beatOffset; int trackOffset;
+                               te::EditItemID sourceTrack; te::BeatRange sourceRange; };
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
@@ -117,6 +118,9 @@ namespace valley
         void createClipAt (int trackIndex, double beat);
         void showClipMenu (te::Clip&);
         void toggleExpanded (te::Clip&);
+        void showRenameEditor (te::Clip&, juce::Rectangle<int> headerBounds);
+        std::unique_ptr<juce::TextEditor> renameEditor;
+        te::AudioTrack* findTrack (te::EditItemID) const;
         void zoomAround (float x, double factor);
         void updateScrollBars();
 

@@ -23,11 +23,24 @@ jobs:
           git config --global url.https://github.com/.insteadOf git@github.com:
           git submodule update --init --recursive --depth 1
 
+      - name: Instalar el codificador de MP3 (LAME)
+        run: vcpkg install mp3lame:x64-windows-static
+
       - name: Preparar la compilación
-        run: cmake -B build -A x64
+        run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
 
       - name: Compilar
         run: cmake --build build --config Release --target ValleyS --parallel
+
+      - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
+        shell: pwsh
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { Write-Error "La autoprueba ha fallado (codigo $($p.ExitCode))"; exit 1 }
+          Get-ChildItem "$env:RUNNER_TEMP\selftest" | Format-Table Name, Length
 
       - name: Subir el programa
         uses: actions/upload-artifact@v4
