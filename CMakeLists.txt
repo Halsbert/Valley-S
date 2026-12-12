@@ -57,7 +57,8 @@ target_compile_definitions(ValleyS PRIVATE
     JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
+    $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>)
 
 target_link_libraries(ValleyS PRIVATE
     tracktion::tracktion_core

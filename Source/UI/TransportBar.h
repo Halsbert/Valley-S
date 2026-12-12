@@ -4,7 +4,7 @@
 
 namespace valley
 {
-    /** Barra superior: proyecto, transporte, tempo, metrónomo, posición y audio. */
+    /** Barra superior: proyecto, transporte, grabación, ciclo, tempo, metrónomo y audio. */
     class TransportBar  : public juce::Component,
                           private juce::Timer
     {
@@ -23,20 +23,20 @@ namespace valley
     private:
         AudioEngine& audio;
 
-        juce::TextButton newButton    { valley::txt ("Nuevo") },
-                         openButton   { valley::txt ("Abrir") },
-                         saveButton   { valley::txt ("Guardar") },
-                         saveAsButton { valley::txt ("Guardar como") };
-
-        juce::TextButton toStartButton, playButton, stopButton;
+        juce::TextButton fileButton { valley::txt ("Archivo ▾") };
+        juce::TextButton toStartButton, playButton, stopButton, recordButton;
+        juce::TextButton recordOptionsButton { valley::txt ("Grabación ▾") };
+        juce::TextButton cycleButton { valley::txt ("Ciclo") };
         juce::TextButton metronomeButton { valley::txt ("Metrónomo") };
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::Label bpmLabel { {}, "BPM" };
         juce::Label positionLabel, projectLabel;
         juce::TextButton audioButton { valley::txt ("Audio") };
 
+        void showFileMenu();
+        void showRecordMenu();
         void timerCallback() override;
-        void updatePlayState();
+        void updateStates();
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransportBar)
     };

@@ -42,6 +42,8 @@ namespace valley
             setColour (TextEditor::textColourId,                Colours::text);
             setColour (ToggleButton::textColourId,              Colours::text);
             setColour (ToggleButton::tickColourId,              Colours::accent);
+            setColour (ScrollBar::thumbColourId,                Colours::outline.brighter (0.2f));
+            setColour (ScrollBar::backgroundColourId,           Colours::panel);
             setColour (MidiKeyboardComponent::keyDownOverlayColourId,  Colours::accent.withAlpha (0.8f));
             setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::accent.withAlpha (0.3f));
         }

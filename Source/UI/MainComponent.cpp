@@ -21,6 +21,7 @@ MainComponent::MainComponent (AudioEngine& a)
     transportBar.onAudioSettings = [this] { AudioSettingsPanel::show (audio); };
 
     audio.onProjectChanged = [this] { onProjectChanged(); };
+    audio.onTracksChanged  = [this] { trackArea.rebuild(); devicePanel.rebuild(); };
 
     setWantsKeyboardFocus (true);
     setSize (1280, 800);
@@ -54,6 +55,7 @@ MainComponent::~MainComponent()
 {
     stopTimer();
     audio.onProjectChanged = nullptr;
+    audio.onTracksChanged = nullptr;
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
@@ -75,6 +77,12 @@ void MainComponent::resized()
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
     auto& t = audio.getTransport();
+    auto cmd = key.getModifiers().isCommandDown();
+    auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
+
+    // Primero, los atajos del timeline (borrar, copiar, pegar, duplicar...)
+    if (trackArea.handleKey (key))
+        return true;
 
     if (key == juce::KeyPress::spaceKey)
     {
@@ -83,21 +91,37 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    if (key == juce::KeyPress::returnKey)              { t.setPosition (te::TimePosition()); return true; }
-    if (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')   { devicePanel.shiftOctave (-1); return true; }
-    if (key.getKeyCode() == 'X' || key.getKeyCode() == 'x')   { devicePanel.shiftOctave (+1); return true; }
+    if (key == juce::KeyPress::returnKey)   { t.setPosition (te::TimePosition()); return true; }
 
-    auto cmd = key.getModifiers().isCommandDown();
+    if (! cmd)
+    {
+        // Atajos de Logic
+        if (code == 'Z' || code == 'z')   { devicePanel.shiftOctave (-1); return true; }
+        if (code == 'X' || code == 'x')   { devicePanel.shiftOctave (+1); return true; }
+        if (code == 'R' || code == 'r')   { audio.toggleRecord(); return true; }
+        if (code == 'C' || code == 'c')   { audio.setCycleOn (! audio.isCycleOn()); trackArea.repaint(); return true; }
+        if (code == 'K' || code == 'k')   { audio.setMetronomeOn (! audio.isMetronomeOn()); return true; }
+        return false;
+    }
 
-    if (cmd && key.getKeyCode() == 'S')
+    if (code == 'Z')
+    {
+        if (key.getModifiers().isShiftDown())  audio.getEdit().redo();
+        else                                   audio.getEdit().undo();
+
+        trackArea.rebuild();
+        return true;
+    }
+
+    if (code == 'S')
     {
         if (key.getModifiers().isShiftDown())  saveProjectAs();
         else                                   saveProject();
         return true;
     }
 
-    if (cmd && key.getKeyCode() == 'O')  { openProject(); return true; }
-    if (cmd && key.getKeyCode() == 'N')  { newProject();  return true; }
+    if (code == 'O')  { openProject(); return true; }
+    if (code == 'N')  { newProject();  return true; }
 
     return false;
 }

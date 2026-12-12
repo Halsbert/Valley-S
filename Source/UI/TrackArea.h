@@ -7,11 +7,14 @@ namespace valley
     /**
         Zona central: cabeceras de pista a la izquierda y timeline a la derecha.
 
-        En esta primera versión el timeline muestra la regla, la rejilla y el
-        cursor de reproducción. Los clips llegan en la fase 1.
+        - Regla con ciclo (parte de arriba) y cursor (parte de abajo)
+        - Clips MIDI: crear (doble clic), mover, alargar, copiar (Alt+arrastrar), borrar
+        - Carpetas de tomas: desplegar y elegir qué toma suena
+        - Zoom (Ctrl + rueda) y desplazamiento
     */
     class TrackArea  : public juce::Component,
-                       private juce::Timer
+                       private juce::Timer,
+                       private juce::ScrollBar::Listener
     {
     public:
         explicit TrackArea (AudioEngine&);
@@ -19,28 +22,107 @@ namespace valley
 
         void rebuild();
 
+        /** Atajos de teclado del timeline. Devuelve true si se ha usado la tecla. */
+        bool handleKey (const juce::KeyPress&);
+
         void paint (juce::Graphics&) override;
         void resized() override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseMove (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     private:
         AudioEngine& audio;
 
         static constexpr int headerWidth = 220;
-        static constexpr int rulerHeight = 26;
+        static constexpr int rulerHeight = 30;
+        static constexpr int cycleZoneHeight = 13;
         static constexpr int trackHeight = 72;
+        static constexpr int laneHeight = 34;
+        static constexpr int scrollBarSize = 12;
+
         double pixelsPerBeat = 28.0;
+        double scrollBeats = 0.0;   // primer tiempo visible
+        int scrollY = 0;
 
         struct TrackHeader;
         juce::OwnedArray<TrackHeader> headers;
+        juce::TextButton addTrackButton { valley::txt ("+ Pista") };
+        juce::ScrollBar hScroll { false }, vScroll { true };
 
-        juce::Rectangle<int> getTimelineBounds() const;
+        // Selección y carpetas de tomas desplegadas
+        juce::Array<te::EditItemID> selectedClips, expandedClips;
+
+        // Portapapeles (copias del estado de los clips)
+        struct ClipboardItem { te::ClipCopy copy; double beatOffset; int trackOffset; };
+        std::vector<ClipboardItem> clipboard;
+
+        // Arrastre en curso
+        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub };
+        Drag drag = Drag::none;
+        double dragStartBeat = 0.0;
+        int dragStartTrack = 0;
+        bool dragCopied = false, dragMoved = false;
+        struct ClipStart { te::EditItemID id; double startBeat, endBeat; int trackIndex; };
+        juce::Array<ClipStart> dragOriginals;
+        te::BeatRange cycleAtDragStart;
+
+        //==============================================================================
+        // Geometría
+        juce::Rectangle<int> getTimelineBounds() const;      // zona de pistas (sin regla ni barras)
         float beatToX (double beat) const;
         double xToBeat (float x) const;
-        void setPositionFromMouse (const juce::MouseEvent&);
+        double snapBeat (double beat, bool allowSnap = true) const;
+        double getSnapSize() const;
+        int getBeatsPerBar() const;
+
+        int getRowHeight (te::AudioTrack&) const;
+        int getRowTop (int trackIndex) const;                 // en coordenadas del componente
+        int getTotalRowsHeight() const;
+        int getTrackIndexAt (int y) const;
+        juce::Rectangle<int> getClipBounds (te::Clip&, int trackIndex) const;
+        te::MidiClip* getExpandedClipOn (te::AudioTrack&) const;
+
+        // Selección
+        juce::Array<te::Clip*> getSelectedClips() const;
+        bool isSelected (te::Clip& c) const    { return selectedClips.contains (c.itemID); }
+        void selectOnly (te::Clip*);
+        te::Clip* findClip (te::EditItemID) const;
+
+        struct Hit
+        {
+            enum Type { nothing, ruler, clipBody, clipEdge, takeBadge, takeLane, emptyTrack } type = nothing;
+            int trackIndex = -1;
+            te::Clip* clip = nullptr;
+            int takeIndex = -1;
+        };
+        Hit hitTest (juce::Point<int>) const;
+
+        // Acciones
+        void deleteSelected();
+        void copySelected();
+        void paste();
+        void duplicateSelected();
+        void createClipAt (int trackIndex, double beat);
+        void showClipMenu (te::Clip&);
+        void toggleExpanded (te::Clip&);
+        void zoomAround (float x, double factor);
+        void updateScrollBars();
+
+        // Dibujo
+        void paintRuler (juce::Graphics&);
+        void paintClip (juce::Graphics&, te::Clip&, juce::Rectangle<int>);
+        void paintNotes (juce::Graphics&, te::MidiClip&, te::MidiList&, juce::Rectangle<int>, juce::Colour);
+        void paintTakeLanes (juce::Graphics&, te::MidiClip&, int rowTop);
+
         void timerCallback() override;
+        void scrollBarMoved (juce::ScrollBar*, double) override;
         float lastPlayheadX = -1.0f;
+        double recordStartBeat = -1.0;
+        int lastTrackCount = 0;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackArea)
     };
