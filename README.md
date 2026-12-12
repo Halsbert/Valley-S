@@ -49,6 +49,22 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - **▸ n** en un clip: despliega la carpeta de tomas; clic en una toma para elegir cuál suena.
 - **Clic derecho** en un clip: copiar, duplicar, borrar, tomas.
 
+## Piano roll
+
+Doble clic en un clip MIDI para abrirlo en la pestaña **Piano roll** (abajo).
+
+- **Doble clic** en vacío: nota nueva del tamaño de la rejilla. Doble clic en una nota: borrarla.
+- **Arrastrar** una nota: moverla (tiempo y tono). **Alt + arrastrar**: copiar. **Borde derecho**: duración.
+- **Recuadro** en vacío: seleccionar varias. **Mayús**: añadir a la selección.
+- **Flechas**: ↑↓ un semitono (Mayús: octava), ←→ un paso de rejilla.
+- **Q**: cuantizar a la rejilla. **Supr**: borrar. **Ctrl+C / V / D / A**: copiar, pegar, duplicar, todo.
+- **Carril de velocidad**: arrastra sobre las barras para cambiarla (Mayús: varias a la vez).
+- **Funciones MIDI ▾**: cuantizar (con fuerza), humanizar, transponer, velocidad (fijar, sumar, escalar),
+  legato, fijar duración, invertir. Actúan sobre la selección, o sobre todo el clip si no hay nada seleccionado.
+- **Automatización**: elige el parámetro y dibuja: clic añade un punto, arrastrar lo mueve, doble clic lo borra.
+- **Rueda**: subir/bajar tonos. **Mayús + rueda**: horizontal. **Ctrl + rueda**: zoom. **Alt + rueda**: altura de las notas.
+- El **separador** entre las pistas y el panel de abajo se puede arrastrar.
+
 ## Estructura
 
 ```
@@ -58,11 +74,13 @@ Source/
   Engine/
     AudioEngine            Motor, proyecto, instrumento, tempo
     AudioDeviceHelper      Diagnóstico y reparación del audio
+    MidiFunctions          Cuantizar, humanizar, transponer, legato...
   UI/
     MainComponent          Ventana principal y atajos
     TransportBar           Barra superior (transporte, tempo, metrónomo)
     TrackArea              Pistas y timeline
-    DevicePanel            Franja inferior: instrumento y teclado
+    DevicePanel            Franja inferior: pestañas Instrumento / Piano roll y teclado
+    PianoRoll              Editor de notas, velocidad y automatización
     AudioSettingsWindow    Ajustes de audio con diagnóstico
     ValleyLookAndFeel      Aspecto visual
 ```
@@ -72,9 +90,10 @@ Source/
 - [x] Fase 0: esqueleto (transporte, pista con sinte, teclado, guardar/abrir)
 - [x] Fase 1: clips MIDI en el timeline, grabación (sustituir / mezclar / tomas),
       cuenta atrás, cuantización al grabar, ciclo, varias pistas, zoom, carpetas de tomas
-- [ ] Fase 2: piano roll
+- [x] Fase 2: piano roll
   - Funciones MIDI de Logic (cuantizar, **humanizar**, transponer, velocidad, legato…)
   - Automatización de parámetros al estilo Ableton dentro del piano roll
+- [ ] Pendiente de la fase 2: que la automatización se mueva con el clip (ahora es de la pista)
 - [ ] Fase 3: sampler con time-stretch al estilo Ableton
 - [ ] Fase 4: instrumentos propios
 - [ ] Fase 5: efectos propios

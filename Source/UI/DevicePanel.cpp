@@ -76,8 +76,25 @@ struct DevicePanel::Knob  : public juce::Component
 //==============================================================================
 DevicePanel::DevicePanel (AudioEngine& a)
     : audio (a),
-      keyboard (a.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard)
+      keyboard (a.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard),
+      pianoRoll (a)
 {
+    for (auto* b : { &instrumentTab, &pianoRollTab })
+    {
+        b->setWantsKeyboardFocus (false);
+        b->setMouseClickGrabsKeyboardFocus (false);
+        b->setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
+        b->setClickingTogglesState (false);
+        addAndMakeVisible (b);
+    }
+
+    instrumentTab.setTooltip (txt ("Controles del instrumento de la pista"));
+    pianoRollTab.setTooltip (txt ("Editor de notas del clip. Doble clic en un clip para abrirlo."));
+    instrumentTab.onClick = [this] { showInstrument(); };
+    pianoRollTab.onClick  = [this] { showPianoRoll (pianoRoll.getClip()); };
+
+    addChildComponent (pianoRoll);
+
     titleLabel.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     addAndMakeVisible (titleLabel);
 
@@ -85,6 +102,7 @@ DevicePanel::DevicePanel (AudioEngine& a)
     keyboard.setLowestVisibleKey (48);
     keyboard.setKeyWidth (22.0f);
     keyboard.setOctaveForMiddleC (4);   // Do central = C4 (como en la mayoría de DAWs)
+    keyboard.setKeyPressBaseOctave (baseOctave);   // la tecla A toca el Do central
     addAndMakeVisible (keyboard);
 
     octaveLabel.setJustificationType (juce::Justification::centred);
@@ -104,8 +122,51 @@ DevicePanel::DevicePanel (AudioEngine& a)
     octaveUp.onClick   = [this] { shiftOctave (+1); };
 
     updateOctaveLabel();
+    updateTabs();
     rebuild();
     startTimerHz (15);
+}
+
+void DevicePanel::showPianoRoll (te::MidiClip* clip)
+{
+    if (clip != nullptr)
+        pianoRoll.setClip (clip);
+
+    pianoRollVisible = true;
+    updateTabs();
+}
+
+void DevicePanel::showInstrument()
+{
+    pianoRollVisible = false;
+    updateTabs();
+}
+
+void DevicePanel::updateTabs()
+{
+    instrumentTab.setToggleState (! pianoRollVisible, juce::dontSendNotification);
+    pianoRollTab.setToggleState (pianoRollVisible, juce::dontSendNotification);
+
+    pianoRoll.setVisible (pianoRollVisible);
+    titleLabel.setVisible (! pianoRollVisible);
+
+    for (auto* k : knobs)
+        k->setVisible (! pianoRollVisible);
+
+    resized();
+    repaint();
+
+    if (onTabChanged)
+        onTabChanged();
+}
+
+juce::Rectangle<int> DevicePanel::getContentArea() const
+{
+    auto r = getLocalBounds().reduced (10, 0);
+    r.removeFromTop (34);          // pestañas
+    r.removeFromBottom (80 + 10);  // teclado
+    r.removeFromBottom (6);
+    return r;
 }
 
 DevicePanel::~DevicePanel()
@@ -146,7 +207,10 @@ void DevicePanel::rebuild()
     for (auto& [id, title] : wanted)
         for (auto* p : params)
             if (p->paramID == id)
-                addAndMakeVisible (knobs.add (new Knob (p, txt (title))));
+                addChildComponent (knobs.add (new Knob (p, txt (title))));
+
+    for (auto* k : knobs)
+        k->setVisible (! pianoRollVisible);
 
     resized();
 }
@@ -179,17 +243,25 @@ void DevicePanel::paint (juce::Graphics& g)
     g.setColour (Colours::outline);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
 
-    // Caja del instrumento
-    auto box = getLocalBounds().reduced (10).withTrimmedBottom (keyboard.getHeight() + 6);
-    g.setColour (Colours::panelLight);
-    g.fillRoundedRectangle (box.toFloat(), 6.0f);
-    g.setColour (Colours::accentAlt);
-    g.fillRoundedRectangle (box.removeFromTop (3).toFloat(), 2.0f);
+    if (! pianoRollVisible)
+    {
+        // Caja del instrumento
+        auto box = getContentArea();
+        g.setColour (Colours::panelLight);
+        g.fillRoundedRectangle (box.toFloat(), 6.0f);
+        g.setColour (Colours::accentAlt);
+        g.fillRoundedRectangle (box.removeFromTop (3).toFloat(), 2.0f);
+    }
 }
 
 void DevicePanel::resized()
 {
     auto r = getLocalBounds().reduced (10);
+
+    auto tabs = r.removeFromTop (24);
+    instrumentTab.setBounds (tabs.removeFromLeft (110));
+    tabs.removeFromLeft (4);
+    pianoRollTab.setBounds (tabs.removeFromLeft (110));
 
     auto keysRow = r.removeFromBottom (80);
     auto side = keysRow.removeFromLeft (90);
@@ -201,14 +273,16 @@ void DevicePanel::resized()
     keysRow.removeFromLeft (8);
     keyboard.setBounds (keysRow);
 
-    r.removeFromBottom (6);
-    auto box = r.reduced (12, 8);
+    auto content = getContentArea();
+    pianoRoll.setBounds (content);
+
+    auto box = content.reduced (12, 8);
     titleLabel.setBounds (box.removeFromTop (24));
 
     const int knobWidth = 78;
 
     for (auto* k : knobs)
-        k->setBounds (box.removeFromLeft (knobWidth).reduced (4, 0));
+        k->setBounds (box.removeFromLeft (knobWidth).reduced (4, 0).withHeight (juce::jmin (box.getHeight(), 100)));
 }
 
 }

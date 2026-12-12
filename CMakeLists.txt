@@ -39,10 +39,12 @@ target_sources(ValleyS PRIVATE
     Source/Main.cpp
     Source/Engine/AudioEngine.cpp
     Source/Engine/AudioDeviceHelper.cpp
+    Source/Engine/MidiFunctions.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp
     Source/UI/DevicePanel.cpp
+    Source/UI/PianoRoll.cpp
     Source/UI/AudioSettingsWindow.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)

@@ -13,6 +13,34 @@ MainComponent::MainComponent (AudioEngine& a)
     addAndMakeVisible (transportBar);
     addAndMakeVisible (trackArea);
     addAndMakeVisible (devicePanel);
+    addAndMakeVisible (divider);
+
+    divider.onDrag = [this] (int dy)
+    {
+        bottomHeight = juce::jlimit (200, juce::jmax (200, getHeight() - 56 - 120), bottomHeight - dy);
+        resized();
+    };
+
+    trackArea.onActivated = [this] { activeArea = ActiveArea::tracks; };
+    devicePanel.getPianoRoll().onActivated = [this] { activeArea = ActiveArea::pianoRoll; };
+
+    trackArea.onClipDoubleClicked = [this] (te::MidiClip& clip)
+    {
+        devicePanel.showPianoRoll (&clip);
+        trackArea.setEditedClip (clip.itemID);
+        activeArea = ActiveArea::pianoRoll;
+    };
+
+    devicePanel.onTabChanged = [this]
+    {
+        // El piano roll necesita más altura que los mandos del instrumento
+        if (devicePanel.isPianoRollVisible())
+            bottomHeight = juce::jmax (bottomHeight, (int) (getHeight() * 0.55));
+        else
+            bottomHeight = 260;
+
+        resized();
+    };
 
     transportBar.onNew           = [this] { newProject(); };
     transportBar.onOpen          = [this] { openProject(); };
@@ -69,7 +97,9 @@ void MainComponent::resized()
 {
     auto r = getLocalBounds();
     transportBar.setBounds (r.removeFromTop (56));
-    devicePanel.setBounds (r.removeFromBottom (240));
+    auto bottom = juce::jlimit (200, juce::jmax (200, r.getHeight() - 120), bottomHeight);
+    devicePanel.setBounds (r.removeFromBottom (bottom));
+    divider.setBounds (r.removeFromBottom (4));
     trackArea.setBounds (r);
 }
 
@@ -80,9 +110,16 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     auto cmd = key.getModifiers().isCommandDown();
     auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
 
-    // Primero, los atajos del timeline (borrar, copiar, pegar, duplicar...)
-    if (trackArea.handleKey (key))
+    // Primero, los atajos de la zona activa (piano roll o pistas)
+    if (activeArea == ActiveArea::pianoRoll && devicePanel.isPianoRollVisible())
+    {
+        if (devicePanel.getPianoRoll().handleKey (key))
+            return true;
+    }
+    else if (trackArea.handleKey (key))
+    {
         return true;
+    }
 
     if (key == juce::KeyPress::spaceKey)
     {
@@ -110,6 +147,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         else                                   audio.getEdit().undo();
 
         trackArea.rebuild();
+        devicePanel.getPianoRoll().repaint();
         return true;
     }
 
@@ -222,6 +260,9 @@ void MainComponent::showSaveResult (bool ok)
 
 void MainComponent::onProjectChanged()
 {
+    devicePanel.getPianoRoll().setClip (nullptr);
+    trackArea.setEditedClip ({});
+    devicePanel.showInstrument();
     trackArea.rebuild();
     devicePanel.rebuild();
     transportBar.refreshFromProject();

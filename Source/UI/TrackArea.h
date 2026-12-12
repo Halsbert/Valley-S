@@ -22,6 +22,13 @@ namespace valley
 
         void rebuild();
 
+        /** Doble clic en un clip MIDI: abrir el piano roll. */
+        std::function<void (te::MidiClip&)> onClipDoubleClicked;
+        /** Se llama al hacer clic en el timeline (para dirigir los atajos aquí). */
+        std::function<void()> onActivated;
+        /** Marca el clip que se está editando en el piano roll. */
+        void setEditedClip (te::EditItemID id)    { editedClip = id; repaint(); }
+
         /** Atajos de teclado del timeline. Devuelve true si se ha usado la tecla. */
         bool handleKey (const juce::KeyPress&);
 
@@ -55,6 +62,7 @@ namespace valley
 
         // Selección y carpetas de tomas desplegadas
         juce::Array<te::EditItemID> selectedClips, expandedClips;
+        te::EditItemID editedClip;
 
         // Portapapeles (copias del estado de los clips)
         struct ClipboardItem { te::ClipCopy copy; double beatOffset; int trackOffset; };

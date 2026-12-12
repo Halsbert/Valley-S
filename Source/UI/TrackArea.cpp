@@ -632,6 +632,13 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     g.setColour (selected ? Colours::text : colour);
     g.drawRoundedRectangle (bf.reduced (0.5f), 4.0f, selected ? 1.6f : 1.0f);
 
+    // El clip abierto en el piano roll lleva una marca ámbar abajo
+    if (c.itemID == editedClip)
+    {
+        g.setColour (Colours::accent);
+        g.fillRect (bf.removeFromBottom (3.0f).reduced (2.0f, 0.0f));
+    }
+
     // Cabecera del clip con el nombre
     auto header = b.removeFromTop (18);
     auto* mc = asMidi (&c);
@@ -737,6 +744,9 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::MidiClip& clip, int rowTo
 //==============================================================================
 void TrackArea::mouseDown (const juce::MouseEvent& e)
 {
+    if (onActivated)
+        onActivated();
+
     drag = Drag::none;
     dragMoved = false;
     dragCopied = false;
@@ -980,8 +990,8 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
     if (hit.type == Hit::emptyTrack && hit.trackIndex >= 0)
         createClipAt (hit.trackIndex, xToBeat ((float) e.x));
-    else if (hit.type == Hit::clipBody && asMidi (hit.clip) != nullptr && hit.clip->hasAnyTakes())
-        toggleExpanded (*hit.clip);
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
+        onClipDoubleClicked (*asMidi (hit.clip));
 }
 
 void TrackArea::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)

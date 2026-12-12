@@ -1,12 +1,15 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "UI/PianoRoll.h"
 
 namespace valley
 {
     /**
-        Franja inferior (estilo Ableton): los controles del instrumento de la
-        pista y el teclado para tocar con el ratón o con el teclado del ordenador.
+        Franja inferior (estilo Ableton), con dos pestañas:
+        - Instrumento: los controles del instrumento de la pista seleccionada.
+        - Piano roll: el editor de notas del clip abierto.
+        Debajo, siempre visible, el teclado para tocar con el ratón o el teclado del ordenador.
     */
     class DevicePanel  : public juce::Component,
                          private juce::Timer
@@ -25,6 +28,14 @@ namespace valley
         /** Cambia la octava del teclado del ordenador (Z / X, como en Logic). */
         void shiftOctave (int delta);
 
+        void showPianoRoll (te::MidiClip*);
+        void showInstrument();
+        bool isPianoRollVisible() const     { return pianoRollVisible; }
+        PianoRoll& getPianoRoll()           { return pianoRoll; }
+
+        /** Se llama al cambiar de pestaña (la ventana ajusta la altura del panel). */
+        std::function<void()> onTabChanged;
+
     private:
         AudioEngine& audio;
 
@@ -33,6 +44,12 @@ namespace valley
         juce::Label titleLabel, octaveLabel;
         juce::TextButton octaveDown { "-" }, octaveUp { "+" };
         juce::MidiKeyboardComponent keyboard;
+        juce::TextButton instrumentTab { valley::txt ("Instrumento") }, pianoRollTab { valley::txt ("Piano roll") };
+        PianoRoll pianoRoll;
+        bool pianoRollVisible = false;
+
+        void updateTabs();
+        juce::Rectangle<int> getContentArea() const;
         int baseOctave = 5;
 
         void updateOctaveLabel();

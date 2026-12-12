@@ -44,6 +44,22 @@ namespace valley
 
         std::unique_ptr<juce::FileChooser> chooser;
 
+        // Separador arrastrable entre las pistas y el panel inferior
+        struct Divider  : public juce::Component
+        {
+            std::function<void (int)> onDrag;
+            int startY = 0;
+            Divider()   { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
+            void paint (juce::Graphics& g) override   { g.fillAll (Colours::outline); }
+            void mouseDown (const juce::MouseEvent& e) override   { startY = e.getScreenY(); }
+            void mouseDrag (const juce::MouseEvent& e) override   { if (onDrag) onDrag (e.getScreenY() - startY); startY = e.getScreenY(); }
+        };
+        Divider divider;
+        int bottomHeight = 260;
+
+        enum class ActiveArea { tracks, pianoRoll };
+        ActiveArea activeArea = ActiveArea::tracks;
+
         void newProject();
         void openProject();
         void saveProject();
