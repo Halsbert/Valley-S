@@ -82,11 +82,16 @@ endif()
 # Codificador de MP3 (LAME). En Windows lo instala vcpkg en la compilación de GitHub.
 find_path(LAME_INCLUDE_DIR lame/lame.h)
 find_library(LAME_LIBRARY NAMES mp3lame libmp3lame libmp3lame-static mp3lame-static)
+find_library(MPGHIP_LIBRARY NAMES mpghip-static libmpghip-static mpghip)   # decodificador que necesita LAME estático en Windows
 
 if (LAME_INCLUDE_DIR AND LAME_LIBRARY)
     message(STATUS "MP3: LAME encontrado (${LAME_LIBRARY})")
     target_include_directories(ValleyS PRIVATE "${LAME_INCLUDE_DIR}")
     target_link_libraries(ValleyS PRIVATE "${LAME_LIBRARY}")
+
+    if (MPGHIP_LIBRARY)
+        target_link_libraries(ValleyS PRIVATE "${MPGHIP_LIBRARY}")
+    endif()
     target_compile_definitions(ValleyS PRIVATE VALLEY_HAS_LAME=1)
 else()
     message(STATUS "MP3: LAME no encontrado, la exportación a MP3 estará desactivada")
