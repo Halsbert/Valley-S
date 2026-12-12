@@ -1,4 +1,5 @@
 #include "MidiFunctions.h"
+#include <map>
 
 namespace valley::MidiFunctions
 {
@@ -131,6 +132,148 @@ void setLength (const juce::Array<te::MidiNote*>& notes, double lengthBeats, juc
 {
     for (auto* n : notes)
         setPos (*n, n->getStartBeat().inBeats(), lengthBeats, um);
+}
+
+void repeat (te::MidiList& list, const juce::Array<te::MidiNote*>& notes, int count, double interval, juce::UndoManager* um)
+{
+    struct N { int pitch, vel; double start, length; };
+    std::vector<N> source;
+
+    for (auto* n : notes)
+        source.push_back ({ n->getNoteNumber(), n->getVelocity(), n->getStartBeat().inBeats(), n->getLengthBeats().inBeats() });
+
+    for (auto& s : source)
+        for (int i = 1; i <= count; ++i)
+            list.addNote (s.pitch, te::BeatPosition::fromBeats (s.start + interval * i),
+                          te::BeatDuration::fromBeats (juce::jmin (s.length, interval)), s.vel, 0, um);
+}
+
+void removeOverlaps (const juce::Array<te::MidiNote*>& notes, juce::UndoManager* um)
+{
+    auto sorted = notes;
+    std::sort (sorted.begin(), sorted.end(), [] (auto* a, auto* b)
+    {
+        if (a->getNoteNumber() != b->getNoteNumber())
+            return a->getNoteNumber() < b->getNoteNumber();
+
+        return a->getStartBeat() < b->getStartBeat();
+    });
+
+    for (int i = 0; i + 1 < sorted.size(); ++i)
+    {
+        auto* a = sorted[i];
+        auto* b = sorted[i + 1];
+
+        if (a->getNoteNumber() == b->getNoteNumber() && a->getEndBeat() > b->getStartBeat())
+            setPos (*a, a->getStartBeat().inBeats(), b->getStartBeat().inBeats() - a->getStartBeat().inBeats(), um);
+    }
+}
+
+void removeDuplicates (te::MidiList& list, const juce::Array<te::MidiNote*>& notes, juce::UndoManager* um)
+{
+    juce::Array<te::MidiNote*> toRemove;
+
+    for (int i = 0; i < notes.size(); ++i)
+        for (int j = i + 1; j < notes.size(); ++j)
+            if (notes[i]->getNoteNumber() == notes[j]->getNoteNumber()
+                 && std::abs (notes[i]->getStartBeat().inBeats() - notes[j]->getStartBeat().inBeats()) < 1.0 / 480.0)
+                toRemove.addIfNotAlreadyThere (notes[j]);
+
+    for (auto* n : toRemove)
+        list.removeNote (*n, um);
+}
+
+void split (te::MidiList& list, te::MidiNote& n, double at, juce::UndoManager* um)
+{
+    auto start = n.getStartBeat().inBeats();
+    auto end = n.getEndBeat().inBeats();
+
+    if (at <= start + minLength || at >= end - minLength)
+        return;
+
+    auto pitch = n.getNoteNumber();
+    auto vel = n.getVelocity();
+    setPos (n, start, at - start, um);
+    list.addNote (pitch, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (end - at), vel, 0, um);
+}
+
+void glue (te::MidiList& list, const juce::Array<te::MidiNote*>& notes, juce::UndoManager* um)
+{
+    // Agrupa por tono: cada grupo se convierte en una nota que va del primer inicio al último final
+    std::map<int, juce::Array<te::MidiNote*>> byPitch;
+
+    for (auto* n : notes)
+        byPitch[n->getNoteNumber()].add (n);
+
+    for (auto& [pitch, group] : byPitch)
+    {
+        if (group.size() < 2)
+            continue;
+
+        std::sort (group.begin(), group.end(), [] (auto* a, auto* b) { return a->getStartBeat() < b->getStartBeat(); });
+
+        double end = 0.0;
+
+        for (auto* n : group)
+            end = juce::jmax (end, n->getEndBeat().inBeats());
+
+        auto* first = group.getFirst();
+        setPos (*first, first->getStartBeat().inBeats(), end - first->getStartBeat().inBeats(), um);
+
+        for (int i = 1; i < group.size(); ++i)
+            list.removeNote (*group[i], um);
+    }
+}
+
+//==============================================================================
+const std::vector<Scale>& getScales()
+{
+    static const std::vector<Scale> scales = {
+        { "Mayor",              { 0, 2, 4, 5, 7, 9, 11 } },
+        { "Menor natural",      { 0, 2, 3, 5, 7, 8, 10 } },
+        { "Menor armónica",     { 0, 2, 3, 5, 7, 8, 11 } },
+        { "Menor melódica",     { 0, 2, 3, 5, 7, 9, 11 } },
+        { "Dórica",             { 0, 2, 3, 5, 7, 9, 10 } },
+        { "Frigia",             { 0, 1, 3, 5, 7, 8, 10 } },
+        { "Lidia",              { 0, 2, 4, 6, 7, 9, 11 } },
+        { "Mixolidia",          { 0, 2, 4, 5, 7, 9, 10 } },
+        { "Locria",             { 0, 1, 3, 5, 6, 8, 10 } },
+        { "Pentatónica mayor",  { 0, 2, 4, 7, 9 } },
+        { "Pentatónica menor",  { 0, 3, 5, 7, 10 } },
+        { "Blues",              { 0, 3, 5, 6, 7, 10 } },
+    };
+
+    return scales;
+}
+
+bool isInScale (int pitch, int root, int scaleIndex)
+{
+    auto& scales = getScales();
+
+    if (! juce::isPositiveAndBelow (scaleIndex, (int) scales.size()) || root < 0)
+        return true;
+
+    auto degree = ((pitch - root) % 12 + 12) % 12;
+    auto& steps = scales[(size_t) scaleIndex].steps;
+    return std::find (steps.begin(), steps.end(), degree) != steps.end();
+}
+
+void quantiseToScale (const juce::Array<te::MidiNote*>& notes, int root, int scaleIndex, juce::UndoManager* um)
+{
+    for (auto* n : notes)
+    {
+        auto p = n->getNoteNumber();
+
+        if (isInScale (p, root, scaleIndex))
+            continue;
+
+        // Busca el tono de la escala más cercano (en caso de empate, hacia abajo)
+        for (int d = 1; d < 12; ++d)
+        {
+            if (p - d >= 0 && isInScale (p - d, root, scaleIndex))     { n->setNoteNumber (p - d, um); break; }
+            if (p + d <= 127 && isInScale (p + d, root, scaleIndex))   { n->setNoteNumber (p + d, um); break; }
+        }
+    }
 }
 
 }

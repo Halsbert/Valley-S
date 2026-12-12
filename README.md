@@ -53,17 +53,24 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 
 Doble clic en un clip MIDI para abrirlo en la pestaña **Piano roll** (abajo).
 
-- **Doble clic** en vacío: nota nueva del tamaño de la rejilla. Doble clic en una nota: borrarla.
-- **Arrastrar** una nota: moverla (tiempo y tono). **Alt + arrastrar**: copiar. **Borde derecho**: duración.
-- **Recuadro** en vacío: seleccionar varias. **Mayús**: añadir a la selección.
-- **Flechas**: ↑↓ un semitono (Mayús: octava), ←→ un paso de rejilla.
-- **Q**: cuantizar a la rejilla. **Supr**: borrar. **Ctrl+C / V / D / A**: copiar, pegar, duplicar, todo.
-- **Carril de velocidad**: arrastra sobre las barras para cambiarla (Mayús: varias a la vez).
-- **Funciones MIDI ▾**: cuantizar (con fuerza), humanizar, transponer, velocidad (fijar, sumar, escalar),
-  legato, fijar duración, invertir. Actúan sobre la selección, o sobre todo el clip si no hay nada seleccionado.
-- **Automatización**: elige el parámetro y dibuja: clic añade un punto, arrastrar lo mueve, doble clic lo borra.
-- **Rueda**: subir/bajar tonos. **Mayús + rueda**: horizontal. **Ctrl + rueda**: zoom. **Alt + rueda**: altura de las notas.
-- El **separador** entre las pistas y el panel de abajo se puede arrastrar.
+**Herramientas** (botón de herramienta, **Esc** o **clic derecho** sobre las notas, como en Logic):
+Puntero, Lápiz (clic crea y arrastrando das la duración), Goma, Tijeras (corta en la rejilla),
+Pegamento (une notas del mismo tono), Velocidad (arrastrar arriba/abajo), Silenciar y Pincel (pinta en la rejilla).
+
+- Las notas nuevas usan la **duración y velocidad de la última** nota tocada o editada (como en Logic).
+- La **posición** se ajusta a la rejilla; la **duración** es libre (opción en **Clip ▾** para ajustarla).
+  **Ctrl** invierte el ajuste mientras arrastras.
+- Al arrastrar aparece una **etiqueta** con nota, posición, duración y velocidad.
+- Puntero: doble clic en vacío crea nota; doble clic en una nota la borra. Alt + arrastrar copia.
+- Clic en el **teclado lateral**: suena y selecciona todas las notas de ese tono.
+- **Flechas**: ↑↓ semitono (Mayús: octava), ←→ un paso. **Q**: cuantizar. **Supr**: borrar. **Ctrl+C / V / D / A**.
+- **Carril de velocidad**: arrastra sobre las barras (Mayús: varias).
+- **Clip ▾**: cuantización **no destructiva** con fuerza, **swing**, **escala** (la rejilla marca sus notas)
+  y el ajuste de duración a la rejilla.
+- **Funciones MIDI ▾**: cuantizar, humanizar, transponer, velocidad, legato, duración, invertir,
+  repetir notas (Note Repeat), quitar solapamientos, borrar duplicadas y cuantizar a escala.
+- **Automatización**: elige el parámetro y dibuja (clic añade, arrastrar mueve, doble clic borra).
+- **Rueda**: tonos. **Mayús + rueda**: horizontal. **Ctrl + rueda**: zoom. **Alt + rueda**: altura de las notas.
 
 ## Estructura
 
@@ -93,7 +100,9 @@ Source/
 - [x] Fase 2: piano roll
   - Funciones MIDI de Logic (cuantizar, **humanizar**, transponer, velocidad, legato…)
   - Automatización de parámetros al estilo Ableton dentro del piano roll
-- [ ] Pendiente de la fase 2: que la automatización se mueva con el clip (ahora es de la pista)
+- [x] Repaso de la escritura MIDI de Logic (herramientas, última duración/velocidad, etiqueta de ayuda,
+      cuantización no destructiva, swing, escalas, Note Repeat…)
+- [ ] Próximo: «ponernos en serio» (guardar/abrir fiable, exportar a WAV, huecos de uso real)
 - [ ] Fase 3: sampler con time-stretch al estilo Ableton
 - [ ] Fase 4: instrumentos propios
 - [ ] Fase 5: efectos propios

@@ -47,7 +47,9 @@ namespace valley
         // Barra de herramientas
         juce::Label titleLabel;
         juce::ComboBox gridBox;
+        juce::TextButton toolButton;
         juce::TextButton functionsButton { valley::txt ("Funciones MIDI ▾") };
+        juce::TextButton clipButton { valley::txt ("Clip ▾") };
         juce::TextButton automationButton { valley::txt ("Automatización") };
         juce::ComboBox paramBox;
         juce::Array<te::AutomatableParameter::Ptr> automationParams;
@@ -66,6 +68,33 @@ namespace valley
         int lastNotesHeight = 0;
         void centreOn (double note);
 
+        // Herramientas (como en Logic: Esc abre el menú de herramientas)
+        enum class Tool { pointer, pencil, eraser, scissors, glue, velocity, mute, brush };
+        Tool tool = Tool::pointer;
+        void setTool (Tool);
+        void showToolMenu (bool atMouse);
+        static juce::String getToolName (Tool);
+
+        // Como en Logic: la nota nueva usa la duración y la velocidad de la última tocada
+        double lastLength = 0.25;
+        int lastVelocity = 100;
+        void rememberNote (te::MidiNote&);
+
+        // Ajustes del clip (cuantización no destructiva, swing, escala) y de la edición
+        void showClipPanel();
+        bool snapLengthToGrid() const    { return snapLength; }
+        bool snapLength = false;
+        void extendClipToNotes();
+        int getScaleRoot() const;
+        int getScaleIndex() const;
+
+        // Etiqueta de ayuda que se ve al arrastrar (como en Logic)
+        juce::String helpText;
+        juce::Point<int> helpPos;
+        void setHelpForNote (te::MidiNote&, juce::Point<int>);
+        juce::String formatPosition (double absoluteBeat) const;
+        juce::String formatLength (double beats) const;
+
         // Selección (por estado, para que sobreviva a deshacer/rehacer)
         juce::Array<juce::ValueTree> selected;
 
@@ -73,13 +102,15 @@ namespace valley
         std::vector<NoteData> clipboard;
 
         // Arrastre
-        enum class Drag { none, moveNotes, resizeNotes, rubberBand, velocity, autoPoint, keys, ruler };
+        enum class Drag { none, moveNotes, resizeNotes, rubberBand, velocity, autoPoint, keys, ruler,
+                          createNote, erase, velocityTool, brush };
         Drag drag = Drag::none;
-        struct Original { juce::ValueTree state; int pitch; double start, length; };
+        struct Original { juce::ValueTree state; int pitch; double start, length; int velocity; };
         std::vector<Original> originals;
         double dragStartBeat = 0.0;
         int dragStartPitch = 60, lastPreviewPitch = -1, autoPointIndex = -1;
         bool dragCopied = false;
+        double brushLastBeat = -1.0;
         juce::Rectangle<int> rubberBand;
         juce::Array<juce::ValueTree> selectionBeforeRubberBand;
 

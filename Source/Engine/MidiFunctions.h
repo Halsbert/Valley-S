@@ -36,5 +36,31 @@ namespace valley
 
         /** Cambia la duración de todas las notas a un valor fijo (en tiempos). */
         void setLength (const juce::Array<te::MidiNote*>&, double lengthBeats, juce::UndoManager*);
+
+        /** Repite cada nota @p count veces, separadas @p intervalBeats (Note Repeat de Logic). */
+        void repeat (te::MidiList&, const juce::Array<te::MidiNote*>&, int count, double intervalBeats, juce::UndoManager*);
+
+        /** Recorta las notas del mismo tono que se pisan. */
+        void removeOverlaps (const juce::Array<te::MidiNote*>&, juce::UndoManager*);
+
+        /** Borra las notas repetidas (mismo tono y misma posición). */
+        void removeDuplicates (te::MidiList&, const juce::Array<te::MidiNote*>&, juce::UndoManager*);
+
+        /** Parte una nota en dos en la posición dada (tiempos relativos al clip). */
+        void split (te::MidiList&, te::MidiNote&, double atBeat, juce::UndoManager*);
+
+        /** Une las notas del mismo tono en una sola (herramienta pegamento). */
+        void glue (te::MidiList&, const juce::Array<te::MidiNote*>&, juce::UndoManager*);
+
+        //==============================================================================
+        // Escalas
+        struct Scale { const char* name; std::vector<int> steps; };
+        const std::vector<Scale>& getScales();
+
+        /** true si el tono pertenece a la escala (raíz 0..11). */
+        bool isInScale (int pitch, int root, int scaleIndex);
+
+        /** Lleva cada nota al tono más cercano de la escala (Scale Quantize de Logic). */
+        void quantiseToScale (const juce::Array<te::MidiNote*>&, int root, int scaleIndex, juce::UndoManager*);
     }
 }

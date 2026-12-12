@@ -43,6 +43,7 @@ namespace
         double transpose = 12.0;
         double velSet = 100.0, velAdd = 10.0, velScale = 80.0;
         double length = 1.0;
+        double repeatCount = 3.0, repeatSteps = 1.0;
     };
 
     LastValues& lastValues()   { static LastValues v; return v; }
@@ -150,6 +151,15 @@ PianoRoll::PianoRoll (AudioEngine& a)  : audio (a)
     gridBox.onChange = [this] { repaint(); };
     addAndMakeVisible (gridBox);
 
+    toolButton.setTooltip (txt ("Herramienta (Esc o clic derecho en las notas abre el menú, como en Logic)"));
+    toolButton.onClick = [this] { showToolMenu (false); };
+    addAndMakeVisible (toolButton);
+    setTool (Tool::pointer);
+
+    clipButton.setTooltip (txt ("Cuantización y swing del clip (sin cambiar las notas), escala y ajustes de edición"));
+    clipButton.onClick = [this] { showClipPanel(); };
+    addAndMakeVisible (clipButton);
+
     functionsButton.setTooltip (txt ("Cuantizar, humanizar, transponer, velocidad... (sobre las notas seleccionadas, o todas)"));
     functionsButton.onClick = [this] { showFunctionsMenu(); };
     addAndMakeVisible (functionsButton);
@@ -165,7 +175,7 @@ PianoRoll::PianoRoll (AudioEngine& a)  : audio (a)
     paramBox.setEnabled (false);
     addAndMakeVisible (paramBox);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &gridBox, &functionsButton, &automationButton, &paramBox })
+    for (auto* c : std::initializer_list<juce::Component*> { &gridBox, &toolButton, &functionsButton, &clipButton, &automationButton, &paramBox })
     {
         c->setWantsKeyboardFocus (false);
         c->setMouseClickGrabsKeyboardFocus (false);
@@ -376,8 +386,18 @@ double PianoRoll::getContentStart() const
 juce::Rectangle<float> PianoRoll::getNoteBounds (te::MidiNote& n) const
 {
     auto cs = getContentStart();
-    auto x1 = beatToX (cs + n.getStartBeat().inBeats());
-    auto x2 = beatToX (cs + n.getEndBeat().inBeats());
+    auto start = n.getStartBeat().inBeats();
+    auto end = n.getEndBeat().inBeats();
+
+    // Con la cuantización del clip activada, las notas se ven donde suenan (como en Logic)
+    if (auto* clip = getClip(); clip != nullptr && clip->getQuantisation().isEnabled() && drag == Drag::none)
+    {
+        start = n.getQuantisedStartBeat (*clip).inBeats();
+        end = n.getQuantisedEndBeat (*clip).inBeats();
+    }
+
+    auto x1 = beatToX (cs + start);
+    auto x2 = beatToX (cs + end);
     return { x1, pitchToY (n.getNoteNumber()), juce::jmax (3.0f, x2 - x1), rowHeight };
 }
 
@@ -428,14 +448,18 @@ void PianoRoll::resized()
     lastNotesHeight = h;
 
     auto r = getLocalBounds().removeFromTop (toolbarHeight).reduced (6, 4);
-    titleLabel.setBounds (r.removeFromLeft (juce::jmin (220, r.getWidth() / 4)));
-    gridBox.setBounds (r.removeFromLeft (170));
-    r.removeFromLeft (8);
-    functionsButton.setBounds (r.removeFromLeft (140));
-    r.removeFromLeft (16);
-    automationButton.setBounds (r.removeFromLeft (120));
+    titleLabel.setBounds (r.removeFromLeft (juce::jmin (170, r.getWidth() / 6)));
+    toolButton.setBounds (r.removeFromLeft (130));
     r.removeFromLeft (6);
-    paramBox.setBounds (r.removeFromLeft (200));
+    gridBox.setBounds (r.removeFromLeft (160));
+    r.removeFromLeft (6);
+    functionsButton.setBounds (r.removeFromLeft (136));
+    r.removeFromLeft (6);
+    clipButton.setBounds (r.removeFromLeft (70));
+    r.removeFromLeft (14);
+    automationButton.setBounds (r.removeFromLeft (116));
+    r.removeFromLeft (6);
+    paramBox.setBounds (r.removeFromLeft (juce::jmin (220, r.getWidth())));
 }
 
 //==============================================================================
@@ -475,6 +499,32 @@ void PianoRoll::paint (juce::Graphics& g)
         g.drawLine (lastPlayheadX, (float) toolbarHeight, lastPlayheadX, (float) getHeight(), 1.5f);
     }
 
+    // Etiqueta de ayuda (nota, posición, duración, velocidad)
+    if (helpText.isNotEmpty())
+    {
+        auto font = juce::FontOptions (12.0f);
+        auto lines = juce::StringArray::fromLines (helpText);
+        int w = 0;
+
+        for (auto& l : lines)
+            w = juce::jmax (w, juce::GlyphArrangement::getStringWidthInt (juce::Font (font), l));
+
+        auto box = juce::Rectangle<int> (helpPos.x + 14, helpPos.y + 14, w + 14, lines.size() * 15 + 8);
+
+        if (box.getRight() > getWidth())    box.setX (helpPos.x - box.getWidth() - 8);
+        if (box.getBottom() > getHeight())  box.setY (helpPos.y - box.getHeight() - 8);
+
+        g.setColour (Colours::panel.withAlpha (0.95f));
+        g.fillRoundedRectangle (box.toFloat(), 4.0f);
+        g.setColour (Colours::accent);
+        g.drawRoundedRectangle (box.toFloat(), 4.0f, 1.0f);
+        g.setColour (Colours::text);
+        g.setFont (font);
+
+        for (int i = 0; i < lines.size(); ++i)
+            g.drawText (lines[i], box.getX() + 7, box.getY() + 4 + i * 15, w + 4, 15, juce::Justification::centredLeft);
+    }
+
     // Recuadro de selección
     if (drag == Drag::rubberBand)
     {
@@ -500,7 +550,20 @@ void PianoRoll::paintGrid (juce::Graphics& g)
         if (y > area.getBottom() || y + rowHeight < area.getY())
             continue;
 
-        g.setColour (isBlackKey (p) ? Colours::background.darker (0.25f) : Colours::background.brighter (0.03f));
+        auto rowColour = isBlackKey (p) ? Colours::background.darker (0.25f) : Colours::background.brighter (0.03f);
+
+        // Con escala elegida: las notas de la escala más claras y la tónica marcada
+        if (getScaleRoot() >= 0)
+        {
+            if (! MidiFunctions::isInScale (p, getScaleRoot(), getScaleIndex()))
+                rowColour = Colours::background.darker (0.45f);
+            else if ((p - getScaleRoot()) % 12 == 0)
+                rowColour = Colours::background.brighter (0.07f).interpolatedWith (Colours::accent, 0.14f);
+            else
+                rowColour = Colours::background.brighter (0.07f);
+        }
+
+        g.setColour (rowColour);
         g.fillRect ((float) area.getX(), y, (float) area.getWidth(), rowHeight);
 
         if (p % 12 == 0)
@@ -557,6 +620,9 @@ void PianoRoll::paintNotes (juce::Graphics& g)
         bool sel = isSelected (*n);
         auto vel = n->getVelocity() / 127.0f;
         auto c = sel ? Colours::accent : Colours::accentAlt.withMultipliedBrightness (0.55f + 0.55f * vel);
+
+        if (n->isMute())
+            c = Colours::textDim.withAlpha (sel ? 0.8f : 0.4f);   // nota silenciada
 
         g.setColour (c);
         g.fillRoundedRectangle (b, 2.0f);
@@ -859,14 +925,63 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
 
     drag = Drag::none;
     dragCopied = false;
+    helpText = {};
     auto pos = e.getPosition();
     auto beat = xToBeat ((float) e.x);
     auto& tempo = audio.getEdit().tempoSequence;
+    bool allowSnap = ! e.mods.isCtrlDown();
+
+    if (e.mods.isPopupMenu() && getNotesArea().contains (pos))
+    {
+        showToolMenu (true);
+        return;
+    }
+
+    auto startMoveOrResize = [&] (te::MidiNote& n, bool allowResize)
+    {
+        auto b = getNoteBounds (n);
+        drag = (allowResize && e.x >= b.getRight() - 5.0f && b.getWidth() > 10.0f) ? Drag::resizeNotes : Drag::moveNotes;
+        dragStartBeat = beat;
+        dragStartPitch = n.getNoteNumber();
+        originals.clear();
+
+        for (auto* sn : getSelectedNotes())
+            originals.push_back ({ sn->state, sn->getNoteNumber(), sn->getStartBeat().inBeats(), sn->getLengthBeats().inBeats(), sn->getVelocity() });
+
+        beginTransaction (drag == Drag::resizeNotes ? txt ("Cambiar duración de notas") : txt ("Mover notas"));
+        previewNote (n.getNoteNumber(), n.getVelocity());
+        setHelpForNote (n, pos);
+    };
+
+    auto selectClicked = [&] (te::MidiNote& n)
+    {
+        if (e.mods.isShiftDown())
+        {
+            if (isSelected (n))  selected.removeFirstMatchingValue (n.state);
+            else                 selected.add (n.state);
+        }
+        else if (! isSelected (n))
+        {
+            selected.clear();
+            selected.add (n.state);
+        }
+
+        rememberNote (n);
+    };
 
     if (getKeysArea().contains (pos))
     {
+        // Clic en el teclado lateral: suena y selecciona todas las notas de ese tono
         drag = Drag::keys;
-        previewNote (yToPitch ((float) e.y));
+        auto pitch = yToPitch ((float) e.y);
+        previewNote (pitch);
+
+        if (! e.mods.isShiftDown())
+            selected.clear();
+
+        for (auto* n : list->getNotes())
+            if (n->getNoteNumber() == pitch)
+                selected.addIfNotAlreadyThere (n->state);
     }
     else if (getRulerArea().contains (pos))
     {
@@ -875,40 +990,143 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
     }
     else if (getNotesArea().contains (pos))
     {
-        if (auto* n = noteAt (pos))
+        auto* n = noteAt (pos);
+
+        switch (tool)
         {
-            if (e.mods.isShiftDown())
+            case Tool::pointer:
+            case Tool::pencil:
             {
-                if (isSelected (*n))  selected.removeFirstMatchingValue (n->state);
-                else                  selected.add (n->state);
+                if (n != nullptr)
+                {
+                    selectClicked (*n);
+                    startMoveOrResize (*n, true);
+                }
+                else if (tool == Tool::pencil)
+                {
+                    // Lápiz: crea la nota y, sin soltar, se arrastra para darle duración
+                    auto start = std::floor (beat / getGrid()) * getGrid() - getContentStart();
+
+                    if (! allowSnap)
+                        start = beat - getContentStart();
+
+                    if (start >= 0.0)
+                    {
+                        beginTransaction (txt ("Crear nota"));
+                        auto pitch = yToPitch ((float) e.y);
+
+                        if (auto* created = list->addNote (pitch, te::BeatPosition::fromBeats (start),
+                                                           te::BeatDuration::fromBeats (lastLength), lastVelocity, 0, um()))
+                        {
+                            selected.clear();
+                            selected.add (created->state);
+                            originals.clear();
+                            originals.push_back ({ created->state, pitch, start, lastLength, lastVelocity });
+                            drag = Drag::createNote;
+                            dragStartBeat = start + getContentStart();
+                            previewNote (pitch, lastVelocity);
+                            setHelpForNote (*created, pos);
+                        }
+                    }
+                }
+                else
+                {
+                    selectionBeforeRubberBand = e.mods.isShiftDown() ? selected : juce::Array<juce::ValueTree>();
+
+                    if (! e.mods.isShiftDown())
+                        selected.clear();
+
+                    drag = Drag::rubberBand;
+                    rubberBand = { pos, pos };
+                }
+                break;
             }
-            else if (! isSelected (*n))
-            {
-                selected.clear();
-                selected.add (n->state);
-            }
 
-            auto b = getNoteBounds (*n);
-            drag = (e.x >= b.getRight() - 5.0f && b.getWidth() > 10.0f) ? Drag::resizeNotes : Drag::moveNotes;
-            dragStartBeat = beat;
-            dragStartPitch = n->getNoteNumber();
-            originals.clear();
+            case Tool::eraser:
+                beginTransaction (txt ("Borrar notas"));
+                drag = Drag::erase;
+                mouseDrag (e);
+                break;
 
-            for (auto* sn : getSelectedNotes())
-                originals.push_back ({ sn->state, sn->getNoteNumber(), sn->getStartBeat().inBeats(), sn->getLengthBeats().inBeats() });
+            case Tool::scissors:
+                if (n != nullptr)
+                {
+                    // Tijeras: corta en el punto de la rejilla más cercano (Ctrl: libre).
+                    // Si la nota está seleccionada, corta todas las seleccionadas en ese punto.
+                    auto at = snap (beat, allowSnap) - getContentStart();
+                    auto targets = isSelected (*n) ? getSelectedNotes() : juce::Array<te::MidiNote*> { n };
+                    beginTransaction (txt ("Cortar notas"));
 
-            beginTransaction (drag == Drag::resizeNotes ? txt ("Cambiar duración de notas") : txt ("Mover notas"));
-            previewNote (n->getNoteNumber(), n->getVelocity());
-        }
-        else
-        {
-            selectionBeforeRubberBand = e.mods.isShiftDown() ? selected : juce::Array<juce::ValueTree>();
+                    for (auto* t : targets)
+                        MidiFunctions::split (*list, *t, at, um());
+                }
+                break;
 
-            if (! e.mods.isShiftDown())
-                selected.clear();
+            case Tool::glue:
+                if (n != nullptr)
+                {
+                    // Pegamento: une las seleccionadas del mismo tono; si no hay selección,
+                    // une la nota con la siguiente del mismo tono
+                    juce::Array<te::MidiNote*> targets;
 
-            drag = Drag::rubberBand;
-            rubberBand = { pos, pos };
+                    if (isSelected (*n) && getSelectedNotes().size() > 1)
+                    {
+                        targets = getSelectedNotes();
+                    }
+                    else
+                    {
+                        targets.add (n);
+                        te::MidiNote* next = nullptr;
+
+                        for (auto* o : list->getNotes())
+                            if (o != n && o->getNoteNumber() == n->getNoteNumber() && o->getStartBeat() >= n->getStartBeat()
+                                 && (next == nullptr || o->getStartBeat() < next->getStartBeat()))
+                                next = o;
+
+                        if (next != nullptr)
+                            targets.add (next);
+                    }
+
+                    beginTransaction (txt ("Unir notas"));
+                    MidiFunctions::glue (*list, targets, um());
+                    selected.clear();
+                }
+                break;
+
+            case Tool::velocity:
+                if (n != nullptr)
+                {
+                    selectClicked (*n);
+                    originals.clear();
+
+                    for (auto* sn : getSelectedNotes())
+                        originals.push_back ({ sn->state, sn->getNoteNumber(), sn->getStartBeat().inBeats(), sn->getLengthBeats().inBeats(), sn->getVelocity() });
+
+                    beginTransaction (txt ("Cambiar velocidad"));
+                    drag = Drag::velocityTool;
+                    previewNote (n->getNoteNumber(), n->getVelocity());
+                    setHelpForNote (*n, pos);
+                }
+                break;
+
+            case Tool::mute:
+                if (n != nullptr)
+                {
+                    auto targets = isSelected (*n) ? getSelectedNotes() : juce::Array<te::MidiNote*> { n };
+                    bool mute = ! n->isMute();
+                    beginTransaction (mute ? txt ("Silenciar notas") : txt ("Activar notas"));
+
+                    for (auto* t : targets)
+                        t->setMute (mute, um());
+                }
+                break;
+
+            case Tool::brush:
+                beginTransaction (txt ("Pintar notas"));
+                brushLastBeat = -1.0;
+                drag = Drag::brush;
+                mouseDrag (e);
+                break;
         }
     }
     else if (getVelocityArea().contains (pos))
@@ -926,7 +1144,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
 
             if (autoPointIndex < 0)
             {
-                auto t = tempo.toTime (te::BeatPosition::fromBeats (snap (beat, ! e.mods.isCtrlDown())));
+                auto t = tempo.toTime (te::BeatPosition::fromBeats (snap (beat, allowSnap)));
                 autoPointIndex = p->getCurve().addPoint (t, yToAutomationValue (*p, (float) e.y), 0.0f, um());
             }
 
@@ -947,6 +1165,7 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
     auto beat = xToBeat ((float) e.x);
     bool allowSnap = ! e.mods.isCtrlDown();
     auto& tempo = audio.getEdit().tempoSequence;
+    auto pos = e.getPosition();
 
     switch (drag)
     {
@@ -971,18 +1190,16 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 
                 for (auto& o : originals)
                 {
-                    if (auto* n = noteForState (o.state))
+                    if (auto* copy = list->addNote (o.pitch, te::BeatPosition::fromBeats (o.start),
+                                                    te::BeatDuration::fromBeats (o.length), o.velocity, 0, um()))
                     {
-                        if (auto* copy = list->addNote (o.pitch, te::BeatPosition::fromBeats (o.start),
-                                                        te::BeatDuration::fromBeats (o.length), n->getVelocity(), n->getColour(), um()))
-                        {
-                            o.state = copy->state;
-                            selected.add (copy->state);
-                        }
+                        o.state = copy->state;
+                        selected.add (copy->state);
                     }
                 }
             }
 
+            // La posición se ajusta a la rejilla (Ctrl: libre)
             auto delta = snap (beat - dragStartBeat, allowSnap);
             auto dp = yToPitch ((float) e.y) - dragStartPitch;
 
@@ -1002,17 +1219,114 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
             }
 
             previewNote (dragStartPitch + dp);
+
+            if (! originals.empty())
+                if (auto* n = noteForState (originals.front().state))
+                    setHelpForNote (*n, pos);
             break;
         }
 
         case Drag::resizeNotes:
         {
-            auto delta = snap (beat - dragStartBeat, allowSnap);
-            auto minLen = allowSnap ? getGrid() : 1.0 / 64.0;
+            // La duración es libre (como pediste); opcionalmente se ajusta a la rejilla
+            bool snapIt = snapLengthToGrid() != e.mods.isCtrlDown();
+            auto raw = beat - dragStartBeat;
+            auto delta = snapIt ? snap (raw) : raw;
+            auto minLen = snapIt ? getGrid() : 1.0 / 64.0;
 
             for (auto& o : originals)
                 if (auto* n = noteForState (o.state))
                     n->setStartAndLength (n->getStartBeat(), te::BeatDuration::fromBeats (juce::jmax (minLen, o.length + delta)), um());
+
+            if (! originals.empty())
+            {
+                if (auto* n = noteForState (originals.front().state))
+                {
+                    lastLength = n->getLengthBeats().inBeats();
+                    setHelpForNote (*n, pos);
+                }
+            }
+            break;
+        }
+
+        case Drag::createNote:
+        {
+            if (e.getDistanceFromDragStart() < 3 || originals.empty())
+                break;
+
+            bool snapIt = snapLengthToGrid() != e.mods.isCtrlDown();
+            auto length = beat - dragStartBeat;
+
+            if (snapIt)
+                length = std::ceil (length / getGrid() - 1.0e-6) * getGrid();
+
+            length = juce::jmax (snapIt ? getGrid() : 1.0 / 64.0, length);
+
+            if (auto* n = noteForState (originals.front().state))
+            {
+                n->setStartAndLength (n->getStartBeat(), te::BeatDuration::fromBeats (length), um());
+                lastLength = length;
+                setHelpForNote (*n, pos);
+            }
+            break;
+        }
+
+        case Drag::erase:
+            if (auto* n = noteAt (pos))
+            {
+                selected.removeFirstMatchingValue (n->state);
+                list->removeNote (*n, um());
+            }
+            break;
+
+        case Drag::brush:
+        {
+            // Pincel: pinta una nota en cada paso de rejilla por el que pasa el ratón
+            auto grid = getGrid();
+            auto stepBeat = std::floor (beat / grid) * grid;
+
+            if (std::abs (stepBeat - brushLastBeat) < 1.0e-6)
+                break;
+
+            brushLastBeat = stepBeat;
+            auto start = stepBeat - getContentStart();
+            auto pitch = yToPitch ((float) e.y);
+
+            if (start < 0.0)
+                break;
+
+            bool exists = false;
+
+            for (auto* n : list->getNotes())
+                if (n->getNoteNumber() == pitch && std::abs (n->getStartBeat().inBeats() - start) < 1.0e-6)
+                    exists = true;
+
+            if (! exists)
+                if (auto* n = list->addNote (pitch, te::BeatPosition::fromBeats (start),
+                                             te::BeatDuration::fromBeats (juce::jmin (lastLength, grid)), lastVelocity, 0, um()))
+                    selected.add (n->state);
+
+            previewNote (pitch, lastVelocity);
+            break;
+        }
+
+        case Drag::velocityTool:
+        {
+            // Herramienta velocidad: arrastrar arriba/abajo sobre la nota
+            auto delta = juce::roundToInt ((e.getMouseDownY() - e.y) / 2.0f);
+
+            for (auto& o : originals)
+                if (auto* n = noteForState (o.state))
+                    n->setVelocity (juce::jlimit (1, 127, o.velocity + delta), um());
+
+            if (! originals.empty())
+            {
+                if (auto* n = noteForState (originals.front().state))
+                {
+                    lastVelocity = n->getVelocity();
+                    setHelpForNote (*n, pos);
+                }
+            }
             break;
         }
 
@@ -1029,7 +1343,7 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 
         case Drag::velocity:
         {
-            // Dibujar: cambia la velocidad de las notas por las que pasa el ratón
+            // Carril de velocidad: cambia la de las notas por las que pasa el ratón
             // (si hay selección, solo de las seleccionadas)
             auto inner = getVelocityArea().reduced (0, 6);
             auto vel = juce::jlimit (1, 127, juce::roundToInt ((inner.getBottom() - e.y) * 127.0f / (float) juce::jmax (1, inner.getHeight())));
@@ -1043,7 +1357,12 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
                 bool inRange = std::abs (x - (float) e.x) <= 4.0f || (e.mods.isShiftDown() && x >= x0 && x <= x1);
 
                 if (inRange && (sel.isEmpty() || sel.contains (n)))
+                {
                     n->setVelocity (vel, um());
+                    lastVelocity = vel;
+                    helpText = txt ("Velocidad: ") + juce::String (vel);
+                    helpPos = pos;
+                }
             }
             break;
         }
@@ -1069,8 +1388,17 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 
 void PianoRoll::mouseUp (const juce::MouseEvent&)
 {
+    // La última nota editada marca la duración y la velocidad de las siguientes
+    if ((drag == Drag::createNote || drag == Drag::resizeNotes) && ! originals.empty())
+        if (auto* n = noteForState (originals.front().state))
+            rememberNote (*n);
+
+    if (drag == Drag::createNote || drag == Drag::resizeNotes || drag == Drag::moveNotes || drag == Drag::brush)
+        extendClipToNotes();
+
     stopPreview();
     drag = Drag::none;
+    helpText = {};
     originals.clear();
     repaint();
 }
@@ -1081,7 +1409,22 @@ void PianoRoll::mouseMove (const juce::MouseEvent& e)
 
     if (getNotesArea().contains (pos))
     {
-        if (auto* n = noteAt (pos))
+        auto* n = noteAt (pos);
+
+        switch (tool)
+        {
+            case Tool::pencil:    setMouseCursor (n != nullptr ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::CrosshairCursor); return;
+            case Tool::eraser:    setMouseCursor (juce::MouseCursor::CrosshairCursor); return;
+            case Tool::scissors:  setMouseCursor (juce::MouseCursor::IBeamCursor); return;
+            case Tool::glue:
+            case Tool::mute:      setMouseCursor (juce::MouseCursor::PointingHandCursor); return;
+            case Tool::velocity:  setMouseCursor (juce::MouseCursor::UpDownResizeCursor); return;
+            case Tool::brush:     setMouseCursor (juce::MouseCursor::CrosshairCursor); return;
+            case Tool::pointer:
+            default: break;
+        }
+
+        if (n != nullptr)
         {
             auto b = getNoteBounds (*n);
             setMouseCursor (e.x >= b.getRight() - 5.0f && b.getWidth() > 10.0f ? juce::MouseCursor::LeftRightResizeCursor
@@ -1106,7 +1449,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
     if (list == nullptr)
         return;
 
-    if (getNotesArea().contains (pos))
+    if (getNotesArea().contains (pos) && tool == Tool::pointer)
     {
         if (auto* n = noteAt (pos))
         {
@@ -1117,7 +1460,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
         }
         else
         {
-            // Doble clic en vacío: nota nueva del tamaño de la rejilla
+            // Doble clic en vacío: nota nueva con la duración y velocidad de la última
             auto grid = getGrid();
             auto start = std::floor (xToBeat ((float) e.x) / grid) * grid - getContentStart();
 
@@ -1126,21 +1469,13 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
                 beginTransaction (txt ("Crear nota"));
                 auto pitch = yToPitch ((float) e.y);
 
-                if (auto* n = list->addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (grid), 100, 0, um()))
+                if (auto* n = list->addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (lastLength),
+                                             lastVelocity, 0, um()))
                 {
                     selected.clear();
                     selected.add (n->state);
-                    previewNote (pitch);
+                    previewNote (pitch, lastVelocity);
                     juce::Timer::callAfterDelay (250, [this] { stopPreview(); });
-                }
-
-                // Si la nota sale del clip, el clip se alarga
-                if (auto* clip = getClip())
-                {
-                    auto end = getContentStart() + start + grid;
-
-                    if (end > clip->getEndBeat().inBeats())
-                        clip->setEnd (audio.getEdit().tempoSequence.toTime (te::BeatPosition::fromBeats (end)), true);
                 }
             }
         }
@@ -1315,7 +1650,7 @@ bool PianoRoll::handleKey (const juce::KeyPress& key)
     auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
 
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)   { deleteSelected(); return true; }
-    if (key == juce::KeyPress::escapeKey)   { selected.clear(); repaint(); return true; }
+    if (key == juce::KeyPress::escapeKey)   { showToolMenu (true); return true; }
 
     if (key.isKeyCode (juce::KeyPress::upKey))     { moveSelected (0.0, shift ? 12 : 1); return true; }
     if (key.isKeyCode (juce::KeyPress::downKey))   { moveSelected (0.0, shift ? -12 : -1); return true; }
@@ -1391,6 +1726,15 @@ void PianoRoll::showFunctionsMenu()
 
     m.addItem (9, txt ("Invertir en el tiempo"));
     m.addSeparator();
+
+    juce::PopupMenu notesMenu;
+    notesMenu.addItem (11, txt ("Repetir notas (Note Repeat)…"));
+    notesMenu.addItem (12, txt ("Quitar solapamientos"));
+    notesMenu.addItem (13, txt ("Borrar notas duplicadas"));
+    m.addSubMenu (txt ("Notas"), notesMenu);
+
+    m.addItem (14, txt ("Cuantizar a la escala del clip"), getScaleRoot() >= 0);
+    m.addSeparator();
     m.addItem (10, txt ("Seleccionar todo\tCtrl+A"));
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (functionsButton), [this] (int r)
@@ -1401,6 +1745,16 @@ void PianoRoll::showFunctionsMenu()
             applyFunction (txt ("Invertir"), [this] (auto& notes) { MidiFunctions::reverse (notes, um()); });
         else if (r == 10)
             handleKey (juce::KeyPress ('A', juce::ModifierKeys::commandModifier, 0));
+        else if (r == 12)
+            applyFunction (txt ("Quitar solapamientos"), [this] (auto& notes) { MidiFunctions::removeOverlaps (notes, um()); });
+        else if (r == 13)
+            applyFunction (txt ("Borrar duplicadas"), [this] (auto& notes) { MidiFunctions::removeDuplicates (*getList(), notes, um()); });
+        else if (r == 14)
+        {
+            auto root = getScaleRoot(), scale = getScaleIndex();
+            applyFunction (txt ("Cuantizar a escala"), [this, root, scale] (auto& notes)
+                           { MidiFunctions::quantiseToScale (notes, root, scale, um()); });
+        }
         else if (r > 0)
             showFunctionPanel (r);
     });
@@ -1489,6 +1843,24 @@ void PianoRoll::showFunctionPanel (int id)
                 });
             break;
 
+        case 11:
+        {
+            auto grid = getGrid();
+            panel = std::make_unique<FunctionPanel> (txt ("Repetir notas"),
+                std::vector<P> { { txt ("Repeticiones"), 1.0, 32.0, lv.repeatCount, 1.0, "" },
+                                 { txt ("Cada (pasos)"), 1.0, 32.0, lv.repeatSteps, 1.0, txt (" de rejilla") } },
+                juce::String(), false,
+                [this, grid] (std::vector<double> v, bool)
+                {
+                    lastValues().repeatCount = v[0];
+                    lastValues().repeatSteps = v[1];
+                    applyFunction (txt ("Repetir notas"), [this, v, grid] (auto& notes)
+                                   { MidiFunctions::repeat (*getList(), notes, (int) v[0], v[1] * grid, um()); });
+                    extendClipToNotes();
+                });
+            break;
+        }
+
         case 8:
             panel = std::make_unique<FunctionPanel> (txt ("Fijar duración"),
                 std::vector<P> { { txt ("Duración"), 0.0625, 8.0, lv.length, 0.0625, txt (" tiempos") } }, juce::String(), false,
@@ -1504,6 +1876,310 @@ void PianoRoll::showFunctionPanel (int id)
     }
 
     juce::CallOutBox::launchAsynchronously (std::move (panel), functionsButton.getScreenBounds(), nullptr);
+}
+
+//==============================================================================
+juce::String PianoRoll::getToolName (Tool t)
+{
+    switch (t)
+    {
+        case Tool::pointer:  return txt ("Puntero");
+        case Tool::pencil:   return txt ("Lápiz");
+        case Tool::eraser:   return txt ("Goma");
+        case Tool::scissors: return txt ("Tijeras");
+        case Tool::glue:     return txt ("Pegamento");
+        case Tool::velocity: return txt ("Velocidad");
+        case Tool::mute:     return txt ("Silenciar");
+        case Tool::brush:    return txt ("Pincel");
+    }
+
+    return {};
+}
+
+void PianoRoll::setTool (Tool t)
+{
+    tool = t;
+    toolButton.setButtonText (getToolName (t) + txt (" ▾"));
+    repaint();
+}
+
+void PianoRoll::showToolMenu (bool atMouse)
+{
+    const Tool tools[] = { Tool::pointer, Tool::pencil, Tool::eraser, Tool::scissors,
+                           Tool::glue, Tool::velocity, Tool::mute, Tool::brush };
+    const char* hints[] = { "seleccionar, mover, alargar", "clic crea, arrastra para la duración", "borrar notas",
+                            "cortar notas en dos", "unir notas del mismo tono", "arrastrar arriba/abajo",
+                            "silenciar notas sin borrarlas", "pintar notas en la rejilla" };
+
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Herramienta"));
+
+    for (int i = 0; i < 8; ++i)
+        m.addItem (i + 1, getToolName (tools[i]) + "   (" + txt (hints[i]) + ")", true, tool == tools[i]);
+
+    auto options = juce::PopupMenu::Options();
+    options = atMouse ? options.withMousePosition() : options.withTargetComponent (toolButton);
+
+    m.showMenuAsync (options, [this, tools] (int r)
+    {
+        if (r > 0)
+            setTool (tools[r - 1]);
+    });
+}
+
+void PianoRoll::rememberNote (te::MidiNote& n)
+{
+    lastLength = n.getLengthBeats().inBeats();
+    lastVelocity = n.getVelocity();
+}
+
+void PianoRoll::extendClipToNotes()
+{
+    auto* clip = getClip();
+
+    if (clip == nullptr)
+        return;
+
+    double end = 0.0;
+
+    for (auto* n : clip->getSequence().getNotes())
+        end = juce::jmax (end, getContentStart() + n->getEndBeat().inBeats());
+
+    // Si alguna nota sale del clip, el clip se alarga hasta el siguiente compás
+    if (end > clip->getEndBeat().inBeats() + 1.0e-6)
+    {
+        int bpb = 4;
+
+        if (auto* ts = audio.getEdit().tempoSequence.getTimeSig (0))
+            bpb = juce::jmax (1, ts->numerator.get());
+
+        auto newEnd = std::ceil (end / bpb) * bpb;
+        clip->setEnd (audio.getEdit().tempoSequence.toTime (te::BeatPosition::fromBeats (newEnd)), true);
+    }
+}
+
+int PianoRoll::getScaleRoot() const
+{
+    if (auto* clip = getClip())
+        return (int) clip->state.getProperty ("valleyScaleRoot", -1);
+
+    return -1;
+}
+
+int PianoRoll::getScaleIndex() const
+{
+    if (auto* clip = getClip())
+        return (int) clip->state.getProperty ("valleyScaleIndex", 0);
+
+    return 0;
+}
+
+juce::String PianoRoll::formatPosition (double beat) const
+{
+    // Como Logic: compás tiempo semicorchea tick (240 ticks por semicorchea)
+    int bpb = 4;
+
+    if (auto* ts = audio.getEdit().tempoSequence.getTimeSig (0))
+        bpb = juce::jmax (1, ts->numerator.get());
+
+    auto totalTicks = juce::roundToInt (beat * MidiFunctions::ticksPerBeat);
+    auto bar = totalTicks / (bpb * 960);
+    auto rest = totalTicks % (bpb * 960);
+    return juce::String (bar + 1) + " " + juce::String (rest / 960 + 1) + " " + juce::String ((rest % 960) / 240 + 1)
+           + " " + juce::String (rest % 240 + 1);
+}
+
+juce::String PianoRoll::formatLength (double beats) const
+{
+    int bpb = 4;
+
+    if (auto* ts = audio.getEdit().tempoSequence.getTimeSig (0))
+        bpb = juce::jmax (1, ts->numerator.get());
+
+    auto totalTicks = juce::roundToInt (beats * MidiFunctions::ticksPerBeat);
+    auto bars = totalTicks / (bpb * 960);
+    auto rest = totalTicks % (bpb * 960);
+    return juce::String (bars) + " " + juce::String (rest / 960) + " " + juce::String ((rest % 960) / 240) + " " + juce::String (rest % 240);
+}
+
+void PianoRoll::setHelpForNote (te::MidiNote& n, juce::Point<int> pos)
+{
+    helpText = txt ("Nota: ") + juce::MidiMessage::getMidiNoteName (n.getNoteNumber(), true, true, 4)
+             + txt ("\nPosición: ") + formatPosition (getContentStart() + n.getStartBeat().inBeats())
+             + txt ("\nDuración: ") + formatLength (n.getLengthBeats().inBeats())
+             + txt ("\nVelocidad: ") + juce::String (n.getVelocity());
+    helpPos = pos;
+}
+
+//==============================================================================
+namespace
+{
+    /** Panel «Clip ▾»: cuantización no destructiva, swing, escala y ajustes de edición. */
+    class ClipPanel  : public juce::Component
+    {
+    public:
+        ClipPanel (te::MidiClip& c, te::Engine& engine, bool snapLengthNow, std::function<void (bool)> onSnapLength, std::function<void()> onChange)
+            : clip (&c), changed (std::move (onChange)), snapChanged (std::move (onSnapLength))
+        {
+            auto addLabel = [this] (juce::Label& l, const char* text)
+            {
+                l.setText (txt (text), juce::dontSendNotification);
+                l.setColour (juce::Label::textColourId, Colours::textDim);
+                addAndMakeVisible (l);
+            };
+
+            title.setText (txt ("Ajustes del clip"), juce::dontSendNotification);
+            title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            addAndMakeVisible (title);
+
+            // Cuantización no destructiva (como en el inspector de región de Logic)
+            addLabel (quantLabel, "Cuantizar (sin cambiar las notas)");
+            const char* qNames[] = { "Desactivada", "Negras (1/4)", "Corcheas (1/8)", "Tresillos de corchea", "Semicorcheas (1/16)", "Fusas (1/32)" };
+            const char* qTypes[] = { "(none)", "1 beat", "1/2 beat", "1/3 beat", "1/4 beat", "1/8 beat" };
+
+            for (int i = 0; i < 6; ++i)
+            {
+                quantBox.addItem (txt (qNames[i]), i + 1);
+                types.add (qTypes[i]);
+            }
+
+            auto current = clip->getQuantisation().getType (false);
+            quantBox.setSelectedId (juce::jmax (1, types.indexOf (current) + 1), juce::dontSendNotification);
+            quantBox.onChange = [this] { apply(); };
+            addAndMakeVisible (quantBox);
+
+            addLabel (strengthLabel, "Fuerza");
+            strength.setRange (0.0, 100.0, 1.0);
+            strength.setTextValueSuffix (" %");
+            strength.setValue (clip->getQuantisation().getProportion() * 100.0, juce::dontSendNotification);
+            strength.onValueChange = [this] { apply(); };
+            addAndMakeVisible (strength);
+
+            // Swing (plantillas de groove de Tracktion)
+            addLabel (swingLabel, "Swing");
+            swingBox.addItem (txt ("Sin swing"), 1);
+            auto grooves = engine.getGrooveTemplateManager().getTemplateNames();
+
+            for (auto& name : { juce::String ("Basic 8th Swing"), juce::String ("Basic 16th Swing") })
+                if (grooves.contains (name))
+                    grooveNames.add (name);
+
+            for (int i = 0; i < grooveNames.size(); ++i)
+                swingBox.addItem (grooveNames[i].contains ("8th") ? txt ("Swing de corcheas") : txt ("Swing de semicorcheas"), i + 2);
+
+            swingBox.setSelectedId (juce::jmax (1, grooveNames.indexOf (clip->getGrooveTemplate()) + 2), juce::dontSendNotification);
+            swingBox.onChange = [this] { apply(); };
+            addAndMakeVisible (swingBox);
+
+            swingAmount.setRange (0.0, 100.0, 1.0);
+            swingAmount.setTextValueSuffix (" %");
+            swingAmount.setValue (clip->getGrooveStrength() * 100.0, juce::dontSendNotification);
+            swingAmount.onValueChange = [this] { apply(); };
+            addAndMakeVisible (swingAmount);
+
+            // Escala
+            addLabel (scaleLabel, "Escala");
+            rootBox.addItem (txt ("Ninguna"), 1);
+            const char* roots[] = { "Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si" };
+
+            for (int i = 0; i < 12; ++i)
+                rootBox.addItem (txt (roots[i]), i + 2);
+
+            rootBox.setSelectedId ((int) clip->state.getProperty ("valleyScaleRoot", -1) + 2, juce::dontSendNotification);
+            rootBox.onChange = [this] { apply(); };
+            addAndMakeVisible (rootBox);
+
+            auto& scales = MidiFunctions::getScales();
+
+            for (int i = 0; i < (int) scales.size(); ++i)
+                scaleBox.addItem (txt (scales[(size_t) i].name), i + 1);
+
+            scaleBox.setSelectedId ((int) clip->state.getProperty ("valleyScaleIndex", 0) + 1, juce::dontSendNotification);
+            scaleBox.onChange = [this] { apply(); };
+            addAndMakeVisible (scaleBox);
+
+            // Edición
+            snapLength.setButtonText (txt ("Ajustar la duración de las notas a la rejilla"));
+            snapLength.setToggleState (snapLengthNow, juce::dontSendNotification);
+            snapLength.onClick = [this] { if (snapChanged) snapChanged (snapLength.getToggleState()); };
+            addAndMakeVisible (snapLength);
+
+            setSize (380, 252);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            title.setBounds (r.removeFromTop (24));
+            r.removeFromTop (6);
+            quantLabel.setBounds (r.removeFromTop (20));
+            quantBox.setBounds (r.removeFromTop (26));
+            r.removeFromTop (4);
+            auto row = r.removeFromTop (24);
+            strengthLabel.setBounds (row.removeFromLeft (70));
+            strength.setBounds (row);
+            r.removeFromTop (10);
+            row = r.removeFromTop (26);
+            swingLabel.setBounds (row.removeFromLeft (70));
+            swingBox.setBounds (row.removeFromLeft (180));
+            row.removeFromLeft (6);
+            swingAmount.setBounds (row);
+            r.removeFromTop (10);
+            row = r.removeFromTop (26);
+            scaleLabel.setBounds (row.removeFromLeft (70));
+            rootBox.setBounds (row.removeFromLeft (90));
+            row.removeFromLeft (6);
+            scaleBox.setBounds (row);
+            r.removeFromTop (12);
+            snapLength.setBounds (r.removeFromTop (24));
+        }
+
+    private:
+        te::MidiClip::Ptr clip;
+        std::function<void()> changed;
+        std::function<void (bool)> snapChanged;
+        juce::StringArray types, grooveNames;
+        juce::Label title, quantLabel, strengthLabel, swingLabel, scaleLabel;
+        juce::ComboBox quantBox, swingBox, rootBox, scaleBox;
+        juce::Slider strength { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight },
+                     swingAmount { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        juce::ToggleButton snapLength;
+
+        void apply()
+        {
+            auto* um = &clip->edit.getUndoManager();
+            um->beginNewTransaction (txt ("Ajustes del clip"));
+
+            auto q = clip->getQuantisation();
+            q.setType (types[quantBox.getSelectedId() - 1]);
+            q.setProportion ((float) (strength.getValue() / 100.0));
+            clip->setQuantisation (q);
+
+            auto swing = swingBox.getSelectedId() - 2;
+            clip->setGrooveTemplate (juce::isPositiveAndBelow (swing, grooveNames.size()) ? grooveNames[swing] : juce::String());
+            clip->setGrooveStrength ((float) (swingAmount.getValue() / 100.0));
+
+            clip->state.setProperty ("valleyScaleRoot", rootBox.getSelectedId() - 2, um);
+            clip->state.setProperty ("valleyScaleIndex", scaleBox.getSelectedId() - 1, um);
+
+            if (changed)
+                changed();
+        }
+    };
+}
+
+void PianoRoll::showClipPanel()
+{
+    auto* clip = getClip();
+
+    if (clip == nullptr)
+        return;
+
+    auto panel = std::make_unique<ClipPanel> (*clip, audio.getEngine(), snapLength,
+                                              [this] (bool b) { snapLength = b; },
+                                              [this] { repaint(); });
+
+    juce::CallOutBox::launchAsynchronously (std::move (panel), clipButton.getScreenBounds(), nullptr);
 }
 
 //==============================================================================
