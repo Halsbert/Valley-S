@@ -1,0 +1,61 @@
+#include "Engine/AudioEngine.h"
+#include "UI/MainComponent.h"
+
+namespace valley
+{
+    class MainWindow  : public juce::DocumentWindow
+    {
+    public:
+        MainWindow (AudioEngine& audio)
+            : DocumentWindow ("Valley S.", Colours::background, DocumentWindow::allButtons)
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (content = new MainComponent (audio), true);
+            setResizable (true, true);
+            setResizeLimits (960, 600, 10000, 10000);
+            centreWithSize (getWidth(), getHeight());
+            setVisible (true);
+        }
+
+        void closeButtonPressed() override
+        {
+            juce::JUCEApplication::getInstance()->systemRequestedQuit();
+        }
+
+        MainComponent* content = nullptr;
+    };
+
+    class ValleyApplication  : public juce::JUCEApplication
+    {
+    public:
+        const juce::String getApplicationName() override       { return "Valley S"; }
+        const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
+        bool moreThanOneInstanceAllowed() override             { return false; }
+
+        void initialise (const juce::String&) override
+        {
+            audio = std::make_unique<AudioEngine>();
+            window = std::make_unique<MainWindow> (*audio);
+        }
+
+        void shutdown() override
+        {
+            window.reset();
+            audio.reset();
+        }
+
+        void systemRequestedQuit() override
+        {
+            if (window != nullptr && window->content != nullptr)
+                window->content->confirmDiscardChanges ([] { juce::JUCEApplication::quit(); });
+            else
+                quit();
+        }
+
+    private:
+        std::unique_ptr<AudioEngine> audio;
+        std::unique_ptr<MainWindow> window;
+    };
+}
+
+START_JUCE_APPLICATION (valley::ValleyApplication)

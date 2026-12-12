@@ -1,0 +1,37 @@
+name: Compilar Valley S (Windows)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Descargar Tracktion Engine y JUCE
+        shell: bash
+        run: |
+          # Tracktion Engine pide JUCE por SSH; aquí usamos HTTPS
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git submodule update --init --recursive --depth 1
+
+      - name: Preparar la compilación
+        run: cmake -B build -A x64
+
+      - name: Compilar
+        run: cmake --build build --config Release --target ValleyS --parallel
+
+      - name: Subir el programa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ValleyS-Windows
+          path: build/ValleyS_artefacts/Release/*.exe
+          if-no-files-found: error

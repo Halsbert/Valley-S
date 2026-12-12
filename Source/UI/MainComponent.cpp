@@ -1,0 +1,206 @@
+#include "MainComponent.h"
+#include "UI/AudioSettingsWindow.h"
+
+namespace valley
+{
+
+MainComponent::MainComponent (AudioEngine& a)
+    : audio (a), transportBar (a), trackArea (a), devicePanel (a)
+{
+    setLookAndFeel (&lookAndFeel);
+    juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
+    addAndMakeVisible (transportBar);
+    addAndMakeVisible (trackArea);
+    addAndMakeVisible (devicePanel);
+
+    transportBar.onNew           = [this] { newProject(); };
+    transportBar.onOpen          = [this] { openProject(); };
+    transportBar.onSave          = [this] { saveProject(); };
+    transportBar.onSaveAs        = [this] { saveProjectAs(); };
+    transportBar.onAudioSettings = [this] { AudioSettingsPanel::show (audio); };
+
+    audio.onProjectChanged = [this] { onProjectChanged(); };
+
+    setWantsKeyboardFocus (true);
+    setSize (1280, 800);
+
+    // Si al arrancar no se pudo abrir ninguna salida de audio, lo decimos claramente
+    if (! audio.getAudioReport().ok)
+    {
+        juce::MessageManager::callAsync ([this]
+        {
+            auto& r = audio.getAudioReport();
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                              .withTitle (txt ("No se pudo abrir el audio"))
+                                              .withMessage (txt ("Valley S. ha probado varias configuraciones y ninguna ha funcionado.\n\n")
+                                                            + txt ("Último error: ") + r.lastError
+                                                            + txt ("\n\nAbre los ajustes de audio para elegir otra salida."))
+                                              .withButton (txt ("Abrir ajustes de audio"), 1)
+                                              .withButton (txt ("Cerrar"), 0),
+                                          [this] (int result)
+                                          {
+                                              if (result == 1)
+                                                  AudioSettingsPanel::show (audio);
+                                          });
+        });
+    }
+
+    startTimer (300);
+}
+
+MainComponent::~MainComponent()
+{
+    stopTimer();
+    audio.onProjectChanged = nullptr;
+    juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    setLookAndFeel (nullptr);
+}
+
+void MainComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (Colours::background);
+}
+
+void MainComponent::resized()
+{
+    auto r = getLocalBounds();
+    transportBar.setBounds (r.removeFromTop (56));
+    devicePanel.setBounds (r.removeFromBottom (240));
+    trackArea.setBounds (r);
+}
+
+//==============================================================================
+bool MainComponent::keyPressed (const juce::KeyPress& key)
+{
+    auto& t = audio.getTransport();
+
+    if (key == juce::KeyPress::spaceKey)
+    {
+        if (t.isPlaying())  t.stop (false, false);
+        else                t.play (false);
+        return true;
+    }
+
+    if (key == juce::KeyPress::returnKey)              { t.setPosition (te::TimePosition()); return true; }
+    if (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')   { devicePanel.shiftOctave (-1); return true; }
+    if (key.getKeyCode() == 'X' || key.getKeyCode() == 'x')   { devicePanel.shiftOctave (+1); return true; }
+
+    auto cmd = key.getModifiers().isCommandDown();
+
+    if (cmd && key.getKeyCode() == 'S')
+    {
+        if (key.getModifiers().isShiftDown())  saveProjectAs();
+        else                                   saveProject();
+        return true;
+    }
+
+    if (cmd && key.getKeyCode() == 'O')  { openProject(); return true; }
+    if (cmd && key.getKeyCode() == 'N')  { newProject();  return true; }
+
+    return false;
+}
+
+void MainComponent::timerCallback()
+{
+    // El teclado del ordenador toca notas siempre que no se esté escribiendo en un campo de texto
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    auto& keyboard = devicePanel.getKeyboard();
+    bool typing = dynamic_cast<juce::TextEditor*> (focused) != nullptr;
+    auto* peer = getPeer();
+
+    if (! typing && focused != &keyboard && isShowing() && peer != nullptr && peer->isFocused())
+            devicePanel.getKeyboard().grabKeyboardFocus();
+}
+
+//==============================================================================
+void MainComponent::confirmDiscardChanges (std::function<void()> action)
+{
+    if (! audio.hasUnsavedChanges())
+    {
+        action();
+        return;
+    }
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle (txt ("Cambios sin guardar"))
+                                      .withMessage (txt ("El proyecto tiene cambios sin guardar. ¿Quieres descartarlos?"))
+                                      .withButton (txt ("Descartar"), 1)
+                                      .withButton (txt ("Cancelar"), 0),
+                                  [action] (int result)
+                                  {
+                                      if (result == 1)
+                                          action();
+                                  });
+}
+
+void MainComponent::newProject()
+{
+    confirmDiscardChanges ([this] { audio.newProject(); });
+}
+
+void MainComponent::openProject()
+{
+    confirmDiscardChanges ([this]
+    {
+        chooser = std::make_unique<juce::FileChooser> (txt ("Abrir proyecto"), audio.getProjectsFolder(),
+                                                       juce::String ("*") + projectExtension);
+
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this] (const juce::FileChooser& fc)
+                              {
+                                  auto f = fc.getResult();
+
+                                  if (f.existsAsFile() && ! audio.openProject (f))
+                                      juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                                        .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                                                        .withTitle (txt ("No se pudo abrir"))
+                                                                        .withMessage (f.getFullPathName())
+                                                                        .withButton ("OK", 0), nullptr);
+                              });
+    });
+}
+
+void MainComponent::saveProject()
+{
+    if (! audio.saveProject ([this] (bool ok) { showSaveResult (ok); }))
+        saveProjectAs();
+}
+
+void MainComponent::saveProjectAs()
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Guardar proyecto"),
+                                                   audio.getProjectsFolder().getChildFile (audio.isUntitled() ? txt ("Mi canción")
+                                                                                                             : audio.getProjectName()),
+                                                   juce::String ("*") + projectExtension);
+
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const juce::FileChooser& fc)
+                          {
+                              auto f = fc.getResult();
+
+                              if (f != juce::File())
+                                  audio.saveProjectAs (f, [this] (bool ok) { showSaveResult (ok); });
+                          });
+}
+
+void MainComponent::showSaveResult (bool ok)
+{
+    if (! ok)
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                          .withTitle (txt ("No se pudo guardar"))
+                                          .withMessage (txt ("Revisa que la carpeta exista y que tengas permiso para escribir en ella."))
+                                          .withButton ("OK", 0), nullptr);
+}
+
+void MainComponent::onProjectChanged()
+{
+    trackArea.rebuild();
+    devicePanel.rebuild();
+    transportBar.refreshFromProject();
+}
+
+}

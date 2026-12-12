@@ -1,0 +1,14 @@
+# Compilación
+build/
+out/
+cmake-build-*/
+
+# Editores
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Sistema
+.DS_Store
+Thumbs.db

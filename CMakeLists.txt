@@ -1,0 +1,78 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(ValleyS VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Runtime estático en Windows: el .exe funciona sin instalar nada más
+if (MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+set_property(GLOBAL PROPERTY USE_FOLDERS YES)
+
+# JUCE y Tracktion Engine (submódulo en libs/tracktion_engine)
+set(TE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libs/tracktion_engine")
+
+if (NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt")
+    message(FATAL_ERROR
+        "No encuentro JUCE dentro de libs/tracktion_engine.\n"
+        "Ejecuta: git submodule update --init --recursive")
+endif()
+
+add_subdirectory("${TE_DIR}/modules/juce" juce_build)
+add_subdirectory("${TE_DIR}/modules" tracktion_build)
+
+juce_add_gui_app(ValleyS
+    PRODUCT_NAME "Valley S"
+    COMPANY_NAME "Halsbert"
+    BUNDLE_ID "com.halsbert.valleys"
+    VERSION ${PROJECT_VERSION}
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    NEEDS_CURL FALSE
+    NEEDS_WEB_BROWSER FALSE)
+
+juce_generate_juce_header(ValleyS)
+
+target_sources(ValleyS PRIVATE
+    Source/Main.cpp
+    Source/Engine/AudioEngine.cpp
+    Source/Engine/AudioDeviceHelper.cpp
+    Source/UI/MainComponent.cpp
+    Source/UI/TransportBar.cpp
+    Source/UI/TrackArea.cpp
+    Source/UI/DevicePanel.cpp
+    Source/UI/AudioSettingsWindow.cpp)
+
+target_include_directories(ValleyS PRIVATE Source)
+
+target_compile_definitions(ValleyS PRIVATE
+    JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:ValleyS,JUCE_PRODUCT_NAME>"
+    JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:ValleyS,JUCE_VERSION>"
+    JUCE_USE_CURL=0
+    JUCE_WEB_BROWSER=0
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+
+target_link_libraries(ValleyS PRIVATE
+    tracktion::tracktion_core
+    tracktion::tracktion_engine
+    tracktion::tracktion_graph
+    juce::juce_audio_devices
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_recommended_config_flags)
+
+if (MSVC)
+    # Los textos en español (acentos, ñ) están en UTF-8
+    target_compile_options(ValleyS PRIVATE /utf-8 /bigobj)
+endif()
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(ValleyS PRIVATE "-latomic")
+endif()
