@@ -2,6 +2,7 @@
 
 #include "Engine/AudioEngine.h"
 #include "UI/PianoRoll.h"
+#include "UI/AudioClipEditor.h"
 
 namespace valley
 {
@@ -29,9 +30,12 @@ namespace valley
         void shiftOctave (int delta);
 
         void showPianoRoll (te::MidiClip*);
+        void showAudioClip (te::WaveAudioClip*);
         void showInstrument();
-        bool isPianoRollVisible() const     { return pianoRollVisible; }
+        bool isPianoRollVisible() const     { return tab == Tab::pianoRoll; }
+        bool isEditorVisible() const        { return tab != Tab::instrument; }
         PianoRoll& getPianoRoll()           { return pianoRoll; }
+        AudioClipEditor& getAudioClipEditor() { return audioClipEditor; }
 
         /** Se llama al cambiar de pestaña (la ventana ajusta la altura del panel). */
         std::function<void()> onTabChanged;
@@ -44,9 +48,13 @@ namespace valley
         juce::Label titleLabel, octaveLabel;
         juce::TextButton octaveDown { "-" }, octaveUp { "+" };
         juce::MidiKeyboardComponent keyboard;
-        juce::TextButton instrumentTab { valley::txt ("Instrumento") }, pianoRollTab { valley::txt ("Piano roll") };
+        juce::TextButton instrumentTab { valley::txt ("Instrumento") }, pianoRollTab { valley::txt ("Piano roll") },
+                         audioClipTab { valley::txt ("Clip de audio") };
         PianoRoll pianoRoll;
-        bool pianoRollVisible = false;
+        AudioClipEditor audioClipEditor;
+        enum class Tab { instrument, pianoRoll, audioClip };
+        Tab tab = Tab::instrument;
+        bool pianoRollVisible = false;   // (compatibilidad)
 
         void updateTabs();
         juce::Rectangle<int> getContentArea() const;

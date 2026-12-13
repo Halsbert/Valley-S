@@ -102,6 +102,78 @@ namespace
                 cutoff->getCurve().addPoint (tempo.toTime (te::BeatPosition::fromBeats (7.0)), 110.0f, 0.0f, nullptr);
             }
 
+            // Swing disponible
+            check (audio->getEngine().getGrooveTemplateManager().getTemplateNames().contains ("Basic 8th Swing"), "plantillas de swing disponibles");
+
+            // Audio: genera un loop de 2 compases a 100 BPM (golpes cada tiempo) y lo importa
+            auto loopFile = folder.getChildFile ("loop100.wav");
+            {
+                loopFile.deleteFile();
+                const double sr = 44100.0, bpm = 100.0;
+                const int numSamples = (int) (sr * 60.0 / bpm * 8.0);
+                juce::AudioBuffer<float> buf (2, numSamples);
+                buf.clear();
+
+                for (int beat = 0; beat < 8; ++beat)
+                {
+                    auto start = (int) (beat * sr * 60.0 / bpm);
+
+                    for (int i = 0; i < 4000 && start + i < numSamples; ++i)
+                    {
+                        auto v = std::sin (i * 2.0 * juce::MathConstants<double>::pi * 110.0 / sr) * std::exp (-i / 800.0) * 0.8;
+                        buf.setSample (0, start + i, (float) v);
+                        buf.setSample (1, start + i, (float) v);
+                    }
+                }
+
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::OutputStream> os (loopFile.createOutputStream());
+                std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+
+                if (w != nullptr)
+                {
+                    os.release();
+                    w->writeFromAudioSampleBuffer (buf, 0, numSamples);
+                }
+            }
+
+            auto* audioTrack = audio->addAudioTrack();
+            check (audioTrack != nullptr && AudioEngine::isAudioTrack (*audioTrack), "pista de audio");
+
+            if (audioTrack != nullptr)
+            {
+                auto* wc = audio->importAudio (loopFile, *audioTrack, te::BeatPosition::fromBeats (0.0));
+                check (wc != nullptr, "importar audio");
+
+                if (wc != nullptr)
+                {
+                    auto detected = ClipHelpers::getClipBpm (*wc);
+                    std::cout << "        BPM detectado: " << detected << std::endl;
+                    check (wc->getAutoTempo(), "warp activado al importar un loop");
+                    check (std::abs (detected - 100.0) < 2.0 || std::abs (detected - 200.0) < 4.0 || std::abs (detected - 50.0) < 1.0,
+                           "BPM detectado cerca de 100");
+                    ClipHelpers::setClipBpm (*wc, 100.0);
+                    ClipHelpers::setWarpMode (*wc, ClipHelpers::WarpMode::complex);
+                    wc->setPitchChange (3.0f);
+                    wc->setGainDB (-3.0f);
+
+                    // A 97 BPM el clip de 8 tiempos debe durar 8 tiempos del proyecto
+                    auto lengthBeats = wc->getLengthInBeats().inBeats();
+                    std::cout << "        Duración del clip en tiempos: " << lengthBeats << std::endl;
+                    check (std::abs (lengthBeats - 8.0) < 0.2, "el loop sigue el tempo del proyecto");
+
+                    auto& wtm = wc->getWarpTimeManager();
+                    wc->setWarpTime (true);
+                    auto idx = wtm.insertMarker (te::WarpMarker (te::TimePosition::fromSeconds (1.2), te::TimePosition::fromSeconds (1.2)));
+                    wtm.moveMarker (idx, te::TimePosition::fromSeconds (1.3));
+                    check (wtm.getMarkers().size() >= 1, "marcador de warp");
+                }
+            }
+
+            // Autoguardado con copias
+            audio->autosaveNow();
+            check (! audio->getAutosaveCopies().isEmpty(), "autoguardado");
+
             // La automatización se mueve con el clip (de la pista 1 a la 2, 6 tiempos más tarde)
             audio->transferAutomation (*track1, clip->getEditBeatRange(), *track2, 6.0, true);
 
@@ -114,7 +186,7 @@ namespace
 
             auto& e2 = audio->getEdit();
             auto tracks = audio->getTracks();
-            check (tracks.size() == 2, "2 pistas");
+            check (tracks.size() == 3, "3 pistas (2 de sinte y 1 de audio)");
             check (tracks.size() > 0 && tracks[0]->getName() == "Bajo", "nombre de pista");
             check (std::abs (audio->getBpm() - 97.0) < 0.01, "tempo 97");
             check (audio->getTimeSignature() == "3/4", "compás 3/4");
@@ -122,13 +194,29 @@ namespace
             check (std::abs (audio->getCycleRange().getStart().inBeats() - 3.0) < 0.01, "inicio del ciclo");
             check (audio->isMetronomeOn(), "metrónomo");
 
-            if (tracks.size() == 2)
+            if (tracks.size() == 3)
             {
+                check (AudioEngine::isAudioTrack (*tracks[2]) && AudioEngine::getInstrumentOf (*tracks[2]) == nullptr,
+                       "la pista de audio sigue sin sinte");
+
+                if (auto* wc = dynamic_cast<te::WaveAudioClip*> (tracks[2]->getClips().getFirst()))
+                {
+                    check (ClipHelpers::getWarpMode (*wc) == ClipHelpers::WarpMode::complex, "modo de warp guardado");
+                    check (std::abs (wc->getPitchChange() - 3.0f) < 0.01f, "transposición guardada");
+                    std::cout << "        BPM tras reabrir: " << ClipHelpers::getClipBpm (*wc) << std::endl;
+                    check (std::abs (ClipHelpers::getClipBpm (*wc) - 100.0) < 0.1, "BPM del audio guardado");
+                    check (wc->getWarpTime() && wc->getWarpTimeManager().getMarkers().size() >= 1, "marcadores de warp guardados");
+                }
+                else
+                {
+                    check (false, "el clip de audio sigue ahí");
+                }
+
                 if (auto* vp = tracks[0]->getVolumePlugin())
                     check (std::abs (vp->getVolumeDb() + 6.0f) < 0.1f, "volumen -6 dB");
 
                 check (AudioEngine::getInstrumentOf (*tracks[0]) != nullptr && AudioEngine::getInstrumentOf (*tracks[1]) != nullptr,
-                       "cada pista conserva su sinte");
+                       "cada pista de sinte conserva su sinte");
 
                 auto* mc = dynamic_cast<te::MidiClip*> (tracks[0]->getClips().getFirst());
                 check (mc != nullptr && mc->getName() == "Mi clip", "clip y su nombre");
@@ -192,6 +280,7 @@ namespace
 
             stopTimer();
             auto wav = folder.getChildFile ("autoprueba.wav");
+            std::cout << "        export terminado: " << (exportDone ? "si" : "no") << "  tiempo: " << ticks / 10.0 << " s" << std::endl;
             check (exportDone && exportError.isEmpty() && wav.getSize() > 10000, "exportar a WAV  " + exportError);
 
             if (Exporter::canExportMp3())

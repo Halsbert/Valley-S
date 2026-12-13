@@ -52,7 +52,10 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 ## Proyectos y exportación
 
 - **Archivo ▾**: nuevo, abrir, **abrir reciente**, guardar, guardar como y **exportar**.
-- **Autoguardado** cada 2 minutos. Si Valley S. se cierra de golpe, al abrirlo te ofrece recuperar el trabajo.
+- **Autoguardado** a los 30 segundos de cada cambio, con las **5 últimas copias**.
+  **Archivo ▾ → Recuperar autoguardado** las muestra con fecha y hora (sirve aunque hayas salido sin guardar).
+  Si Valley S. se cuelga, al abrirlo te ofrece recuperar la última.
+- Se puede abrir un proyecto pasándolo al programa (p. ej. doble clic en un `.valleys`).
 - **Exportar** (Ctrl+E): WAV (16 o 24 bits) o MP3 (128, 192 o 320 kbps), a 44,1 o 48 kHz,
   toda la canción o solo el ciclo. Por defecto se guarda en `Música\Valley S`.
 - La **automatización** de un clip viaja con él al moverlo, copiarlo, duplicarlo o pegarlo, y se borra con él.
@@ -60,6 +63,18 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - **Compás** (2/4, 3/4, 4/4, 6/8…) junto al tempo.
 - **Autoprueba**: `"Valley S.exe" --selftest carpeta` crea un proyecto completo, lo guarda, lo reabre,
   comprueba que no se pierde nada y exporta a WAV y MP3. Se ejecuta sola en cada compilación de GitHub.
+
+## Audio y warp (como Ableton)
+
+- **Arrastra archivos de audio** (WAV, MP3, AIFF, FLAC, OGG) desde el explorador al timeline, o **Archivo ▾ → Importar audio** (Ctrl+I).
+  Van a una pista de audio (si no hay una debajo, se crea). **+ Pista** permite crear pistas de instrumento o de audio.
+- Los audios largos (loops, canciones) se **warpean** solos al tempo del proyecto: se detecta su BPM y el clip pasa a durar lo que toca.
+- Doble clic en un clip de audio abre la pestaña **Clip de audio**:
+  - **Warp** y modo: **Beats** (baterías), **Tones** (voces, bajos), **Complex** (mezclas), **Re-Pitch** (el tono sigue a la velocidad, como un vinilo).
+  - **BPM del audio**: detectar, ÷2, ×2 o escribirlo.
+  - **Marcadores de warp**: doble clic añade uno, arrastrar encaja ese punto donde quieras (se ajusta a semicorcheas; Ctrl: libre), doble clic sobre uno lo borra.
+  - **Transponer** (semitonos y cents) sin cambiar el tempo, **ganancia**, **fundidos**, **reverse** y **loop**.
+- Equivalencias (aproximadas): Beats y Tones usan SoundTouch; Complex usa Signalsmith Stretch.
 
 ## Piano roll
 
@@ -103,6 +118,7 @@ Source/
     DevicePanel            Franja inferior: pestañas Instrumento / Piano roll y teclado
     PianoRoll              Editor de notas, velocidad y automatización
     ExportWindow           Ventana de exportación
+    AudioClipEditor        Editor de clips de audio (warp, tono, fundidos)
     AudioSettingsWindow    Ajustes de audio con diagnóstico
     ValleyLookAndFeel      Aspecto visual
 ```
@@ -119,7 +135,10 @@ Source/
       cuantización no destructiva, swing, escalas, Note Repeat…)
 - [x] «Ponernos en serio»: guardar/abrir comprobado, autoguardado y recuperación, recientes,
       exportar a WAV/MP3, automatización que viaja con el clip, renombrar clips, compás
+- [x] Fase 3A: clips de audio con warp (modos, BPM, marcadores), transponer, ganancia, fundidos, reverse, loop
+- [ ] Fase 3B: sampler instrumento (Clásico, One-Shot, Slice) con stretch propio
 - [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)
+- [ ] Más adelante: afinación de audio nota a nota al estilo **Flex Pitch** de Logic (corregir, mover notas, expresión)
 - [ ] Fase 3: sampler con time-stretch al estilo Ableton
 - [ ] Fase 4: instrumentos propios
 - [ ] Fase 5: efectos propios

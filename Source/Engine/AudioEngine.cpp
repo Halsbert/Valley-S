@@ -53,6 +53,179 @@ juce::MidiMessageSequence ClipHelpers::takeToSequence (te::MidiClip& clip, int t
 }
 
 //==============================================================================
+namespace ClipHelpers
+{
+    // Equivalencias con los modos de Ableton (aproximadas: los algoritmos de Ableton son suyos)
+    //  Beats    -> SoundTouch normal (ventanas cortas: respeta mejor los golpes)
+    //  Tones    -> SoundTouch alta calidad (voces, bajos, instrumentos solistas)
+    //  Complex  -> Signalsmith Stretch (mezclas completas, polifonía)
+    //  Re-Pitch -> el tono sigue a la velocidad, como un vinilo (se calcula según el tempo)
+
+    WarpMode getWarpMode (te::AudioClipBase& c)
+    {
+        auto stored = (int) c.state.getProperty ("valleyWarpMode", -1);
+
+        if (stored >= 0 && stored <= (int) WarpMode::repitch)
+            return (WarpMode) stored;
+
+        switch (c.getTimeStretchMode())
+        {
+            case te::TimeStretcher::soundtouchNormal:    return WarpMode::beats;
+            case te::TimeStretcher::soundtouchBetter:    return WarpMode::tones;
+            default:                                     return WarpMode::complex;
+        }
+    }
+
+    void setWarpMode (te::AudioClipBase& c, WarpMode m)
+    {
+        auto* um = &c.edit.getUndoManager();
+        auto previous = getWarpMode (c);
+        c.state.setProperty ("valleyWarpMode", (int) m, um);
+        c.setAutoPitch (false);
+
+        switch (m)
+        {
+            case WarpMode::beats:    c.setTimeStretchMode (te::TimeStretcher::soundtouchNormal); break;
+            case WarpMode::tones:    c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
+            case WarpMode::complex:  c.setTimeStretchMode (te::TimeStretcher::signalsmithCheaper); break;
+            case WarpMode::repitch:  c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
+        }
+
+        // Al salir de Re-Pitch, se quita la transposición automática
+        if (previous == WarpMode::repitch && m != WarpMode::repitch)
+            c.setPitchChange (0.0f);
+
+        updateRepitch (c);
+    }
+
+    void updateRepitch (te::AudioClipBase& c)
+    {
+        if (getWarpMode (c) != WarpMode::repitch || ! c.getAutoTempo())
+            return;
+
+        auto clipBpm = getClipBpm (c);
+
+        if (clipBpm <= 0.0)
+            return;
+
+        auto editBpm = c.edit.tempoSequence.getBpmAt (c.getPosition().getStart());
+        auto semitones = (float) (12.0 * std::log2 (editBpm / clipBpm));
+
+        if (std::abs (c.getPitchChange() - semitones) > 0.001f)
+            c.setPitchChange (semitones);
+    }
+
+    juce::String getWarpModeName (WarpMode m)
+    {
+        switch (m)
+        {
+            case WarpMode::beats:    return "Beats";
+            case WarpMode::tones:    return "Tones";
+            case WarpMode::complex:  return "Complex";
+            case WarpMode::repitch:  return "Re-Pitch";
+        }
+
+        return {};
+    }
+
+    double getClipBpm (te::AudioClipBase& c)
+    {
+        auto info = c.getAudioFile().getInfo();
+        auto bpm = c.getLoopInfo().getBpm (info);
+        return std::isfinite (bpm) && bpm > 0.0 ? bpm : 0.0;
+    }
+
+    void setClipBpm (te::AudioClipBase& c, double bpm)
+    {
+        if (bpm <= 0.0)
+            return;
+
+        // Se modifica el LoopInfo del propio clip (una copia no se guardaría en el proyecto)
+        auto info = c.getAudioFile().getInfo();
+        c.getLoopInfo().setBpm (bpm, info);
+
+        // Como en Ableton: con warp, el clip pasa a durar lo que dura el audio a ese tempo
+        if (c.getAutoTempo() && ! c.isLooping())
+            fitClipLengthToAudio (c);
+    }
+
+    void fitClipLengthToAudio (te::AudioClipBase& c)
+    {
+        auto bpm = getClipBpm (c);
+
+        if (bpm <= 0.0)
+            return;
+
+        auto beats = c.getSourceLength().inSeconds() * bpm / 60.0;
+        auto& tempo = c.edit.tempoSequence;
+        c.setEnd (tempo.toTime (c.getStartBeat() + te::BeatDuration::fromBeats (beats)), true);
+    }
+
+    void prepareAudioClip (te::AudioClipBase& c)
+    {
+        // Stretch en tiempo real: sin archivos intermedios («proxies»), así los cambios
+        // de warp, tono o tempo se oyen al momento y la exportación no se queda esperando
+        if (c.state.getProperty ("proxyAllowed", true))
+            c.setUsesProxy (false);
+    }
+
+    double editTimeToSourceTime (te::AudioClipBase& c, te::TimePosition t)
+    {
+        auto pos = c.getPosition();
+
+        if (t < pos.getStart() || t >= pos.getEnd())
+            return -1.0;
+
+        auto& tempo = c.edit.tempoSequence;
+        double warpSecs = 0.0;
+
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+
+            if (bpm <= 0.0)
+                return -1.0;
+
+            auto beats = (tempo.toBeats (t) - c.getStartBeat()).inBeats() + c.getOffsetInBeats().inBeats();
+
+            if (c.isLooping())
+            {
+                auto ls = c.getLoopStartBeats().inBeats(), ll = c.getLoopLengthBeats().inBeats();
+
+                if (ll > 0.0)
+                    beats = ls + std::fmod (beats, ll);
+            }
+
+            warpSecs = beats * 60.0 / bpm;
+        }
+        else
+        {
+            warpSecs = (t - pos.getStart()).inSeconds() * c.getSpeedRatio() + pos.getOffset().inSeconds();
+
+            if (c.isLooping())
+            {
+                auto ls = c.getLoopStart().inSeconds(), ll = c.getLoopLength().inSeconds();
+
+                if (ll > 0.0)
+                    warpSecs = ls + std::fmod (warpSecs - ls, ll);
+            }
+        }
+
+        auto source = warpSecs;
+
+        if (c.getWarpTime())
+            source = c.getWarpTimeManager().warpTimeToSourceTime (te::TimePosition::fromSeconds (warpSecs)).inSeconds();
+
+        auto length = c.getSourceLength().inSeconds();
+
+        if (c.getIsReversed())
+            source = length - source;
+
+        return (source >= 0.0 && source <= length) ? source : -1.0;
+    }
+}
+
+//==============================================================================
 /** Pasa las notas del teclado en pantalla al dispositivo MIDI virtual de Valley S. */
 class AudioEngine::KeyboardForwarder  : private juce::MidiKeyboardState::Listener
 {
@@ -87,11 +260,36 @@ private:
 };
 
 //==============================================================================
+/** Detecta cada cambio del proyecto (todo cambio pasa por el UndoManager). */
+struct AudioEngine::UndoWatcher  : public juce::ChangeListener
+{
+    UndoWatcher (AudioEngine& o, juce::UndoManager& u) : owner (o), um (u)   { um.addChangeListener (this); }
+    ~UndoWatcher() override                                                  { um.removeChangeListener (this); }
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override
+    {
+        if (owner.firstUnsavedChange == 0)
+            owner.firstUnsavedChange = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
+    }
+
+    AudioEngine& owner;
+    juce::UndoManager& um;
+};
+
+//==============================================================================
 AudioEngine::AudioEngine()
 {
     auto& dm = engine.getDeviceManager();
 
     loadSettings();
+
+    // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
+    engine.getGrooveTemplateManager().useParameterizedGrooves (true);
+
+    // ¿Se cerró mal la última vez?
+    getAutosaveFolder().createDirectory();
+    crashedLastTime = getSessionLockFile().existsAsFile() && ! getAutosaveCopies().isEmpty();
+    getSessionLockFile().replaceWithText (juce::Time::getCurrentTime().toString (true, true));
 
     // Si el sistema no ha podido abrir la salida por defecto, buscamos una que funcione.
     refreshAudioReport();
@@ -112,7 +310,8 @@ AudioEngine::~AudioEngine()
 {
     stopTimer();
     saveSettings();
-    discardAutosave();   // cierre normal: no hay nada que recuperar
+    undoWatcher.reset();
+    getSessionLockFile().deleteFile();   // cierre normal: no hubo cuelgue
     keyboardForwarder.reset();
 
     if (edit != nullptr)
@@ -209,9 +408,6 @@ bool AudioEngine::saveProject (std::function<void (bool)> onDone)
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
-        if (ok)
-            discardAutosave();
-
         if (onDone)
             onDone (ok);
     });
@@ -231,9 +427,6 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
-        if (ok)
-            discardAutosave();
-
         if (onDone)
             onDone (ok);
     });
@@ -257,57 +450,77 @@ juce::StringArray AudioEngine::getRecentProjects() const
     return result;
 }
 
-juce::File AudioEngine::getAutosaveFile() const
+juce::File AudioEngine::getAutosaveFolder() const
 {
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-             .getChildFile ("Valley S").getChildFile ("Autoguardado").getChildFile (juce::String ("autoguardado") + projectExtension);
+             .getChildFile ("Valley S").getChildFile ("Autoguardado");
 }
 
-juce::File AudioEngine::getAutosaveInfoFile() const
+juce::File AudioEngine::getSessionLockFile() const
 {
-    return getAutosaveFile().withFileExtension (".txt");
+    // Existe mientras Valley S. está abierto; si al arrancar ya existe, la última vez se colgó
+    return getAutosaveFolder().getChildFile ("sesion-abierta.lock");
 }
 
 void AudioEngine::autosaveNow()
 {
-    if (edit == nullptr || ! edit->hasChangedSinceSaved() || isRecording())
+    if (edit == nullptr || isRecording())
         return;
 
-    auto f = getAutosaveFile();
-    f.getParentDirectory().createDirectory();
+    auto folder = getAutosaveFolder();
+    folder.createDirectory();
 
-    if (te::EditFileOperations (*edit).writeToFile (f, false))
-        getAutosaveInfoFile().replaceWithText (untitled ? juce::String() : edit->editFileRetriever().getFullPathName());
+    auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+    auto file = folder.getChildFile ("autoguardado-" + stamp + projectExtension);
+
+    if (! te::EditFileOperations (*edit).writeToFile (file, false))
+        return;
+
+    // Al lado, quién es: nombre del proyecto y archivo original
+    file.withFileExtension (".txt").replaceWithText (getProjectName() + "\n"
+                                                     + (untitled ? juce::String() : edit->editFileRetriever().getFullPathName()));
+
+    // Solo se guardan las 5 últimas copias
+    auto copies = getAutosaveCopies();
+
+    for (int i = 5; i < copies.size(); ++i)
+    {
+        copies[i].file.deleteFile();
+        copies[i].file.withFileExtension (".txt").deleteFile();
+    }
 }
 
-bool AudioEngine::hasRecoverableAutosave() const
+juce::Array<AudioEngine::AutosaveCopy> AudioEngine::getAutosaveCopies() const
 {
-    return getAutosaveFile().existsAsFile();
+    juce::Array<AutosaveCopy> result;
+
+    for (auto& f : getAutosaveFolder().findChildFiles (juce::File::findFiles, false, juce::String ("autoguardado-*") + projectExtension))
+    {
+        auto info = juce::StringArray::fromLines (f.withFileExtension (".txt").loadFileAsString());
+        result.add ({ f, info[0].isNotEmpty() ? info[0] : txt ("Sin título"), f.getLastModificationTime(),
+                      info[1].isNotEmpty() ? juce::File (info[1]) : juce::File() });
+    }
+
+    // La más reciente primero
+    std::sort (result.begin(), result.end(), [] (auto& a, auto& b) { return a.time > b.time; });
+    return result;
 }
 
-void AudioEngine::discardAutosave()
+bool AudioEngine::recoverAutosave (const AutosaveCopy& copyInfo)
 {
-    getAutosaveFile().deleteFile();
-    getAutosaveInfoFile().deleteFile();
-}
-
-bool AudioEngine::recoverAutosave()
-{
-    auto f = getAutosaveFile();
-
-    if (! f.existsAsFile())
+    if (! copyInfo.file.existsAsFile())
         return false;
 
-    // Se copia a la carpeta temporal para no pisar el autoguardado mientras se trabaja
+    // Se trabaja sobre una copia temporal para no pisar el autoguardado
     auto copy = createUntitledFile();
-    f.copyFileTo (copy);
-    auto original = juce::File (getAutosaveInfoFile().loadFileAsString().trim());
+    copyInfo.file.copyFileTo (copy);
 
     auto loaded = te::loadEditFromFile (engine, copy);
 
     if (loaded == nullptr)
         return false;
 
+    auto original = copyInfo.original;
     bool hasOriginal = original != juce::File() && original.getParentDirectory().isDirectory();
     setEdit (std::move (loaded), ! hasOriginal);
 
@@ -315,6 +528,7 @@ bool AudioEngine::recoverAutosave()
         edit->editFileRetriever = [original] { return original; };
 
     edit->markAsChanged();   // lo recuperado aún no está guardado en el proyecto
+    crashedLastTime = false;
     return true;
 }
 
@@ -325,15 +539,22 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     if (edit != nullptr)
         edit->getTransport().stop (false, true);
 
+    undoWatcher.reset();
+
+    if (edit != nullptr && onProjectAboutToChange)
+        onProjectAboutToChange();
+
     edit = std::move (newEdit);
     untitled = isUntitledProject;
     wasRecording = false;
+    firstUnsavedChange = 0;
     selectedTrackID = {};
 
     auto file = edit->editFileRetriever ? edit->editFileRetriever() : juce::File();
     edit->editFileRetriever = [file] { return file; };
 
     prepareEdit();
+    undoWatcher = std::make_unique<UndoWatcher> (*this, edit->getUndoManager());
 
     if (onProjectChanged)
         onProjectChanged();
@@ -358,6 +579,9 @@ void AudioEngine::prepareEdit()
 
     for (auto* track : getTracks())
     {
+        if (isAudioTrack (*track))
+            continue;   // las pistas de audio no llevan sinte
+
         if (track->getName().isEmpty() || track->getName().startsWith ("Track"))
             track->setName (txt ("Sinte ") + juce::String (n));
 
@@ -367,6 +591,12 @@ void AudioEngine::prepareEdit()
 
     if (auto* first = getTracks().getFirst())
         selectedTrackID = first->itemID;
+
+    // Clips de audio de proyectos guardados: stretch en tiempo real
+    for (auto* t : getTracks())
+        for (auto* c : t->getClips())
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                ClipHelpers::prepareAudioClip (*ac);
 
     edit->getTransport().ensureContextAllocated();
     applyRecordSettings();
@@ -441,6 +671,71 @@ te::AudioTrack* AudioEngine::addInstrumentTrack()
     return newTrack.get();
 }
 
+bool AudioEngine::isAudioTrack (te::Track& t)
+{
+    return t.state.getProperty ("valleyTrackType").toString() == "audio";
+}
+
+te::AudioTrack* AudioEngine::addAudioTrack()
+{
+    auto tracks = getTracks();
+    edit->getUndoManager().beginNewTransaction (txt ("Añadir pista de audio"));
+
+    auto newTrack = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks.getLast()), nullptr);
+
+    if (newTrack == nullptr)
+        return nullptr;
+
+    newTrack->state.setProperty ("valleyTrackType", "audio", &edit->getUndoManager());
+
+    int n = 1;
+
+    for (auto* t : getTracks())
+        if (t != newTrack.get() && isAudioTrack (*t))
+            ++n;
+
+    newTrack->setName (txt ("Audio ") + juce::String (n));
+
+    selectedTrackID = {};
+    selectTrack (newTrack.get());
+    return newTrack.get();
+}
+
+bool AudioEngine::isAudioFile (const juce::File& f)
+{
+    return f.hasFileExtension ("wav;aif;aiff;mp3;flac;ogg");
+}
+
+te::WaveAudioClip* AudioEngine::importAudio (const juce::File& file, te::AudioTrack& track, te::BeatPosition start)
+{
+    te::AudioFile audioFile (engine, file);
+
+    if (! audioFile.isValid())
+        return nullptr;
+
+    auto length = te::TimeDuration::fromSeconds (audioFile.getLength());
+    auto startTime = edit->tempoSequence.toTime (start);
+
+    auto clip = track.insertWaveClip (file.getFileNameWithoutExtension(), file, { { startTime, length }, {} }, false);
+
+    if (clip == nullptr)
+        return nullptr;
+
+    ClipHelpers::prepareAudioClip (*clip);
+
+    // Como en Ableton: los audios largos (loops, canciones) se warpean al tempo del proyecto;
+    // los cortos (golpes sueltos) se dejan tal cual
+    if (length.inSeconds() >= 1.5 && clip->performTempoDetect())
+    {
+        clip->setAutoTempo (true);
+        ClipHelpers::setWarpMode (*clip, length.inSeconds() < 12.0 ? ClipHelpers::WarpMode::beats
+                                                                  : ClipHelpers::WarpMode::complex);
+        ClipHelpers::fitClipLengthToAudio (*clip);
+    }
+
+    return clip.get();
+}
+
 void AudioEngine::deleteTrack (te::AudioTrack* t)
 {
     if (t == nullptr || getTracks().size() <= 1)   // siempre queda al menos una pista
@@ -464,6 +759,9 @@ void AudioEngine::deleteTrack (te::AudioTrack* t)
 
 te::Plugin* AudioEngine::getInstrumentOf (te::AudioTrack& track)
 {
+    if (isAudioTrack (track))
+        return nullptr;
+
     for (auto* p : track.pluginList.getPlugins())
         if (p->isSynth())
             return p;
@@ -678,11 +976,22 @@ void AudioEngine::timerCallback()
 
     // Los teclados MIDI se pueden conectar con la app abierta: los enganchamos solos
     if (++timerTicks % 10 == 0)
+    {
         connectMidiInputs();
 
-    // Autoguardado cada 2 minutos si hay cambios
-    if (timerTicks % 1200 == 0)
+        // Re-Pitch: si cambia el tempo del proyecto, el tono de esos clips cambia con él
+        for (auto* t : getTracks())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                    ClipHelpers::updateRepitch (*ac);
+    }
+
+    // Autoguardado: 30 segundos después del primer cambio sin autoguardar
+    if (firstUnsavedChange != 0 && juce::Time::getMillisecondCounter() - firstUnsavedChange >= 30000)
+    {
+        firstUnsavedChange = 0;
         autosaveNow();
+    }
 }
 
 //==============================================================================

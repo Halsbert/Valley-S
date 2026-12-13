@@ -48,6 +48,12 @@ namespace valley
 
             audio = std::make_unique<AudioEngine>();
             window = std::make_unique<MainWindow> (*audio);
+
+            // Abrir un proyecto pasado al arrancar (p. ej. doble clic en un .valleys)
+            auto file = juce::File::getCurrentWorkingDirectory().getChildFile (commandLine.trim().unquoted());
+
+            if (commandLine.isNotEmpty() && file.existsAsFile() && file.hasFileExtension (projectExtension))
+                audio->openProject (file);
         }
 
         void shutdown() override

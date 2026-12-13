@@ -14,6 +14,7 @@ namespace valley
     */
     class TrackArea  : public juce::Component,
                        private juce::Timer,
+                       public juce::FileDragAndDropTarget,
                        private juce::ScrollBar::Listener
     {
     public:
@@ -21,9 +22,22 @@ namespace valley
         ~TrackArea() override;
 
         void rebuild();
+        void clearThumbnails()    { thumbnails.clear(); thumbnailsEdit = nullptr; }
 
         /** Doble clic en un clip MIDI: abrir el piano roll. */
         std::function<void (te::MidiClip&)> onClipDoubleClicked;
+        /** Doble clic en un clip de audio: abrir su editor (warp, tono...). */
+        std::function<void (te::WaveAudioClip&)> onAudioClipDoubleClicked;
+
+        // Arrastrar archivos de audio desde el explorador
+        bool isInterestedInFileDrag (const juce::StringArray&) override;
+        void fileDragEnter (const juce::StringArray&, int, int) override;
+        void fileDragMove (const juce::StringArray&, int, int) override;
+        void fileDragExit (const juce::StringArray&) override;
+        void filesDropped (const juce::StringArray&, int x, int y) override;
+
+        /** Importa archivos de audio en la pista seleccionada (o en una nueva), en el cursor. */
+        void importFiles (const juce::Array<juce::File>&);
         /** Se llama al hacer clic en el timeline (para dirigir los atajos aquí). */
         std::function<void()> onActivated;
         /** Marca el clip que se está editando en el piano roll. */
@@ -127,6 +141,12 @@ namespace valley
         // Dibujo
         void paintRuler (juce::Graphics&);
         void paintClip (juce::Graphics&, te::Clip&, juce::Rectangle<int>);
+        void paintWaveform (juce::Graphics&, te::WaveAudioClip&, juce::Rectangle<int>, juce::Colour);
+        void importFilesAt (const juce::Array<juce::File>&, int trackIndex, double beat);
+        std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbnails;
+        te::Edit* thumbnailsEdit = nullptr;
+        te::SmartThumbnail* getThumbnail (te::WaveAudioClip&);
+        juce::Point<int> dropPosition { -1, -1 };
         void paintNotes (juce::Graphics&, te::MidiClip&, te::MidiList&, juce::Rectangle<int>, juce::Colour);
         void paintTakeLanes (juce::Graphics&, te::MidiClip&, int rowTop);
 

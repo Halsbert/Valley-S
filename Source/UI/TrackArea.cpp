@@ -67,6 +67,13 @@ struct TrackArea::TrackHeader  : public juce::Component
         bool selected = (audio.getSelectedTrack() == &track);
 
         g.fillAll (selected ? Colours::panelLight : Colours::panel);
+
+        if (AudioEngine::isAudioTrack (track))
+        {
+            g.setColour (Colours::textDim);
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawText (txt ("AUDIO"), 12, trackHeight - 16, 40, 12, juce::Justification::centredLeft);
+        }
         g.setColour (colourForTrack (index));
         g.fillRect (0, 0, selected ? 6 : 4, getHeight());
         name.setColour (juce::Label::textColourId, selected ? Colours::accent : Colours::text);
@@ -123,7 +130,17 @@ TrackArea::TrackArea (AudioEngine& a)  : audio (a)
     addTrackButton.setTooltip (txt ("Añadir una pista con instrumento"));
     addTrackButton.setWantsKeyboardFocus (false);
     addTrackButton.setMouseClickGrabsKeyboardFocus (false);
-    addTrackButton.onClick = [this] { audio.addInstrumentTrack(); };
+    addTrackButton.onClick = [this]
+    {
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Pista de instrumento (sinte)"));
+        m.addItem (2, txt ("Pista de audio"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addTrackButton), [this] (int r)
+        {
+            if (r == 1)  audio.addInstrumentTrack();
+            if (r == 2)  audio.addAudioTrack();
+        });
+    };
     addAndMakeVisible (addTrackButton);
 
     for (auto* s : { &hScroll, &vScroll })
@@ -155,6 +172,16 @@ void TrackArea::rebuild()
 
     // Quita de la selección los clips que ya no existen
     selectedClips.removeIf ([this] (auto id) { return findClip (id) == nullptr; });
+
+    // Formas de onda: si el proyecto es otro, se tiran todas; si no, solo las de clips borrados
+    if (&audio.getEdit() != thumbnailsEdit)
+    {
+        thumbnails.clear();
+        thumbnailsEdit = &audio.getEdit();
+    }
+
+    for (auto it = thumbnails.begin(); it != thumbnails.end();)
+        it = findClip (it->first) == nullptr ? thumbnails.erase (it) : std::next (it);
 
     resized();
     repaint();
@@ -521,11 +548,21 @@ void TrackArea::paint (juce::Graphics& g)
             }
         }
 
+        // Indicador al arrastrar audio desde el explorador
+        if (dropPosition.x >= 0)
+        {
+            auto x = beatToX (snapBeat (xToBeat ((float) dropPosition.x)));
+            g.setColour (Colours::accent);
+            g.drawLine (x, (float) tl.getY(), x, (float) tl.getBottom(), 2.0f);
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText (txt ("Soltar para importar audio"), (int) x + 6, dropPosition.y - 8, 200, 16, juce::Justification::centredLeft);
+        }
+
         if (tracks.size() == 1 && tracks[0]->getClips().isEmpty())
         {
             g.setColour (Colours::textDim.withAlpha (0.6f));
             g.setFont (juce::FontOptions (13.0f));
-            g.drawText (txt ("Doble clic para crear un clip, o pulsa R para grabar lo que toques."),
+            g.drawText (txt ("Doble clic para crear un clip, pulsa R para grabar, o arrastra aquí un archivo de audio."),
                         tl.getX() + 16, getRowTop (0), tl.getWidth() - 32, trackHeight, juce::Justification::centredLeft);
         }
     }
@@ -666,6 +703,8 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
 
     if (mc != nullptr)
         paintNotes (g, *mc, mc->getSequence(), b.reduced (2, 3), colour.brighter (0.6f));
+    else if (auto* wc = dynamic_cast<te::WaveAudioClip*> (&c))
+        paintWaveform (g, *wc, b.reduced (1, 2), colour.brighter (0.5f));
 }
 
 void TrackArea::paintNotes (juce::Graphics& g, te::MidiClip& clip, te::MidiList& list,
@@ -1019,6 +1058,9 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
         showRenameEditor (*hit.clip, getClipBounds (*hit.clip, hit.trackIndex).removeFromTop (18));   // doble clic en el nombre: renombrar
     else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
         onClipDoubleClicked (*asMidi (hit.clip));
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && onAudioClipDoubleClicked)
+        if (auto* wc = dynamic_cast<te::WaveAudioClip*> (hit.clip))
+            onAudioClipDoubleClicked (*wc);
 }
 
 void TrackArea::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
@@ -1100,6 +1142,148 @@ void TrackArea::showRenameEditor (te::Clip& clip, juce::Rectangle<int> area)
     renameEditor->onReturnKey = [commit] { commit (true); };
     renameEditor->onEscapeKey = [commit] { commit (false); };
     renameEditor->onFocusLost = [commit] { commit (true); };
+}
+
+te::SmartThumbnail* TrackArea::getThumbnail (te::WaveAudioClip& clip)
+{
+    auto& t = thumbnails[clip.itemID];
+
+    if (t == nullptr)
+        t = std::make_unique<te::SmartThumbnail> (audio.getEngine(), clip.getAudioFile(), *this, &audio.getEdit());
+
+    return t.get();
+}
+
+void TrackArea::paintWaveform (juce::Graphics& g, te::WaveAudioClip& clip, juce::Rectangle<int> area, juce::Colour colour)
+{
+    auto* thumb = getThumbnail (clip);
+
+    if (thumb == nullptr || area.getHeight() < 4)
+        return;
+
+    if (thumb->getTotalLength() <= 0.0)
+    {
+        g.setColour (Colours::textDim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (txt ("Cargando…"), area, juce::Justification::centred);
+        return;
+    }
+
+    auto& tempo = audio.getEdit().tempoSequence;
+    auto tl = getTimelineBounds();
+    auto x0 = juce::jmax (area.getX(), tl.getX());
+    auto x1 = juce::jmin (area.getRight(), tl.getRight());
+    auto midY = (float) area.getCentreY();
+    auto halfH = area.getHeight() * 0.5f;
+    auto gain = juce::Decibels::decibelsToGain (clip.getGainDB());
+
+    g.setColour (colour.withAlpha (0.85f));
+
+    // Una columna por píxel: se mira qué trozo del archivo suena ahí (warp, loop, reverse...)
+    for (int x = x0; x < x1; ++x)
+    {
+        auto tA = tempo.toTime (te::BeatPosition::fromBeats (xToBeat ((float) x)));
+        auto tB = tempo.toTime (te::BeatPosition::fromBeats (xToBeat ((float) x + 1.0f)));
+        auto sA = ClipHelpers::editTimeToSourceTime (clip, tA);
+        auto sB = ClipHelpers::editTimeToSourceTime (clip, tB);
+
+        if (sA < 0.0 || sB < 0.0)
+            continue;
+
+        float mn = 0.0f, mx = 0.0f;
+        thumb->getApproximateMinMax (juce::jmin (sA, sB), juce::jmax (sA, sB) + 1.0e-4, 0, mn, mx);
+        mn = juce::jlimit (-1.0f, 1.0f, mn * gain);
+        mx = juce::jlimit (-1.0f, 1.0f, mx * gain);
+        g.drawVerticalLine (x, midY - mx * halfH, midY - mn * halfH + 1.0f);
+    }
+
+    // Modo de warp y tono, abajo a la izquierda
+    juce::String info;
+
+    if (clip.getAutoTempo())
+        info << ClipHelpers::getWarpModeName (ClipHelpers::getWarpMode (clip));
+
+    if (clip.getPitchChange() != 0.0f)
+        info << (info.isEmpty() ? "" : "  ") << (clip.getPitchChange() > 0 ? "+" : "") << juce::String (clip.getPitchChange(), 2) << " st";
+
+    if (clip.getIsReversed())
+        info << (info.isEmpty() ? "" : "  ") << "Rev";
+
+    if (info.isNotEmpty())
+    {
+        g.setColour (Colours::text.withAlpha (0.75f));
+        g.setFont (juce::FontOptions (10.0f));
+        g.drawText (info, area.reduced (4, 1), juce::Justification::bottomLeft);
+    }
+}
+
+//==============================================================================
+bool TrackArea::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files)
+        if (AudioEngine::isAudioFile (juce::File (f)))
+            return true;
+
+    return false;
+}
+
+void TrackArea::fileDragEnter (const juce::StringArray&, int x, int y)   { dropPosition = { x, y }; repaint(); }
+void TrackArea::fileDragMove (const juce::StringArray&, int x, int y)    { dropPosition = { x, y }; repaint(); }
+void TrackArea::fileDragExit (const juce::StringArray&)                  { dropPosition = { -1, -1 }; repaint(); }
+
+void TrackArea::filesDropped (const juce::StringArray& files, int x, int y)
+{
+    dropPosition = { -1, -1 };
+    juce::Array<juce::File> audioFiles;
+
+    for (auto& f : files)
+        if (AudioEngine::isAudioFile (juce::File (f)))
+            audioFiles.add (juce::File (f));
+
+    importFilesAt (audioFiles, getTrackIndexAt (y), snapBeat (xToBeat ((float) x)));
+}
+
+void TrackArea::importFiles (const juce::Array<juce::File>& files)
+{
+    auto tracks = audio.getTracks();
+    auto beat = snapBeat (audio.getEdit().tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats());
+    importFilesAt (files, tracks.indexOf (audio.getSelectedTrack()), beat);
+}
+
+void TrackArea::importFilesAt (const juce::Array<juce::File>& files, int trackIndex, double beat)
+{
+    if (files.isEmpty())
+        return;
+
+    auto& edit = audio.getEdit();
+    edit.getUndoManager().beginNewTransaction (txt ("Importar audio"));
+
+    // El audio va a una pista de audio: la de debajo del ratón si lo es; si no, una nueva
+    auto tracks = audio.getTracks();
+    te::AudioTrack* target = juce::isPositiveAndBelow (trackIndex, tracks.size()) ? tracks[trackIndex] : nullptr;
+
+    if (target == nullptr || ! AudioEngine::isAudioTrack (*target))
+        target = audio.addAudioTrack();
+
+    if (target == nullptr)
+        return;
+
+    selectedClips.clear();
+    auto position = te::BeatPosition::fromBeats (beat);
+
+    // Varios archivos: uno detrás de otro en la misma pista
+    for (auto& f : files)
+    {
+        if (auto* clip = audio.importAudio (f, *target, position))
+        {
+            selectedClips.add (clip->itemID);
+            position = clip->getEndBeat();
+        }
+    }
+
+    rebuild();
+    updateScrollBars();
+    repaint();
 }
 
 void TrackArea::toggleExpanded (te::Clip& c)

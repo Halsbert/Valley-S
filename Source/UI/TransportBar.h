@@ -20,6 +20,8 @@ namespace valley
 
         std::function<void()> onNew, onOpen, onSave, onSaveAs, onAudioSettings, onExport;
         std::function<void (const juce::File&)> onOpenRecent;
+        std::function<void()> onImportAudio;
+        std::function<void (int)> onRecoverAutosave;
 
     private:
         AudioEngine& audio;

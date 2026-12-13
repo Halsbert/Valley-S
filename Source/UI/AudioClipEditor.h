@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Engine/AudioEngine.h"
+
+namespace valley
+{
+    /**
+        Editor de un clip de audio (como la vista de clip de Ableton):
+
+        - Warp: el audio sigue el tempo del proyecto, con modo Beats / Tones / Complex / Re-Pitch
+        - BPM del audio (detectar, ×2, ÷2)
+        - Marcadores de warp: doble clic añade, arrastrar mueve, doble clic sobre uno lo borra
+        - Transponer (semitonos y cents), ganancia, reverse, fundidos y loop
+    */
+    class AudioClipEditor  : public juce::Component,
+                             private juce::Timer
+    {
+    public:
+        explicit AudioClipEditor (AudioEngine&);
+        ~AudioClipEditor() override;
+
+        void setClip (te::WaveAudioClip*);
+        te::WaveAudioClip* getClip() const;
+
+        std::function<void()> onActivated;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseMove (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    private:
+        AudioEngine& audio;
+        te::EditItemID clipID;
+        std::unique_ptr<te::SmartThumbnail> thumbnail;
+
+        static constexpr int panelWidth = 310;
+        static constexpr int rulerHeight = 22;
+
+        // Controles
+        juce::Label title;
+        juce::ToggleButton warpToggle { "Warp" };
+        juce::ComboBox modeBox;
+        juce::Label bpmLabel;
+        juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
+        juce::TextButton detectButton { valley::txt ("Detectar") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
+        juce::TextButton clearMarkersButton { valley::txt ("Quitar marcadores") };
+
+        juce::Label transposeLabel, centsLabel, gainLabel, fadeInLabel, fadeOutLabel;
+        juce::Slider transpose, cents, gain, fadeIn, fadeOut;
+        juce::ToggleButton reverseToggle { valley::txt ("Reverse") }, loopToggle { valley::txt ("Loop") };
+
+        // Vista de la onda (eje x = tiempo «warpeado» del archivo, en segundos)
+        double pixelsPerSecond = 60.0;
+        double scrollSeconds = 0.0;
+        int dragMarker = -1;
+
+        juce::Rectangle<int> getWaveArea() const;
+        float timeToX (double warpSeconds) const;
+        double xToTime (float x) const;
+        double getSnapSeconds() const;
+        int markerAt (juce::Point<int>) const;
+        void fitToView();
+
+        void refreshControls();
+        void applyPitch();
+        void beginTransaction (const juce::String&);
+        void timerCallback() override;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioClipEditor)
+    };
+}

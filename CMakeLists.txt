@@ -48,6 +48,7 @@ target_sources(ValleyS PRIVATE
     Source/UI/DevicePanel.cpp
     Source/UI/PianoRoll.cpp
     Source/UI/ExportWindow.cpp
+    Source/UI/AudioClipEditor.cpp
     Source/UI/AudioSettingsWindow.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
@@ -63,6 +64,7 @@ target_compile_definitions(ValleyS PRIVATE
     JUCE_PLUGINHOST_AU=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
+    TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>)
 
 target_link_libraries(ValleyS PRIVATE

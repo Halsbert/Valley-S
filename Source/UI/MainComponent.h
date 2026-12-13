@@ -63,6 +63,7 @@ namespace valley
         void newProject();
         void openProject();
         void saveProject();
+        void importAudio();
         void saveProjectAs();
         void onProjectChanged();
         void showSaveResult (bool ok);

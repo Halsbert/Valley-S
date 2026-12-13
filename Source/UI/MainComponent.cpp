@@ -32,10 +32,26 @@ MainComponent::MainComponent (AudioEngine& a)
         activeArea = ActiveArea::pianoRoll;
     };
 
+    trackArea.onAudioClipDoubleClicked = [this] (te::WaveAudioClip& clip)
+    {
+        devicePanel.showAudioClip (&clip);
+        trackArea.setEditedClip (clip.itemID);
+        activeArea = ActiveArea::tracks;
+    };
+
+    devicePanel.getAudioClipEditor().onActivated = [this] { activeArea = ActiveArea::tracks; };
+
+    audio.onProjectAboutToChange = [this]
+    {
+        trackArea.clearThumbnails();
+        devicePanel.getAudioClipEditor().setClip (nullptr);
+        devicePanel.getPianoRoll().setClip (nullptr);
+    };
+
     devicePanel.onTabChanged = [this]
     {
-        // El piano roll necesita más altura que los mandos del instrumento
-        if (devicePanel.isPianoRollVisible())
+        // Los editores necesitan más altura que los mandos del instrumento
+        if (devicePanel.isEditorVisible())
             bottomHeight = juce::jmax (bottomHeight, (int) (getHeight() * 0.55));
         else
             bottomHeight = 260;
@@ -49,6 +65,17 @@ MainComponent::MainComponent (AudioEngine& a)
     transportBar.onSaveAs        = [this] { saveProjectAs(); };
     transportBar.onAudioSettings = [this] { AudioSettingsPanel::show (audio); };
     transportBar.onExport        = [this] { ExportPanel::show (audio); };
+    transportBar.onImportAudio   = [this] { importAudio(); };
+    transportBar.onRecoverAutosave = [this] (int index)
+    {
+        auto copies = audio.getAutosaveCopies();
+
+        if (juce::isPositiveAndBelow (index, copies.size()))
+        {
+            auto copy = copies[index];
+            confirmDiscardChanges ([this, copy] { audio.recoverAutosave (copy); });
+        }
+    };
     transportBar.onOpenRecent    = [this] (const juce::File& f)
     {
         confirmDiscardChanges ([this, f]
@@ -68,22 +95,29 @@ MainComponent::MainComponent (AudioEngine& a)
     setWantsKeyboardFocus (true);
     setSize (1280, 800);
 
-    // Si la última vez Valley S. no se cerró bien, se ofrece recuperar el trabajo
-    if (audio.hasRecoverableAutosave())
+    // Si la última vez Valley S. se cerró mal, se ofrece recuperar el último autoguardado
+    if (audio.lastSessionCrashed())
     {
         juce::MessageManager::callAsync ([this]
         {
+            auto copies = audio.getAutosaveCopies();
+
+            if (copies.isEmpty())
+                return;
+
+            auto latest = copies.getFirst();
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                               .withTitle (txt ("Recuperar proyecto"))
-                                              .withMessage (txt ("Valley S. no se cerró correctamente la última vez.\n"
-                                                                 "¿Quieres recuperar el último autoguardado?"))
+                                              .withMessage (txt ("Valley S. no se cerró correctamente la última vez.\n\n")
+                                                            + txt ("¿Quieres recuperar «") + latest.projectName + txt ("», autoguardado el ")
+                                                            + latest.time.formatted ("%d/%m a las %H:%M:%S") + "?")
                                               .withButton (txt ("Recuperar"), 1)
-                                              .withButton (txt ("Descartar"), 0),
-                                          [this] (int result)
+                                              .withButton (txt ("Ahora no"), 0),
+                                          [this, latest] (int result)
                                           {
-                                              if (result == 1)  audio.recoverAutosave();
-                                              else              audio.discardAutosave();
+                                              if (result == 1)
+                                                  audio.recoverAutosave (latest);
                                           });
         });
     }
@@ -194,6 +228,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 
     if (code == 'O')  { openProject(); return true; }
     if (code == 'E')  { ExportPanel::show (audio); return true; }
+    if (code == 'I')  { importAudio(); return true; }
     if (code == 'N')  { newProject();  return true; }
 
     return false;
@@ -258,6 +293,20 @@ void MainComponent::openProject()
                                                                         .withButton ("OK", 0), nullptr);
                               });
     });
+}
+
+void MainComponent::importAudio()
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Importar audio"),
+                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                   "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                            | juce::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const juce::FileChooser& fc)
+                          {
+                              trackArea.importFiles (fc.getResults());
+                          });
 }
 
 void MainComponent::saveProject()

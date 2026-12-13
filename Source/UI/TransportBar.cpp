@@ -119,7 +119,17 @@ void TransportBar::showFileMenu()
     m.addItem (3, txt ("Guardar\tCtrl+S"));
     m.addItem (4, txt ("Guardar como…\tCtrl+Mayús+S"));
     m.addSeparator();
+    m.addItem (6, txt ("Importar audio…\tCtrl+I"));
     m.addItem (5, txt ("Exportar (WAV / MP3)…\tCtrl+E"));
+    m.addSeparator();
+
+    auto copies = audio.getAutosaveCopies();
+    juce::PopupMenu recover;
+
+    for (int i = 0; i < copies.size(); ++i)
+        recover.addItem (200 + i, copies[i].projectName + "  -  " + copies[i].time.formatted ("%d/%m %H:%M:%S"));
+
+    m.addSubMenu (txt ("Recuperar autoguardado"), recover, ! copies.isEmpty());
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this, recent] (int r)
     {
@@ -128,6 +138,8 @@ void TransportBar::showFileMenu()
         if (r == 3 && onSave)    onSave();
         if (r == 4 && onSaveAs)  onSaveAs();
         if (r == 5 && onExport)  onExport();
+        if (r == 6 && onImportAudio)  onImportAudio();
+        if (r >= 200 && r < 300 && onRecoverAutosave)  onRecoverAutosave (r - 200);
 
         if (r >= 100 && r - 100 < recent.size() && onOpenRecent)
             onOpenRecent (juce::File (recent[r - 100]));

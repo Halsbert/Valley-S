@@ -53,10 +53,18 @@ namespace valley
 
         // Proyectos recientes, autoguardado y recuperación
         juce::StringArray getRecentProjects() const;
-        bool hasRecoverableAutosave() const;
-        bool recoverAutosave();
-        void discardAutosave();
+
+        /** Una copia de autoguardado (se guardan las 5 últimas). */
+        struct AutosaveCopy { juce::File file; juce::String projectName; juce::Time time; juce::File original; };
+        juce::Array<AutosaveCopy> getAutosaveCopies() const;
+
+        /** true si la última sesión no se cerró bien (cuelgue o cierre forzado). */
+        bool lastSessionCrashed() const     { return crashedLastTime; }
+        bool recoverAutosave (const AutosaveCopy&);
         void autosaveNow();
+
+        /** Se llama justo antes de cerrar el proyecto actual (para soltar lo que apunte a él). */
+        std::function<void()> onProjectAboutToChange;
 
         /** Se llama cada vez que se crea o abre un proyecto (la interfaz se reconstruye). */
         std::function<void()> onProjectChanged;
@@ -69,6 +77,12 @@ namespace valley
         te::AudioTrack* getSelectedTrack() const;
         void selectTrack (te::AudioTrack*);
         te::AudioTrack* addInstrumentTrack();
+        te::AudioTrack* addAudioTrack();
+        static bool isAudioTrack (te::Track&);
+
+        /** Importa un archivo de audio como clip (con warp si es un loop, como Ableton). */
+        te::WaveAudioClip* importAudio (const juce::File&, te::AudioTrack&, te::BeatPosition start);
+        static bool isAudioFile (const juce::File&);
         void deleteTrack (te::AudioTrack*);
 
         /** Instrumento de la pista seleccionada. */
@@ -116,7 +130,18 @@ namespace valley
         void refreshAudioReport();
 
     private:
-        te::Engine engine { "Valley S" };
+        /** Comportamiento de interfaz para Tracktion: ejecuta sus tareas (p. ej. detectar tempo). */
+        struct ValleyUIBehaviour  : public te::UIBehaviour
+        {
+            void runTaskWithProgressBar (te::ThreadPoolJobWithProgress& job) override
+            {
+                // Se ejecuta en el momento: son tareas cortas (detectar el tempo de un audio...)
+                while (job.runJob() == juce::ThreadPoolJob::jobNeedsRunningAgain)
+                {}
+            }
+        };
+
+        te::Engine engine { "Valley S", std::make_unique<ValleyUIBehaviour>(), nullptr };
         std::unique_ptr<te::Edit> edit;
         bool untitled = true;
         AudioDeviceReport audioReport;
@@ -137,8 +162,14 @@ namespace valley
         juce::RecentlyOpenedFilesList recentFiles;
 
         void addToRecent (const juce::File&);
-        juce::File getAutosaveFile() const;
-        juce::File getAutosaveInfoFile() const;
+        juce::File getAutosaveFolder() const;
+        juce::File getSessionLockFile() const;
+        bool crashedLastTime = false;
+
+        // Autoguardado: a los 30 s de un cambio
+        struct UndoWatcher;
+        std::unique_ptr<UndoWatcher> undoWatcher;
+        juce::uint32 firstUnsavedChange = 0;
 
         void setEdit (std::unique_ptr<te::Edit>, bool isUntitledProject);
         void prepareEdit();
@@ -160,5 +191,24 @@ namespace valley
     {
         /** Convierte las notas de una toma de un clip en una secuencia con tiempos absolutos (segundos). */
         juce::MidiMessageSequence takeToSequence (te::MidiClip&, int takeIndex);
+
+        /** Modos de stretch al estilo Ableton. */
+        enum class WarpMode { beats, tones, complex, repitch };
+        WarpMode getWarpMode (te::AudioClipBase&);
+        void setWarpMode (te::AudioClipBase&, WarpMode);
+        juce::String getWarpModeName (WarpMode);
+
+        /** BPM original del audio del clip (0 si no se conoce). */
+        double getClipBpm (te::AudioClipBase&);
+        void setClipBpm (te::AudioClipBase&, double bpm);
+        /** Ajusta la duración del clip a la del audio según su BPM (con warp). */
+        void fitClipLengthToAudio (te::AudioClipBase&);
+        /** Ajustes que necesitan todos los clips de audio de Valley S. */
+        void prepareAudioClip (te::AudioClipBase&);
+        /** Re-Pitch: ajusta el tono a la relación entre el tempo del proyecto y el del audio. */
+        void updateRepitch (te::AudioClipBase&);
+
+        /** Posición (segundos del archivo original) que suena en un instante del proyecto, o -1 si fuera del clip. */
+        double editTimeToSourceTime (te::AudioClipBase&, te::TimePosition);
     }
 }

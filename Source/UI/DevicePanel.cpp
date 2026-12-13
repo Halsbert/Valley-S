@@ -78,9 +78,10 @@ struct DevicePanel::Knob  : public juce::Component
 DevicePanel::DevicePanel (AudioEngine& a)
     : audio (a),
       keyboard (a.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard),
-      pianoRoll (a)
+      pianoRoll (a),
+      audioClipEditor (a)
 {
-    for (auto* b : { &instrumentTab, &pianoRollTab })
+    for (auto* b : { &instrumentTab, &pianoRollTab, &audioClipTab })
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
@@ -93,8 +94,11 @@ DevicePanel::DevicePanel (AudioEngine& a)
     pianoRollTab.setTooltip (txt ("Editor de notas del clip. Doble clic en un clip para abrirlo."));
     instrumentTab.onClick = [this] { showInstrument(); };
     pianoRollTab.onClick  = [this] { showPianoRoll (pianoRoll.getClip()); };
+    audioClipTab.setTooltip (txt ("Warp, tono, ganancia y fundidos del clip de audio. Doble clic en un clip de audio para abrirlo."));
+    audioClipTab.onClick  = [this] { showAudioClip (audioClipEditor.getClip()); };
 
     addChildComponent (pianoRoll);
+    addChildComponent (audioClipEditor);
 
     titleLabel.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     addAndMakeVisible (titleLabel);
@@ -133,26 +137,38 @@ void DevicePanel::showPianoRoll (te::MidiClip* clip)
     if (clip != nullptr)
         pianoRoll.setClip (clip);
 
-    pianoRollVisible = true;
+    tab = Tab::pianoRoll;
+    updateTabs();
+}
+
+void DevicePanel::showAudioClip (te::WaveAudioClip* clip)
+{
+    if (clip != nullptr)
+        audioClipEditor.setClip (clip);
+
+    tab = Tab::audioClip;
     updateTabs();
 }
 
 void DevicePanel::showInstrument()
 {
-    pianoRollVisible = false;
+    tab = Tab::instrument;
     updateTabs();
 }
 
 void DevicePanel::updateTabs()
 {
-    instrumentTab.setToggleState (! pianoRollVisible, juce::dontSendNotification);
-    pianoRollTab.setToggleState (pianoRollVisible, juce::dontSendNotification);
+    pianoRollVisible = (tab != Tab::instrument);
+    instrumentTab.setToggleState (tab == Tab::instrument, juce::dontSendNotification);
+    pianoRollTab.setToggleState (tab == Tab::pianoRoll, juce::dontSendNotification);
+    audioClipTab.setToggleState (tab == Tab::audioClip, juce::dontSendNotification);
 
-    pianoRoll.setVisible (pianoRollVisible);
-    titleLabel.setVisible (! pianoRollVisible);
+    pianoRoll.setVisible (tab == Tab::pianoRoll);
+    audioClipEditor.setVisible (tab == Tab::audioClip);
+    titleLabel.setVisible (tab == Tab::instrument);
 
     for (auto* k : knobs)
-        k->setVisible (! pianoRollVisible);
+        k->setVisible (tab == Tab::instrument);
 
     resized();
     repaint();
@@ -183,7 +199,10 @@ void DevicePanel::rebuild()
 
     if (instrument == nullptr)
     {
-        titleLabel.setText (txt ("Sin instrumento"), juce::dontSendNotification);
+        auto* t = audio.getSelectedTrack();
+        titleLabel.setText (t != nullptr && AudioEngine::isAudioTrack (*t)
+                                ? txt ("Pista de audio: arrastra aquí archivos desde el explorador. Doble clic en un clip para editarlo.")
+                                : txt ("Sin instrumento"), juce::dontSendNotification);
         resized();
         return;
     }
@@ -263,6 +282,8 @@ void DevicePanel::resized()
     instrumentTab.setBounds (tabs.removeFromLeft (110));
     tabs.removeFromLeft (4);
     pianoRollTab.setBounds (tabs.removeFromLeft (110));
+    tabs.removeFromLeft (4);
+    audioClipTab.setBounds (tabs.removeFromLeft (120));
 
     auto keysRow = r.removeFromBottom (80);
     auto side = keysRow.removeFromLeft (90);
@@ -276,6 +297,7 @@ void DevicePanel::resized()
 
     auto content = getContentArea();
     pianoRoll.setBounds (content);
+    audioClipEditor.setBounds (content);
 
     auto box = content.reduced (12, 8);
     titleLabel.setBounds (box.removeFromTop (24));
