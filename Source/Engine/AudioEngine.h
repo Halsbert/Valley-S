@@ -123,6 +123,12 @@ namespace valley
         /** Borra los puntos de automatización de un tramo de la pista. */
         void removeAutomation (te::AudioTrack&, te::BeatRange);
 
+        /** Envolventes de clip de audio (ganancia/panorama y transposición), al estilo Ableton.
+            Se crean al principio de la cadena de la pista la primera vez que se usan. */
+        juce::Array<te::Plugin*> ensureClipEnvelopePlugins (te::AudioTrack&);
+        /** Los clips sin puntos propios empiezan en el valor neutro (no heredan la envolvente del anterior). */
+        void normaliseClipEnvelopes (te::AudioTrack&, te::AutomatableParameter&);
+
         //==============================================================================
         // Audio
         const AudioDeviceReport& getAudioReport() const    { return audioReport; }
@@ -210,5 +216,27 @@ namespace valley
 
         /** Posición (segundos del archivo original) que suena en un instante del proyecto, o -1 si fuera del clip. */
         double editTimeToSourceTime (te::AudioClipBase&, te::TimePosition);
+
+        // Eje del editor de audio: segundos del audio antes de los marcadores de warp
+        double editTimeToWarpSeconds (te::AudioClipBase&, te::TimePosition);
+        te::TimePosition warpSecondsToEditTime (te::AudioClipBase&, double warpSeconds);
+
+        // Marcadores de inicio y fin del sample, y loop (en ese mismo eje)
+        double getStartWarpSeconds (te::AudioClipBase&);
+        void setStartWarpSeconds (te::AudioClipBase&, double);
+        double getEndWarpSeconds (te::AudioClipBase&);
+        void setEndWarpSeconds (te::AudioClipBase&, double);
+        std::pair<double, double> getLoopWarpRange (te::AudioClipBase&);
+        void setLoopWarpRange (te::AudioClipBase&, double start, double end);
+
+        /** Desplaza el contenido del clip (Nudge de Ableton). */
+        void nudgeContent (te::AudioClipBase&, double warpSeconds);
+
+        /** «Warp como loop de N compases». */
+        void warpAsBarLoop (te::AudioClipBase&, int bars);
+        /** «Warp desde aquí (recto)». */
+        void warpStraightFrom (te::AudioClipBase&, double warpSeconds);
+        /** Ajusta los marcadores de warp a semicorcheas. */
+        void quantiseWarpMarkers (te::AudioClipBase&);
     }
 }

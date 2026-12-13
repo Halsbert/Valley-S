@@ -174,6 +174,62 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
         addAndMakeVisible (t);
     }
 
+    // Desplazar el contenido (Nudge)
+    nudgeLabel.setText (txt ("Desplazar"), juce::dontSendNotification);
+    nudgeLabel.setColour (juce::Label::textColourId, Colours::textDim);
+    addAndMakeVisible (nudgeLabel);
+    nudgeLeft.setTooltip (txt ("Desplaza el contenido del clip una semicorchea a la izquierda (Ctrl: un poco)"));
+    nudgeRight.setTooltip (txt ("Desplaza el contenido del clip una semicorchea a la derecha (Ctrl: un poco)"));
+
+    auto nudge = [this] (double sign)
+    {
+        if (auto* c = getClip())
+        {
+            auto step = getSnapSeconds() > 0.0 ? getSnapSeconds() : 0.05;
+
+            if (juce::ModifierKeys::currentModifiers.isCtrlDown())
+                step = 0.005;
+
+            beginTransaction (txt ("Desplazar contenido"));
+            // Desplazar el contenido a la derecha = empezar a leer antes
+            ClipHelpers::nudgeContent (*c, -sign * step);
+            repaint();
+        }
+    };
+
+    nudgeLeft.onClick = [nudge] { nudge (-1.0); };
+    nudgeRight.onClick = [nudge] { nudge (1.0); };
+
+    for (auto* b : { &nudgeLeft, &nudgeRight })
+    {
+        noFocus (*b);
+        addAndMakeVisible (b);
+    }
+
+    // Envolventes
+    envelopesButton.setClickingTogglesState (true);
+    envelopesButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+    envelopesButton.setTooltip (txt ("Envolventes del clip: ganancia, panorama, transposición y parámetros de la pista"));
+    envelopesButton.onClick = [this]
+    {
+        if (showEnvelopes())
+            if (auto* c = getClip())
+                if (auto* track = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                    audio.ensureClipEnvelopePlugins (*track);
+
+        refreshEnvelopeParams();
+        envParamBox.setEnabled (showEnvelopes());
+        repaint();
+    };
+    noFocus (envelopesButton);
+    addAndMakeVisible (envelopesButton);
+
+    envParamBox.setTooltip (txt ("Qué se automatiza dentro del clip"));
+    envParamBox.onChange = [this] { repaint(); };
+    envParamBox.setEnabled (false);
+    noFocus (envParamBox);
+    addAndMakeVisible (envParamBox);
+
     noFocus (modeBox);
     noFocus (bpmSlider);
     startTimerHz (20);
@@ -210,6 +266,7 @@ void AudioClipEditor::setClip (te::WaveAudioClip* clip)
     }
 
     refreshControls();
+    refreshEnvelopeParams();
     repaint();
 }
 
@@ -261,9 +318,23 @@ void AudioClipEditor::applyPitch()
 }
 
 //==============================================================================
+juce::Rectangle<int> AudioClipEditor::getRulerArea() const
+{
+    return getLocalBounds().withTrimmedLeft (panelWidth).withTrimmedTop (toolbarHeight).withHeight (rulerHeight);
+}
+
 juce::Rectangle<int> AudioClipEditor::getWaveArea() const
 {
-    return getLocalBounds().withTrimmedLeft (panelWidth).reduced (0, 4);
+    return getLocalBounds().withTrimmedLeft (panelWidth).withTrimmedTop (toolbarHeight + rulerHeight)
+                           .withTrimmedBottom (showEnvelopes() ? envelopeHeight : 0).reduced (0, 2);
+}
+
+juce::Rectangle<int> AudioClipEditor::getEnvelopeArea() const
+{
+    if (! showEnvelopes())
+        return {};
+
+    return getLocalBounds().withTrimmedLeft (panelWidth).removeFromBottom (envelopeHeight);
 }
 
 float AudioClipEditor::timeToX (double t) const
@@ -353,8 +424,19 @@ void AudioClipEditor::resized()
     }
 
     row = r.removeFromTop (24);
-    reverseToggle.setBounds (row.removeFromLeft (100));
-    loopToggle.setBounds (row.removeFromLeft (80));
+    reverseToggle.setBounds (row.removeFromLeft (90));
+    loopToggle.setBounds (row.removeFromLeft (70));
+
+    // Barra de la zona de la onda
+    auto tb = getLocalBounds().withTrimmedLeft (panelWidth).withHeight (toolbarHeight).reduced (6, 3);
+    envelopesButton.setBounds (tb.removeFromLeft (110));
+    tb.removeFromLeft (6);
+    envParamBox.setBounds (tb.removeFromLeft (230));
+    tb.removeFromLeft (16);
+    nudgeLabel.setBounds (tb.removeFromLeft (70));
+    nudgeLeft.setBounds (tb.removeFromLeft (30));
+    tb.removeFromLeft (4);
+    nudgeRight.setBounds (tb.removeFromLeft (30));
 }
 
 void AudioClipEditor::paint (juce::Graphics& g)
@@ -381,7 +463,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
 
     auto& wtm = c->getWarpTimeManager();
     auto sourceLen = c->getSourceLength().inSeconds();
-    auto ruler = area.removeFromTop (rulerHeight);
+    auto ruler = getRulerArea();
 
     // Regla en tiempos del audio (según su BPM)
     g.setColour (Colours::panelLight);
@@ -477,7 +559,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
         for (int i = 0; i < markers.size(); ++i)
         {
             auto x = timeToX (markers[i]->warpTime.inSeconds());
-            g.setColour (i == dragMarker ? Colours::text : Colours::accent);
+            g.setColour (i == dragMarker && drag == Drag::warpMarker ? Colours::text : Colours::accent);
             g.drawVerticalLine ((int) x, (float) ruler.getY(), (float) area.getBottom());
 
             juce::Path tri;
@@ -485,6 +567,53 @@ void AudioClipEditor::paint (juce::Graphics& g)
             g.fillPath (tri);
         }
     }
+
+    // Inicio y fin del sample (y loop), sobre la regla, como en Ableton
+    {
+        auto sx = timeToX (ClipHelpers::getStartWarpSeconds (*c));
+        g.setColour (Colours::play);
+        g.fillRect (juce::Rectangle<float> (sx, (float) ruler.getY(), 2.0f, (float) area.getBottom() - ruler.getY()));
+        juce::Path flag;
+        flag.addTriangle (sx, (float) ruler.getY(), sx + 10.0f, (float) ruler.getY() + 6.0f, sx, (float) ruler.getY() + 12.0f);
+        g.fillPath (flag);
+
+        if (c->isLooping())
+        {
+            auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
+            auto x1 = timeToX (ls), x2 = timeToX (le);
+            g.setColour (Colours::accent.withAlpha (0.35f));
+            g.fillRect (juce::Rectangle<float> (x1, (float) ruler.getBottom() - 7.0f, x2 - x1, 7.0f));
+            g.setColour (Colours::accent);
+            g.fillRect (juce::Rectangle<float> (x1, (float) ruler.getBottom() - 7.0f, 3.0f, 7.0f));
+            g.fillRect (juce::Rectangle<float> (x2 - 3.0f, (float) ruler.getBottom() - 7.0f, 3.0f, 7.0f));
+        }
+        else
+        {
+            auto ex = timeToX (ClipHelpers::getEndWarpSeconds (*c));
+            g.setColour (Colours::record);
+            g.fillRect (juce::Rectangle<float> (ex - 2.0f, (float) ruler.getY(), 2.0f, (float) area.getBottom() - ruler.getY()));
+            juce::Path endFlag;
+            endFlag.addTriangle (ex, (float) ruler.getY(), ex - 10.0f, (float) ruler.getY() + 6.0f, ex, (float) ruler.getY() + 12.0f);
+            g.fillPath (endFlag);
+        }
+
+        // Lo que queda fuera del clip, más oscuro
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+
+        if (sx > area.getX())
+            g.fillRect (juce::Rectangle<float> ((float) area.getX(), (float) area.getY(), sx - area.getX(), (float) area.getHeight()));
+
+        if (! c->isLooping())
+        {
+            auto ex = timeToX (ClipHelpers::getEndWarpSeconds (*c));
+
+            if (ex < area.getRight())
+                g.fillRect (juce::Rectangle<float> (ex, (float) area.getY(), area.getRight() - ex, (float) area.getHeight()));
+        }
+    }
+
+    if (showEnvelopes())
+        paintEnvelope (g);
 
     // Cursor de reproducción (si suena este clip)
     auto src = ClipHelpers::editTimeToSourceTime (*c, audio.getTransport().getPosition());
@@ -500,28 +629,114 @@ void AudioClipEditor::paint (juce::Graphics& g)
 
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (txt ("Doble clic: marcador de warp · Arrastrar: encajar al tempo · Doble clic en un marcador: borrarlo · Ctrl + rueda: zoom"),
+    g.drawText (txt ("Doble clic: marcador de warp · Arrastrar: encajar al tempo · Clic derecho: más opciones · Ctrl + rueda: zoom"),
                 getWaveArea().removeFromBottom (16).reduced (6, 0), juce::Justification::centredRight);
+
+    // Barra de herramientas de la zona de la onda
+    g.setColour (Colours::panel);
+    g.fillRect (getLocalBounds().withTrimmedLeft (panelWidth).withHeight (toolbarHeight));
 }
 
 //==============================================================================
+AudioClipEditor::Drag AudioClipEditor::hitRuler (juce::Point<int> p) const
+{
+    auto* c = getClip();
+
+    if (c == nullptr || ! getRulerArea().contains (p))
+        return Drag::none;
+
+    auto near = [p, this] (double t) { return std::abs (timeToX (t) - (float) p.x) < 7.0f; };
+
+    if (c->isLooping())
+    {
+        auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
+
+        if (p.y >= getRulerArea().getBottom() - 9)
+        {
+            if (near (ls))  return Drag::loopStart;
+            if (near (le))  return Drag::loopEnd;
+
+            if (p.x > timeToX (ls) && p.x < timeToX (le))
+                return Drag::loopMove;
+        }
+    }
+
+    if (near (ClipHelpers::getStartWarpSeconds (*c)))
+        return Drag::start;
+
+    if (! c->isLooping() && near (ClipHelpers::getEndWarpSeconds (*c)))
+        return Drag::end;
+
+    return Drag::none;
+}
+
 void AudioClipEditor::mouseDown (const juce::MouseEvent& e)
 {
     if (onActivated)
         onActivated();
 
+    drag = Drag::none;
     dragMarker = -1;
+    dragEnvPoint = -1;
     auto* c = getClip();
+    auto pos = e.getPosition();
 
-    if (c == nullptr || ! getWaveArea().contains (e.getPosition()))
+    if (c == nullptr)
         return;
+
+    // Regla: inicio, fin y loop
+    auto rulerHit = hitRuler (pos);
+
+    if (rulerHit != Drag::none)
+    {
+        drag = rulerHit;
+        beginTransaction (txt ("Inicio, fin o loop del clip"));
+
+        if (drag == Drag::loopMove)
+            dragOffset = xToTime ((float) e.x) - ClipHelpers::getLoopWarpRange (*c).first;
+
+        return;
+    }
+
+    // Envolventes
+    if (showEnvelopes() && getEnvelopeArea().contains (pos))
+    {
+        if (auto* p = getEnvParam())
+        {
+            beginTransaction (txt ("Envolvente del clip"));
+            dragEnvPoint = envPointAt (pos);
+
+            if (dragEnvPoint < 0)
+            {
+                auto t = ClipHelpers::warpSecondsToEditTime (*c, juce::jmax (0.0, xToTime ((float) e.x)));
+                dragEnvPoint = p->getCurve().addPoint (t, yToEnvValue (*p, (float) e.y), 0.0f, &audio.getEdit().getUndoManager());
+            }
+
+            drag = Drag::envPoint;
+            repaint();
+        }
+
+        return;
+    }
+
+    if (! getWaveArea().contains (pos))
+        return;
+
+    if (e.mods.isPopupMenu())
+    {
+        showContextMenu (juce::jmax (0.0, xToTime ((float) e.x)));
+        return;
+    }
 
     if (c->getWarpTime())
     {
-        dragMarker = markerAt (e.getPosition());
+        dragMarker = markerAt (pos);
 
         if (dragMarker >= 0)
+        {
+            drag = Drag::warpMarker;
             beginTransaction (txt ("Mover marcador de warp"));
+        }
     }
 }
 
@@ -529,41 +744,138 @@ void AudioClipEditor::mouseDrag (const juce::MouseEvent& e)
 {
     auto* c = getClip();
 
-    if (c == nullptr || dragMarker < 0)
+    if (c == nullptr || drag == Drag::none)
         return;
 
     auto t = juce::jmax (0.0, xToTime ((float) e.x));
     auto snap = getSnapSeconds();
+    auto snapped = [snap, &e] (double v) { return snap > 0.0 && ! e.mods.isCtrlDown() ? std::round (v / snap) * snap : v; };
 
-    if (snap > 0.0 && ! e.mods.isCtrlDown())
-        t = std::round (t / snap) * snap;
+    switch (drag)
+    {
+        case Drag::warpMarker:
+            c->getWarpTimeManager().moveMarker (dragMarker, te::TimePosition::fromSeconds (snapped (t)));
+            break;
 
-    c->getWarpTimeManager().moveMarker (dragMarker, te::TimePosition::fromSeconds (t));
+        case Drag::start:
+            ClipHelpers::setStartWarpSeconds (*c, snapped (t));
+            break;
+
+        case Drag::end:
+            ClipHelpers::setEndWarpSeconds (*c, snapped (t));
+            break;
+
+        case Drag::loopStart:
+        {
+            auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
+            juce::ignoreUnused (ls);
+            ClipHelpers::setLoopWarpRange (*c, snapped (t), le);
+            break;
+        }
+
+        case Drag::loopEnd:
+        {
+            auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
+            juce::ignoreUnused (le);
+            ClipHelpers::setLoopWarpRange (*c, ls, snapped (t));
+            break;
+        }
+
+        case Drag::loopMove:
+        {
+            auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
+            auto len = le - ls;
+            auto newStart = juce::jmax (0.0, snapped (t - dragOffset));
+            ClipHelpers::setLoopWarpRange (*c, newStart, newStart + len);
+            break;
+        }
+
+        case Drag::envPoint:
+            if (auto* p = getEnvParam(); p != nullptr && dragEnvPoint >= 0)
+            {
+                auto time = ClipHelpers::warpSecondsToEditTime (*c, snapped (t));
+                dragEnvPoint = p->getCurve().movePoint (dragEnvPoint, time, yToEnvValue (*p, (float) e.y),
+                                                        p->getValueRange(), false, &audio.getEdit().getUndoManager());
+            }
+            break;
+
+        case Drag::none:
+        default:
+            break;
+    }
+
     repaint();
 }
 
 void AudioClipEditor::mouseUp (const juce::MouseEvent&)
 {
+    if (drag == Drag::envPoint)
+        if (auto* c = getClip())
+            if (auto* track = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                if (auto* p = getEnvParam())
+                    audio.normaliseClipEnvelopes (*track, *p);
+
+    drag = Drag::none;
     dragMarker = -1;
+    dragEnvPoint = -1;
     repaint();
 }
 
 void AudioClipEditor::mouseMove (const juce::MouseEvent& e)
 {
     auto* c = getClip();
-    setMouseCursor (c != nullptr && c->getWarpTime() && markerAt (e.getPosition()) >= 0
-                        ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    auto pos = e.getPosition();
+
+    if (c == nullptr)
+    {
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        return;
+    }
+
+    auto r = hitRuler (pos);
+
+    if (r == Drag::loopMove)
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    else if (r != Drag::none)
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (showEnvelopes() && getEnvelopeArea().contains (pos) && envPointAt (pos) >= 0)
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    else if (c->getWarpTime() && getWaveArea().contains (pos) && markerAt (pos) >= 0)
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else
+        setMouseCursor (juce::MouseCursor::NormalCursor);
 }
 
 void AudioClipEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
     auto* c = getClip();
+    auto pos = e.getPosition();
 
-    if (c == nullptr || ! getWaveArea().contains (e.getPosition()))
+    if (c == nullptr)
+        return;
+
+    if (showEnvelopes() && getEnvelopeArea().contains (pos))
+    {
+        if (auto* p = getEnvParam())
+        {
+            auto i = envPointAt (pos);
+
+            if (i >= 0)
+            {
+                beginTransaction (txt ("Borrar punto"));
+                p->getCurve().removePoint (i, &audio.getEdit().getUndoManager());
+            }
+        }
+
+        repaint();
+        return;
+    }
+
+    if (! getWaveArea().contains (pos))
         return;
 
     auto& wtm = c->getWarpTimeManager();
-    auto existing = c->getWarpTime() ? markerAt (e.getPosition()) : -1;
+    auto existing = c->getWarpTime() ? markerAt (pos) : -1;
 
     if (existing >= 0)
     {
@@ -588,6 +900,228 @@ void AudioClipEditor::mouseDoubleClick (const juce::MouseEvent& e)
     }
 
     repaint();
+}
+
+void AudioClipEditor::showContextMenu (double warpSeconds)
+{
+    juce::PopupMenu m;
+    m.addItem (1, txt ("Warp desde aquí (recto)"));
+    m.addItem (2, txt ("Poner marcador de warp aquí"));
+
+    juce::PopupMenu bars;
+
+    for (int b : { 1, 2, 4, 8, 16 })
+        bars.addItem (100 + b, juce::String (b) + (b == 1 ? txt (" compás") : txt (" compases")));
+
+    m.addSubMenu (txt ("Warp como loop de…"), bars);
+    m.addSeparator();
+    m.addItem (3, txt ("Cuantizar marcadores de warp (1/16)"));
+    m.addItem (4, txt ("Quitar marcadores de warp"));
+    m.addSeparator();
+    m.addItem (5, txt ("Poner el inicio del sample aquí"));
+    m.addItem (6, txt ("Poner el final del clip aquí"));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, warpSeconds] (int r)
+    {
+        auto* c = getClip();
+
+        if (c == nullptr || r == 0)
+            return;
+
+        beginTransaction (txt ("Warp"));
+
+        switch (r)
+        {
+            case 1: c->setAutoTempo (true); ClipHelpers::warpStraightFrom (*c, warpSeconds); break;
+            case 2:
+            {
+                c->setAutoTempo (true);
+                c->setWarpTime (true);
+                auto& wtm = c->getWarpTimeManager();
+                wtm.insertMarker (te::WarpMarker (wtm.warpTimeToSourceTime (te::TimePosition::fromSeconds (warpSeconds)),
+                                                  te::TimePosition::fromSeconds (warpSeconds)));
+                break;
+            }
+            case 3: ClipHelpers::quantiseWarpMarkers (*c); break;
+            case 4: c->getWarpTimeManager().removeAllMarkers(); c->setWarpTime (false); break;
+            case 5: ClipHelpers::setStartWarpSeconds (*c, warpSeconds); break;
+            case 6: ClipHelpers::setEndWarpSeconds (*c, warpSeconds); break;
+            default:
+                if (r > 100)
+                    ClipHelpers::warpAsBarLoop (*c, r - 100);
+                break;
+        }
+
+        refreshControls();
+        repaint();
+    });
+}
+
+//==============================================================================
+void AudioClipEditor::refreshEnvelopeParams()
+{
+    auto previous = envParamBox.getText();
+    envParamBox.clear (juce::dontSendNotification);
+    envParams.clear();
+
+    auto* c = getClip();
+    auto* track = c != nullptr ? dynamic_cast<te::AudioTrack*> (c->getTrack()) : nullptr;
+
+    if (track == nullptr)
+        return;
+
+    auto names = [] (te::Plugin& p, te::AutomatableParameter& param) -> juce::String
+    {
+        auto role = p.state.getProperty ("valleyRole").toString();
+
+        if (role == "clipGain")
+            return param.paramID == "pan" ? txt ("Clip: panorama") : txt ("Clip: ganancia");
+
+        if (role == "clipPitch")
+            return txt ("Clip: transposición");
+
+        if (dynamic_cast<te::VolumeAndPanPlugin*> (&p) != nullptr)
+            return param.paramID == "pan" ? txt ("Pista: panorama") : txt ("Pista: volumen");
+
+        return p.getName() + ": " + param.getParameterName();
+    };
+
+    for (auto* p : track->pluginList.getPlugins())
+    {
+        for (auto* param : p->getAutomatableParameters())
+        {
+            // Del PitchShift solo interesan los semitonos
+            if (p->state.getProperty ("valleyRole").toString() == "clipPitch" && param->paramID != "semitones up")
+                continue;
+
+            envParams.add (param);
+            envParamBox.addItem (names (*p, *param), envParams.size());
+        }
+    }
+
+    int selectedId = 1;
+
+    for (int i = 0; i < envParams.size(); ++i)
+        if (envParamBox.getItemText (i) == previous)
+            selectedId = i + 1;
+
+    envParamBox.setSelectedId (selectedId, juce::dontSendNotification);
+}
+
+te::AutomatableParameter* AudioClipEditor::getEnvParam() const
+{
+    auto id = envParamBox.getSelectedId();
+    return juce::isPositiveAndBelow (id - 1, envParams.size()) ? envParams[id - 1].get() : nullptr;
+}
+
+float AudioClipEditor::envValueToY (te::AutomatableParameter& p, float value) const
+{
+    auto area = getEnvelopeArea().reduced (0, 10);
+    auto r = p.getValueRange();
+    auto norm = r.getLength() > 0.0f ? (value - r.getStart()) / r.getLength() : 0.0f;
+    return area.getBottom() - juce::jlimit (0.0f, 1.0f, norm) * area.getHeight();
+}
+
+float AudioClipEditor::yToEnvValue (te::AutomatableParameter& p, float y) const
+{
+    auto area = getEnvelopeArea().reduced (0, 10);
+    auto norm = juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / (float) juce::jmax (1, area.getHeight()));
+    auto r = p.getValueRange();
+    return r.getStart() + norm * r.getLength();
+}
+
+int AudioClipEditor::envPointAt (juce::Point<int> pos) const
+{
+    auto* p = getEnvParam();
+    auto* c = getClip();
+
+    if (p == nullptr || c == nullptr)
+        return -1;
+
+    auto& curve = p->getCurve();
+
+    for (int i = curve.getNumPoints(); --i >= 0;)
+    {
+        auto x = timeToX (ClipHelpers::editTimeToWarpSeconds (*c, curve.getPointTime (i)));
+        auto y = envValueToY (*p, curve.getPointValue (i));
+
+        if (juce::Point<float> (x, y).getDistanceFrom (pos.toFloat()) < 7.0f)
+            return i;
+    }
+
+    return -1;
+}
+
+void AudioClipEditor::paintEnvelope (juce::Graphics& g)
+{
+    auto area = getEnvelopeArea();
+    auto* c = getClip();
+    auto* p = getEnvParam();
+
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (area);
+    g.setColour (Colours::background.darker (0.35f));
+    g.fillRect (area);
+    g.setColour (Colours::outline);
+    g.drawHorizontalLine (area.getY(), (float) area.getX(), (float) area.getRight());
+
+    if (c == nullptr || p == nullptr)
+        return;
+
+    auto& curve = p->getCurve();
+    auto clipStart = ClipHelpers::getStartWarpSeconds (*c);
+    auto clipEnd = c->isLooping() ? ClipHelpers::getLoopWarpRange (*c).second : ClipHelpers::getEndWarpSeconds (*c);
+
+    if (curve.getNumPoints() == 0)
+    {
+        auto y = envValueToY (*p, p->getCurrentValue());
+        float dashes[] = { 4.0f, 4.0f };
+        g.setColour (Colours::accent.withAlpha (0.5f));
+        g.drawDashedLine ({ timeToX (clipStart), y, timeToX (clipEnd), y }, dashes, 2, 1.0f);
+        g.setColour (Colours::textDim);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (txt ("Clic para dibujar la envolvente · ") + p->getCurrentValueAsStringWithLabel(),
+                    area.reduced (8, 4), juce::Justification::topLeft);
+        return;
+    }
+
+    // Curva dentro del clip
+    juce::Path path;
+    bool started = false;
+    auto x0 = juce::jmax ((float) area.getX(), timeToX (clipStart));
+    auto x1 = juce::jmin ((float) area.getRight(), timeToX (clipEnd));
+
+    for (float x = x0; x <= x1; x += 2.0f)
+    {
+        auto t = ClipHelpers::warpSecondsToEditTime (*c, xToTime (x));
+        auto y = envValueToY (*p, curve.getValueAt (t, p->getCurrentValue()));
+
+        if (! started)  { path.startNewSubPath (x, y); started = true; }
+        else            path.lineTo (x, y);
+    }
+
+    g.setColour (Colours::accent);
+    g.strokePath (path, juce::PathStrokeType (1.6f));
+
+    for (int i = 0; i < curve.getNumPoints(); ++i)
+    {
+        auto x = timeToX (ClipHelpers::editTimeToWarpSeconds (*c, curve.getPointTime (i)));
+        auto y = envValueToY (*p, curve.getPointValue (i));
+
+        if (x < area.getX() - 5 || x > area.getRight() + 5)
+            continue;
+
+        g.setColour (i == dragEnvPoint ? Colours::text : Colours::accent);
+        g.fillEllipse (x - 4.0f, y - 4.0f, 8.0f, 8.0f);
+    }
+
+    if (drag == Drag::envPoint && dragEnvPoint >= 0)
+    {
+        g.setColour (Colours::text);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (p->valueToString (curve.getPointValue (dragEnvPoint)) + " " + p->getLabel(),
+                    area.reduced (8, 4), juce::Justification::topRight);
+    }
 }
 
 void AudioClipEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
@@ -624,7 +1158,7 @@ void AudioClipEditor::timerCallback()
         if (! isMouseButtonDownAnywhere())
             refreshControls();
 
-        if (audio.getTransport().isPlaying() || dragMarker >= 0)
+        if (audio.getTransport().isPlaying() || drag != Drag::none)
             repaint();
     }
 }

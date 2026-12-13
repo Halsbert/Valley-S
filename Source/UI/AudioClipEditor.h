@@ -53,6 +53,32 @@ namespace valley
         juce::Label transposeLabel, centsLabel, gainLabel, fadeInLabel, fadeOutLabel;
         juce::Slider transpose, cents, gain, fadeIn, fadeOut;
         juce::ToggleButton reverseToggle { valley::txt ("Reverse") }, loopToggle { valley::txt ("Loop") };
+        juce::Label nudgeLabel;
+        juce::TextButton nudgeLeft { valley::txt ("◀") }, nudgeRight { valley::txt ("▶") };
+
+        // Envolventes del clip (como en Ableton)
+        juce::TextButton envelopesButton { valley::txt ("Envolventes") };
+        juce::ComboBox envParamBox;
+        juce::Array<te::AutomatableParameter::Ptr> envParams;
+        static constexpr int toolbarHeight = 30;
+        static constexpr int envelopeHeight = 110;
+        bool showEnvelopes() const   { return envelopesButton.getToggleState(); }
+        void refreshEnvelopeParams();
+        te::AutomatableParameter* getEnvParam() const;
+        juce::Rectangle<int> getEnvelopeArea() const;
+        float envValueToY (te::AutomatableParameter&, float) const;
+        float yToEnvValue (te::AutomatableParameter&, float) const;
+        int envPointAt (juce::Point<int>) const;
+        void paintEnvelope (juce::Graphics&);
+        int dragEnvPoint = -1;
+
+        // Marcadores de inicio/fin y loop sobre la regla
+        enum class Drag { none, warpMarker, start, end, loopStart, loopEnd, loopMove, envPoint };
+        Drag drag = Drag::none;
+        double dragOffset = 0.0;
+        juce::Rectangle<int> getRulerArea() const;
+        Drag hitRuler (juce::Point<int>) const;
+        void showContextMenu (double warpSeconds);
 
         // Vista de la onda (eje x = tiempo «warpeado» del archivo, en segundos)
         double pixelsPerSecond = 60.0;

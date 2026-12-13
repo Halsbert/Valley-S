@@ -223,6 +223,184 @@ namespace ClipHelpers
 
         return (source >= 0.0 && source <= length) ? source : -1.0;
     }
+
+    //==============================================================================
+    // «Tiempo warp»: segundos del audio antes de aplicar los marcadores de warp.
+    // Es el eje horizontal del editor de clips de audio.
+
+    static double editBpmAtClip (te::AudioClipBase& c)
+    {
+        return c.edit.tempoSequence.getBpmAt (c.getPosition().getStart());
+    }
+
+    double editTimeToWarpSeconds (te::AudioClipBase& c, te::TimePosition t)
+    {
+        auto& tempo = c.edit.tempoSequence;
+
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+
+            if (bpm <= 0.0)
+                return 0.0;
+
+            auto beats = (tempo.toBeats (t) - c.getStartBeat()).inBeats() + c.getOffsetInBeats().inBeats();
+            return beats * 60.0 / bpm;
+        }
+
+        return (t - c.getPosition().getStart()).inSeconds() * c.getSpeedRatio() + c.getPosition().getOffset().inSeconds();
+    }
+
+    te::TimePosition warpSecondsToEditTime (te::AudioClipBase& c, double warpSecs)
+    {
+        auto& tempo = c.edit.tempoSequence;
+
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+
+            if (bpm <= 0.0)
+                return c.getPosition().getStart();
+
+            auto beats = warpSecs * bpm / 60.0 - c.getOffsetInBeats().inBeats();
+            return tempo.toTime (c.getStartBeat() + te::BeatDuration::fromBeats (beats));
+        }
+
+        return c.getPosition().getStart()
+                 + te::TimeDuration::fromSeconds ((warpSecs - c.getPosition().getOffset().inSeconds()) / juce::jmax (0.01, c.getSpeedRatio()));
+    }
+
+    double getStartWarpSeconds (te::AudioClipBase& c)
+    {
+        return editTimeToWarpSeconds (c, c.getPosition().getStart());
+    }
+
+    void setStartWarpSeconds (te::AudioClipBase& c, double warpSecs)
+    {
+        warpSecs = juce::jlimit (0.0, c.getSourceLength().inSeconds(), warpSecs);
+
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+
+            if (bpm > 0.0)
+            {
+                auto offsetBeats = warpSecs * bpm / 60.0;
+                c.setOffset (te::TimeDuration::fromSeconds (offsetBeats * 60.0 / editBpmAtClip (c)));
+            }
+        }
+        else
+        {
+            c.setOffset (te::TimeDuration::fromSeconds (warpSecs));
+        }
+    }
+
+    double getEndWarpSeconds (te::AudioClipBase& c)
+    {
+        return editTimeToWarpSeconds (c, c.getPosition().getEnd());
+    }
+
+    void setEndWarpSeconds (te::AudioClipBase& c, double warpSecs)
+    {
+        auto start = getStartWarpSeconds (c);
+
+        if (warpSecs <= start + 0.01)
+            return;
+
+        c.setEnd (warpSecondsToEditTime (c, warpSecs), true);
+    }
+
+    std::pair<double, double> getLoopWarpRange (te::AudioClipBase& c)
+    {
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+            auto s = c.getLoopStartBeats().inBeats() * 60.0 / juce::jmax (1.0, bpm);
+            return { s, s + c.getLoopLengthBeats().inBeats() * 60.0 / juce::jmax (1.0, bpm) };
+        }
+
+        return { c.getLoopStart().inSeconds(), c.getLoopStart().inSeconds() + c.getLoopLength().inSeconds() };
+    }
+
+    void setLoopWarpRange (te::AudioClipBase& c, double start, double end)
+    {
+        start = juce::jmax (0.0, start);
+
+        if (end <= start + 0.01)
+            return;
+
+        if (c.getAutoTempo())
+        {
+            auto bpm = getClipBpm (c);
+
+            if (bpm > 0.0)
+                c.setLoopRangeBeats ({ te::BeatPosition::fromBeats (start * bpm / 60.0),
+                                       te::BeatPosition::fromBeats (end * bpm / 60.0) });
+        }
+        else
+        {
+            c.setLoopRange ({ te::TimePosition::fromSeconds (start), te::TimePosition::fromSeconds (end) });
+        }
+    }
+
+    void nudgeContent (te::AudioClipBase& c, double warpSecs)
+    {
+        setStartWarpSeconds (c, getStartWarpSeconds (c) + warpSecs);
+    }
+
+    void warpAsBarLoop (te::AudioClipBase& c, int bars)
+    {
+        auto len = c.getSourceLength().inSeconds();
+
+        if (len <= 0.0 || bars <= 0)
+            return;
+
+        int bpb = 4;
+
+        if (auto* ts = c.edit.tempoSequence.getTimeSig (0))
+            bpb = juce::jmax (1, ts->numerator.get());
+
+        c.getWarpTimeManager().removeAllMarkers();
+        c.setWarpTime (false);
+        c.setAutoTempo (true);
+        setClipBpm (c, bars * bpb * 60.0 / len);
+        fitClipLengthToAudio (c);
+    }
+
+    void warpStraightFrom (te::AudioClipBase& c, double warpSecs)
+    {
+        // Desde aquí, el audio va recto al BPM del clip: se quitan los marcadores posteriores
+        auto& wtm = c.getWarpTimeManager();
+        c.setWarpTime (true);
+
+        for (int i = wtm.getMarkers().size(); --i >= 0;)
+        {
+            auto* m = wtm.getMarkers()[i];
+
+            if (m->warpTime.inSeconds() > warpSecs + 1.0e-4 && i != wtm.getMarkers().size() - 1)
+                wtm.removeMarker (i);
+        }
+
+        auto source = wtm.warpTimeToSourceTime (te::TimePosition::fromSeconds (warpSecs));
+        wtm.insertMarker (te::WarpMarker (source, te::TimePosition::fromSeconds (warpSecs)));
+    }
+
+    void quantiseWarpMarkers (te::AudioClipBase& c)
+    {
+        auto bpm = getClipBpm (c);
+
+        if (bpm <= 0.0)
+            return;
+
+        auto grid = 60.0 / bpm / 4.0;   // semicorcheas
+        auto& wtm = c.getWarpTimeManager();
+
+        for (int i = 0; i < wtm.getMarkers().size(); ++i)
+        {
+            auto w = wtm.getMarkers()[i]->warpTime.inSeconds();
+            wtm.moveMarker (i, te::TimePosition::fromSeconds (std::round (w / grid) * grid));
+        }
+    }
 }
 
 //==============================================================================
@@ -701,6 +879,75 @@ te::AudioTrack* AudioEngine::addAudioTrack()
     return newTrack.get();
 }
 
+//==============================================================================
+juce::Array<te::Plugin*> AudioEngine::ensureClipEnvelopePlugins (te::AudioTrack& track)
+{
+    juce::Array<te::Plugin*> result;
+
+    auto find = [&track] (const char* role) -> te::Plugin*
+    {
+        for (auto* p : track.pluginList.getPlugins())
+            if (p->state.getProperty ("valleyRole").toString() == role)
+                return p;
+
+        return nullptr;
+    };
+
+    auto* gain = find ("clipGain");
+    auto* pitch = find ("clipPitch");
+    auto* um = &edit->getUndoManager();
+
+    // Van al principio de la cadena: el fader de la pista sigue siendo el último VolumeAndPan
+    if (pitch == nullptr)
+    {
+        if (auto p = edit->getPluginCache().createNewPlugin (te::PitchShiftPlugin::xmlTypeName, {}))
+        {
+            p->state.setProperty ("valleyRole", "clipPitch", um);
+            track.pluginList.insertPlugin (p, 0, nullptr);
+            pitch = p.get();
+        }
+    }
+
+    if (gain == nullptr)
+    {
+        if (auto p = edit->getPluginCache().createNewPlugin (te::VolumeAndPanPlugin::xmlTypeName, {}))
+        {
+            p->state.setProperty ("valleyRole", "clipGain", um);
+            track.pluginList.insertPlugin (p, 0, nullptr);
+            gain = p.get();
+        }
+    }
+
+    if (gain != nullptr)   result.add (gain);
+    if (pitch != nullptr)  result.add (pitch);
+    return result;
+}
+
+void AudioEngine::normaliseClipEnvelopes (te::AudioTrack& track, te::AutomatableParameter& param)
+{
+    // Como en Ableton, la envolvente es de cada clip: los clips de la pista que no tienen
+    // puntos propios empiezan en el valor neutro, para no heredar la del clip anterior
+    auto& curve = param.getCurve();
+
+    if (curve.getNumPoints() == 0)
+        return;
+
+    auto neutral = param.getDefaultValue().value_or (param.getCurrentValue());
+
+    for (auto* c : track.getClips())
+    {
+        auto range = c->getPosition().time;
+        bool hasPoint = false;
+
+        for (int i = 0; i < curve.getNumPoints(); ++i)
+            if (curve.getPointTime (i) >= range.getStart() && curve.getPointTime (i) < range.getEnd())
+                hasPoint = true;
+
+        if (! hasPoint)
+            curve.addPoint (range.getStart(), neutral, 0.0f, &edit->getUndoManager());
+    }
+}
+
 bool AudioEngine::isAudioFile (const juce::File& f)
 {
     return f.hasFileExtension ("wav;aif;aiff;mp3;flac;ogg");
@@ -1063,6 +1310,19 @@ void AudioEngine::transferAutomation (te::AudioTrack& source, te::BeatRange sour
     auto destRange = te::BeatRange (sourceRange.getStart() + te::BeatDuration::fromBeats (deltaBeats), sourceRange.getLength());
     auto destTime = tempo.toTime (destRange);
 
+    // Si el origen tiene envolventes de clip, el destino también las necesita
+    if (&source != &dest && isAudioTrack (dest))
+    {
+        for (auto* p : source.pluginList.getPlugins())
+        {
+            if (p->state.hasProperty ("valleyRole"))
+            {
+                ensureClipEnvelopePlugins (dest);
+                break;
+            }
+        }
+    }
+
     auto srcParams = getTrackParams (source);
     auto dstParams = getTrackParams (dest);
 
@@ -1081,9 +1341,18 @@ void AudioEngine::transferAutomation (te::AudioTrack& source, te::BeatRange sour
         }
         else
         {
+            // Mismo tipo y mismo orden entre los de ese tipo (p. ej. el 2º VolumeAndPan con el 2º)
+            int ordinal = 0;
+
+            for (size_t k = 0; k < pi; ++k)
+                if (srcParams[k].first->getPluginType() == srcPlugin->getPluginType())
+                    ++ordinal;
+
+            int seen = 0;
+
             for (auto& [p, list] : dstParams)
             {
-                if (p->getPluginType() == srcPlugin->getPluginType())
+                if (p->getPluginType() == srcPlugin->getPluginType() && seen++ == ordinal)
                 {
                     dstPlugin = p;
                     dstList = list;

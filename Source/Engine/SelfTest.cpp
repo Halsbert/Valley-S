@@ -170,6 +170,36 @@ namespace
                 }
             }
 
+            // Envolventes de clip de audio, inicio del sample y «warp como loop»
+            if (audioTrack != nullptr)
+            {
+                auto envPlugins = audio->ensureClipEnvelopePlugins (*audioTrack);
+                check (envPlugins.size() == 2, "envolventes de clip creadas");
+                check (audioTrack->getVolumePlugin() != nullptr
+                         && ! audioTrack->getVolumePlugin()->state.hasProperty ("valleyRole"), "el fader de la pista sigue siendo el último");
+
+                if (envPlugins.size() == 2)
+                {
+                    auto* gainParam = envPlugins[0]->getAutomatableParameters()[0];
+                    auto& gc = gainParam->getCurve();
+                    gc.addPoint (tempo.toTime (te::BeatPosition::fromBeats (1.0)), 0.2f, 0.0f, nullptr);
+                    gc.addPoint (tempo.toTime (te::BeatPosition::fromBeats (5.0)), 0.9f, 0.0f, nullptr);
+                }
+
+                // Segundo clip: mismo loop, warp como 4 compases (en 3/4 => 150 BPM), empezando más tarde
+                if (auto* wc2 = audio->importAudio (loopFile, *audioTrack, te::BeatPosition::fromBeats (24.0)))
+                {
+                    ClipHelpers::warpAsBarLoop (*wc2, 4);
+                    ClipHelpers::setStartWarpSeconds (*wc2, 0.6);
+                    check (std::abs (ClipHelpers::getClipBpm (*wc2) - 150.0) < 1.0, "warp como loop de 4 compases (en 3/4)");
+                    check (std::abs (ClipHelpers::getStartWarpSeconds (*wc2) - 0.6) < 0.01, "inicio del sample");
+                    wc2->setName ("loop2");
+
+                    if (envPlugins.size() == 2)
+                        audio->normaliseClipEnvelopes (*audioTrack, *envPlugins[0]->getAutomatableParameters()[0]);
+                }
+            }
+
             // Autoguardado con copias
             audio->autosaveNow();
             check (! audio->getAutosaveCopies().isEmpty(), "autoguardado");
@@ -206,6 +236,28 @@ namespace
                     std::cout << "        BPM tras reabrir: " << ClipHelpers::getClipBpm (*wc) << std::endl;
                     check (std::abs (ClipHelpers::getClipBpm (*wc) - 100.0) < 0.1, "BPM del audio guardado");
                     check (wc->getWarpTime() && wc->getWarpTimeManager().getMarkers().size() >= 1, "marcadores de warp guardados");
+
+                    int roles = 0;
+                    te::AutomatableParameter* gainParam = nullptr;
+
+                    for (auto* p : tracks[2]->pluginList.getPlugins())
+                    {
+                        if (p->state.hasProperty ("valleyRole"))
+                            ++roles;
+
+                        if (p->state.getProperty ("valleyRole").toString() == "clipGain")
+                            gainParam = p->getAutomatableParameters()[0];
+                    }
+
+                    check (roles == 2, "envolventes de clip guardadas");
+                    // 2 puntos del primer clip + 1 punto neutro al principio del segundo
+                    check (gainParam != nullptr && gainParam->getCurve().getNumPoints() == 3, "puntos de la envolvente de ganancia");
+
+                    for (auto* cl : tracks[2]->getClips())
+                        if (cl->getName() == "loop2")
+                            if (auto* ac = dynamic_cast<te::AudioClipBase*> (cl))
+                                check (std::abs (ClipHelpers::getClipBpm (*ac) - 150.0) < 1.0
+                                         && std::abs (ClipHelpers::getStartWarpSeconds (*ac) - 0.6) < 0.01, "segundo clip guardado (BPM e inicio)");
                 }
                 else
                 {
