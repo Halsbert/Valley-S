@@ -6,7 +6,7 @@ namespace valley
 TransportBar::TransportBar (AudioEngine& a)  : audio (a)
 {
     for (auto* b : { &fileButton, &toStartButton, &playButton, &stopButton, &recordButton, &recordOptionsButton,
-                     &cycleButton, &metronomeButton, &audioButton })
+                     &cycleButton, &metronomeButton, &automationButton, &audioButton })
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
@@ -53,6 +53,9 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     recordButton.onClick = [this] { audio.toggleRecord(); };
     cycleButton.onClick  = [this] { audio.setCycleOn (! audio.isCycleOn()); };
     metronomeButton.onClick = [this] { audio.setMetronomeOn (! audio.isMetronomeOn()); };
+    automationButton.setTooltip (txt ("Modo automatización (Mayús+A): ver y dibujar la automatización en las pistas. "
+                                      "Con el transporte en marcha, mover un mando la graba."));
+    automationButton.onClick = [this] { audio.setAutomationMode (! audio.isAutomationMode()); };
 
     bpmSlider.setRange (20.0, 300.0, 0.1);
     bpmSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 60, 26);
@@ -206,6 +209,7 @@ void TransportBar::updateStates()
     setOn (recordButton, recording, Colours::record);
     setOn (cycleButton, audio.isCycleOn(), Colours::accent);
     setOn (metronomeButton, audio.isMetronomeOn(), Colours::accent);
+    setOn (automationButton, audio.isAutomationMode(), Colours::accentAlt);
 
     if (! recording)
         recordButton.setColour (juce::TextButton::textColourOffId, Colours::record);
@@ -258,7 +262,7 @@ void TransportBar::resized()
     projectLabel.setBounds (r.removeFromRight (juce::jmin (170, juce::jmax (0, r.getWidth() - 900))));
 
     // Centro: transporte + posición + grabación + tempo
-    const int centreWidth = 42 * 4 + 10 + 140 + 10 + 104 + 8 + 60 + 10 + 36 + 104 + 6 + 66 + 8 + 96;
+    const int centreWidth = 42 * 4 + 10 + 140 + 10 + 104 + 8 + 60 + 10 + 36 + 104 + 6 + 66 + 8 + 96 + 6 + 124;
     auto c = r.withSizeKeepingCentre (juce::jmin (centreWidth, r.getWidth()), r.getHeight());
 
     toStartButton.setBounds (c.removeFromLeft (42));
@@ -278,6 +282,8 @@ void TransportBar::resized()
     timeSigBox.setBounds (c.removeFromLeft (66));
     c.removeFromLeft (8);
     metronomeButton.setBounds (c.removeFromLeft (96));
+    c.removeFromLeft (6);
+    automationButton.setBounds (c.removeFromLeft (124));
 }
 
 }

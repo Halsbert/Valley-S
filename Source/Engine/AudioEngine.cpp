@@ -722,6 +722,8 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     if (edit != nullptr && onProjectAboutToChange)
         onProjectAboutToChange();
 
+    lastTouched = nullptr;
+
     edit = std::move (newEdit);
     untitled = isUntitledProject;
     wasRecording = false;
@@ -733,6 +735,8 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
 
     prepareEdit();
     undoWatcher = std::make_unique<UndoWatcher> (*this, edit->getUndoManager());
+    lastTouched = nullptr;
+    edit->getAutomationRecordManager().setWritingAutomation (automationMode);
 
     if (onProjectChanged)
         onProjectChanged();
@@ -877,6 +881,97 @@ te::AudioTrack* AudioEngine::addAudioTrack()
     selectedTrackID = {};
     selectTrack (newTrack.get());
     return newTrack.get();
+}
+
+//==============================================================================
+void AudioEngine::setAutomationMode (bool on)
+{
+    automationMode = on;
+
+    if (edit != nullptr)
+        edit->getAutomationRecordManager().setWritingAutomation (on);
+
+    if (onAutomationModeChanged)
+        onAutomationModeChanged();
+}
+
+void AudioEngine::beginParameterGesture (te::AutomatableParameter& p)
+{
+    lastTouched = &p;
+
+    // Modo «touch» (como Ableton): graba mientras se mueve el mando y se detiene al soltarlo
+    if (auto* t = getTrackOf (p))
+        if (t->automationMode.get() != te::AutomationMode::touch)
+            t->automationMode.setValue (te::AutomationMode::touch, nullptr);
+
+    p.parameterChangeGestureBegin();
+
+    if (onParameterTouched)
+        onParameterTouched (p);
+}
+
+void AudioEngine::endParameterGesture (te::AutomatableParameter& p)
+{
+    p.parameterChangeGestureEnd();
+}
+
+te::AudioTrack* AudioEngine::getTrackOf (te::AutomatableParameter& p)
+{
+    if (auto* plugin = p.getPlugin())
+        return dynamic_cast<te::AudioTrack*> (plugin->getOwnerTrack());
+
+    return nullptr;
+}
+
+juce::Array<te::AutomatableParameter*> AudioEngine::getTrackParameters (te::AudioTrack& track)
+{
+    juce::Array<te::AutomatableParameter*> result;
+
+    for (auto* p : track.pluginList.getPlugins())
+    {
+        if (dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr)
+            continue;
+
+        for (auto* param : p->getAutomatableParameters())
+        {
+            // Del transpositor de clip solo interesan los semitonos
+            if (p->state.getProperty ("valleyRole").toString() == "clipPitch" && param->paramID != "semitones up")
+                continue;
+
+            result.add (param);
+        }
+    }
+
+    return result;
+}
+
+juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& param)
+{
+    auto* p = param.getPlugin();
+
+    if (p == nullptr)
+        return param.getParameterName();
+
+    auto role = p->state.getProperty ("valleyRole").toString();
+    bool isPan = param.paramID.contains ("pan");
+
+    if (role == "clipGain")   return isPan ? txt ("Clip: panorama") : txt ("Clip: ganancia");
+    if (role == "clipPitch")  return txt ("Clip: transposición");
+
+    if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr)
+        return isPan ? txt ("Pista: panorama") : txt ("Pista: volumen");
+
+    static const std::pair<const char*, const char*> names[] = {
+        { "filterFreq", "Corte del filtro" }, { "filterResonance", "Resonancia" },
+        { "ampAttack", "Ataque" }, { "ampDecay", "Caída" }, { "ampSustain", "Sostén" }, { "ampRelease", "Liberación" },
+        { "reverbMix", "Reverb" }, { "delayMix", "Delay" }, { "chorusMix", "Chorus" }, { "distortion", "Distorsión" },
+        { "masterLevel", "Nivel del sinte" } };
+
+    for (auto& [k, v] : names)
+        if (param.paramID == k)
+            return p->getName() + ": " + txt (v);
+
+    return p->getName() + ": " + param.getParameterName();
 }
 
 //==============================================================================

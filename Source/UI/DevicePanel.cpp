@@ -7,7 +7,7 @@ namespace valley
 /** Un mando giratorio conectado a un parámetro del instrumento. */
 struct DevicePanel::Knob  : public juce::Component
 {
-    Knob (te::AutomatableParameter::Ptr p, const juce::String& title)  : param (p)
+    Knob (AudioEngine& a, te::AutomatableParameter::Ptr p, const juce::String& title)  : audio (a), param (p)
     {
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -22,7 +22,12 @@ struct DevicePanel::Knob  : public juce::Component
             slider.setDoubleClickReturnValue (true, r.getLength() > 0.0f ? (*def - r.getStart()) / r.getLength() : 0.0);
         }
 
-        slider.onDragStart = [this] { param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName()); };
+        slider.onDragStart = [this]
+        {
+            param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName());
+            audio.beginParameterGesture (*param);   // último parámetro tocado + grabación
+        };
+        slider.onDragEnd = [this] { audio.endParameterGesture (*param); };
         slider.onValueChange = [this]
         {
             param->setNormalisedParameter ((float) slider.getValue(), juce::sendNotificationSync);
@@ -69,6 +74,7 @@ struct DevicePanel::Knob  : public juce::Component
         slider.setBounds (r);
     }
 
+    AudioEngine& audio;
     te::AutomatableParameter::Ptr param;
     juce::Slider slider;
     juce::Label name, value;
@@ -227,7 +233,7 @@ void DevicePanel::rebuild()
     for (auto& [id, title] : wanted)
         for (auto* p : params)
             if (p->paramID == id)
-                addChildComponent (knobs.add (new Knob (p, txt (title))));
+                addChildComponent (knobs.add (new Knob (audio, p, txt (title))));
 
     for (auto* k : knobs)
         k->setVisible (! pianoRollVisible);

@@ -116,6 +116,25 @@ namespace valley
         void setRecordSettings (const RecordSettings&);
 
         //==============================================================================
+        // Modo automatización (como Ableton): se ve y se dibuja en las pistas, y al
+        // mover un mando con el transporte en marcha se graba
+        bool isAutomationMode() const       { return automationMode; }
+        void setAutomationMode (bool);
+        std::function<void()> onAutomationModeChanged;
+
+        /** Llamar al empezar y terminar de mover un mando: marca el «último parámetro tocado»
+            y permite grabar su automatización. */
+        void beginParameterGesture (te::AutomatableParameter&);
+        void endParameterGesture (te::AutomatableParameter&);
+        te::AutomatableParameter* getLastTouchedParameter() const   { return lastTouched.get(); }
+        std::function<void (te::AutomatableParameter&)> onParameterTouched;
+
+        /** Parámetros automatizables de una pista, en orden, y su nombre en español. */
+        static juce::Array<te::AutomatableParameter*> getTrackParameters (te::AudioTrack&);
+        static juce::String getParameterDisplayName (te::AutomatableParameter&);
+        static te::AudioTrack* getTrackOf (te::AutomatableParameter&);
+
+        //==============================================================================
         // Automatización que acompaña a los clips (como en Ableton)
         /** Mueve (o copia) los puntos de automatización de un tramo de una pista a otra posición/pista. */
         void transferAutomation (te::AudioTrack& source, te::BeatRange sourceRange,
@@ -165,6 +184,8 @@ namespace valley
         te::EditItemID recordingTrackID;
         juce::Array<te::EditItemID> clipsBeforeRecording;
         int timerTicks = 0;
+        bool automationMode = false;
+        te::AutomatableParameter::Ptr lastTouched;
         juce::RecentlyOpenedFilesList recentFiles;
 
         void addToRecent (const juce::File&);

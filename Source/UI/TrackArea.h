@@ -64,6 +64,45 @@ namespace valley
         static constexpr int trackHeight = 72;
         static constexpr int laneHeight = 34;
         static constexpr int scrollBarSize = 12;
+        static constexpr int autoMainHeight = 100;   // alto de la pista en modo automatización
+        static constexpr int autoLaneHeight = 56;    // carriles extra de automatización
+
+        int getMainHeight() const    { return audio.isAutomationMode() ? autoMainHeight : trackHeight; }
+
+        //==============================================================================
+        // Automatización en las pistas (como el Arrangement de Ableton)
+    public:
+        te::AutomatableParameter* getShownParam (te::AudioTrack&);
+        void setShownParam (te::AudioTrack&, te::AutomatableParameter*);
+        void addLane (te::AudioTrack&, te::AutomatableParameter*);
+        void removeLane (te::AudioTrack&, int laneIndex);
+        juce::Array<te::AutomatableParameter*> getExtraLanes (te::AudioTrack&) const;
+        /** Ya no hay ningún carril (ni parámetro mostrado) que apunte al proyecto anterior. */
+        void clearAutomationState()   { shownParam.clear(); extraLanes.clear(); selectedPoints.clear(); }
+        void automationModeChanged();
+    private:
+        std::map<te::EditItemID, te::AutomatableParameter::Ptr> shownParam;
+        std::map<te::EditItemID, juce::Array<te::AutomatableParameter::Ptr>> extraLanes;
+
+        struct AutoLane { te::AudioTrack* track; te::AutomatableParameter* param; juce::Rectangle<int> area; bool isMain; };
+        juce::Array<AutoLane> getAutomationLanes() const;
+        int laneAt (juce::Point<int>) const;
+        int getLanesTop (int trackIndex) const;   // y donde empiezan los carriles extra de esa pista
+
+        struct SelPoint { te::AutomatableParameter* param; double time; float value; };
+        juce::Array<SelPoint> selectedPoints;
+        std::vector<SelPoint> movingPoints;
+        int dragLane = -1;
+        juce::Rectangle<int> autoRubber;
+        juce::Point<int> autoDragStart;
+
+        float autoValueToY (te::AutomatableParameter&, float, juce::Rectangle<int>) const;
+        float autoYToValue (te::AutomatableParameter&, float, juce::Rectangle<int>) const;
+        int autoPointAt (const AutoLane&, juce::Point<int>) const;
+        bool isPointSelected (te::AutomatableParameter*, double time) const;
+        void paintAutomationLane (juce::Graphics&, const AutoLane&);
+        bool handleAutomationMouseDown (const juce::MouseEvent&);
+        void deleteSelectedPoints();
 
         double pixelsPerBeat = 28.0;
         double scrollBeats = 0.0;   // primer tiempo visible
@@ -84,7 +123,7 @@ namespace valley
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub };
+        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub, autoPoints, autoRubber };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;

@@ -17,8 +17,23 @@ namespace
 //==============================================================================
 struct TrackArea::TrackHeader  : public juce::Component
 {
-    TrackHeader (AudioEngine& a, te::AudioTrack& t, int idx)  : audio (a), track (t), index (idx)
+    TrackHeader (TrackArea& o, AudioEngine& a, te::AudioTrack& t, int idx)  : owner (o), audio (a), track (t), index (idx)
     {
+        // Selector del parámetro de automatización (visible en modo automatización)
+        paramBox.setTooltip (txt ("Parámetro que se ve y se dibuja en la pista (el último mando que toques también lo elige)"));
+        paramBox.setWantsKeyboardFocus (false);
+        paramBox.setMouseClickGrabsKeyboardFocus (false);
+        paramBox.onChange = [this]
+        {
+            auto params = AudioEngine::getTrackParameters (track);
+            auto i = paramBox.getSelectedId() - 1;
+
+            if (juce::isPositiveAndBelow (i, params.size()))
+                owner.setShownParam (track, params[i]);
+        };
+        addChildComponent (paramBox);
+        refreshParams();
+
         name.setText (track.getName(), juce::dontSendNotification);
         name.setFont (juce::FontOptions (15.0f, juce::Font::bold));
         name.setEditable (false, true);   // doble clic para renombrar
@@ -36,11 +51,23 @@ struct TrackArea::TrackHeader  : public juce::Component
         if (auto* vp = track.getVolumePlugin())
             volume.setValue (vp->getVolumeDb(), juce::dontSendNotification);
 
-        volume.onDragStart = [this] { track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista")); };
-        volume.onValueChange = [this]
+        volume.onDragStart = [this]
+        {
+            track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista"));
+
+            if (auto* vp = track.getVolumePlugin())
+                audio.beginParameterGesture (*vp->volParam);
+        };
+        volume.onDragEnd = [this]
         {
             if (auto* vp = track.getVolumePlugin())
-                vp->setVolumeDb ((float) volume.getValue());
+                audio.endParameterGesture (*vp->volParam);
+        };
+        volume.onValueChange = [this]
+        {
+            // Por el parámetro, para que se pueda grabar su automatización
+            if (auto* vp = track.getVolumePlugin())
+                vp->volParam->setParameter (te::decibelsToVolumeFaderPosition ((float) volume.getValue()), juce::sendNotification);
         };
         addAndMakeVisible (volume);
 
@@ -72,8 +99,27 @@ struct TrackArea::TrackHeader  : public juce::Component
         {
             g.setColour (Colours::textDim);
             g.setFont (juce::FontOptions (10.0f));
-            g.drawText (txt ("AUDIO"), 12, trackHeight - 16, 40, 12, juce::Justification::centredLeft);
+            g.drawText (txt ("AUDIO"), 12, owner.getMainHeight() - 16, 40, 12, juce::Justification::centredLeft);
         }
+
+        // Carriles extra de automatización: nombre y botón para quitarlo
+        if (audio.isAutomationMode())
+        {
+            auto lanes = owner.getExtraLanes (track);
+            auto y = owner.getLanesTop (index) - getY();
+
+            for (int i = 0; i < lanes.size(); ++i, y += autoLaneHeight)
+            {
+                g.setColour (Colours::background.brighter (0.04f));
+                g.fillRect (8, y + 2, getWidth() - 10, autoLaneHeight - 4);
+                g.setColour (lanes[i]->getCurve().getNumPoints() > 0 ? Colours::accent : Colours::textDim);
+                g.setFont (juce::FontOptions (12.0f));
+                g.drawText (AudioEngine::getParameterDisplayName (*lanes[i]), 14, y + 4, getWidth() - 48, 18, juce::Justification::centredLeft, true);
+                g.setColour (Colours::textDim);
+                g.drawText (txt ("×"), getWidth() - 30, y + 4, 20, 18, juce::Justification::centred);
+            }
+        }
+
         g.setColour (colourForTrack (index));
         g.fillRect (0, 0, selected ? 6 : 4, getHeight());
         name.setColour (juce::Label::textColourId, selected ? Colours::accent : Colours::text);
@@ -82,9 +128,51 @@ struct TrackArea::TrackHeader  : public juce::Component
         g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
     }
 
+    void refreshParams()
+    {
+        // Lista de parámetros, con ● delante de los que ya tienen automatización
+        auto params = AudioEngine::getTrackParameters (track);
+        auto* shown = owner.getShownParam (track);
+        paramBox.clear (juce::dontSendNotification);
+
+        for (int i = 0; i < params.size(); ++i)
+        {
+            auto name = AudioEngine::getParameterDisplayName (*params[i]);
+            paramBox.addItem ((params[i]->getCurve().getNumPoints() > 0 ? txt ("● ") : juce::String()) + name, i + 1);
+
+            if (params[i] == shown)
+                paramBox.setSelectedId (i + 1, juce::dontSendNotification);
+        }
+
+        paramBox.setVisible (audio.isAutomationMode());
+    }
+
+    /** Si la automatización mueve el volumen, el deslizador lo acompaña; y el ● del selector
+        se actualiza cuando cambia qué parámetros tienen automatización (grabar, deshacer...). */
+    void syncFromModel()
+    {
+        if (audio.isAutomationMode() && ! paramBox.isPopupActive())
+        {
+            juce::String signature;
+
+            for (auto* p : AudioEngine::getTrackParameters (track))
+                signature << (p->getCurve().getNumPoints() > 0 ? "1" : "0");
+
+            if (signature != automatedSignature)
+            {
+                automatedSignature = signature;
+                refreshParams();
+            }
+        }
+
+        if (auto* vp = track.getVolumePlugin())
+            if (! volume.isMouseButtonDown() && std::abs (volume.getValue() - vp->getVolumeDb()) > 0.05)
+                volume.setValue (vp->getVolumeDb(), juce::dontSendNotification);
+    }
+
     void resized() override
     {
-        auto r = getLocalBounds().withHeight (trackHeight).reduced (10, 8);
+        auto r = getLocalBounds().withHeight (owner.getMainHeight()).reduced (10, 8);
         r.removeFromLeft (2);
 
         auto top = r.removeFromTop (24);
@@ -96,32 +184,75 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         r.removeFromTop (6);
         volume.setBounds (r.removeFromTop (22));
+        r.removeFromTop (5);
+        paramBox.setBounds (r.removeFromTop (22));
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        // ¿Clic en la × de un carril extra?
+        if (audio.isAutomationMode() && e.eventComponent == this)
+        {
+            auto lanes = owner.getExtraLanes (track);
+            auto y = owner.getLanesTop (index) - getY();
+
+            for (int i = 0; i < lanes.size(); ++i, y += autoLaneHeight)
+            {
+                if (juce::Rectangle<int> (getWidth() - 30, y + 4, 20, 18).contains (e.getPosition()))
+                {
+                    owner.removeLane (track, i);
+                    return;
+                }
+            }
+        }
+
         audio.selectTrack (&track);
 
         if (e.mods.isPopupMenu())
         {
+            auto* shown = owner.getShownParam (track);
+
             juce::PopupMenu m;
             m.addItem (1, txt ("Renombrar"));
             m.addItem (2, txt ("Eliminar pista"), audio.getTracks().size() > 1);
+            m.addSeparator();
+            m.addItem (3, txt ("Mostrar «") + (shown != nullptr ? AudioEngine::getParameterDisplayName (*shown) : juce::String())
+                              + txt ("» en un carril aparte"), shown != nullptr);
+            m.addItem (4, txt ("Borrar toda la automatización de este parámetro"),
+                       shown != nullptr && shown->getCurve().getNumPoints() > 0);
 
-            m.showMenuAsync (juce::PopupMenu::Options(), [this] (int r)
+            m.showMenuAsync (juce::PopupMenu::Options(), [this, shown = te::AutomatableParameter::Ptr (shown)] (int r)
             {
                 if (r == 1)  name.showEditor();
                 if (r == 2)  audio.deleteTrack (&track);
+
+                if (r == 3 && shown != nullptr)
+                {
+                    if (! audio.isAutomationMode())
+                        audio.setAutomationMode (true);
+
+                    owner.addLane (track, shown.get());
+                }
+
+                if (r == 4 && shown != nullptr)
+                {
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Borrar automatización"));
+                    shown->getCurve().clear (&track.edit.getUndoManager());
+                    owner.repaint();
+                }
             });
         }
     }
 
+    TrackArea& owner;
     AudioEngine& audio;
     te::AudioTrack& track;
     int index;
     juce::Label name;
     juce::Slider volume;
     juce::TextButton muteButton { "M" }, soloButton { "S" };
+    juce::ComboBox paramBox;
+    juce::String automatedSignature;
 };
 
 //==============================================================================
@@ -166,7 +297,7 @@ void TrackArea::rebuild()
     int i = 0;
 
     for (auto* t : audio.getTracks())
-        addAndMakeVisible (headers.add (new TrackHeader (audio, *t, i++)));
+        addAndMakeVisible (headers.add (new TrackHeader (*this, audio, *t, i++)));
 
     lastTrackCount = headers.size();
 
@@ -242,10 +373,27 @@ te::MidiClip* TrackArea::getExpandedClipOn (te::AudioTrack& t) const
 
 int TrackArea::getRowHeight (te::AudioTrack& t) const
 {
-    if (auto* mc = getExpandedClipOn (t))
-        return trackHeight + mc->getNumTakes (false) * laneHeight + 6;
+    auto h = getMainHeight();
 
-    return trackHeight;
+    if (auto* mc = getExpandedClipOn (t))
+        h += mc->getNumTakes (false) * laneHeight + 6;
+
+    if (audio.isAutomationMode())
+        h += getExtraLanes (t).size() * autoLaneHeight;
+
+    return h;
+}
+
+int TrackArea::getLanesTop (int trackIndex) const
+{
+    auto tracks = audio.getTracks();
+    auto top = getRowTop (trackIndex) + getMainHeight();
+
+    if (juce::isPositiveAndBelow (trackIndex, tracks.size()))
+        if (auto* mc = getExpandedClipOn (*tracks[trackIndex]))
+            top += mc->getNumTakes (false) * laneHeight + 6;
+
+    return top;
 }
 
 int TrackArea::getRowTop (int trackIndex) const
@@ -291,7 +439,7 @@ juce::Rectangle<int> TrackArea::getClipBounds (te::Clip& c, int trackIndex) cons
 {
     auto x1 = beatToX (c.getStartBeat().inBeats());
     auto x2 = beatToX (c.getEndBeat().inBeats());
-    return juce::Rectangle<float> (x1, (float) getRowTop (trackIndex) + 4.0f, juce::jmax (4.0f, x2 - x1), (float) trackHeight - 8.0f)
+    return juce::Rectangle<float> (x1, (float) getRowTop (trackIndex) + 4.0f, juce::jmax (4.0f, x2 - x1), (float) getMainHeight() - 8.0f)
               .toNearestInt();
 }
 
@@ -351,7 +499,7 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
     auto rowTop = getRowTop (h.trackIndex);
 
     // Carriles de tomas desplegados
-    if (p.y >= rowTop + trackHeight)
+    if (p.y >= rowTop + getMainHeight())
     {
         if (auto* mc = getExpandedClipOn (track))
         {
@@ -361,7 +509,7 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
             {
                 h.type = Hit::takeLane;
                 h.clip = mc;
-                h.takeIndex = juce::jlimit (0, mc->getNumTakes (false) - 1, (p.y - rowTop - trackHeight - 3) / laneHeight);
+                h.takeIndex = juce::jlimit (0, mc->getNumTakes (false) - 1, (p.y - rowTop - getMainHeight() - 3) / laneHeight);
                 return h;
             }
         }
@@ -395,6 +543,331 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
 
     h.type = Hit::emptyTrack;
     return h;
+}
+
+//==============================================================================
+// Automatización en las pistas
+te::AutomatableParameter* TrackArea::getShownParam (te::AudioTrack& t)
+{
+    auto it = shownParam.find (t.itemID);
+
+    if (it != shownParam.end() && it->second != nullptr)
+        if (AudioEngine::getTrackParameters (t).contains (it->second.get()))
+            return it->second.get();
+
+    // Por defecto: el volumen de la pista
+    if (auto* vp = t.getVolumePlugin())
+        return vp->volParam.get();
+
+    return nullptr;
+}
+
+void TrackArea::setShownParam (te::AudioTrack& t, te::AutomatableParameter* p)
+{
+    shownParam[t.itemID] = p;
+    selectedPoints.clear();
+
+    for (auto* h : headers)
+        if (&h->track == &t)
+            h->refreshParams();
+
+    repaint();
+}
+
+juce::Array<te::AutomatableParameter*> TrackArea::getExtraLanes (te::AudioTrack& t) const
+{
+    juce::Array<te::AutomatableParameter*> result;
+    auto it = extraLanes.find (t.itemID);
+
+    if (it != extraLanes.end())
+    {
+        auto valid = AudioEngine::getTrackParameters (t);
+
+        for (auto& p : it->second)
+            if (valid.contains (p.get()))
+                result.add (p.get());
+    }
+
+    return result;
+}
+
+void TrackArea::addLane (te::AudioTrack& t, te::AutomatableParameter* p)
+{
+    if (p == nullptr)
+        return;
+
+    auto& lanes = extraLanes[t.itemID];
+
+    for (auto& existing : lanes)
+        if (existing.get() == p)
+            return;
+
+    lanes.add (p);
+    resized();
+    repaint();
+}
+
+void TrackArea::removeLane (te::AudioTrack& t, int index)
+{
+    auto& lanes = extraLanes[t.itemID];
+    auto current = getExtraLanes (t);
+
+    if (juce::isPositiveAndBelow (index, current.size()))
+        lanes.removeIf ([p = current[index]] (auto& x) { return x.get() == p; });
+
+    resized();
+    repaint();
+}
+
+void TrackArea::automationModeChanged()
+{
+    selectedPoints.clear();
+
+    for (auto* h : headers)
+        h->refreshParams();
+
+    resized();
+    repaint();
+}
+
+juce::Array<TrackArea::AutoLane> TrackArea::getAutomationLanes() const
+{
+    juce::Array<AutoLane> lanes;
+
+    if (! audio.isAutomationMode())
+        return lanes;
+
+    auto tracks = audio.getTracks();
+    auto tl = getTimelineBounds();
+
+    for (int i = 0; i < tracks.size(); ++i)
+    {
+        auto* t = tracks[i];
+        auto top = getRowTop (i);
+
+        if (auto* p = const_cast<TrackArea*> (this)->getShownParam (*t))
+            lanes.add ({ t, p, juce::Rectangle<int> (tl.getX(), top + 4, tl.getWidth(), getMainHeight() - 8), true });
+
+        auto y = getLanesTop (i);
+
+        for (auto* p : getExtraLanes (*t))
+        {
+            lanes.add ({ t, p, juce::Rectangle<int> (tl.getX(), y + 3, tl.getWidth(), autoLaneHeight - 6), false });
+            y += autoLaneHeight;
+        }
+    }
+
+    return lanes;
+}
+
+int TrackArea::laneAt (juce::Point<int> p) const
+{
+    auto lanes = getAutomationLanes();
+
+    for (int i = 0; i < lanes.size(); ++i)
+        if (lanes[i].area.expanded (0, 3).contains (p))
+            return i;
+
+    return -1;
+}
+
+float TrackArea::autoValueToY (te::AutomatableParameter& p, float value, juce::Rectangle<int> area) const
+{
+    auto r = p.getValueRange();
+    auto norm = r.getLength() > 0.0f ? (value - r.getStart()) / r.getLength() : 0.0f;
+    return area.getBottom() - juce::jlimit (0.0f, 1.0f, norm) * area.getHeight();
+}
+
+float TrackArea::autoYToValue (te::AutomatableParameter& p, float y, juce::Rectangle<int> area) const
+{
+    auto norm = juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / (float) juce::jmax (1, area.getHeight()));
+    auto r = p.getValueRange();
+    return r.getStart() + norm * r.getLength();
+}
+
+int TrackArea::autoPointAt (const AutoLane& lane, juce::Point<int> pos) const
+{
+    auto& curve = lane.param->getCurve();
+    auto& tempo = audio.getEdit().tempoSequence;
+
+    for (int i = curve.getNumPoints(); --i >= 0;)
+    {
+        auto x = beatToX (tempo.toBeats (curve.getPointTime (i)).inBeats());
+        auto y = autoValueToY (*lane.param, curve.getPointValue (i), lane.area);
+
+        if (juce::Point<float> (x, y).getDistanceFrom (pos.toFloat()) < 7.0f)
+            return i;
+    }
+
+    return -1;
+}
+
+bool TrackArea::isPointSelected (te::AutomatableParameter* p, double time) const
+{
+    for (auto& s : selectedPoints)
+        if (s.param == p && std::abs (s.time - time) < 1.0e-6)
+            return true;
+
+    return false;
+}
+
+void TrackArea::paintAutomationLane (juce::Graphics& g, const AutoLane& lane)
+{
+    auto& curve = lane.param->getCurve();
+    auto& tempo = audio.getEdit().tempoSequence;
+    auto area = lane.area;
+
+    if (lane.isMain)
+    {
+        // Los clips quedan de fondo, más apagados
+        g.setColour (Colours::background.withAlpha (0.55f));
+        g.fillRect (area.expanded (0, 4));
+    }
+    else
+    {
+        g.setColour (Colours::background.brighter (0.035f));
+        g.fillRect (area);
+        g.setColour (Colours::gridBeat);
+        g.drawHorizontalLine (area.getBottom() + 2, (float) area.getX(), (float) area.getRight());
+    }
+
+    // Línea base del valor actual si no hay puntos
+    if (curve.getNumPoints() == 0)
+    {
+        auto y = autoValueToY (*lane.param, lane.param->getCurrentValue(), area);
+        float dashes[] = { 4.0f, 4.0f };
+        g.setColour (Colours::accent.withAlpha (0.55f));
+        g.drawDashedLine ({ (float) area.getX(), y, (float) area.getRight(), y }, dashes, 2, 1.2f);
+
+        g.setColour (Colours::textDim);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (AudioEngine::getParameterDisplayName (*lane.param) + "  " + lane.param->getCurrentValueAsStringWithLabel()
+                      + txt ("  ·  clic para añadir puntos"), area.reduced (6, 2),
+                    lane.isMain ? juce::Justification::bottomRight : juce::Justification::topLeft);
+        return;
+    }
+
+    juce::Path path;
+    bool started = false;
+
+    for (int x = area.getX(); x <= area.getRight(); x += 2)
+    {
+        auto t = tempo.toTime (te::BeatPosition::fromBeats (xToBeat ((float) x)));
+        auto y = autoValueToY (*lane.param, curve.getValueAt (t, lane.param->getCurrentValue()), area);
+
+        if (! started)  { path.startNewSubPath ((float) x, y); started = true; }
+        else            path.lineTo ((float) x, y);
+    }
+
+    g.setColour (Colours::accent);
+    g.strokePath (path, juce::PathStrokeType (1.8f));
+
+    for (int i = 0; i < curve.getNumPoints(); ++i)
+    {
+        auto time = curve.getPointTime (i);
+        auto x = beatToX (tempo.toBeats (time).inBeats());
+
+        if (x < area.getX() - 6 || x > area.getRight() + 6)
+            continue;
+
+        auto y = autoValueToY (*lane.param, curve.getPointValue (i), area);
+        bool sel = isPointSelected (lane.param, time.inSeconds());
+        g.setColour (sel ? Colours::text : Colours::accent);
+        g.fillEllipse (x - 4.0f, y - 4.0f, 8.0f, 8.0f);
+
+        if (sel)
+        {
+            g.setColour (Colours::accent);
+            g.drawEllipse (x - 6.0f, y - 6.0f, 12.0f, 12.0f, 1.0f);
+        }
+    }
+
+    // En la pista, el nombre ya está en el selector de la cabecera; en los carriles, en su etiqueta
+    // Valor del punto que se arrastra
+    if (drag == Drag::autoPoints && ! movingPoints.empty() && movingPoints.front().param == lane.param)
+    {
+        g.setColour (Colours::text);
+        g.drawText (lane.param->valueToString (movingPoints.front().value) + " " + lane.param->getLabel(),
+                    area.reduced (6, 2), juce::Justification::topRight);
+    }
+}
+
+bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
+{
+    auto lanes = getAutomationLanes();
+    auto li = laneAt (e.getPosition());
+
+    if (li < 0)
+        return false;
+
+    auto& lane = lanes.getReference (li);
+    audio.selectTrack (lane.track);
+    dragLane = li;
+    autoDragStart = e.getPosition();
+    dragMoved = false;
+
+    auto pi = autoPointAt (lane, e.getPosition());
+    auto& curve = lane.param->getCurve();
+
+    if (pi >= 0)
+    {
+        auto time = curve.getPointTime (pi).inSeconds();
+
+        if (e.mods.isShiftDown())
+        {
+            if (isPointSelected (lane.param, time))
+                selectedPoints.removeIf ([&] (auto& s) { return s.param == lane.param && std::abs (s.time - time) < 1.0e-6; });
+            else
+                selectedPoints.add ({ lane.param, time, curve.getPointValue (pi) });
+        }
+        else if (! isPointSelected (lane.param, time))
+        {
+            selectedPoints.clear();
+            selectedPoints.add ({ lane.param, time, curve.getPointValue (pi) });
+        }
+
+        // Se mueven los puntos seleccionados de este parámetro
+        movingPoints.clear();
+
+        for (auto& s : selectedPoints)
+            if (s.param == lane.param)
+                movingPoints.push_back (s);
+
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mover automatización"));
+        drag = Drag::autoPoints;
+    }
+    else
+    {
+        if (! e.mods.isShiftDown())
+            selectedPoints.clear();
+
+        drag = Drag::autoRubber;
+        autoRubber = { e.getPosition(), e.getPosition() };
+    }
+
+    repaint();
+    return true;
+}
+
+void TrackArea::deleteSelectedPoints()
+{
+    if (selectedPoints.isEmpty())
+        return;
+
+    auto* um = &audio.getEdit().getUndoManager();
+    um->beginNewTransaction (txt ("Borrar automatización"));
+
+    for (auto& s : selectedPoints)
+    {
+        auto& curve = s.param->getCurve();
+
+        for (int i = curve.getNumPoints(); --i >= 0;)
+            if (std::abs (curve.getPointTime (i).inSeconds() - s.time) < 1.0e-6)
+                curve.removePoint (i, um);
+    }
+
+    selectedPoints.clear();
+    repaint();
 }
 
 //==============================================================================
@@ -531,6 +1004,18 @@ void TrackArea::paint (juce::Graphics& g)
                 paintTakeLanes (g, *mc, getRowTop (i));
         }
 
+        // Automatización (modo automatización)
+        for (auto& lane : getAutomationLanes())
+            paintAutomationLane (g, lane);
+
+        if (drag == Drag::autoRubber)
+        {
+            g.setColour (Colours::accent.withAlpha (0.15f));
+            g.fillRect (autoRubber);
+            g.setColour (Colours::accent);
+            g.drawRect (autoRubber, 1);
+        }
+
         // Zona que se está grabando (los clips aparecen al parar)
         if (recordStartBeat >= 0.0)
         {
@@ -540,7 +1025,7 @@ void TrackArea::paint (juce::Graphics& g)
             if (idx >= 0 && now > recordStartBeat)
             {
                 auto x1 = beatToX (recordStartBeat), x2 = beatToX (now);
-                auto r = juce::Rectangle<float> (x1, (float) getRowTop (idx) + 4.0f, x2 - x1, (float) trackHeight - 8.0f);
+                auto r = juce::Rectangle<float> (x1, (float) getRowTop (idx) + 4.0f, x2 - x1, (float) getMainHeight() - 8.0f);
                 g.setColour (Colours::record.withAlpha (0.25f));
                 g.fillRoundedRectangle (r, 4.0f);
                 g.setColour (Colours::record);
@@ -563,7 +1048,7 @@ void TrackArea::paint (juce::Graphics& g)
             g.setColour (Colours::textDim.withAlpha (0.6f));
             g.setFont (juce::FontOptions (13.0f));
             g.drawText (txt ("Doble clic para crear un clip, pulsa R para grabar, o arrastra aquí un archivo de audio."),
-                        tl.getX() + 16, getRowTop (0), tl.getWidth() - 32, trackHeight, juce::Justification::centredLeft);
+                        tl.getX() + 16, getRowTop (0), tl.getWidth() - 32, getMainHeight(), juce::Justification::centredLeft);
         }
     }
 
@@ -761,7 +1246,7 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::MidiClip& clip, int rowTo
 
     for (int i = 0; i < numTakes; ++i)
     {
-        auto lane = juce::Rectangle<int> (clipBounds.getX(), rowTop + trackHeight + 3 + i * laneHeight,
+        auto lane = juce::Rectangle<int> (clipBounds.getX(), rowTop + getMainHeight() + 3 + i * laneHeight,
                                           clipBounds.getWidth(), laneHeight - 4);
         bool isCurrent = (i == current);
 
@@ -790,6 +1275,11 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     drag = Drag::none;
     dragMoved = false;
     dragCopied = false;
+
+    // En modo automatización, las pistas son para dibujar la automatización
+    if (audio.isAutomationMode() && ! e.mods.isPopupMenu() && e.y >= rulerHeight && handleAutomationMouseDown (e))
+        return;
+
     auto hit = hitTest (e.getPosition());
     auto tracks = audio.getTracks();
     auto& tempo = audio.getEdit().tempoSequence;
@@ -890,6 +1380,73 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
     switch (drag)
     {
+        case Drag::autoPoints:
+        {
+            auto lanes = getAutomationLanes();
+
+            if (! juce::isPositiveAndBelow (dragLane, lanes.size()) || movingPoints.empty())
+                break;
+
+            auto& lane = lanes.getReference (dragLane);
+            auto& curve = lane.param->getCurve();
+            auto* um = &edit.getUndoManager();
+
+            // Desplazamiento en tiempo (ajustado a la rejilla, Ctrl: libre) y en valor
+            auto startBeat = xToBeat ((float) autoDragStart.x);
+            auto deltaBeats = snapBeat (beat - startBeat + 10000.0, allowSnap) - 10000.0;
+            auto deltaValue = autoYToValue (*lane.param, (float) e.y, lane.area) - autoYToValue (*lane.param, (float) autoDragStart.y, lane.area);
+
+            if (std::abs (e.x - autoDragStart.x) < 4)   deltaBeats = 0.0;   // arrastre vertical: solo valor
+
+            // Se quitan los puntos en su posición actual y se vuelven a poner en la nueva
+            std::vector<SelPoint> updated;
+            auto range = lane.param->getValueRange();
+
+            for (auto& m : movingPoints)
+            {
+                for (int i = curve.getNumPoints(); --i >= 0;)
+                    if (std::abs (curve.getPointTime (i).inSeconds() - m.time) < 1.0e-6)
+                        curve.removePoint (i, um);
+            }
+
+            // Valores de origen: los de la selección al empezar a arrastrar
+            for (auto& s : selectedPoints)
+            {
+                if (s.param != lane.param)
+                    continue;
+
+                auto newBeat = juce::jmax (0.0, tempo.toBeats (te::TimePosition::fromSeconds (s.time)).inBeats() + deltaBeats);
+                auto newTime = tempo.toTime (te::BeatPosition::fromBeats (newBeat));
+                auto newValue = juce::jlimit (range.getStart(), range.getEnd(), s.value + deltaValue);
+                curve.addPoint (newTime, newValue, 0.0f, um);
+                updated.push_back ({ lane.param, newTime.inSeconds(), newValue });
+            }
+
+            movingPoints = updated;
+            break;
+        }
+
+        case Drag::autoRubber:
+        {
+            autoRubber = juce::Rectangle<int> (autoDragStart, e.getPosition());
+
+            for (auto& lane : getAutomationLanes())
+            {
+                auto& curve = lane.param->getCurve();
+
+                for (int i = 0; i < curve.getNumPoints(); ++i)
+                {
+                    auto time = curve.getPointTime (i);
+                    juce::Point<float> pt (beatToX (tempo.toBeats (time).inBeats()),
+                                           autoValueToY (*lane.param, curve.getPointValue (i), lane.area));
+
+                    if (autoRubber.toFloat().contains (pt) && ! isPointSelected (lane.param, time.inSeconds()))
+                        selectedPoints.add ({ lane.param, time.inSeconds(), curve.getPointValue (i) });
+                }
+            }
+            break;
+        }
+
         case Drag::scrub:
             audio.getTransport().setPosition (tempo.toTime (te::BeatPosition::fromBeats (snapBeat (beat, ! e.mods.isAltDown()))));
             break;
@@ -1003,8 +1560,50 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
     repaint();
 }
 
-void TrackArea::mouseUp (const juce::MouseEvent&)
+void TrackArea::mouseUp (const juce::MouseEvent& e)
 {
+    // Automatización: clic sin arrastrar en vacío = punto nuevo
+    if (drag == Drag::autoRubber && ! dragMoved)
+    {
+        auto lanes = getAutomationLanes();
+
+        if (juce::isPositiveAndBelow (dragLane, lanes.size()))
+        {
+            auto& lane = lanes.getReference (dragLane);
+            auto& tempo = audio.getEdit().tempoSequence;
+            auto beat = snapBeat (xToBeat ((float) e.x), ! e.mods.isCtrlDown());
+            auto time = tempo.toTime (te::BeatPosition::fromBeats (beat));
+            auto value = autoYToValue (*lane.param, (float) e.y, lane.area);
+
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir punto de automatización"));
+            lane.param->getCurve().addPoint (time, value, 0.0f, &audio.getEdit().getUndoManager());
+            selectedPoints.clear();
+            selectedPoints.add ({ lane.param, time.inSeconds(), value });
+
+            for (auto* h : headers)
+                h->refreshParams();   // el ● del selector
+        }
+    }
+
+    if (drag == Drag::autoPoints)
+    {
+        // La selección queda en las posiciones nuevas
+        selectedPoints.removeIf ([this] (auto& s) { return ! movingPoints.empty() && s.param == movingPoints.front().param; });
+
+        for (auto& m : movingPoints)
+            selectedPoints.add (m);
+
+        movingPoints.clear();
+    }
+
+    if (drag == Drag::autoPoints || drag == Drag::autoRubber)
+    {
+        drag = Drag::none;
+        dragLane = -1;
+        repaint();
+        return;
+    }
+
     // Clic sin arrastrar sobre el ciclo: lo activa o desactiva (como en Logic)
     if (drag == Drag::moveCycle && ! dragMoved)
         audio.setCycleOn (! audio.isCycleOn());
@@ -1049,6 +1648,28 @@ void TrackArea::mouseMove (const juce::MouseEvent& e)
 
 void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (audio.isAutomationMode())
+    {
+        auto lanes = getAutomationLanes();
+        auto li = laneAt (e.getPosition());
+
+        if (li >= 0)
+        {
+            auto& lane = lanes.getReference (li);
+            auto pi = autoPointAt (lane, e.getPosition());
+
+            if (pi >= 0)
+            {
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar punto de automatización"));
+                lane.param->getCurve().removePoint (pi, &audio.getEdit().getUndoManager());
+                selectedPoints.clear();
+                repaint();
+            }
+
+            return;   // en modo automatización, el doble clic no abre clips
+        }
+    }
+
     auto hit = hitTest (e.getPosition());
 
     if (hit.type == Hit::emptyTrack && hit.trackIndex >= 0)
@@ -1489,6 +2110,12 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     auto cmd = key.getModifiers().isCommandDown();
     auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
 
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && audio.isAutomationMode() && ! selectedPoints.isEmpty())
+    {
+        deleteSelectedPoints();
+        return true;
+    }
+
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)   { deleteSelected(); return true; }
     if (key == juce::KeyPress::escapeKey)                                          { selectOnly (nullptr); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
@@ -1538,6 +2165,13 @@ void TrackArea::timerCallback()
     auto x = beatToX (beat);
 
     // Durante la grabación los clips crecen: repintamos siempre
+    for (auto* h : headers)
+        h->syncFromModel();
+
+    // Mientras se graba automatización, la curva cambia sola
+    if (audio.isAutomationMode() && audio.getTransport().isPlaying())
+        repaint();
+
     if (audio.isRecording())
     {
         if (recordStartBeat < 0.0)

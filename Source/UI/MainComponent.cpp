@@ -41,8 +41,18 @@ MainComponent::MainComponent (AudioEngine& a)
 
     devicePanel.getAudioClipEditor().onActivated = [this] { activeArea = ActiveArea::tracks; };
 
+    audio.onAutomationModeChanged = [this] { trackArea.automationModeChanged(); };
+
+    // El último parámetro tocado pasa a ser el que se ve en su pista (como Ableton)
+    audio.onParameterTouched = [this] (te::AutomatableParameter& p)
+    {
+        if (auto* t = AudioEngine::getTrackOf (p))
+            trackArea.setShownParam (*t, &p);
+    };
+
     audio.onProjectAboutToChange = [this]
     {
+        trackArea.clearAutomationState();
         trackArea.clearThumbnails();
         devicePanel.getAudioClipEditor().setClip (nullptr);
         devicePanel.getPianoRoll().setClip (nullptr);
@@ -197,6 +207,13 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     }
 
     if (key == juce::KeyPress::returnKey)   { t.setPosition (te::TimePosition()); return true; }
+
+    // Mayús+A: modo automatización (la A sola toca un Do en el teclado)
+    if (! cmd && key.getModifiers().isShiftDown() && code == 'A')
+    {
+        audio.setAutomationMode (! audio.isAutomationMode());
+        return true;
+    }
 
     if (! cmd)
     {

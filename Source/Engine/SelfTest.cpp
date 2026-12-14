@@ -58,6 +58,39 @@ namespace
             auto* track1 = audio->getTracks().getFirst();
             track1->setName ("Bajo");
 
+            // --- Modo automatización y «último parámetro tocado» ---
+            {
+                te::AutomatableParameter* touched = nullptr;
+                audio->onParameterTouched = [&touched] (te::AutomatableParameter& p) { touched = &p; };
+                audio->setAutomationMode (true);
+                check (edit.getAutomationRecordManager().isWritingAutomation(), "modo automatización: escribe automatización");
+
+                auto params = AudioEngine::getTrackParameters (*track2);
+                te::AutomatableParameter* cutoff = nullptr;
+
+                for (auto* p : params)
+                    if (p->paramID == "filterFreq")
+                        cutoff = p;
+
+                check (params.size() > 5 && cutoff != nullptr, "parámetros de la pista");
+
+                if (cutoff != nullptr)
+                {
+                    audio->beginParameterGesture (*cutoff);
+                    audio->endParameterGesture (*cutoff);
+                    check (touched == cutoff && audio->getLastTouchedParameter() == cutoff
+                             && AudioEngine::getTrackOf (*cutoff) == track2, "último parámetro tocado");
+                    check (AudioEngine::getParameterDisplayName (*cutoff).endsWith (txt ("Corte del filtro")), "nombre del parámetro");
+                }
+
+                if (auto* vp = track2->getVolumePlugin())
+                    check (AudioEngine::getParameterDisplayName (*vp->volParam) == txt ("Pista: volumen"), "nombre del volumen de pista");
+
+                audio->setAutomationMode (false);
+                audio->onParameterTouched = nullptr;
+                check (! edit.getAutomationRecordManager().isWritingAutomation(), "modo automatización desactivado");
+            }
+
             if (auto* vp = track1->getVolumePlugin())
                 vp->setVolumeDb (-6.0f);
 

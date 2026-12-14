@@ -27,6 +27,7 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 | R | Grabar en la pista seleccionada |
 | C | Activar / desactivar el ciclo |
 | K | Metrónomo |
+| Mayús+A | Modo automatización en las pistas (la A sola toca un Do) |
 | A W S E D F T G Y H U J K | Tocar notas (como el Musical Typing de Logic) |
 | Z / X | Bajar / subir octava |
 | Supr | Borrar clips seleccionados |
@@ -48,6 +49,19 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - **Ctrl + rueda**: zoom. **Mayús + rueda**: desplazamiento horizontal.
 - **▸ n** en un clip: despliega la carpeta de tomas; clic en una toma para elegir cuál suena.
 - **Clic derecho** en un clip: copiar, duplicar, borrar, tomas.
+
+## Automatización en las pistas (como Ableton)
+
+- **Automatización** (botón o **Mayús+A**): cada pista muestra su curva encima de los clips.
+- El parámetro que se ve es **el último mando que tocas** de esa pista; además, cada cabecera tiene
+  su **selector de parámetro** (los que ya tienen automatización llevan **●**).
+- **Clic** en vacío: añade un punto. **Arrastrar** un punto: moverlo (Ctrl: sin rejilla).
+  **Doble clic**: borrarlo. **Arrastrar en vacío**: seleccionar varios y moverlos juntos.
+  **Mayús+clic**: añadir o quitar de la selección. **Supr**: borrar los seleccionados.
+- **Grabar**: con el modo activo y el transporte en marcha, mueve un mando y se graba mientras lo
+  sostienes (modo «touch»).
+- **Clic derecho** en la cabecera: ver el parámetro en un **carril aparte** (varios a la vez,
+  × para quitarlo) o borrar toda su automatización.
 
 ## Proyectos y exportación
 
@@ -143,6 +157,7 @@ Source/
       exportar a WAV/MP3, automatización que viaja con el clip, renombrar clips, compás
 - [x] Fase 3A: clips de audio con warp (modos, BPM, marcadores), transponer, ganancia, fundidos, reverse, loop
 - [x] Fase 3A+1: envolventes de clip de audio, inicio/fin/loop arrastrables, warp desde aquí, warp como loop de N compases, nudge
+- [x] Automatización en las pistas al estilo Ableton (último parámetro tocado, selector, carriles, grabación)
 - [ ] Fase 3A+2: Beats propio («Preservar» transitorios y modos de loop), Texture granular, investigar Complex Pro con formantes
 - [ ] Fase 3B: sampler instrumento (Clásico, One-Shot, Slice) con stretch propio
 - [ ] Pendiente de la vista de clip: envolventes desvinculadas (con su propio loop) y groove en clips de audio

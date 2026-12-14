@@ -31,6 +31,7 @@ namespace valley
         juce::TextButton recordOptionsButton { valley::txt ("Grabación ▾") };
         juce::TextButton cycleButton { valley::txt ("Ciclo") };
         juce::TextButton metronomeButton { valley::txt ("Metrónomo") };
+        juce::TextButton automationButton { valley::txt ("Automatización") };
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::Label bpmLabel { {}, "BPM" };
         juce::ComboBox timeSigBox;
