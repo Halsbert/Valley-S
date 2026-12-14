@@ -102,13 +102,15 @@ namespace valley
         std::vector<NoteData> clipboard;
 
         // Arrastre
-        enum class Drag { none, moveNotes, resizeNotes, rubberBand, velocity, autoPoint, keys, ruler,
+        enum class Drag { none, moveNotes, resizeNotes, rubberBand, velocity, autoPoint, autoCurve, keys, ruler,
                           createNote, erase, velocityTool, brush };
         Drag drag = Drag::none;
         struct Original { juce::ValueTree state; int pitch; double start, length; int velocity; };
         std::vector<Original> originals;
         double dragStartBeat = 0.0;
         int dragStartPitch = 60, lastPreviewPitch = -1, autoPointIndex = -1;
+        int curveIndex = -1, curveStartY = 0;   // Alt + arrastrar: curvar un tramo
+        float curveStart = 0.0f;
         bool dragCopied = false;
         double brushLastBeat = -1.0;
         juce::Rectangle<int> rubberBand;

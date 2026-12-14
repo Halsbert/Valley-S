@@ -1,4 +1,5 @@
 #include "PianoRoll.h"
+#include "AutomationCurves.h"
 #include "Engine/MidiFunctions.h"
 
 namespace valley
@@ -1139,6 +1140,24 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
     {
         if (auto* p = getAutomationParam())
         {
+            // Alt + arrastrar un tramo: curvarlo (como Ableton)
+            if (e.mods.isAltDown() && automationPointAt (pos) < 0)
+            {
+                auto& curve = p->getCurve();
+                curveIndex = AutomationCurves::segmentAt (curve, tempo.toTime (te::BeatPosition::fromBeats (beat)));
+
+                if (AutomationCurves::canBend (curve, curveIndex))
+                {
+                    beginTransaction (txt ("Curvar automatización"));
+                    curveStart = curve.getPointCurve (curveIndex);
+                    curveStartY = e.y;
+                    drag = Drag::autoCurve;
+                }
+
+                repaint();
+                return;
+            }
+
             beginTransaction (txt ("Automatización"));
             autoPointIndex = automationPointAt (pos);
 
@@ -1367,6 +1386,16 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::autoCurve:
+        {
+            if (auto* p = getAutomationParam(); p != nullptr && AutomationCurves::canBend (p->getCurve(), curveIndex))
+            {
+                const auto dyUp = (float) (curveStartY - e.y) / (float) juce::jmax (1, getAutomationArea().getHeight());
+                p->getCurve().setCurveValue (curveIndex, AutomationCurves::bend (p->getCurve(), curveIndex, curveStart, dyUp), um());
+            }
+            break;
+        }
+
         case Drag::autoPoint:
         {
             if (auto* p = getAutomationParam(); p != nullptr && autoPointIndex >= 0)
@@ -1490,6 +1519,18 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
             {
                 beginTransaction (txt ("Borrar punto"));
                 p->getCurve().removePoint (i, um());
+            }
+            else if (e.mods.isAltDown())
+            {
+                // Alt + doble clic en un tramo: recto otra vez
+                auto& tempo = audio.getEdit().tempoSequence;
+                auto seg = AutomationCurves::segmentAt (p->getCurve(), tempo.toTime (te::BeatPosition::fromBeats (xToBeat ((float) e.x))));
+
+                if (seg >= 0)
+                {
+                    beginTransaction (txt ("Enderezar automatización"));
+                    p->getCurve().setCurveValue (seg, 0.0f, um());
+                }
             }
         }
     }

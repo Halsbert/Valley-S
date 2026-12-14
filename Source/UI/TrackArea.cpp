@@ -1,4 +1,5 @@
 #include "TrackArea.h"
+#include "AutomationCurves.h"
 
 namespace valley
 {
@@ -809,6 +810,24 @@ bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
     auto pi = autoPointAt (lane, e.getPosition());
     auto& curve = lane.param->getCurve();
 
+    // Alt + arrastrar un tramo: curvarlo (como Ableton)
+    if (pi < 0 && e.mods.isAltDown())
+    {
+        auto t = audio.getEdit().tempoSequence.toTime (te::BeatPosition::fromBeats (xToBeat ((float) e.x)));
+        curveIndex = AutomationCurves::segmentAt (curve, t);
+
+        if (AutomationCurves::canBend (curve, curveIndex))
+        {
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Curvar automatización"));
+            curveStart = curve.getPointCurve (curveIndex);
+            curveStartY = e.y;
+            drag = Drag::autoCurve;
+        }
+
+        repaint();
+        return true;
+    }
+
     if (pi >= 0)
     {
         auto time = curve.getPointTime (pi).inSeconds();
@@ -818,12 +837,12 @@ bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
             if (isPointSelected (lane.param, time))
                 selectedPoints.removeIf ([&] (auto& s) { return s.param == lane.param && std::abs (s.time - time) < 1.0e-6; });
             else
-                selectedPoints.add ({ lane.param, time, curve.getPointValue (pi) });
+                selectedPoints.add ({ lane.param, time, curve.getPointValue (pi), curve.getPointCurve (pi) });
         }
         else if (! isPointSelected (lane.param, time))
         {
             selectedPoints.clear();
-            selectedPoints.add ({ lane.param, time, curve.getPointValue (pi) });
+            selectedPoints.add ({ lane.param, time, curve.getPointValue (pi), curve.getPointCurve (pi) });
         }
 
         // Se mueven los puntos seleccionados de este parámetro
@@ -1380,6 +1399,24 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
     switch (drag)
     {
+        case Drag::autoCurve:
+        {
+            auto lanes = getAutomationLanes();
+
+            if (juce::isPositiveAndBelow (dragLane, lanes.size()))
+            {
+                auto& lane = lanes.getReference (dragLane);
+                auto& curve = lane.param->getCurve();
+
+                if (AutomationCurves::canBend (curve, curveIndex))
+                {
+                    const auto dyUp = (float) (curveStartY - e.y) / (float) juce::jmax (1, lane.area.getHeight());
+                    curve.setCurveValue (curveIndex, AutomationCurves::bend (curve, curveIndex, curveStart, dyUp), &edit.getUndoManager());
+                }
+            }
+            break;
+        }
+
         case Drag::autoPoints:
         {
             auto lanes = getAutomationLanes();
@@ -1418,8 +1455,8 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
                 auto newBeat = juce::jmax (0.0, tempo.toBeats (te::TimePosition::fromSeconds (s.time)).inBeats() + deltaBeats);
                 auto newTime = tempo.toTime (te::BeatPosition::fromBeats (newBeat));
                 auto newValue = juce::jlimit (range.getStart(), range.getEnd(), s.value + deltaValue);
-                curve.addPoint (newTime, newValue, 0.0f, um);
-                updated.push_back ({ lane.param, newTime.inSeconds(), newValue });
+                curve.addPoint (newTime, newValue, s.curve, um);   // la curva del tramo viaja con el punto
+                updated.push_back ({ lane.param, newTime.inSeconds(), newValue, s.curve });
             }
 
             movingPoints = updated;
@@ -1441,7 +1478,7 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
                                            autoValueToY (*lane.param, curve.getPointValue (i), lane.area));
 
                     if (autoRubber.toFloat().contains (pt) && ! isPointSelected (lane.param, time.inSeconds()))
-                        selectedPoints.add ({ lane.param, time.inSeconds(), curve.getPointValue (i) });
+                        selectedPoints.add ({ lane.param, time.inSeconds(), curve.getPointValue (i), curve.getPointCurve (i) });
                 }
             }
             break;
@@ -1596,7 +1633,7 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
         movingPoints.clear();
     }
 
-    if (drag == Drag::autoPoints || drag == Drag::autoRubber)
+    if (drag == Drag::autoPoints || drag == Drag::autoRubber || drag == Drag::autoCurve)
     {
         drag = Drag::none;
         dragLane = -1;
@@ -1664,6 +1701,19 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
                 lane.param->getCurve().removePoint (pi, &audio.getEdit().getUndoManager());
                 selectedPoints.clear();
                 repaint();
+            }
+            else if (e.mods.isAltDown())
+            {
+                // Alt + doble clic en un tramo: recto otra vez
+                auto t = audio.getEdit().tempoSequence.toTime (te::BeatPosition::fromBeats (xToBeat ((float) e.x)));
+                auto seg = AutomationCurves::segmentAt (lane.param->getCurve(), t);
+
+                if (seg >= 0)
+                {
+                    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Enderezar automatización"));
+                    lane.param->getCurve().setCurveValue (seg, 0.0f, &audio.getEdit().getUndoManager());
+                    repaint();
+                }
             }
 
             return;   // en modo automatización, el doble clic no abre clips

@@ -89,7 +89,9 @@ namespace valley
         int laneAt (juce::Point<int>) const;
         int getLanesTop (int trackIndex) const;   // y donde empiezan los carriles extra de esa pista
 
-        struct SelPoint { te::AutomatableParameter* param; double time; float value; };
+        struct SelPoint { te::AutomatableParameter* param; double time; float value; float curve = 0.0f; };
+        int curveIndex = -1, curveStartY = 0;   // Alt + arrastrar: curvar un tramo
+        float curveStart = 0.0f;
         juce::Array<SelPoint> selectedPoints;
         std::vector<SelPoint> movingPoints;
         int dragLane = -1;
@@ -123,7 +125,7 @@ namespace valley
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub, autoPoints, autoRubber };
+        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub, autoPoints, autoRubber, autoCurve };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;

@@ -62,6 +62,8 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
   sostienes (modo «touch»).
 - **Clic derecho** en la cabecera: ver el parámetro en un **carril aparte** (varios a la vez,
   × para quitarlo) o borrar toda su automatización.
+- **Curvas**: **Alt + arrastrar** un tramo entre dos puntos lo curva (subir el ratón lo abomba hacia arriba);
+  **Alt + doble clic** lo deja recto. Funciona igual en el piano roll y en las envolventes de clip.
 
 ## Proyectos y exportación
 
@@ -84,7 +86,15 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
   Van a una pista de audio (si no hay una debajo, se crea). **+ Pista** permite crear pistas de instrumento o de audio.
 - Los audios largos (loops, canciones) se **warpean** solos al tempo del proyecto: se detecta su BPM y el clip pasa a durar lo que toca.
 - Doble clic en un clip de audio abre la pestaña **Clip de audio**:
-  - **Warp** y modo: **Beats** (baterías), **Tones** (voces, bajos), **Complex** (mezclas), **Re-Pitch** (el tono sigue a la velocidad, como un vinilo).
+  - **Warp** y modo: **Beats** (baterías), **Tones** (voces, bajos), **Texture** (pads, ruidos),
+    **Re-Pitch** (el tono sigue a la velocidad, como un vinilo), **Complex** y **Complex Pro** (mezclas, voces).
+  - Ajustes de cada modo, como en Ableton:
+    - **Beats**: *Preservar* (transitorios o rejilla de 1 compás a 1/32), *Bucle* (sin bucle, adelante,
+      ida y vuelta) y *Envolvente* (fundido de cada trozo).
+    - **Texture**: *Grano* (tamaño, en ms) y *Flux* (aleatoriedad).
+    - **Complex Pro**: *Formantes* (cuánto se conserva el timbre al transponer: voces sin efecto ardilla)
+      y *Envolvente* (detalle del timbre; más bajo para sonidos agudos).
+  - Los **golpes detectados** se ven como rayitas bajo la onda (más altas cuanto más fuertes).
   - **BPM del audio**: detectar, ÷2, ×2 o escribirlo.
   - **Marcadores de warp**: doble clic añade uno, arrastrar encaja ese punto donde quieras (se ajusta a semicorcheas; Ctrl: libre), doble clic sobre uno lo borra.
   - **Transponer** (semitonos y cents) sin cambiar el tempo, **ganancia**, **fundidos**, **reverse** y **loop**.
@@ -94,7 +104,22 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
     cuantizar marcadores, poner el inicio o el final aquí.
   - **Envolventes**: ganancia, panorama y **transposición** del clip, y volumen/panorama de la pista.
     Se dibujan como en Ableton (clic añade, arrastrar mueve, doble clic borra) y viajan con el clip.
-- Equivalencias (aproximadas): Beats y Tones usan SoundTouch; Complex usa Signalsmith Stretch.
+- **Beats, Texture y Complex Pro son propios de Valley S.** (`Source/Engine/Stretch`) y hacen en un solo
+  paso el warp, el tempo y el tono (Tracktion encadenaría dos estiradores):
+  - **Beats** trocea en cada golpe (o en la rejilla) y dispara cada trozo a su hora y a su velocidad original:
+    los ataques no se tocan. Sin estirar, suena idéntico al original.
+  - **Texture** es granular (granos de Hann solapados con posición aleatoria según Flux).
+  - **Complex Pro** es un vocoder de fase con reconstrucción de fase por montículo (PGHI), estéreo enlazado
+    (la imagen no se deshace), golpes secos reproducidos tal cual (sin pre-eco) y tono por remuestreo de
+    alta calidad con conservación de formantes («envolvente verdadera», con el detalle ajustado solo a la
+    nota en voces y vientos). Sin estirar ni transponer, suena idéntico al original.
+  - **Bucles sin costura**: con el clip en loop, los tres modos ven las vueltas como una sola tira
+    continua (el final empalma con el principio), así no hay cortes ni bajones al volver al inicio.
+  - Cada voz y cada grano leen el original con su propia ventana pequeña, a trozos cortos (como el caché
+    de Tracktion): nada de lecturas grandes en el hilo de audio.
+- Tones y Re-Pitch usan SoundTouch; Complex usa Signalsmith Stretch.
+- Para enchufar estos modos, Valley S. hace tres cambios pequeños en Tracktion al configurar
+  (`cmake/PatchTracktion.cmake`).
 
 ## Piano roll
 
@@ -158,7 +183,7 @@ Source/
 - [x] Fase 3A: clips de audio con warp (modos, BPM, marcadores), transponer, ganancia, fundidos, reverse, loop
 - [x] Fase 3A+1: envolventes de clip de audio, inicio/fin/loop arrastrables, warp desde aquí, warp como loop de N compases, nudge
 - [x] Automatización en las pistas al estilo Ableton (último parámetro tocado, selector, carriles, grabación)
-- [ ] Fase 3A+2: Beats propio («Preservar» transitorios y modos de loop), Texture granular, investigar Complex Pro con formantes
+- [x] Fase 3A+2: Beats propio (Preservar, bucles, envolvente), Texture granular, Complex Pro con formantes, bucles sin costura, curvas de automatización
 - [ ] Fase 3B: sampler instrumento (Clásico, One-Shot, Slice) con stretch propio
 - [ ] Pendiente de la vista de clip: envolventes desvinculadas (con su propio loop) y groove en clips de audio
 - [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)

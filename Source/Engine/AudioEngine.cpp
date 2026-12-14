@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include "Stretch/Transients.h"
 
 namespace valley
 {
@@ -65,14 +66,43 @@ namespace ClipHelpers
     {
         auto stored = (int) c.state.getProperty ("valleyWarpMode", -1);
 
-        if (stored >= 0 && stored <= (int) WarpMode::repitch)
+        if (stored >= 0 && stored <= (int) WarpMode::complexPro)
             return (WarpMode) stored;
 
-        switch (c.getTimeStretchMode())
+        switch ((int) c.getTimeStretchMode())
         {
-            case te::TimeStretcher::soundtouchNormal:    return WarpMode::beats;
-            case te::TimeStretcher::soundtouchBetter:    return WarpMode::tones;
-            default:                                     return WarpMode::complex;
+            case valley::stretch::modeBeats:        return WarpMode::beats;
+            case valley::stretch::modeTexture:      return WarpMode::texture;
+            case valley::stretch::modeComplexPro:   return WarpMode::complexPro;
+            case te::TimeStretcher::soundtouchNormal:
+            case te::TimeStretcher::soundtouchBetter:  return WarpMode::tones;
+            default:                                    return WarpMode::complex;
+        }
+    }
+
+    valley::stretch::Params getStretchParams (te::AudioClipBase& c)
+    {
+        auto p = valley::stretch::Params::fromString (c.elastiqueProOptions.get().custom.toStdString());
+
+        switch (getWarpMode (c))
+        {
+            case WarpMode::beats:       p.mode = valley::stretch::modeBeats; break;
+            case WarpMode::texture:     p.mode = valley::stretch::modeTexture; break;
+            default:                    p.mode = valley::stretch::modeComplexPro; break;
+        }
+
+        return p;
+    }
+
+    void setStretchParams (te::AudioClipBase& c, const valley::stretch::Params& p)
+    {
+        auto options = c.elastiqueProOptions.get();
+        const auto text = juce::String (p.toString());
+
+        if (options.custom != text)
+        {
+            options.custom = text;
+            c.elastiqueProOptions = options;   // cambia el «hash» del nodo: Tracktion lo rehace
         }
     }
 
@@ -83,13 +113,28 @@ namespace ClipHelpers
         c.state.setProperty ("valleyWarpMode", (int) m, um);
         c.setAutoPitch (false);
 
+        auto params = getStretchParams (c);
+
         switch (m)
         {
-            case WarpMode::beats:    c.setTimeStretchMode (te::TimeStretcher::soundtouchNormal); break;
+            case WarpMode::beats:
+                params.mode = valley::stretch::modeBeats;
+                c.setTimeStretchMode ((te::TimeStretcher::Mode) valley::stretch::modeBeats);
+                break;
+            case WarpMode::texture:
+                params.mode = valley::stretch::modeTexture;
+                c.setTimeStretchMode ((te::TimeStretcher::Mode) valley::stretch::modeTexture);
+                break;
+            case WarpMode::complexPro:
+                params.mode = valley::stretch::modeComplexPro;
+                c.setTimeStretchMode ((te::TimeStretcher::Mode) valley::stretch::modeComplexPro);
+                break;
             case WarpMode::tones:    c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
             case WarpMode::complex:  c.setTimeStretchMode (te::TimeStretcher::signalsmithCheaper); break;
             case WarpMode::repitch:  c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
         }
+
+        setStretchParams (c, params);
 
         // Al salir de Re-Pitch, se quita la transposición automática
         if (previous == WarpMode::repitch && m != WarpMode::repitch)
@@ -119,10 +164,12 @@ namespace ClipHelpers
     {
         switch (m)
         {
-            case WarpMode::beats:    return "Beats";
-            case WarpMode::tones:    return "Tones";
-            case WarpMode::complex:  return "Complex";
-            case WarpMode::repitch:  return "Re-Pitch";
+            case WarpMode::beats:       return "Beats";
+            case WarpMode::tones:       return "Tones";
+            case WarpMode::texture:     return "Texture";
+            case WarpMode::repitch:     return "Re-Pitch";
+            case WarpMode::complex:     return "Complex";
+            case WarpMode::complexPro:  return "Complex Pro";
         }
 
         return {};
@@ -464,6 +511,12 @@ AudioEngine::AudioEngine()
     // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
     engine.getGrooveTemplateManager().useParameterizedGrooves (true);
 
+    // El análisis de golpes (Beats, Complex Pro) abre los archivos con los formatos de Tracktion
+    valley::stretch::TransientCache::getInstance().setReaderFactory ([this] (const juce::File& f)
+    {
+        return std::unique_ptr<juce::AudioFormatReader> (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+    });
+
     // ¿Se cerró mal la última vez?
     getAutosaveFolder().createDirectory();
     crashedLastTime = getSessionLockFile().existsAsFile() && ! getAutosaveCopies().isEmpty();
@@ -487,6 +540,7 @@ AudioEngine::AudioEngine()
 AudioEngine::~AudioEngine()
 {
     stopTimer();
+    valley::stretch::TransientCache::getInstance().stopAll();   // los análisis usan nuestro motor
     saveSettings();
     undoWatcher.reset();
     getSessionLockFile().deleteFile();   // cierre normal: no hubo cuelgue
@@ -1071,7 +1125,7 @@ te::WaveAudioClip* AudioEngine::importAudio (const juce::File& file, te::AudioTr
     {
         clip->setAutoTempo (true);
         ClipHelpers::setWarpMode (*clip, length.inSeconds() < 12.0 ? ClipHelpers::WarpMode::beats
-                                                                  : ClipHelpers::WarpMode::complex);
+                                                                  : ClipHelpers::WarpMode::complexPro);
         ClipHelpers::fitClipLengthToAudio (*clip);
     }
 

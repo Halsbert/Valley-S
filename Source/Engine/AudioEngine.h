@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Stretch/StretchCommon.h"
+
 #include "Common.h"
 #include "AudioDeviceHelper.h"
 
@@ -219,11 +221,16 @@ namespace valley
         /** Convierte las notas de una toma de un clip en una secuencia con tiempos absolutos (segundos). */
         juce::MidiMessageSequence takeToSequence (te::MidiClip&, int takeIndex);
 
-        /** Modos de stretch al estilo Ableton. */
-        enum class WarpMode { beats, tones, complex, repitch };
+        /** Modos de stretch al estilo Ableton (los números se guardan en el proyecto: no cambiarlos).
+            Beats, Texture y Complex Pro son propios (Engine/Stretch). */
+        enum class WarpMode { beats = 0, tones = 1, complex = 2, repitch = 3, texture = 4, complexPro = 5 };
         WarpMode getWarpMode (te::AudioClipBase&);
         void setWarpMode (te::AudioClipBase&, WarpMode);
         juce::String getWarpModeName (WarpMode);
+
+        /** Ajustes del modo propio (Preservar, Bucle, Envolvente, Grano, Flux, Formantes…). */
+        valley::stretch::Params getStretchParams (te::AudioClipBase&);
+        void setStretchParams (te::AudioClipBase&, const valley::stretch::Params&);
 
         /** BPM original del audio del clip (0 si no se conoce). */
         double getClipBpm (te::AudioClipBase&);

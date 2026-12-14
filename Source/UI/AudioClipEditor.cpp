@@ -1,4 +1,6 @@
 #include "AudioClipEditor.h"
+#include "AutomationCurves.h"
+#include "Engine/Stretch/Transients.h"
 
 namespace valley
 {
@@ -35,10 +37,13 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     };
     addAndMakeVisible (warpToggle);
 
-    modeBox.addItem (txt ("Beats (baterías)"), 1);
-    modeBox.addItem (txt ("Tones (voces, bajos)"), 2);
-    modeBox.addItem (txt ("Complex (mezclas)"), 3);
-    modeBox.addItem (txt ("Re-Pitch (como un vinilo)"), 4);
+    // Mismo orden que Ableton (el id es el modo + 1)
+    modeBox.addItem (txt ("Beats (baterías)"), (int) ClipHelpers::WarpMode::beats + 1);
+    modeBox.addItem (txt ("Tones (voces, bajos)"), (int) ClipHelpers::WarpMode::tones + 1);
+    modeBox.addItem (txt ("Texture (pads, ruidos)"), (int) ClipHelpers::WarpMode::texture + 1);
+    modeBox.addItem (txt ("Re-Pitch (como un vinilo)"), (int) ClipHelpers::WarpMode::repitch + 1);
+    modeBox.addItem (txt ("Complex (mezclas)"), (int) ClipHelpers::WarpMode::complex + 1);
+    modeBox.addItem (txt ("Complex Pro (mezclas, voces)"), (int) ClipHelpers::WarpMode::complexPro + 1);
     modeBox.setTooltip (txt ("Algoritmo de stretch del clip"));
     modeBox.onChange = [this]
     {
@@ -50,6 +55,47 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
         }
     };
     addAndMakeVisible (modeBox);
+
+    // --- Ajustes del modo ---
+    preserveBox.addItem (txt ("Preservar: transitorios"), 1);
+    preserveBox.addItem (txt ("Preservar: 1 compás"), 2);
+    preserveBox.addItem (txt ("Preservar: 1/2"), 3);
+    preserveBox.addItem (txt ("Preservar: 1/4"), 4);
+    preserveBox.addItem (txt ("Preservar: 1/8"), 5);
+    preserveBox.addItem (txt ("Preservar: 1/16"), 6);
+    preserveBox.addItem (txt ("Preservar: 1/32"), 7);
+    preserveBox.setTooltip (txt ("Dónde se trocea el audio: en cada golpe detectado o en una rejilla fija"));
+
+    loopModeBox.addItem (txt ("Sin bucle"), 1);
+    loopModeBox.addItem (txt ("Bucle adelante"), 2);
+    loopModeBox.addItem (txt ("Ida y vuelta"), 3);
+    loopModeBox.setTooltip (txt ("Qué hace cada trozo si se acaba antes de que llegue el siguiente golpe (tempo más lento)"));
+
+    for (auto* b : { &preserveBox, &loopModeBox })
+    {
+        b->onChange = [this]
+        {
+            beginTransaction (txt ("Ajustes del modo de warp"));
+            applyModeParams();
+        };
+        noFocus (*b);
+        addChildComponent (b);
+    }
+
+    for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &modeLabelA, &modeSliderA }, { &modeLabelB, &modeSliderB } })
+    {
+        label->setColour (juce::Label::textColourId, Colours::textDim);
+        addChildComponent (label);
+        slider->setSliderStyle (juce::Slider::LinearHorizontal);
+        slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        slider->setMouseClickGrabsKeyboardFocus (false);
+        slider->onDragStart = [this] { beginTransaction (txt ("Ajustes del modo de warp")); };
+        slider->onValueChange = [this] { applyModeParams(); };
+        addChildComponent (slider);
+    }
+
+    // El análisis de golpes llega en segundo plano: se redibuja al terminar
+    valley::stretch::TransientCache::getInstance().onAnalysisFinished = [this] (const juce::File&) { repaint(); };
 
     bpmLabel.setText (txt ("BPM del audio"), juce::dontSendNotification);
     bpmLabel.setColour (juce::Label::textColourId, Colours::textDim);
@@ -238,6 +284,109 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 AudioClipEditor::~AudioClipEditor()
 {
     stopTimer();
+    valley::stretch::TransientCache::getInstance().onAnalysisFinished = nullptr;
+}
+
+//==============================================================================
+namespace
+{
+    const double preserveValues[] = { 0.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
+}
+
+void AudioClipEditor::refreshModeControls (te::WaveAudioClip& c)
+{
+    const auto mode = ClipHelpers::getWarpMode (c);
+    const auto p = ClipHelpers::getStretchParams (c);
+    const bool warp = c.getAutoTempo();
+
+    const bool beats = mode == ClipHelpers::WarpMode::beats;
+    const bool texture = mode == ClipHelpers::WarpMode::texture;
+    const bool cpro = mode == ClipHelpers::WarpMode::complexPro;
+
+    preserveBox.setVisible (beats);
+    loopModeBox.setVisible (beats);
+    modeLabelA.setVisible (beats || texture || cpro);
+    modeSliderA.setVisible (beats || texture || cpro);
+    modeLabelB.setVisible (texture || cpro);
+    modeSliderB.setVisible (texture || cpro);
+
+    for (auto* comp : std::initializer_list<juce::Component*> { &preserveBox, &loopModeBox, &modeSliderA, &modeSliderB })
+        comp->setEnabled (warp);
+
+    int preserveId = 1;
+
+    for (int i = 0; i < 7; ++i)
+        if (std::abs (preserveValues[i] - p.preserveBeats) < 1.0e-6)
+            preserveId = i + 1;
+
+    preserveBox.setSelectedId (preserveId, juce::dontSendNotification);
+    loopModeBox.setSelectedId (p.loopMode + 1, juce::dontSendNotification);
+
+    auto setup = [] (juce::Label& l, juce::Slider& s, const char* name, double min, double max, double step,
+                     const char* suffix, double def, double value, const char* tip, double skewMid = -1.0)
+    {
+        l.setText (txt (name), juce::dontSendNotification);
+        s.setRange (min, max, step);
+        s.setTextValueSuffix (txt (suffix));
+        s.setDoubleClickReturnValue (true, def);
+        s.setSkewFactor (1.0);
+
+        if (skewMid > 0.0)
+            s.setSkewFactorFromMidPoint (skewMid);
+
+        s.setValue (value, juce::dontSendNotification);
+        s.setTooltip (txt (tip));
+    };
+
+    if (beats)
+    {
+        setup (modeLabelA, modeSliderA, "Envolvente", 0.0, 100.0, 1.0, "", 100.0, p.envelope,
+               "Fundido de cada trozo: a 100 suenan enteros; más bajo, cada golpe se apaga antes");
+    }
+    else if (texture)
+    {
+        setup (modeLabelA, modeSliderA, "Grano", 10.0, 400.0, 1.0, " ms", 70.0, p.grainMs,
+               "Tamaño de los granos: pequeños para sonidos rápidos, grandes para pads", 80.0);
+        setup (modeLabelB, modeSliderB, "Flux", 0.0, 100.0, 1.0, " %", 20.0, p.flux,
+               "Aleatoriedad de los granos: quita el sonido metálico al estirar mucho");
+    }
+    else if (cpro)
+    {
+        setup (modeLabelA, modeSliderA, "Formantes", 0.0, 100.0, 1.0, " %", 100.0, p.formants,
+               "Al transponer, cuánto se conserva el timbre (voces sin efecto ardilla). Sin transponer no hace nada");
+        setup (modeLabelB, modeSliderB, "Envolvente", 8.0, 256.0, 1.0, "", 128.0, p.envelopeOrder,
+               "Detalle del timbre que se conserva: más bajo para sonidos agudos, más alto para graves");
+    }
+}
+
+void AudioClipEditor::applyModeParams()
+{
+    auto* c = getClip();
+
+    if (c == nullptr)
+        return;
+
+    auto p = ClipHelpers::getStretchParams (*c);
+    const auto mode = ClipHelpers::getWarpMode (*c);
+
+    if (mode == ClipHelpers::WarpMode::beats)
+    {
+        p.preserveBeats = preserveValues[juce::jlimit (0, 6, preserveBox.getSelectedId() - 1)];
+        p.loopMode = juce::jlimit (0, 2, loopModeBox.getSelectedId() - 1);
+        p.envelope = modeSliderA.getValue();
+    }
+    else if (mode == ClipHelpers::WarpMode::texture)
+    {
+        p.grainMs = modeSliderA.getValue();
+        p.flux = modeSliderB.getValue();
+    }
+    else if (mode == ClipHelpers::WarpMode::complexPro)
+    {
+        p.formants = modeSliderA.getValue();
+        p.envelopeOrder = modeSliderB.getValue();
+    }
+
+    ClipHelpers::setStretchParams (*c, p);
 }
 
 //==============================================================================
@@ -292,6 +441,8 @@ void AudioClipEditor::refreshControls()
     warpToggle.setToggleState (c->getAutoTempo(), juce::dontSendNotification);
     modeBox.setSelectedId ((int) ClipHelpers::getWarpMode (*c) + 1, juce::dontSendNotification);
     modeBox.setEnabled (c->getAutoTempo());
+    refreshModeControls (*c);
+    resized();
     bool repitch = c->getAutoTempo() && ClipHelpers::getWarpMode (*c) == ClipHelpers::WarpMode::repitch;
     transpose.setEnabled (! repitch);
     cents.setEnabled (! repitch);
@@ -393,6 +544,29 @@ void AudioClipEditor::resized()
     warpToggle.setBounds (row.removeFromLeft (70));
     modeBox.setBounds (row);
     r.removeFromTop (4);
+
+    // Ajustes del modo
+    if (preserveBox.isVisible())
+    {
+        row = r.removeFromTop (24);
+        preserveBox.setBounds (row.removeFromLeft (row.getWidth() / 2 + 20));
+        row.removeFromLeft (4);
+        loopModeBox.setBounds (row);
+        r.removeFromTop (3);
+    }
+
+    for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &modeLabelA, &modeSliderA }, { &modeLabelB, &modeSliderB } })
+    {
+        if (! slider->isVisible())
+            continue;
+
+        row = r.removeFromTop (22);
+        label->setBounds (row.removeFromLeft (100));
+        slider->setBounds (row);
+        r.removeFromTop (2);
+    }
+
+    r.removeFromTop (2);
 
     row = r.removeFromTop (26);
     bpmLabel.setBounds (row.removeFromLeft (92));
@@ -537,17 +711,22 @@ void AudioClipEditor::paint (juce::Graphics& g)
         }
     }
 
-    // Transitorios detectados (rayitas grises abajo)
-    auto transients = wtm.getTransientTimes();
-
-    if (transients.first)
+    // Golpes detectados (rayitas abajo, como los transitorios grises de Ableton)
+    if (auto analysis = valley::stretch::TransientCache::getInstance().get (c->getAudioFile().getFile());
+        analysis != nullptr && analysis->ready.load())
     {
-        g.setColour (Colours::textDim.withAlpha (0.6f));
-
-        for (auto t : transients.second)
+        for (auto& t : analysis->transients)
         {
-            auto x = timeToX (c->getWarpTime() ? wtm.sourceTimeToWarpTime (t).inSeconds() : t.inSeconds());
-            g.drawVerticalLine ((int) x, (float) area.getBottom() - 8.0f, (float) area.getBottom());
+            const double secs = (double) t.position / analysis->sampleRate;
+            const double shown = c->getIsReversed() ? sourceLen - secs : secs;
+            auto x = timeToX (c->getWarpTime() ? wtm.sourceTimeToWarpTime (te::TimePosition::fromSeconds (shown)).inSeconds() : shown);
+
+            if (x < area.getX() || x > area.getRight())
+                continue;
+
+            g.setColour (Colours::textDim.withAlpha (0.35f + 0.5f * t.strength));
+            const float h = 4.0f + 8.0f * t.strength;
+            g.drawVerticalLine ((int) x, (float) area.getBottom() - h, (float) area.getBottom());
         }
     }
 
@@ -703,6 +882,24 @@ void AudioClipEditor::mouseDown (const juce::MouseEvent& e)
     {
         if (auto* p = getEnvParam())
         {
+            // Alt + arrastrar un tramo: curvarlo
+            if (e.mods.isAltDown() && envPointAt (pos) < 0)
+            {
+                auto& curve = p->getCurve();
+                curveIndex = AutomationCurves::segmentAt (curve, ClipHelpers::warpSecondsToEditTime (*c, juce::jmax (0.0, xToTime ((float) e.x))));
+
+                if (AutomationCurves::canBend (curve, curveIndex))
+                {
+                    beginTransaction (txt ("Curvar envolvente"));
+                    curveStart = curve.getPointCurve (curveIndex);
+                    curveStartY = e.y;
+                    drag = Drag::envCurve;
+                }
+
+                repaint();
+                return;
+            }
+
             beginTransaction (txt ("Envolvente del clip"));
             dragEnvPoint = envPointAt (pos);
 
@@ -790,6 +987,15 @@ void AudioClipEditor::mouseDrag (const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::envCurve:
+            if (auto* p = getEnvParam(); p != nullptr && AutomationCurves::canBend (p->getCurve(), curveIndex))
+            {
+                const auto dyUp = (float) (curveStartY - e.y) / (float) juce::jmax (1, getEnvelopeArea().getHeight());
+                p->getCurve().setCurveValue (curveIndex, AutomationCurves::bend (p->getCurve(), curveIndex, curveStart, dyUp),
+                                             &audio.getEdit().getUndoManager());
+            }
+            break;
+
         case Drag::envPoint:
             if (auto* p = getEnvParam(); p != nullptr && dragEnvPoint >= 0)
             {
@@ -864,6 +1070,17 @@ void AudioClipEditor::mouseDoubleClick (const juce::MouseEvent& e)
             {
                 beginTransaction (txt ("Borrar punto"));
                 p->getCurve().removePoint (i, &audio.getEdit().getUndoManager());
+            }
+            else if (e.mods.isAltDown())
+            {
+                // Alt + doble clic en un tramo: recto otra vez
+                auto seg = AutomationCurves::segmentAt (p->getCurve(), ClipHelpers::warpSecondsToEditTime (*c, juce::jmax (0.0, xToTime ((float) e.x))));
+
+                if (seg >= 0)
+                {
+                    beginTransaction (txt ("Enderezar envolvente"));
+                    p->getCurve().setCurveValue (seg, 0.0f, &audio.getEdit().getUndoManager());
+                }
             }
         }
 

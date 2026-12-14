@@ -21,6 +21,10 @@ if (NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt")
         "Ejecuta: git submodule update --init --recursive")
 endif()
 
+# Modos de warp propios: pequeños cambios sobre Tracktion (ver cmake/PatchTracktion.cmake)
+include(cmake/PatchTracktion.cmake)
+valley_patch_tracktion("${TE_DIR}")
+
 add_subdirectory("${TE_DIR}/modules/juce" juce_build)
 add_subdirectory("${TE_DIR}/modules" tracktion_build)
 
@@ -42,6 +46,11 @@ target_sources(ValleyS PRIVATE
     Source/Engine/MidiFunctions.cpp
     Source/Engine/Exporter.cpp
     Source/Engine/SelfTest.cpp
+    Source/Engine/Stretch/StretchCommon.cpp
+    Source/Engine/Stretch/ComplexPro.cpp
+    Source/Engine/Stretch/Beats.cpp
+    Source/Engine/Stretch/Texture.cpp
+    Source/Engine/Stretch/Transients.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp

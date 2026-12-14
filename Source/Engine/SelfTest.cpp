@@ -140,6 +140,7 @@ namespace
 
             // Audio: genera un loop de 2 compases a 100 BPM (golpes cada tiempo) y lo importa
             auto loopFile = folder.getChildFile ("loop100.wav");
+            loopSource = loopFile;
             {
                 loopFile.deleteFile();
                 const double sr = 44100.0, bpm = 100.0;
@@ -227,6 +228,14 @@ namespace
                     check (std::abs (ClipHelpers::getClipBpm (*wc2) - 150.0) < 1.0, "warp como loop de 4 compases (en 3/4)");
                     check (std::abs (ClipHelpers::getStartWarpSeconds (*wc2) - 0.6) < 0.01, "inicio del sample");
                     wc2->setName ("loop2");
+
+                    // Beats propio con sus ajustes (se comprueban tras reabrir)
+                    ClipHelpers::setWarpMode (*wc2, ClipHelpers::WarpMode::beats);
+                    auto bp = ClipHelpers::getStretchParams (*wc2);
+                    bp.preserveBeats = 0.25;
+                    bp.loopMode = 2;
+                    bp.envelope = 80.0;
+                    ClipHelpers::setStretchParams (*wc2, bp);
 
                     if (envPlugins.size() == 2)
                         audio->normaliseClipEnvelopes (*audioTrack, *envPlugins[0]->getAutomatableParameters()[0]);
@@ -337,6 +346,18 @@ namespace
                     return n;
                 };
 
+                for (auto* t : tracks)
+                    for (auto* clip : t->getClips())
+                        if (auto* ac = dynamic_cast<te::WaveAudioClip*> (clip); ac != nullptr && ac->getName() == "loop2")
+                        {
+                            auto bp = ClipHelpers::getStretchParams (*ac);
+                            check (ClipHelpers::getWarpMode (*ac) == ClipHelpers::WarpMode::beats
+                                     && (int) ac->getTimeStretchMode() == valley::stretch::modeBeats
+                                     && std::abs (bp.preserveBeats - 0.25) < 1.0e-6 && bp.loopMode == 2
+                                     && std::abs (bp.envelope - 80.0) < 1.0e-6,
+                                   "modo Beats propio y sus ajustes guardados");
+                        }
+
                 check (countPoints (*tracks[0]) == 2, "automatización guardada");
                 check (countPoints (*tracks[1]) == 2, "automatización copiada con el clip");
             }
@@ -356,14 +377,319 @@ namespace
             startTimer (100);
         }
 
+        //==============================================================================
+        // Modos de warp propios: se exporta el mismo loop con cada uno y se mide
+        struct StretchCase
+        {
+            ClipHelpers::WarpMode mode;
+            float semitones;
+            juce::String name;
+            bool looped = false;     // clip en bucle y alargado a 3 vueltas
+            bool tone = false;       // tono sostenido: la costura del bucle no debe notarse
+            int hits = 6;            // golpes que se comprueban (cada 0,8 s)
+        };
+
+        std::vector<StretchCase> stretchCases;
+        size_t stretchIndex = 0;
+        bool inStretchTests = false;
+        juce::File loopSource;
+
+        void startStretchTests()
+        {
+            inStretchTests = true;
+            stretchCases = { { ClipHelpers::WarpMode::beats, 0.0f, "Beats" },
+                             { ClipHelpers::WarpMode::texture, 0.0f, "Texture" },
+                             { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro" },
+                             { ClipHelpers::WarpMode::complexPro, 12.0f, "Complex Pro +12" },
+                             { ClipHelpers::WarpMode::beats, 0.0f, "Beats en bucle", true, false, 24 },
+                             { ClipHelpers::WarpMode::texture, 0.0f, "Texture en bucle", true, false, 24 },
+                             { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro en bucle", true, false, 24 },
+                             { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro: costura del bucle", true, true, 0 },
+                             { ClipHelpers::WarpMode::texture, 0.0f, "Texture: costura del bucle", true, true, 0 } };
+            stretchIndex = 0;
+
+            audio->newProject();
+            audio->setBpm (75.0);
+            audio->setTimeSignature ("4/4");
+            auto* track = audio->addAudioTrack();
+            auto* clip = track != nullptr ? audio->importAudio (loopSource, *track, te::BeatPosition()) : nullptr;
+            check (clip != nullptr, "modos propios: clip de prueba");
+
+            if (clip == nullptr)
+            {
+                finishAll();
+                return;
+            }
+
+            ClipHelpers::setClipBpm (*clip, 100.0);
+            startNextStretchCase();
+        }
+
+        te::WaveAudioClip* getStretchClip()
+        {
+            for (auto* t : audio->getTracks())
+                for (auto* c : t->getClips())
+                    if (auto* wc = dynamic_cast<te::WaveAudioClip*> (c))
+                        return wc;
+
+            return nullptr;
+        }
+
+        /** Tono sostenido de 8 tiempos a 100 BPM que empalma exacto consigo mismo (1056 ciclos de 220 Hz). */
+        juce::File makeToneLoop()
+        {
+            auto f = folder.getChildFile ("tono100.wav");
+            f.deleteFile();
+            const double sr = 44100.0;
+            const int numSamples = (int) (sr * 4.8);
+            juce::AudioBuffer<float> buf (2, numSamples);
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const double t = i / sr;
+                const auto v = (float) (0.4 * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * t));
+                buf.setSample (0, i, v);
+                buf.setSample (1, i, v);
+            }
+
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (buf, 0, numSamples);
+            }
+
+            return f;
+        }
+
+        void startNextStretchCase()
+        {
+            if (stretchIndex < stretchCases.size() && stretchCases[stretchIndex].tone
+                && (stretchIndex == 0 || ! stretchCases[stretchIndex - 1].tone))
+            {
+                // Proyecto nuevo con el tono sostenido
+                audio->newProject();
+                audio->setBpm (75.0);
+                audio->setTimeSignature ("4/4");
+
+                if (auto* track = audio->addAudioTrack())
+                    if (auto* c = audio->importAudio (makeToneLoop(), *track, te::BeatPosition()))
+                        ClipHelpers::setClipBpm (*c, 100.0);
+            }
+
+            auto* clip = getStretchClip();
+
+            if (stretchIndex >= stretchCases.size() || clip == nullptr)
+            {
+                finishAll();
+                return;
+            }
+
+            const auto& sc = stretchCases[stretchIndex];
+
+            // Bucle de los 8 tiempos del archivo y el clip alargado a tres vueltas (24 tiempos a 75 BPM)
+            if (sc.looped && ! clip->isLooping())
+            {
+                clip->setAutoTempo (true);
+                clip->setLoopRangeBeats ({ te::BeatPosition(), te::BeatDuration::fromBeats (8.0) });
+                clip->setEnd (te::TimePosition::fromSeconds (19.2), false);
+            }
+
+            ClipHelpers::setWarpMode (*clip, sc.mode);
+            clip->setPitchChange (sc.semitones);
+
+            // Para medir el tono puro: sin conservar formantes (con un seno solo, conservarlos lo atenúa)
+            auto p = ClipHelpers::getStretchParams (*clip);
+            p.formants = sc.semitones != 0.0f ? 0.0 : 100.0;
+            p.flux = sc.tone ? 0.0 : 20.0;   // con un seno puro, el azar de Flux hace batidos propios (no es la costura)
+            ClipHelpers::setStretchParams (*clip, p);
+
+            exportDone = false;
+            exportError = {};
+            exporter = std::make_unique<Exporter> (audio->getEdit());
+            ExportSettings es;
+            es.range = ExportSettings::Range::song;
+            es.sampleRate = 44100.0;
+            exporter->start (folder.getChildFile ("estirado" + juce::String ((int) stretchIndex) + ".wav"), es, [this] (juce::String err)
+            {
+                exportError = err;
+                exportDone = true;
+            });
+        }
+
+        /** Golpes del loop (cada tiempo a 100 BPM) exportados a 75 BPM: deben caer cada 0,8 s. */
+        void checkStretchResult()
+        {
+            const auto& sc = stretchCases[stretchIndex];
+            auto file = folder.getChildFile ("estirado" + juce::String ((int) stretchIndex) + ".wav");
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+            check (exportDone && exportError.isEmpty() && r != nullptr, sc.name + ": exportar");
+
+            if (r == nullptr)
+                return;
+
+            juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+            r->read (&b, 0, b.getNumSamples(), 0, true, true);
+            const double sr = r->sampleRate;
+            const float* x = b.getReadPointer (0);
+            const int n = b.getNumSamples();
+
+            double sum = 0.0;
+
+            for (int i = 0; i < n; ++i)
+                sum += (double) x[i] * x[i];
+
+            const double rms = std::sqrt (sum / std::max (1, n));
+            check (rms > 0.02, sc.name + juce::String::formatted (": suena (RMS %.3f)", rms));
+
+            if (sc.looped)
+                check (n > (int) (sr * 19.0), sc.name + juce::String::formatted (": dura las 3 vueltas (%.1f s)", n / sr));
+
+            // Tono sostenido en bucle: el nivel no puede caer en las costuras (cada 6,4 s)
+            if (sc.tone)
+            {
+                const int blk = (int) (sr * 0.01);
+                std::vector<double> lv;
+
+                const int last = std::min (n, (int) (sr * 18.9));   // el clip acaba a los 19,2 s (luego viene la cola)
+
+                for (int i = (int) (sr * 0.3); i + blk < last; i += blk)
+                {
+                    double e = 0.0;
+
+                    for (int j = 0; j < blk; ++j)
+                        e += (double) x[i + j] * x[i + j];
+
+                    lv.push_back (std::sqrt (e / blk));
+                }
+
+                if (! lv.empty())
+                {
+                    auto sorted = lv;
+                    std::sort (sorted.begin(), sorted.end());
+                    const double median = std::max (1.0e-9, sorted[sorted.size() / 2]);
+                    const double worst = 20.0 * std::log10 (std::max (1.0e-9, sorted.front()) / median);
+                    check (worst > -2.0, sc.name + juce::String::formatted (": sin bajón al dar la vuelta (peor %.1f dB)", worst));
+                }
+
+                return;
+            }
+
+            // Golpes: la energía (bloques de 1 ms) supera el 20 % del máximo tras un tramo tranquilo
+            const int block = (int) (sr * 0.001);
+            std::vector<float> env;
+
+            for (int i = 0; i + block <= n; i += block)
+            {
+                double e = 0.0;
+
+                for (int j = 0; j < block; ++j)
+                    e += (double) x[i + j] * x[i + j];
+
+                env.push_back ((float) std::sqrt (e / block));
+            }
+
+            const float peak = env.empty() ? 0.0f : *std::max_element (env.begin(), env.end());
+            std::vector<double> hits;
+            int quiet = 1000;
+
+            for (size_t i = 0; i < env.size(); ++i)
+            {
+                if (env[i] > 0.2f * peak && quiet > 150)
+                {
+                    hits.push_back ((double) i * block / sr);
+                    quiet = 0;
+                }
+                else if (env[i] < 0.05f * peak)
+                {
+                    ++quiet;
+                }
+            }
+
+            const double tolerance = sc.mode == ClipHelpers::WarpMode::texture ? 0.030 : 0.012;
+            int good = 0, expected = 0;
+            double worst = 0.0;
+
+            for (int k = 0; k < sc.hits; ++k)
+            {
+                const double t = k * 0.8;
+                ++expected;
+                double best = 1.0e9;
+
+                for (auto h : hits)
+                    best = std::min (best, std::abs (h - t));
+
+                worst = std::max (worst, best);
+
+                if (best < tolerance)
+                    ++good;
+            }
+
+            check (good == expected, sc.name + juce::String::formatted (": golpes a tiempo a 75 BPM (peor desvío %.1f ms)", worst * 1000.0));
+
+            // Con +12 semitonos el tono de 110 Hz tiene que pasar a 220 Hz
+            if (sc.semitones != 0.0f)
+            {
+                const int order = 15, size = 1 << order;
+                const int start = (int) (sr * 0.81);   // justo después de un golpe
+
+                if (start + size < n)
+                {
+                    juce::dsp::FFT fft (order);
+                    std::vector<float> data ((size_t) (2 * size), 0.0f);
+
+                    for (int i = 0; i < size; ++i)
+                        data[(size_t) i] = x[start + i] * (float) (0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * i / size));
+
+                    fft.performFrequencyOnlyForwardTransform (data.data(), true);
+                    int bestBin = 1;
+
+                    for (int k = 1; k < size / 2; ++k)
+                        if (data[(size_t) k] > data[(size_t) bestBin])
+                            bestBin = k;
+
+                    const double freq = bestBin * sr / size;
+                    check (std::abs (freq - 220.0) < 9.0, sc.name + juce::String::formatted (": tono a %.1f Hz (esperado 220)", freq));
+                }
+            }
+        }
+
+        void finishAll()
+        {
+            stopTimer();
+            std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
+
+            exporter.reset();
+            audio.reset();
+            juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (failures == 0 ? 0 : 1);
+            juce::JUCEApplicationBase::quit();
+        }
+
+        int ticks = 0;
+
         void timerCallback() override
         {
-            static int ticks = 0;
+            if (inStretchTests)
+            {
+                if (! exportDone && ++ticks < 600)
+                    return;
+
+                ticks = 0;
+                checkStretchResult();
+                ++stretchIndex;
+                startNextStretchCase();
+                return;
+            }
 
             if (! exportDone && ++ticks < 600)
                 return;
 
-            stopTimer();
+            ticks = 0;
             auto wav = folder.getChildFile ("autoprueba.wav");
             std::cout << "        export terminado: " << (exportDone ? "si" : "no") << "  tiempo: " << ticks / 10.0 << " s" << std::endl;
             check (exportDone && exportError.isEmpty() && wav.getSize() > 10000, "exportar a WAV  " + exportError);
@@ -381,12 +707,7 @@ namespace
                 std::cout << "  --    MP3 no disponible en esta compilación" << std::endl;
             }
 
-            std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
-
-            exporter.reset();
-            audio.reset();
-            juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (failures == 0 ? 0 : 1);
-            juce::JUCEApplicationBase::quit();
+            startStretchTests();
         }
     };
 

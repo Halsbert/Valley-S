@@ -7,7 +7,8 @@ namespace valley
     /**
         Editor de un clip de audio (como la vista de clip de Ableton):
 
-        - Warp: el audio sigue el tempo del proyecto, con modo Beats / Tones / Complex / Re-Pitch
+        - Warp: el audio sigue el tempo del proyecto, con modo Beats / Tones / Texture / Re-Pitch /
+          Complex / Complex Pro, cada uno con sus ajustes (Preservar, Bucle, Grano, Flux, Formantes…)
         - BPM del audio (detectar, ×2, ÷2)
         - Marcadores de warp: doble clic añade, arrastrar mueve, doble clic sobre uno lo borra
         - Transponer (semitonos y cents), ganancia, reverse, fundidos y loop
@@ -45,6 +46,15 @@ namespace valley
         juce::Label title;
         juce::ToggleButton warpToggle { "Warp" };
         juce::ComboBox modeBox;
+
+        // Ajustes del modo (como en Ableton)
+        juce::ComboBox preserveBox, loopModeBox;
+        juce::Label modeLabelA, modeLabelB;
+        juce::Slider modeSliderA, modeSliderB;
+        void layoutModeControls();
+        void applyModeParams();
+        void refreshModeControls (te::WaveAudioClip&);
+
         juce::Label bpmLabel;
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::TextButton detectButton { valley::txt ("Detectar") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
@@ -73,7 +83,9 @@ namespace valley
         int dragEnvPoint = -1;
 
         // Marcadores de inicio/fin y loop sobre la regla
-        enum class Drag { none, warpMarker, start, end, loopStart, loopEnd, loopMove, envPoint };
+        enum class Drag { none, warpMarker, start, end, loopStart, loopEnd, loopMove, envPoint, envCurve };
+        int curveIndex = -1, curveStartY = 0;   // Alt + arrastrar: curvar un tramo
+        float curveStart = 0.0f;
         Drag drag = Drag::none;
         double dragOffset = 0.0;
         juce::Rectangle<int> getRulerArea() const;
