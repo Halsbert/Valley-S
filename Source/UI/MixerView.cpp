@@ -4,8 +4,6 @@ namespace valley
 {
 namespace
 {
-    const juce::Colour stripColours[] = { juce::Colour (0xff4fb3c9), juce::Colour (0xff9b7fe0), juce::Colour (0xff5cc46a),
-                                          juce::Colour (0xffe0884a), juce::Colour (0xffd9658f), juce::Colour (0xffc9c24f) };
 
     constexpr float meterMinDb = -60.0f, meterMaxDb = 6.0f;
 
@@ -237,10 +235,10 @@ struct MixerView::Strip  : public juce::Component
 {
     Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t)
     {
-        colour = track != nullptr ? stripColours[index % 6] : Colours::accent;
+        colour = track != nullptr ? Colours::forTrack (index) : Colours::accent;
 
         name.setText (track != nullptr ? track->getName() : txt ("Máster"), juce::dontSendNotification);
-        name.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        name.setFont (juce::Font (Fonts::ui (11.5f, true)));
         name.setJustificationType (juce::Justification::centred);
         name.setMinimumHorizontalScale (0.6f);
         name.setInterceptsMouseClicks (false, false);
@@ -270,7 +268,8 @@ struct MixerView::Strip  : public juce::Component
         addAndMakeVisible (fader);
 
         dbLabel.setJustificationType (juce::Justification::centred);
-        dbLabel.setFont (juce::FontOptions (12.0f));
+        dbLabel.setFont (juce::Font (Fonts::mono (10.5f)));
+        dbLabel.setColour (juce::Label::textColourId, Colours::textDim);
         addAndMakeVisible (dbLabel);
 
         addAndMakeVisible (meter);
@@ -496,12 +495,21 @@ struct MixerView::Strip  : public juce::Component
 
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat().reduced (2.0f, 0.0f);
+        // Tira plana: fondo S1 (S3 si está seleccionada), línea de 1 px y franja del color de la pista
+        auto r = getLocalBounds().toFloat();
         const bool selected = track != nullptr && audio.getSelectedTrack() == track;
-        g.setColour (selected ? Colours::panelLight.brighter (0.06f) : Colours::panelLight);
-        g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (selected ? Colours::panelHi : Colours::panel);
+        g.fillRect (r);
+        g.setColour (Colours::line);
+        g.fillRect (r.getRight() - 1.0f, 0.0f, 1.0f, r.getHeight());
         g.setColour (colour);
-        g.fillRoundedRectangle (r.removeFromTop (4.0f), 2.0f);
+        g.fillRect (r.withHeight (2.0f));
+
+        if (selected)
+        {
+            g.setColour (Colours::accent.withAlpha (0.7f));
+            g.fillRect (r.withTrimmedTop (r.getHeight() - 2.0f));
+        }
 
         // Grupo de mezcla y tipo (Aux / Track Stack)
         if (track != nullptr)
@@ -515,7 +523,7 @@ struct MixerView::Strip  : public juce::Component
             if (tag.isNotEmpty())
             {
                 g.setColour (Colours::accent);
-                g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+                g.setFont (juce::Font (Fonts::mono (9.0f)));
                 g.drawText (tag, getLocalBounds().reduced (6, 0).withY (6).withHeight (10), juce::Justification::centredRight);
             }
         }
@@ -613,8 +621,9 @@ void MixerView::rebuild()
     resized();
 }
 
-void MixerView::paint (juce::Graphics&)
+void MixerView::paint (juce::Graphics& g)
 {
+    g.fillAll (Colours::background);
 }
 
 void MixerView::resized()

@@ -5,6 +5,7 @@
 #include "UI/TransportBar.h"
 #include "UI/TrackArea.h"
 #include "UI/DevicePanel.h"
+#include "UI/Panels.h"
 
 namespace valley
 {
@@ -20,6 +21,7 @@ namespace valley
         +------------------------------------------------+
     */
     class MainComponent  : public juce::Component,
+                           public juce::MenuBarModel,
                            private juce::Timer
     {
     public:
@@ -33,6 +35,11 @@ namespace valley
         /** Pregunta si hay cambios sin guardar y, si se acepta, ejecuta la acción. */
         void confirmDiscardChanges (std::function<void()> action);
 
+        // Menús (Archivo, Edición, Pista...)
+        juce::StringArray getMenuBarNames() override;
+        juce::PopupMenu getMenuForIndex (int index, const juce::String& name) override;
+        void menuItemSelected (int itemID, int topLevelMenuIndex) override;
+
     private:
         AudioEngine& audio;
         ValleyLookAndFeel lookAndFeel;
@@ -41,6 +48,12 @@ namespace valley
         TransportBar transportBar;
         TrackArea trackArea;
         DevicePanel devicePanel;
+        InspectorPanel inspector;
+        BrowserPanel browser;
+        StatusBar statusBar;
+        std::unique_ptr<MenuStrip> menuStrip;
+        bool showInspector = true, showBrowser = true, showEditor = true;
+        void updatePanels();
 
         std::unique_ptr<juce::FileChooser> chooser;
 

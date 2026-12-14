@@ -1,0 +1,138 @@
+#pragma once
+
+#include "Engine/AudioEngine.h"
+#include "UI/Icons.h"
+#include "UI/Widgets.h"
+
+namespace valley
+{
+    /** Franja superior: logo, menús (Archivo, Edición, Pista...), proyecto y CPU. */
+    class MenuStrip  : public juce::Component,
+                       private juce::Timer
+    {
+    public:
+        MenuStrip (AudioEngine&, juce::MenuBarModel&);
+        ~MenuStrip() override;
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+    private:
+        AudioEngine& audio;
+        juce::MenuBarComponent menuBar;
+        float cpu = 0.0f;
+        juce::String project;
+        void timerCallback() override;
+    };
+
+    /** Barra de estado (abajo): motor de audio, frecuencia, búfer, entrada y guardado. */
+    class StatusBar  : public juce::Component,
+                       private juce::Timer
+    {
+    public:
+        explicit StatusBar (AudioEngine&);
+        ~StatusBar() override;
+        void paint (juce::Graphics&) override;
+
+    private:
+        AudioEngine& audio;
+        juce::String left, right;
+        bool running = false;
+        void timerCallback() override;
+    };
+
+    /**
+        Inspector (izquierda, como en Logic): la pista seleccionada con su entrada y salida,
+        instrumento, efectos, envíos y su canal (fader, vúmetro, panorama, mute y solo).
+    */
+    class InspectorPanel  : public juce::Component,
+                            private juce::Timer
+    {
+    public:
+        explicit InspectorPanel (AudioEngine&);
+        ~InspectorPanel() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void rebuild();
+        void clear();
+
+        /** Abrir los dispositivos de la pista (al pulsar el instrumento o un efecto). */
+        std::function<void()> onShowDevices;
+        /** «+ Efecto»: el menú de efectos del panel de dispositivos. */
+        std::function<void (juce::Component&)> onAddEffect;
+        /** Cambiar el instrumento (menú). */
+        std::function<void (juce::Component&)> onChangeInstrument;
+
+        struct Row;
+        struct Channel;
+
+    private:
+        AudioEngine& audio;
+        te::EditItemID trackID;
+        juce::OwnedArray<juce::Component> rows;
+        std::unique_ptr<Channel> channel;
+        juce::Label nameLabel;
+        juce::String signature;
+        int contentHeight = 0;
+
+        void timerCallback() override;
+        juce::String computeSignature();
+        te::AudioTrack* getTrack();
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InspectorPanel)
+    };
+
+    /**
+        Navegador (derecha, como en Ableton): busca y añade instrumentos, efectos, plugins,
+        samples y proyectos. Doble clic: a la pista seleccionada.
+    */
+    class BrowserPanel  : public juce::Component,
+                          private juce::ListBoxModel
+    {
+    public:
+        explicit BrowserPanel (AudioEngine&);
+        ~BrowserPanel() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void refresh();
+
+        std::function<void (const juce::File&)> onOpenProject;
+        std::function<void (const juce::File&)> onImportSample;
+
+    private:
+        enum class Category { instruments, effects, plugins, samples, projects };
+
+        struct Item
+        {
+            juce::String name, detail;
+            juce::String xmlType;              // efecto de Valley S.
+            juce::PluginDescription plugin;    // plugin externo
+            bool isPlugin = false, isValleySynth = false;
+            juce::File file;
+        };
+
+        AudioEngine& audio;
+        juce::TextEditor search;
+        juce::OwnedArray<juce::Button> categoryButtons;
+        juce::ListBox list;
+        Category category = Category::effects;
+        juce::Array<Item> items;
+        juce::Array<juce::File> sampleCache;
+        bool samplesScanned = false;
+        juce::Rectangle<int> librarySection, listSection, detailBounds;
+
+        void setCategory (Category);
+        void rebuildItems();
+        int countFor (Category);
+        void activate (int row);
+
+        int getNumRows() override;
+        void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
+        void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+        void returnKeyPressed (int row) override;
+        void selectedRowsChanged (int) override;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrowserPanel)
+    };
+}

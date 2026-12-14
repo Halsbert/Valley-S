@@ -17,7 +17,7 @@ DevicePanel::DevicePanel (AudioEngine& a)
     {
         b->setWantsKeyboardFocus (false);
         b->setMouseClickGrabsKeyboardFocus (false);
-        b->setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
+        b->getProperties().set ("valleyTab", true);
         b->setClickingTogglesState (false);
         addAndMakeVisible (b);
     }
@@ -47,11 +47,22 @@ DevicePanel::DevicePanel (AudioEngine& a)
     keyboard.setAvailableRange (21, 108);
     keyboard.setLowestVisibleKey (48);
     keyboard.setKeyWidth (22.0f);
+    // Teclado sobrio, a juego con el tema: blancas grises claras, negras casi negras, pulsadas en ámbar
+    keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffc9ced5));
+    keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff15181c));
+    keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff8a929c));
+    keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::accent.withAlpha (0.25f));
+    keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, Colours::accent.withAlpha (0.85f));
+    keyboard.setColour (juce::MidiKeyboardComponent::textLabelColourId, juce::Colour (0xff4a525c));
+    keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
+    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonBackgroundColourId, Colours::panelLight);
+    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, Colours::textDim);
     keyboard.setOctaveForMiddleC (4);   // Do central = C4 (como en la mayoría de DAWs)
     keyboard.setKeyPressBaseOctave (baseOctave);   // la tecla A toca el Do central
     addAndMakeVisible (keyboard);
 
     octaveLabel.setJustificationType (juce::Justification::centred);
+    octaveLabel.setFont (juce::Font (Fonts::ui (11.0f)));
     octaveLabel.setColour (juce::Label::textColourId, Colours::textDim);
     addAndMakeVisible (octaveLabel);
 
@@ -132,7 +143,7 @@ void DevicePanel::updateTabs()
 juce::Rectangle<int> DevicePanel::getContentArea() const
 {
     auto r = getLocalBounds().reduced (10, 0);
-    r.removeFromTop (34);          // pestañas
+    r.removeFromTop (43);          // pestañas
     r.removeFromBottom (80 + 10);  // teclado
     r.removeFromBottom (6);
     return r;
@@ -182,8 +193,9 @@ void DevicePanel::timerCallback()
 void DevicePanel::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::panel);
-    g.setColour (Colours::outline);
+    g.setColour (Colours::line);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+    g.drawHorizontalLine (34, 0.0f, (float) getWidth());   // bajo las pestañas
 
 }
 
@@ -191,14 +203,11 @@ void DevicePanel::resized()
 {
     auto r = getLocalBounds().reduced (10);
 
-    auto tabs = r.removeFromTop (24);
-    instrumentTab.setBounds (tabs.removeFromLeft (110));
-    tabs.removeFromLeft (4);
-    mixerTab.setBounds (tabs.removeFromLeft (110));
-    tabs.removeFromLeft (4);
-    pianoRollTab.setBounds (tabs.removeFromLeft (110));
-    tabs.removeFromLeft (4);
-    audioClipTab.setBounds (tabs.removeFromLeft (120));
+    auto tabs = getLocalBounds().withHeight (35).withTrimmedLeft (10).withTrimmedTop (6);
+    instrumentTab.setBounds (tabs.removeFromLeft (100));
+    mixerTab.setBounds (tabs.removeFromLeft (96));
+    pianoRollTab.setBounds (tabs.removeFromLeft (100));
+    audioClipTab.setBounds (tabs.removeFromLeft (110));
 
     auto keysRow = r.removeFromBottom (80);
     auto side = keysRow.removeFromLeft (90);

@@ -59,10 +59,11 @@ namespace valley
     private:
         AudioEngine& audio;
 
-        static constexpr int headerWidth = 220;
-        static constexpr int rulerHeight = 30;
-        static constexpr int cycleZoneHeight = 13;
-        static constexpr int trackHeight = 72;
+        static constexpr int headerWidth = 248;
+        static constexpr int overviewHeight = 28;   // vista general: la canción como una cordillera
+        static constexpr int rulerHeight = 58;      // vista general + regla
+        static constexpr int cycleZoneHeight = 12;  // franja del ciclo (debajo de la vista general)
+        static constexpr int trackHeight = 58;
         static constexpr int laneHeight = 34;
         static constexpr int compBarHeight = 20;   // barra del comp (encima de las tomas)
         static constexpr int scrollBarSize = 12;
@@ -128,7 +129,7 @@ namespace valley
 
         // Arrastre en curso
         enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
-                          compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd };
+                          compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd, overview };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;
@@ -187,6 +188,8 @@ namespace valley
 
         // Dibujo
         void paintRuler (juce::Graphics&);
+        void paintOverview (juce::Graphics&);
+        juce::Range<double> getOverviewRange() const;   // beats que abarca la vista general
         void paintClip (juce::Graphics&, te::Clip&, juce::Rectangle<int>);
         void paintWaveform (juce::Graphics&, te::WaveAudioClip&, juce::Rectangle<int>, juce::Colour);
         void importFilesAt (const juce::Array<juce::File>&, int trackIndex, double beat);

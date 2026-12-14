@@ -1,0 +1,1221 @@
+#include "Panels.h"
+#include "Engine/Effects/Effects.h"
+
+namespace valley
+{
+//==============================================================================
+// Franja de menús
+MenuStrip::MenuStrip (AudioEngine& a, juce::MenuBarModel& model)  : audio (a), menuBar (&model)
+{
+    addAndMakeVisible (menuBar);
+    startTimerHz (4);
+}
+
+MenuStrip::~MenuStrip()
+{
+    stopTimer();
+}
+
+void MenuStrip::timerCallback()
+{
+    const float c = (float) audio.getEngine().getDeviceManager().getCpuUsage();
+    const auto p = audio.getProjectName() + (audio.hasUnsavedChanges() ? txt ("  · editado") : juce::String());
+
+    if (std::abs (c - cpu) > 0.005f || p != project)
+    {
+        cpu = c;
+        project = p;
+        repaint();
+    }
+}
+
+void MenuStrip::paint (juce::Graphics& g)
+{
+    g.fillAll (Colours::chrome);
+    g.setColour (Colours::line);
+    g.fillRect (0, getHeight() - 1, getWidth(), 1);
+
+    // Logo y nombre
+    Icons::draw (g, "logo", juce::Rectangle<float> (12.0f, (getHeight() - 15) * 0.5f, 15.0f, 15.0f), Colours::text);
+    g.setColour (Colours::text);
+    g.setFont (juce::Font (Fonts::ui (12.0f, true)));
+    g.drawText ("Valley S.", 33, 0, 70, getHeight(), juce::Justification::centredLeft);
+
+    // Derecha: proyecto y CPU
+    auto r = getLocalBounds().reduced (12, 0);
+    auto cpuArea = r.removeFromRight (120);
+    const int pct = juce::roundToInt (cpu * 100.0f);
+    g.setFont (juce::Font (Fonts::ui (10.0f)));
+    g.setColour (Colours::textFaint);
+    g.drawText ("CPU", cpuArea.removeFromLeft (28), juce::Justification::centredLeft);
+    auto bar = cpuArea.removeFromLeft (48).withSizeKeepingCentre (44, 4).toFloat();
+    g.setColour (Colours::outline);
+    g.fillRoundedRectangle (bar, 2.0f);
+    g.setColour (pct > 80 ? Colours::record : pct > 60 ? Colours::accent : Colours::play);
+    g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, cpu)), 2.0f);
+    g.setColour (Colours::textDim);
+    g.setFont (juce::Font (Fonts::mono (10.0f)));
+    g.drawText (juce::String (pct) + " %", cpuArea.withTrimmedLeft (6), juce::Justification::centredLeft);
+
+    r.removeFromRight (16);
+    g.setFont (juce::Font (Fonts::ui (11.0f)));
+    g.setColour (Colours::textDim);
+    g.drawText (project, r.removeFromRight (juce::jmax (0, r.getWidth() - menuBar.getRight())), juce::Justification::centredRight, true);
+}
+
+void MenuStrip::resized()
+{
+    int w = 0;
+
+    if (auto* model = menuBar.getModel())
+        for (auto& name : model->getMenuBarNames())
+            w += getLookAndFeel().getMenuBarItemWidth (menuBar, 0, name);
+
+    menuBar.setBounds (110, 0, w + 4, getHeight() - 1);
+}
+
+//==============================================================================
+// Barra de estado
+StatusBar::StatusBar (AudioEngine& a)  : audio (a)
+{
+    startTimerHz (2);
+}
+
+StatusBar::~StatusBar()
+{
+    stopTimer();
+}
+
+void StatusBar::timerCallback()
+{
+    juce::String l, r;
+    bool on = false;
+
+    if (auto* dev = audio.getDeviceManager().getCurrentAudioDevice())
+    {
+        on = dev->isPlaying();
+        const double sr = dev->getCurrentSampleRate();
+        const int buf = dev->getCurrentBufferSizeSamples();
+        const int bits = dev->getCurrentBitDepth();
+        l << juce::String (sr / 1000.0, 1).replace (".0", "").replaceCharacter ('.', ',') << " kHz";
+
+        if (bits > 0)
+            l << txt (" · ") << bits << " bit";
+
+        l << txt ("|Búfer ") << buf << txt (" · ") << juce::String (1000.0 * buf / juce::jmax (1.0, sr), 1).replaceCharacter ('.', ',') << " ms";
+        l << "|" << dev->getName();
+
+        const auto input = audio.getChosenAudioInput();
+
+        if (input.isNotEmpty())
+            l << "|" << txt ("Entrada: ") << input;
+    }
+    else
+    {
+        l = txt ("Sin dispositivo de audio: ábrelo en Audio");
+    }
+
+    r = audio.isUntitled() ? txt ("Proyecto sin guardar")
+                           : audio.hasUnsavedChanges() ? txt ("Cambios sin guardar (se autoguarda)") : txt ("Guardado");
+
+    if (l != left || r != right || on != running)
+    {
+        left = l;
+        right = r;
+        running = on;
+        repaint();
+    }
+}
+
+void StatusBar::paint (juce::Graphics& g)
+{
+    g.fillAll (Colours::chrome);
+    g.setColour (Colours::line);
+    g.fillRect (0, 0, getWidth(), 1);
+
+    auto r = getLocalBounds().reduced (12, 0);
+    g.setFont (juce::Font (Fonts::ui (10.5f)));
+
+    auto dot = r.removeFromLeft (10).toFloat().withSizeKeepingCentre (6.0f, 6.0f);
+    g.setColour (running ? Colours::play : Colours::record);
+    g.fillEllipse (dot);
+    g.setColour (Colours::textFaint);
+    const auto state = running ? txt ("Motor en marcha") : txt ("Motor parado");
+    g.drawText (state, r.removeFromLeft (110), juce::Justification::centredLeft);
+
+    for (auto& part : juce::StringArray::fromTokens (left, "|", ""))
+    {
+        g.drawText (part, r.removeFromLeft (juce::jmin (r.getWidth(), (int) (part.length() * 6.2f) + 20)), juce::Justification::centredLeft, true);
+    }
+
+    g.drawText (right, getLocalBounds().reduced (12, 0), juce::Justification::centredRight, true);
+}
+
+//==============================================================================
+// Inspector
+namespace
+{
+    constexpr int pad = 10;
+
+    void paintSection (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title)
+    {
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (9.5f, true)));
+        g.drawText (title, r, juce::Justification::bottomLeft);
+    }
+
+    /** Menú de buses (los que existen o se usan, y uno nuevo). */
+    void busMenu (AudioEngine& audio, juce::Component& target, te::AudioTrack* exclude, bool withMaster, std::function<void (int)> done)
+    {
+        juce::PopupMenu m;
+
+        if (withMaster)
+            m.addItem (1000, txt ("Máster"));
+
+        for (int b = 0; b < AudioEngine::maxBuses; ++b)
+        {
+            bool used = audio.getAuxTrack (b) != nullptr;
+
+            for (auto* t : audio.getTracks())
+                for (auto* s : AudioEngine::getSends (*t))
+                    used = used || s->getBusNumber() == b;
+
+            if (used && audio.getAuxTrack (b) != exclude)
+                m.addItem (b + 1, audio.getBusName (b));
+        }
+
+        m.addItem (2000, txt ("Bus nuevo"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [&audio, done] (int r)
+        {
+            if (r == 1000)        done (-1);
+            else if (r == 2000)   done (audio.getFreeBus());
+            else if (r > 0)       done (r - 1);
+        });
+    }
+}
+
+/** Una fila del inspector: se pinta con una función y reacciona al clic. */
+struct InspectorPanel::Row  : public juce::Component,
+                              public juce::SettableTooltipClient
+{
+    std::function<void (juce::Graphics&, juce::Rectangle<int>, bool over)> painter;
+    std::function<void (const juce::MouseEvent&)> onDown, onDrag, onUp, onDouble;
+    int height = 22;
+
+    void paint (juce::Graphics& g) override                       { if (painter) painter (g, getLocalBounds(), isMouseOver()); }
+    void mouseEnter (const juce::MouseEvent&) override            { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override             { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override           { if (onDown) onDown (e); }
+    void mouseDrag (const juce::MouseEvent& e) override           { if (onDrag) onDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override             { if (onUp) onUp (e); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override    { if (onDouble) onDouble (e); }
+};
+
+/** El canal de la pista: panorama, mute/solo, fader con escala y vúmetro. */
+struct InspectorPanel::Channel  : public juce::Component
+{
+    Channel (AudioEngine& a, te::AudioTrack& t)  : audio (a), track (&t)
+    {
+        pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        pan.setRange (-1.0, 1.0);
+        pan.setDoubleClickReturnValue (true, 0.0);
+        pan.setTooltip (txt ("Panorama (doble clic: centro)"));
+        pan.setWantsKeyboardFocus (false);
+        addAndMakeVisible (pan);
+
+        fader.setSliderStyle (juce::Slider::LinearVertical);
+        fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        fader.setRange (-60.0, 6.0, 0.1);
+        fader.setSkewFactorFromMidPoint (-12.0);
+        fader.setDoubleClickReturnValue (true, 0.0);
+        fader.setTooltip (txt ("Volumen (doble clic: 0 dB)"));
+        fader.setWantsKeyboardFocus (false);
+        addAndMakeVisible (fader);
+
+        for (auto* b : { &mute, &solo })
+        {
+            b->setClickingTogglesState (true);
+            b->setWantsKeyboardFocus (false);
+            addAndMakeVisible (b);
+        }
+
+        mute.setColour (juce::TextButton::buttonOnColourId, Colours::textDim);
+        solo.setColour (juce::TextButton::buttonOnColourId, Colours::solo);
+        mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
+        solo.onClick = [this] { audio.setTrackSolo (*track, solo.getToggleState()); };
+
+        fader.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Volumen")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->volParam); };
+        fader.onDragEnd   = [this] { if (auto* v = track->getVolumePlugin()) audio.endParameterGesture (*v->volParam); };
+        fader.onValueChange = [this] { audio.setTrackVolumeDb (*track, (float) fader.getValue()); repaint(); };
+        pan.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Panorama")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->panParam); };
+        pan.onDragEnd   = [this] { if (auto* v = track->getVolumePlugin()) audio.endParameterGesture (*v->panParam); };
+        pan.onValueChange = [this] { if (auto* v = track->getVolumePlugin()) v->panParam->setParameter ((float) pan.getValue(), juce::sendNotification); };
+
+        if (auto* lm = track->getLevelMeterPlugin())
+        {
+            measurer = &lm->measurer;
+            measurer->addClient (client);
+        }
+
+        sync();
+    }
+
+    ~Channel() override
+    {
+        if (measurer != nullptr)
+            measurer->removeClient (client);
+    }
+
+    void sync()
+    {
+        if (auto* v = track->getVolumePlugin())
+        {
+            if (! fader.isMouseButtonDown() && std::abs (fader.getValue() - v->getVolumeDb()) > 0.05)
+                fader.setValue (v->getVolumeDb(), juce::dontSendNotification);
+
+            if (! pan.isMouseButtonDown() && std::abs (pan.getValue() - v->getPan()) > 1.0e-3)
+                pan.setValue (v->getPan(), juce::dontSendNotification);
+        }
+
+        mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
+        solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+    }
+
+    void tickMeter()
+    {
+        if (measurer == nullptr)
+            return;
+
+        for (int c = 0; c < 2; ++c)
+            level[c] = juce::jmax (client.getAndClearAudioLevel (juce::jmin (c, juce::jmax (0, client.getNumChannelsUsed() - 1))).dB, level[c] - 1.5f);
+
+        repaint (meterBounds);
+    }
+
+    static float prop (float db)   { return std::pow (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f), 2.0f); }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (Colours::background);
+        g.fillRoundedRectangle (r.withTrimmedBottom (26.0f), 6.0f);
+        g.setColour (Colours::line);
+        g.drawRoundedRectangle (r.withTrimmedBottom (26.0f).reduced (0.5f), 6.0f, 1.0f);
+
+        // dB del fader
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::mono (12.0f)));
+        const auto v = fader.getValue();
+        g.drawText (v <= -59.9 ? juce::String ("-inf") : juce::String (v, 1).replaceCharacter ('.', ','), dbBounds, juce::Justification::centred);
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (9.0f)));
+        g.drawText ("dB", dbBounds.translated (0, 14), juce::Justification::centred);
+
+        // Escala
+        g.setFont (juce::Font (Fonts::mono (8.5f)));
+
+        for (auto db : { 6, 0, -6, -12, -24, -48 })
+        {
+            const float y = (float) fader.getY() + (float) fader.getPositionOfValue ((double) db);
+            g.drawText ((db > 0 ? "+" : "") + juce::String (db), juce::Rectangle<float> ((float) scaleBounds.getX(), y - 5.0f, (float) scaleBounds.getWidth(), 10.0f),
+                        juce::Justification::centredRight, false);
+        }
+
+        // Vúmetro
+        auto m = meterBounds.toFloat();
+        g.setColour (Colours::meterDark);
+        g.fillRoundedRectangle (m, 2.0f);
+        const float w = (m.getWidth() - 3.0f) / 2.0f;
+
+        for (int c = 0; c < 2; ++c)
+        {
+            auto bar = juce::Rectangle<float> (m.getX() + 1.0f + c * (w + 1.0f), m.getY() + 1.0f, w, m.getHeight() - 2.0f);
+            const float h = bar.getHeight() * prop (level[c]);
+            juce::ColourGradient grad (Colours::play, 0, bar.getBottom(), Colours::record, 0, bar.getY(), false);
+            grad.addColour (prop (-12.0f), Colours::play);
+            grad.addColour (prop (-3.0f), Colours::accent);
+            g.setGradientFill (grad);
+            g.fillRect (bar.withTop (bar.getBottom() - h));
+        }
+
+        // Etiqueta con el color y el nombre de la pista (como en las mesas)
+        auto tag = getLocalBounds().removeFromBottom (20).toFloat();
+        auto tracks = audio.getTracks();
+        g.setColour (Colours::forTrack (tracks.indexOf (track)));
+        g.fillRoundedRectangle (tag, 3.0f);
+        g.setColour (Colours::background);
+        g.setFont (juce::Font (Fonts::ui (11.0f, true)));
+        g.drawText (track->getName(), tag.reduced (6.0f, 0.0f), juce::Justification::centred, true);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().withTrimmedBottom (26).reduced (8);
+        auto left = r.removeFromLeft (64);
+        pan.setBounds (left.removeFromTop (36).withSizeKeepingCentre (34, 34));
+        left.removeFromTop (6);
+        auto b = left.removeFromTop (18).withSizeKeepingCentre (52, 18);
+        mute.setBounds (b.removeFromLeft (25));
+        b.removeFromLeft (2);
+        solo.setBounds (b);
+        left.removeFromTop (8);
+        dbBounds = left.removeFromTop (16);
+
+        r.removeFromLeft (4);
+        scaleBounds = r.removeFromLeft (22);
+        r.removeFromLeft (2);
+        fader.setBounds (r.removeFromLeft (30));
+        r.removeFromLeft (4);
+        meterBounds = r.removeFromLeft (14).reduced (0, 5);
+    }
+
+    AudioEngine& audio;
+    te::AudioTrack* track;
+    ValleySlider pan, fader;
+    juce::TextButton mute { "M" }, solo { "S" };
+    juce::Rectangle<int> dbBounds, scaleBounds, meterBounds;
+    te::LevelMeasurer* measurer = nullptr;
+    te::LevelMeasurer::Client client;
+    float level[2] { -100.0f, -100.0f };
+};
+
+InspectorPanel::InspectorPanel (AudioEngine& a)  : audio (a)
+{
+    startTimerHz (20);
+}
+
+InspectorPanel::~InspectorPanel()
+{
+    stopTimer();
+    clear();
+}
+
+void InspectorPanel::clear()
+{
+    rows.clear();
+    channel.reset();
+    trackID = {};
+    signature.clear();
+}
+
+te::AudioTrack* InspectorPanel::getTrack()
+{
+    return audio.getSelectedTrack();
+}
+
+juce::String InspectorPanel::computeSignature()
+{
+    auto* t = getTrack();
+
+    if (t == nullptr)
+        return {};
+
+    juce::String s;
+    s << t->itemID.toString() << "|" << t->getName() << "|" << (int) AudioEngine::getTrackKind (*t) << "|" << audio.getTracks().indexOf (t);
+
+    if (auto* src = audio.getTrackInputSource (*t))   s << "|in" << src->itemID.toString();
+    if (auto* d = AudioEngine::getTrackDestination (*t))  s << "|out" << d->itemID.toString() << d->getName();
+    if (auto* inst = AudioEngine::getInstrumentOf (*t))   s << "|i" << inst->getName();
+
+    for (auto* p : AudioEngine::getEffects (t->pluginList))
+        s << "|f" << p->getName();
+
+    for (auto* sn : AudioEngine::getSends (*t))
+        s << "|s" << sn->getBusNumber() << (AudioEngine::isSendPreFader (*sn) ? "p" : "");
+
+    return s;
+}
+
+void InspectorPanel::timerCallback()
+{
+    if (! isShowing())
+        return;
+
+    const auto sig = computeSignature();
+
+    if (sig != signature)
+    {
+        rebuild();
+        return;
+    }
+
+    static int frame = 0;
+
+    if (channel != nullptr)
+    {
+        channel->tickMeter();
+
+        if (++frame % 5 == 0)
+        {
+            channel->sync();
+
+            for (auto* r : rows)
+                r->repaint();
+        }
+    }
+}
+
+void InspectorPanel::rebuild()
+{
+    rows.clear();
+    channel.reset();
+    signature = computeSignature();
+    auto* t = getTrack();
+
+    if (t == nullptr)
+    {
+        repaint();
+        return;
+    }
+
+    trackID = t->itemID;
+    const auto kind = AudioEngine::getTrackKind (*t);
+    const int index = audio.getTracks().indexOf (t);
+    const auto colour = Colours::forTrack (index);
+
+    auto add = [this] (int h) -> Row&
+    {
+        auto* r = new Row();
+        r->height = h;
+        rows.add (r);
+        addAndMakeVisible (r);
+        return *r;
+    };
+
+    auto section = [&] (const juce::String& title)
+    {
+        add (16).painter = [title] (juce::Graphics& g, juce::Rectangle<int> r, bool) { paintSection (g, r, title); };
+    };
+
+    // Cabecera
+    add (18).painter = [this, colour, index] (juce::Graphics& g, juce::Rectangle<int> r, bool)
+    {
+        auto* tr = getTrack();
+
+        if (tr == nullptr)
+            return;
+
+        g.setColour (colour);
+        g.fillRoundedRectangle (r.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 2.0f);
+        r.removeFromLeft (8);
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (10.0f)));
+        g.drawText (txt ("Pista ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::ui (13.0f, true)));
+        g.drawText (tr->getName(), r, juce::Justification::centredLeft, true);
+    };
+
+    // Entrada y salida
+    auto field = [&] (const juce::String& label, std::function<juce::String()> value, std::function<void (juce::Component&)> click)
+    {
+        auto& row = add (22);
+        row.painter = [label, value, click] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
+        {
+            g.setColour (Colours::textFaint);
+            g.setFont (juce::Font (Fonts::ui (10.5f)));
+            g.drawText (label, r.removeFromLeft (52), juce::Justification::centredLeft);
+            auto box = r.toFloat().reduced (0.5f);
+            g.setColour (over && click ? Colours::panelHi : Colours::panelLight);
+            g.fillRoundedRectangle (box, 4.0f);
+            g.setColour (Colours::line);
+            g.drawRoundedRectangle (box, 4.0f, 1.0f);
+            g.setColour (Colours::text);
+            g.setFont (juce::Font (Fonts::ui (11.0f)));
+            g.drawText (value(), r.reduced (6, 0).withTrimmedRight (14), juce::Justification::centredLeft, true);
+
+            if (click)
+                Icons::draw (g, "chev", box.removeFromRight (18.0f).withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
+        };
+
+        if (click)
+            row.onDown = [&row, click] (const juce::MouseEvent&) { click (row); };
+    };
+
+    auto busName = [this] (te::AudioTrack* d) -> juce::String
+    {
+        if (d == nullptr)
+            return txt ("Máster");
+
+        if (AudioEngine::getTrackKind (*d) == AudioEngine::TrackKind::aux)
+            return audio.getBusName (AudioEngine::getAuxBus (*d)) + txt (" · ") + d->getName();
+
+        return d->getName();
+    };
+
+    if (kind == AudioEngine::TrackKind::audio)
+    {
+        field (txt ("Entrada"), [this, busName]
+        {
+            auto* tr = getTrack();
+            auto* src = tr != nullptr ? audio.getTrackInputSource (*tr) : nullptr;
+
+            if (src == nullptr)
+            {
+                auto in = audio.getChosenAudioInput();
+                return in.isNotEmpty() ? txt ("Tarjeta · ") + in : txt ("Tarjeta de audio");
+            }
+
+            return AudioEngine::getTrackKind (*src) == AudioEngine::TrackKind::aux ? busName (src) : txt ("Salida de ") + src->getName();
+        },
+        [this] (juce::Component& target)
+        {
+            auto* tr = getTrack();
+
+            if (tr == nullptr)
+                return;
+
+            juce::PopupMenu m;
+            auto* src = audio.getTrackInputSource (*tr);
+            m.addItem (1, txt ("Tarjeta de audio"), true, src == nullptr);
+            auto tracks = audio.getTracks();
+
+            for (int i = 0; i < tracks.size(); ++i)
+                if (tracks[i] != tr)
+                    m.addItem (100 + i, AudioEngine::getTrackKind (*tracks[i]) == AudioEngine::TrackKind::aux
+                                          ? audio.getBusName (AudioEngine::getAuxBus (*tracks[i])) + " (" + tracks[i]->getName() + ")"
+                                          : txt ("Salida de «") + tracks[i]->getName() + txt ("»"),
+                               true, src == tracks[i]);
+
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, tracks] (int r)
+            {
+                if (auto* trk = getTrack())
+                {
+                    if (r == 1)  audio.setTrackInputSource (*trk, nullptr);
+                    else if (r >= 100 && juce::isPositiveAndBelow (r - 100, tracks.size()))  audio.setTrackInputSource (*trk, tracks[r - 100]);
+                }
+            });
+        });
+    }
+    else if (kind == AudioEngine::TrackKind::instrument)
+    {
+        field (txt ("Entrada"), [] { return txt ("Teclado MIDI · Todos"); }, nullptr);
+    }
+
+    field (txt ("Salida"), [this, busName]
+    {
+        auto* tr = getTrack();
+        return tr != nullptr ? busName (AudioEngine::getTrackDestination (*tr)) : juce::String();
+    },
+    [this] (juce::Component& target)
+    {
+        auto* tr = getTrack();
+
+        if (tr == nullptr)
+            return;
+
+        busMenu (audio, target, tr, true, [this] (int bus)
+        {
+            if (auto* trk = getTrack())
+            {
+                trk->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+
+                if (bus < 0)
+                    audio.removeFromStack (*trk);
+
+                audio.setTrackOutputToBus (*trk, bus);
+            }
+        });
+    });
+
+    // Instrumento
+    auto slot = [&] (te::Plugin* p, const juce::String& iconName, bool big)
+    {
+        auto& row = add (big ? 30 : 22);
+        te::Plugin::Ptr plug (p);
+        row.setTooltip (big ? txt ("Clic: ver sus mandos · Clic derecho: cambiar de instrumento") : txt ("Clic: ver sus mandos · Encendido: a la izquierda"));
+        row.painter = [plug, iconName, big, colour] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
+        {
+            auto box = r.toFloat().reduced (0.5f);
+            const bool on = plug->isEnabled();
+            g.setColour (big ? colour.withAlpha (over ? 0.2f : 0.14f) : (over ? Colours::panelHi : Colours::panelLight));
+            g.fillRoundedRectangle (box, 4.0f);
+            g.setColour (big ? colour.withAlpha (0.5f) : Colours::line);
+            g.drawRoundedRectangle (box, 4.0f, 1.0f);
+            auto inner = r.reduced (6, 0);
+            Icons::draw (g, iconName, inner.removeFromLeft (14).toFloat().withSizeKeepingCentre (12.0f, 12.0f),
+                         big ? colour : (on ? Colours::play : Colours::textFaint));
+            inner.removeFromLeft (6);
+            Icons::draw (g, "chevr", inner.removeFromRight (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
+            g.setColour (on ? Colours::text : Colours::textFaint);
+            g.setFont (juce::Font (Fonts::ui (big ? 11.5f : 11.0f, big)));
+            g.drawText (plug->getName(), inner, juce::Justification::centredLeft, true);
+        };
+
+        row.onDown = [this, plug, big, &row] (const juce::MouseEvent& e)
+        {
+            if (big && e.mods.isPopupMenu())
+            {
+                if (onChangeInstrument)
+                    onChangeInstrument (row);
+
+                return;
+            }
+
+            if (! big && e.x < 22)
+            {
+                plug->edit.getUndoManager().beginNewTransaction (txt ("Encender o apagar efecto"));
+                plug->setEnabled (! plug->isEnabled());
+                row.repaint();
+                return;
+            }
+
+            if (onShowDevices)
+                onShowDevices();
+        };
+    };
+
+    if (auto* inst = AudioEngine::getInstrumentOf (*t))
+    {
+        section (txt ("INSTRUMENTO"));
+        slot (inst, "keys", true);
+    }
+
+    // Efectos
+    section (txt ("EFECTOS"));
+
+    for (auto* p : AudioEngine::getEffects (t->pluginList))
+        slot (p, "power", false);
+
+    {
+        auto& row = add (22);
+        row.painter = [] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
+        {
+            juce::Path dashed, outline;
+            outline.addRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f);
+            const float dashes[] = { 3.0f, 3.0f };
+            juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
+            g.setColour (over ? Colours::textFaint : Colours::outline);
+            g.fillPath (dashed);
+            auto c = r.withSizeKeepingCentre (64, r.getHeight());
+            Icons::draw (g, "plus", c.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
+            g.setColour (Colours::textFaint);
+            g.setFont (juce::Font (Fonts::ui (10.5f)));
+            g.drawText (txt (" Efecto"), c, juce::Justification::centredLeft);
+        };
+        row.onDown = [this, &row] (const juce::MouseEvent&) { if (onAddEffect) onAddEffect (row); };
+    }
+
+    // Envíos
+    section (txt ("ENVÍOS"));
+
+    for (auto* sn : AudioEngine::getSends (*t))
+    {
+        auto& row = add (22);
+        te::Plugin::Ptr keepSend (sn);
+        auto* send = sn;
+        row.setTooltip (txt ("Arrastra: nivel · Doble clic: 0 dB · Clic derecho: opciones"));
+        row.painter = [this, keepSend, send] (juce::Graphics& g, juce::Rectangle<int> r, bool)
+        {
+            juce::ignoreUnused (keepSend);
+            const float db = send->getGainDb();
+            const bool pre = AudioEngine::isSendPreFader (*send);
+            g.setColour (Colours::text);
+            g.setFont (juce::Font (Fonts::ui (11.0f)));
+            auto name = (pre ? txt ("pre · ") : juce::String()) + audio.getBusName (send->getBusNumber());
+
+            if (auto* aux = audio.getAuxTrack (send->getBusNumber()))
+                name << txt (" · ") << aux->getName();
+
+            auto value = r.removeFromRight (38);
+            auto bar = r.removeFromRight (70).toFloat().withSizeKeepingCentre (70.0f, 3.0f);
+            g.drawText (name, r.withTrimmedRight (6), juce::Justification::centredLeft, true);
+            g.setColour (Colours::outline);
+            g.fillRoundedRectangle (bar, 1.5f);
+            g.setColour (Colours::play);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f)), 1.5f);
+            g.setColour (Colours::textDim);
+            g.setFont (juce::Font (Fonts::mono (10.0f)));
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1).replaceCharacter ('.', ','), value, juce::Justification::centredRight);
+        };
+
+        auto startDb = std::make_shared<float> (0.0f);
+        row.onDown = [this, send, startDb, &row] (const juce::MouseEvent& e)
+        {
+            *startDb = send->getGainDb();
+
+            if (e.mods.isPopupMenu())
+            {
+                juce::PopupMenu m;
+                m.addItem (1, txt ("Antes del fader (pre)"), true, AudioEngine::isSendPreFader (*send));
+                m.addItem (2, txt ("Nivel a 0 dB"));
+                m.addSeparator();
+                m.addItem (3, txt ("Quitar envío"));
+                te::Plugin::Ptr k (send);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (row), [this, k] (int r)
+                {
+                    auto* s = dynamic_cast<te::AuxSendPlugin*> (k.get());
+                    auto& um = k->edit.getUndoManager();
+
+                    if (r == 1) { um.beginNewTransaction (txt ("Envío pre/post")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
+                    if (r == 2) { um.beginNewTransaction (txt ("Nivel del envío")); s->setGainDb (0.0f); }
+                    if (r == 3) { um.beginNewTransaction (txt ("Quitar envío")); audio.removeSend (*s); }
+                });
+                return;
+            }
+
+            send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+            audio.beginParameterGesture (*send->gain);
+        };
+        row.onDrag = [send, startDb, &row] (const juce::MouseEvent& e)
+        {
+            if (e.mods.isPopupMenu())
+                return;
+
+            send->setGainDb (juce::jlimit (-60.0f, 6.0f, *startDb + e.getDistanceFromDragStartX() * 0.25f));
+            row.repaint();
+        };
+        row.onUp = [this, send] (const juce::MouseEvent& e) { if (! e.mods.isPopupMenu()) audio.endParameterGesture (*send->gain); };
+        row.onDouble = [send, &row] (const juce::MouseEvent&)
+        {
+            send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+            send->setGainDb (0.0f);
+            row.repaint();
+        };
+    }
+
+    {
+        auto& row = add (20);
+        row.painter = [] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
+        {
+            Icons::draw (g, "plus", r.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), over ? Colours::text : Colours::textFaint);
+            g.setColour (over ? Colours::text : Colours::textFaint);
+            g.setFont (juce::Font (Fonts::ui (10.5f)));
+            g.drawText (txt (" Envío a un bus"), r, juce::Justification::centredLeft);
+        };
+        row.onDown = [this, &row] (const juce::MouseEvent&)
+        {
+            auto* tr = getTrack();
+
+            if (tr == nullptr)
+                return;
+
+            busMenu (audio, row, tr, false, [this] (int bus)
+            {
+                if (auto* trk = getTrack())
+                {
+                    trk->edit.getUndoManager().beginNewTransaction (txt ("Añadir envío"));
+                    audio.addSend (*trk, bus);
+                }
+            });
+        };
+    }
+
+    section (txt ("CANAL"));
+    channel = std::make_unique<Channel> (audio, *t);
+    addAndMakeVisible (*channel);
+    resized();
+    repaint();
+}
+
+void InspectorPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (Colours::panel);
+    g.setColour (Colours::line);
+    g.fillRect (getWidth() - 1, 0, 1, getHeight());
+}
+
+void InspectorPanel::resized()
+{
+    auto r = getLocalBounds().reduced (pad).withTrimmedRight (1);
+
+    for (auto* row : rows)
+    {
+        auto* rr = dynamic_cast<Row*> (row);
+        row->setBounds (r.removeFromTop (rr != nullptr ? rr->height : 22));
+        r.removeFromTop (6);
+    }
+
+    if (channel != nullptr)
+        channel->setBounds (r.withHeight (juce::jlimit (150, 300, r.getHeight())));
+}
+
+//==============================================================================
+// Navegador
+namespace
+{
+    struct CategoryButton  : public juce::Button
+    {
+        CategoryButton (const juce::String& n, const juce::String& i)  : juce::Button (n), icon (i) {}
+
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            auto r = getLocalBounds();
+            const bool on = getToggleState();
+
+            if (on || over)
+            {
+                g.setColour (on ? Colours::panelHi : Colours::panelHi.withAlpha (0.5f));
+                g.fillRoundedRectangle (r.toFloat(), 4.0f);
+            }
+
+            auto inner = r.reduced (8, 0);
+            Icons::draw (g, icon, inner.removeFromLeft (14).toFloat().withSizeKeepingCentre (13.0f, 13.0f), on ? Colours::accent : Colours::textFaint);
+            inner.removeFromLeft (8);
+            g.setColour (Colours::textFaint);
+            g.setFont (juce::Font (Fonts::mono (10.0f)));
+            g.drawText (count, inner.removeFromRight (44), juce::Justification::centredRight);
+            g.setColour (on ? Colours::text : Colours::textDim);
+            g.setFont (juce::Font (Fonts::ui (11.5f)));
+            g.drawText (getName(), inner, juce::Justification::centredLeft);
+        }
+
+        juce::String icon, count;
+    };
+
+    bool isAudioFile (const juce::File& f)
+    {
+        return f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3");
+    }
+}
+
+BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
+{
+    search.setTextToShowWhenEmpty (txt ("Buscar"), Colours::textFaint);
+    search.setFont (juce::Font (Fonts::ui (11.5f)));
+    search.setIndents (26, 5);
+    search.onTextChange = [this] { rebuildItems(); };
+    search.onEscapeKey = [this] { search.clear(); rebuildItems(); };
+    addAndMakeVisible (search);
+
+    const std::pair<const char*, const char*> cats[] = { { "Instrumentos", "keys" }, { "Efectos de audio", "fx" }, { "Plugins VST3", "plug" },
+                                                         { "Samples", "folder" }, { "Proyectos", "clock" } };
+
+    for (int i = 0; i < (int) std::size (cats); ++i)
+    {
+        auto* b = categoryButtons.add (new CategoryButton (txt (cats[i].first), cats[i].second));
+        b->setWantsKeyboardFocus (false);
+        b->onClick = [this, i] { setCategory ((Category) i); };
+        addAndMakeVisible (b);
+    }
+
+    list.setModel (this);
+    list.setRowHeight (22);
+    list.setColour (juce::ListBox::backgroundColourId, Colours::panel);
+    list.setColour (juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible (list);
+    setCategory (Category::effects);
+}
+
+BrowserPanel::~BrowserPanel()
+{
+    list.setModel (nullptr);
+}
+
+void BrowserPanel::refresh()
+{
+    samplesScanned = false;
+    rebuildItems();
+}
+
+int BrowserPanel::countFor (Category c)
+{
+    switch (c)
+    {
+        case Category::instruments:  return 1 + audio.getExternalPlugins (true).size();
+        case Category::effects:      return (int) fx::getEffectTypes().size();
+        case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
+        case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
+        case Category::projects:     return audio.getRecentProjects().size();
+    }
+
+    return 0;
+}
+
+void BrowserPanel::setCategory (Category c)
+{
+    category = c;
+
+    for (int i = 0; i < categoryButtons.size(); ++i)
+        categoryButtons[i]->setToggleState (i == (int) c, juce::dontSendNotification);
+
+    rebuildItems();
+}
+
+void BrowserPanel::rebuildItems()
+{
+    items.clear();
+    const auto q = search.getText().trim().toLowerCase();
+    auto matches = [&q] (const juce::String& s) { return q.isEmpty() || s.toLowerCase().contains (q); };
+
+    if (category == Category::samples && ! samplesScanned)
+    {
+        // Música del usuario y las grabaciones de Valley S. (como mucho 3000 archivos)
+        sampleCache.clear();
+        samplesScanned = true;
+
+        for (auto folder : { juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                             juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Valley S") })
+        {
+            if (! folder.isDirectory())
+                continue;
+
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles))
+            {
+                if (isAudioFile (entry.getFile()))
+                    sampleCache.add (entry.getFile());
+
+                if (sampleCache.size() >= 3000)
+                    break;
+            }
+        }
+    }
+
+    switch (category)
+    {
+        case Category::instruments:
+        {
+            Item synth;
+            synth.name = txt ("4OSC · Sinte de Valley S.");
+            synth.detail = "Valley S.";
+            synth.isValleySynth = true;
+
+            if (matches (synth.name))
+                items.add (synth);
+
+            for (auto& d : audio.getExternalPlugins (true))
+            {
+                Item it;
+                it.name = d.name;
+                it.detail = d.manufacturerName;
+                it.plugin = d;
+                it.isPlugin = true;
+
+                if (matches (d.name + " " + d.manufacturerName))
+                    items.add (it);
+            }
+            break;
+        }
+
+        case Category::effects:
+            for (auto& t : fx::getEffectTypes())
+            {
+                Item it;
+                it.name = t.name;
+                it.detail = t.description;
+                it.xmlType = t.xmlType;
+
+                if (matches (t.name))
+                    items.add (it);
+            }
+            break;
+
+        case Category::plugins:
+            for (bool inst : { false, true })
+                for (auto& d : audio.getExternalPlugins (inst))
+                {
+                    Item it;
+                    it.name = d.name;
+                    it.detail = d.manufacturerName + (inst ? txt (" · instrumento") : juce::String());
+                    it.plugin = d;
+                    it.isPlugin = true;
+
+                    if (matches (d.name + " " + d.manufacturerName))
+                        items.add (it);
+                }
+            break;
+
+        case Category::samples:
+            for (auto& f : sampleCache)
+                if (matches (f.getFileName()))
+                {
+                    Item it;
+                    it.name = f.getFileNameWithoutExtension();
+                    it.detail = f.getFileExtension().substring (1).toUpperCase() + txt (" · ") + f.getParentDirectory().getFileName();
+                    it.file = f;
+                    items.add (it);
+                }
+            break;
+
+        case Category::projects:
+            for (auto& path : audio.getRecentProjects())
+            {
+                juce::File f (path);
+                Item it;
+                it.name = f.getFileNameWithoutExtension();
+                it.detail = f.getParentDirectory().getFileName();
+                it.file = f;
+
+                if (matches (it.name))
+                    items.add (it);
+            }
+            break;
+    }
+
+    for (int i = 0; i < categoryButtons.size(); ++i)
+        if (auto* cb = dynamic_cast<CategoryButton*> (categoryButtons[i]))
+        {
+            const int n = countFor ((Category) i);
+            cb->count = n >= 0 ? juce::String (n) : juce::String();
+            cb->repaint();
+        }
+
+    list.updateContent();
+    list.deselectAllRows();
+    repaint();
+}
+
+int BrowserPanel::getNumRows()
+{
+    return items.size();
+}
+
+void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    if (! juce::isPositiveAndBelow (row, items.size()))
+        return;
+
+    auto& it = items.getReference (row);
+    auto r = juce::Rectangle<int> (0, 0, w, h).reduced (2, 1);
+
+    if (selected)
+    {
+        g.setColour (Colours::accent.withAlpha (0.16f));
+        g.fillRoundedRectangle (r.toFloat(), 3.0f);
+    }
+
+    r.reduce (8, 0);
+    g.setColour (selected ? Colours::text : Colours::textDim);
+    g.setFont (juce::Font (Fonts::ui (11.5f)));
+    g.drawText (it.name, r, juce::Justification::centredLeft, true);
+}
+
+void BrowserPanel::selectedRowsChanged (int)
+{
+    repaint();
+}
+
+void BrowserPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
+{
+    activate (row);
+}
+
+void BrowserPanel::returnKeyPressed (int row)
+{
+    activate (row);
+}
+
+void BrowserPanel::activate (int row)
+{
+    if (! juce::isPositiveAndBelow (row, items.size()))
+        return;
+
+    auto it = items[row];
+    auto* t = audio.getSelectedTrack();
+
+    if (category == Category::projects)
+    {
+        if (onOpenProject)
+            onOpenProject (it.file);
+
+        return;
+    }
+
+    if (category == Category::samples)
+    {
+        if (onImportSample)
+            onImportSample (it.file);
+
+        return;
+    }
+
+    if (t == nullptr)
+        return;
+
+    auto& um = audio.getEdit().getUndoManager();
+
+    if (it.isValleySynth || (it.isPlugin && it.plugin.isInstrument))
+    {
+        if (AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::instrument)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Instrumento"),
+                                                    txt ("Selecciona una pista de instrumento para cambiarle el instrumento."));
+            return;
+        }
+
+        if (auto* p = audio.setInstrument (*t, it.isValleySynth ? nullptr : &it.plugin))
+            if (AudioEngine::isExternal (*p))
+                p->showWindowExplicitly();
+
+        return;
+    }
+
+    um.beginNewTransaction (txt ("Añadir efecto"));
+
+    if (it.isPlugin)
+    {
+        if (auto* p = audio.addExternalEffect (t->pluginList, it.plugin))
+            p->showWindowExplicitly();
+    }
+    else if (it.xmlType.isNotEmpty())
+    {
+        audio.addEffect (t->pluginList, it.xmlType);
+    }
+}
+
+void BrowserPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (Colours::panel);
+    g.setColour (Colours::line);
+    g.fillRect (0, 0, 1, getHeight());
+
+    // Icono de la búsqueda
+    Icons::draw (g, "search", search.getBounds().removeFromLeft (26).toFloat().withSizeKeepingCentre (13.0f, 13.0f), Colours::textFaint);
+
+    auto sec = [&] (juce::Rectangle<int> r, const juce::String& t) { paintSection (g, r, t); };
+    sec (librarySection, txt ("BIBLIOTECA"));
+
+    const char* names[] = { "INSTRUMENTOS", "EFECTOS DE AUDIO", "PLUGINS VST3", "SAMPLES", "PROYECTOS RECIENTES" };
+    sec (listSection, txt (names[(int) category]) + txt (" · ") + juce::String (items.size()));
+
+    // Detalle de lo elegido
+    auto d = detailBounds.toFloat();
+    g.setColour (Colours::background);
+    g.fillRoundedRectangle (d, 6.0f);
+    g.setColour (Colours::line);
+    g.drawRoundedRectangle (d.reduced (0.5f), 6.0f, 1.0f);
+
+    const int row = list.getSelectedRow();
+    auto inner = detailBounds.reduced (10, 8);
+
+    if (juce::isPositiveAndBelow (row, items.size()))
+    {
+        auto& it = items.getReference (row);
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::ui (11.5f, true)));
+        g.drawText (it.name, inner.removeFromTop (16), juce::Justification::centredLeft, true);
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (10.0f)));
+        g.drawFittedText (it.detail, inner.removeFromTop (28), juce::Justification::topLeft, 2);
+    }
+    else
+    {
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (10.5f)));
+        g.drawFittedText (txt ("Doble clic: a la pista seleccionada"), inner, juce::Justification::centredLeft, 2);
+    }
+}
+
+void BrowserPanel::resized()
+{
+    auto r = getLocalBounds().reduced (10).withTrimmedLeft (1);
+    search.setBounds (r.removeFromTop (26));
+    r.removeFromTop (6);
+    librarySection = r.removeFromTop (16);
+    r.removeFromTop (4);
+
+    for (auto* b : categoryButtons)
+    {
+        b->setBounds (r.removeFromTop (24));
+        r.removeFromTop (1);
+    }
+
+    r.removeFromTop (8);
+    listSection = r.removeFromTop (16);
+    r.removeFromTop (4);
+    detailBounds = r.removeFromBottom (58);
+    r.removeFromBottom (8);
+    list.setBounds (r);
+}
+}

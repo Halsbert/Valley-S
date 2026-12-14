@@ -30,6 +30,7 @@ add_subdirectory("${TE_DIR}/modules" tracktion_build)
 
 juce_add_gui_app(ValleyS
     PRODUCT_NAME "Valley S"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icon/ValleyS-icon.png"
     COMPANY_NAME "Halsbert"
     BUNDLE_ID "com.halsbert.valleys"
     VERSION ${PROJECT_VERSION}
@@ -66,7 +67,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/MixerView.cpp
     Source/UI/PluginWindow.cpp
     Source/UI/TrackAreaComp.cpp
-    Source/UI/TrackAreaRouting.cpp)
+    Source/UI/TrackAreaRouting.cpp
+    Source/UI/Panels.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 
@@ -84,7 +86,14 @@ target_compile_definitions(ValleyS PRIVATE
     TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>)
 
+# Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL) y logo
+juce_add_binary_data(ValleySData SOURCES
+    Resources/Fonts/Inter-Regular.ttf
+    Resources/Fonts/Inter-SemiBold.ttf
+    Resources/Fonts/JetBrainsMono-Regular.ttf)
+
 target_link_libraries(ValleyS PRIVATE
+    ValleySData
     tracktion::tracktion_core
     tracktion::tracktion_engine
     tracktion::tracktion_graph

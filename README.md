@@ -200,6 +200,19 @@ Pegamento (une notas del mismo tono), Velocidad (arrastrar arriba/abajo), Silenc
 - **Automatización**: elige el parámetro y dibuja (clic añade, arrastrar mueve, doble clic borra).
 - **Rueda**: tonos. **Mayús + rueda**: horizontal. **Ctrl + rueda**: zoom. **Alt + rueda**: altura de las notas.
 
+## Aspecto: «Precisión»
+
+Interfaz oscura y plana, sin texturas: líneas de 1 px, radio 4 px, acento ámbar (el río de la S) y verde azulado para reproducir (el valle).
+Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia OFL, en `Resources/Fonts`).
+
+- **Barra superior**: menús (Archivo, Edición, Pista, Navegar, Grabar, Mezcla, Ver, Ventana, Ayuda), nombre del proyecto y uso de CPU.
+- **Transporte**: botones para mostrar/ocultar inspector, navegador y panel inferior; pantalla con compás·tiempo·división·tick, tiempo, BPM (arrastra o doble clic) y compás (clic); medidor del máster.
+- **Inspector** (izquierda): entrada y salida de la pista, instrumento, efectos (con encendido), envíos y su canal.
+- **Navegador** (derecha): instrumentos, efectos, plugins VST3, samples y proyectos, con búsqueda. Doble clic o Intro para usarlo en la pista seleccionada.
+- **Vista general**: encima de la regla se ve toda la canción como una cordillera; el rectángulo es lo que hay en pantalla. Clic o arrastre para ir a otra parte.
+- **Cabeceras de pista**: número, nombre, M/S/R/I, volumen y tipo. R arma la pista para grabar; I escucha la entrada.
+- **Barra de estado**: motor, frecuencia y bits, búfer y latencia, dispositivo, entrada y si hay cambios sin guardar.
+
 ## Estructura
 
 ```

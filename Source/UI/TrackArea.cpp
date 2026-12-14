@@ -7,11 +7,7 @@ namespace valley
 
 namespace
 {
-    // Colores de pista (se repiten en ciclo)
-    const juce::Colour trackColours[] = { juce::Colour (0xff4fb3c9), juce::Colour (0xff9b7fe0), juce::Colour (0xff5cc46a),
-                                          juce::Colour (0xffe0884a), juce::Colour (0xffd9658f), juce::Colour (0xffc9c24f) };
-
-    juce::Colour colourForTrack (int index)    { return trackColours[(size_t) index % std::size (trackColours)]; }
+    juce::Colour colourForTrack (int index)    { return Colours::forTrack (index); }
 
     te::MidiClip* asMidi (te::Clip* c)          { return dynamic_cast<te::MidiClip*> (c); }
 }
@@ -37,16 +33,17 @@ struct TrackArea::TrackHeader  : public juce::Component
         refreshParams();
 
         name.setText (track.getName(), juce::dontSendNotification);
-        name.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+        name.setFont (juce::Font (Fonts::ui (12.5f, true)));
+        name.setBorderSize ({ 0, 0, 0, 0 });
         name.setEditable (false, true);   // doble clic para renombrar
         name.onTextChange = [this] { track.setName (name.getText()); };
         name.addMouseListener (this, false);
         addAndMakeVisible (name);
 
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
-        volume.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
+        volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         volume.setRange (-60.0, 6.0, 0.1);
-        volume.setTextValueSuffix (" dB");
+        volume.setSkewFactorFromMidPoint (-12.0);
         volume.setDoubleClickReturnValue (true, 0.0);
         volume.setTooltip (txt ("Volumen de la pista (doble clic: 0 dB)"));
 
@@ -69,6 +66,7 @@ struct TrackArea::TrackHeader  : public juce::Component
         {
             // Por el parámetro, para que se pueda grabar su automatización
             audio.setTrackVolumeDb (track, (float) volume.getValue());   // y las de su grupo de mezcla
+            repaint();
         };
         volume.onRightClick = [this] (const juce::MouseEvent&)
         {
@@ -97,8 +95,37 @@ struct TrackArea::TrackHeader  : public juce::Component
         soloButton.setTooltip (txt ("Solo"));
         muteButton.setToggleState (track.isMuted (false), juce::dontSendNotification);
         soloButton.setToggleState (track.isSolo (false), juce::dontSendNotification);
-        muteButton.setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
-        soloButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+        muteButton.setColour (juce::TextButton::buttonOnColourId, Colours::textDim);
+        soloButton.setColour (juce::TextButton::buttonOnColourId, Colours::solo);
+
+        // Grabar (R) y escuchar la entrada (I): la pista seleccionada es la que graba
+        const auto kind = AudioEngine::getTrackKind (track);
+
+        if (kind == AudioEngine::TrackKind::audio || kind == AudioEngine::TrackKind::instrument)
+        {
+            recButton.setTooltip (txt ("Armar para grabar: grabará esta pista (también al seleccionarla)"));
+            recButton.setColour (juce::TextButton::buttonOnColourId, Colours::record);
+            recButton.setColour (juce::TextButton::textColourOnId, Colours::text);
+            recButton.onClick = [this] { audio.selectTrack (&track); owner.repaintHeaders(); };
+            recButton.setWantsKeyboardFocus (false);
+            addAndMakeVisible (recButton);
+        }
+
+        if (kind == AudioEngine::TrackKind::audio)
+        {
+            monitorButton.setTooltip (txt ("Escuchar la entrada mientras se graba"));
+            monitorButton.setColour (juce::TextButton::buttonOnColourId, Colours::monitor);
+            monitorButton.onClick = [this]
+            {
+                audio.selectTrack (&track);
+                auto s = audio.getRecordSettings();
+                s.monitorInput = ! s.monitorInput;
+                audio.setRecordSettings (s);
+                owner.repaintHeaders();
+            };
+            monitorButton.setWantsKeyboardFocus (false);
+            addAndMakeVisible (monitorButton);
+        }
         muteButton.onClick = [this] { audio.setTrackMute (track, muteButton.getToggleState()); };
         soloButton.onClick = [this] { audio.setTrackSolo (track, soloButton.getToggleState()); };
 
@@ -118,7 +145,23 @@ struct TrackArea::TrackHeader  : public juce::Component
     {
         bool selected = (audio.getSelectedTrack() == &track);
 
-        g.fillAll (selected ? Colours::panelLight : Colours::panel);
+        g.fillAll (selected ? Colours::panelHi : Colours::panel);
+
+        recButton.setToggleState (selected, juce::dontSendNotification);
+        monitorButton.setToggleState (selected && audio.getRecordSettings().monitorInput, juce::dontSendNotification);
+
+        // Número de pista y dB
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::mono (10.0f)));
+        g.drawText (juce::String (index + 1), 3 + getIndent(), 9, 22, 14, juce::Justification::centred);
+
+        if (auto* vp = track.getVolumePlugin())
+        {
+            const float db = vp->getVolumeDb();
+            g.setColour (Colours::textDim);
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1).replaceCharacter ('.', ','),
+                        dbBounds, juce::Justification::centredRight);
+        }
 
         // Tipo de pista, entrada/salida y grupo (abajo a la izquierda)
         {
@@ -142,12 +185,12 @@ struct TrackArea::TrackHeader  : public juce::Component
             if (const int grp = AudioEngine::getMixGroup (track); grp > 0)
                 info << "  G" << grp;
 
-            if (info.isNotEmpty())
-            {
-                g.setColour (Colours::textDim);
-                g.setFont (juce::FontOptions (10.0f));
-                g.drawText (info, 12 + getIndent(), owner.getMainHeight() - 16, getWidth() - 20 - getIndent(), 12, juce::Justification::centredLeft, true);
-            }
+            if (info.isEmpty())
+                info = txt ("INSTRUMENTO");
+
+            g.setColour (Colours::textFaint);
+            g.setFont (juce::Font (Fonts::ui (9.5f)));
+            g.drawText (info, infoBounds, juce::Justification::centredLeft, true);
         }
 
         // Selección múltiple (para crear un Track Stack)
@@ -176,16 +219,16 @@ struct TrackArea::TrackHeader  : public juce::Component
         }
 
         g.setColour (colourForTrack (index));
-        g.fillRect (0, 0, selected ? 6 : 4, getHeight());
+        g.fillRect (0, 0, 3, getHeight());
 
         // Pista dentro de un Track Stack: sangrada, con una línea del color del stack
         if (getIndent() > 0)
         {
-            g.setColour (Colours::accentAlt.withAlpha (0.6f));
-            g.fillRect (8, 0, 3, getHeight());
+            g.setColour (Colours::accentAlt.withAlpha (0.5f));
+            g.fillRect (6, 0, 2, getHeight());
         }
         name.setColour (juce::Label::textColourId, selected ? Colours::accent : Colours::text);
-        g.setColour (Colours::outline);
+        g.setColour (Colours::line);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
     }
@@ -234,27 +277,38 @@ struct TrackArea::TrackHeader  : public juce::Component
 
     void resized() override
     {
-        auto r = getLocalBounds().withHeight (owner.getMainHeight()).reduced (10, 8);
-        r.removeFromLeft (2 + getIndent());
+        auto r = getLocalBounds().withHeight (owner.getMainHeight()).reduced (0, 8).withTrimmedRight (8);
+        r.removeFromLeft (25 + getIndent());
 
-        auto top = r.removeFromTop (24);
+        auto top = r.removeFromTop (18);
 
         if (foldButton.isVisible())
         {
             foldButton.setButtonText (AudioEngine::isStackFolded (track) ? txt ("▸") : txt ("▾"));
-            foldButton.setBounds (top.removeFromLeft (22));
-            top.removeFromLeft (3);
+            foldButton.setBounds (top.removeFromLeft (18));
+            top.removeFromLeft (4);
         }
 
-        soloButton.setBounds (top.removeFromRight (24));
-        top.removeFromRight (3);
-        muteButton.setBounds (top.removeFromRight (24));
-        top.removeFromRight (4);
+        for (auto* b : { &monitorButton, &recButton, &soloButton, &muteButton })
+        {
+            if (! b->isVisible())
+                continue;
+
+            b->setBounds (top.removeFromRight (19).withSizeKeepingCentre (19, 17));
+            top.removeFromRight (3);
+        }
+
+        top.removeFromRight (2);
         name.setBounds (top);
 
+        r.removeFromTop (7);
+        auto row = r.removeFromTop (14);
+        infoBounds = row.removeFromRight (78);
+        row.removeFromRight (6);
+        dbBounds = row.removeFromRight (34);
+        row.removeFromRight (4);
+        volume.setBounds (row.expanded (0, 2));
         r.removeFromTop (6);
-        volume.setBounds (r.removeFromTop (22));
-        r.removeFromTop (5);
         paramBox.setBounds (r.removeFromTop (22));
     }
 
@@ -359,7 +413,8 @@ struct TrackArea::TrackHeader  : public juce::Component
     int index;
     juce::Label name;
     valley::ValleySlider volume;
-    juce::TextButton muteButton { "M" }, soloButton { "S" }, foldButton;
+    juce::TextButton muteButton { "M" }, soloButton { "S" }, recButton { "R" }, monitorButton { "I" }, foldButton;
+    juce::Rectangle<int> dbBounds, infoBounds;
     juce::ComboBox paramBox;
     juce::String automatedSignature;
 };
@@ -1035,7 +1090,7 @@ void TrackArea::resized()
 {
     auto tl = getTimelineBounds();
 
-    addTrackButton.setBounds (juce::Rectangle<int> (0, 0, headerWidth, rulerHeight).reduced (6, 4).removeFromLeft (90));
+    addTrackButton.setBounds (juce::Rectangle<int> (10, 4, 64, overviewHeight - 9));
 
     auto tracks = audio.getTracks();
 
@@ -1101,9 +1156,18 @@ void TrackArea::paint (juce::Graphics& g)
 
     g.fillAll (Colours::background);
 
-    // Esquina superior izquierda
+    // Esquina superior izquierda: «+ Pista», vista general y cuántas pistas hay
     g.setColour (Colours::panel);
     g.fillRect (0, 0, headerWidth, rulerHeight);
+    g.setColour (Colours::line);
+    g.fillRect (0, overviewHeight - 1, headerWidth, 1);
+    g.fillRect (0, rulerHeight - 1, headerWidth, 1);
+    g.setColour (Colours::textFaint);
+    g.setFont (juce::Font (Fonts::ui (9.5f)));
+    g.drawText (txt ("VISTA GENERAL"), 0, 0, headerWidth - 12, overviewHeight, juce::Justification::centredRight);
+    g.setFont (juce::Font (Fonts::ui (10.5f)));
+    g.drawText (juce::String (tracks.size()) + (tracks.size() == 1 ? txt (" pista") : txt (" pistas")),
+                12, overviewHeight, headerWidth - 24, rulerHeight - overviewHeight, juce::Justification::centredLeft);
 
     {
         juce::Graphics::ScopedSaveState s (g);
@@ -1114,11 +1178,10 @@ void TrackArea::paint (juce::Graphics& g)
         {
             auto top = getRowTop (i);
             auto h = getRowHeight (*tracks[i]);
-            auto c = tracks[i] == audio.getSelectedTrack() ? Colours::background.brighter (0.06f)
-                                                           : (i % 2 == 0 ? Colours::background : Colours::background.brighter (0.025f));
+            auto c = tracks[i] == audio.getSelectedTrack() ? Colours::background.brighter (0.035f) : Colours::background;
             g.setColour (c);
             g.fillRect (tl.getX(), top, tl.getWidth(), h);
-            g.setColour (Colours::gridBeat);
+            g.setColour (Colours::line);
             g.drawHorizontalLine (top + h - 1, (float) tl.getX(), (float) tl.getRight());
         }
 
@@ -1134,7 +1197,8 @@ void TrackArea::paint (juce::Graphics& g)
             if (! isBar && ! showBeats)
                 continue;
 
-            g.setColour (isBar ? Colours::gridBar : Colours::gridBeat);
+            const bool everyFour = isBar && (beat / beatsPerBar) % 4 == 0;
+            g.setColour (everyFour ? Colours::outline : isBar ? Colours::line : juce::Colour (0x07ffffff));
             g.drawVerticalLine ((int) beatToX (beat), (float) tl.getY(), (float) tl.getBottom());
         }
 
@@ -1143,8 +1207,11 @@ void TrackArea::paint (juce::Graphics& g)
         {
             auto cr = audio.getCycleRange();
             auto x1 = beatToX (cr.getStart().inBeats()), x2 = beatToX (cr.getEnd().inBeats());
-            g.setColour (Colours::accent.withAlpha (0.06f));
+            g.setColour (Colours::accent.withAlpha (0.035f));
             g.fillRect (juce::Rectangle<float> (x1, (float) tl.getY(), x2 - x1, (float) tl.getHeight()));
+            g.setColour (Colours::accent.withAlpha (0.25f));
+            g.drawVerticalLine ((int) x1, (float) tl.getY(), (float) tl.getBottom());
+            g.drawVerticalLine ((int) x2, (float) tl.getY(), (float) tl.getBottom());
         }
 
         // Clips y carpetas de tomas
@@ -1225,54 +1292,56 @@ void TrackArea::paint (juce::Graphics& g)
 
     if (lastPlayheadX >= tl.getX() && lastPlayheadX <= tl.getRight())
     {
-        g.setColour (audio.isRecording() ? Colours::record : Colours::accent);
-        g.drawLine (lastPlayheadX, (float) cycleZoneHeight, lastPlayheadX, (float) tl.getBottom(), 1.5f);
+        g.setColour (audio.isRecording() ? Colours::record : Colours::text.withAlpha (0.85f));
+        g.fillRect (juce::Rectangle<float> (std::floor (lastPlayheadX), (float) rulerHeight - 8.0f, 1.0f, (float) tl.getBottom() - rulerHeight + 8.0f));
 
         juce::Path tri;
-        tri.addTriangle (lastPlayheadX - 6.0f, (float) cycleZoneHeight, lastPlayheadX + 6.0f, (float) cycleZoneHeight,
-                         lastPlayheadX, (float) cycleZoneHeight + 9.0f);
+        tri.addTriangle (lastPlayheadX - 5.5f, (float) rulerHeight - 9.0f, lastPlayheadX + 5.5f, (float) rulerHeight - 9.0f,
+                         lastPlayheadX, (float) rulerHeight - 1.0f);
         g.fillPath (tri);
     }
 
+    paintOverview (g);
+
     // Separación entre cabeceras y timeline
-    g.setColour (Colours::outline);
+    g.setColour (Colours::line);
     g.drawVerticalLine (headerWidth - 1, 0.0f, (float) getHeight());
 }
 
 void TrackArea::paintRuler (juce::Graphics& g)
 {
     auto tl = getTimelineBounds();
-    auto ruler = juce::Rectangle<int> (tl.getX(), 0, tl.getWidth(), rulerHeight);
+    auto ruler = juce::Rectangle<int> (tl.getX(), overviewHeight, tl.getWidth(), rulerHeight - overviewHeight);
     const int beatsPerBar = getBeatsPerBar();
+    const int top = overviewHeight, cycleBottom = overviewHeight + cycleZoneHeight;
 
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (ruler);
 
-    g.setColour (Colours::panelLight);
-    g.fillRect (ruler);
     g.setColour (Colours::panel);
-    g.fillRect (ruler.withHeight (cycleZoneHeight));
+    g.fillRect (ruler);
 
-    // Ciclo
+    // Ciclo: una franja fina arriba de la regla
     auto cr = audio.getCycleRange();
     auto x1 = beatToX (cr.getStart().inBeats()), x2 = beatToX (cr.getEnd().inBeats());
-    auto cycleRect = juce::Rectangle<float> (x1, 1.0f, x2 - x1, (float) cycleZoneHeight - 2.0f);
+    auto cycleRect = juce::Rectangle<float> (x1, (float) top + 3.0f, x2 - x1, 6.0f);
+
     if (audio.isCycleOn())
     {
         g.setColour (Colours::accent);
-        g.fillRoundedRectangle (cycleRect, 3.0f);
+        g.fillRoundedRectangle (cycleRect, 2.0f);
     }
     else
     {
         // Desactivado: solo el contorno, para que no se confunda con una barra de desplazamiento
-        g.setColour (Colours::accent.withAlpha (0.12f));
-        g.fillRoundedRectangle (cycleRect, 3.0f);
-        g.setColour (Colours::accent.withAlpha (0.45f));
-        g.drawRoundedRectangle (cycleRect.reduced (0.5f), 3.0f, 1.0f);
+        g.setColour (Colours::accent.withAlpha (0.10f));
+        g.fillRoundedRectangle (cycleRect, 2.0f);
+        g.setColour (Colours::accent.withAlpha (0.4f));
+        g.drawRoundedRectangle (cycleRect.reduced (0.5f), 2.0f, 1.0f);
     }
 
-    // Números de compás y marcas
-    g.setFont (juce::FontOptions (11.0f));
+    // Números de compás y marcas (cifras de JetBrains Mono)
+    g.setFont (juce::Font (Fonts::mono (10.0f)));
     auto firstBeat = (int) std::floor (scrollBeats);
     auto lastBeat = (int) std::ceil (xToBeat ((float) tl.getRight()));
     int barStep = pixelsPerBeat * beatsPerBar < 30.0 ? 4 : 1;   // con poco zoom, numera cada 4 compases
@@ -1285,25 +1354,111 @@ void TrackArea::paintRuler (juce::Graphics& g)
         if (isBar)
         {
             int bar = beat / beatsPerBar;
-            g.setColour (Colours::textDim);
-            g.drawVerticalLine ((int) x, (float) cycleZoneHeight, (float) rulerHeight);
+            g.setColour (bar % 4 == 0 ? Colours::outline.brighter (0.2f) : Colours::outline);
+            g.drawVerticalLine ((int) x, (float) rulerHeight - 10.0f, (float) rulerHeight);
 
             if (bar % barStep == 0)
             {
-                g.setColour (Colours::text);
-                g.drawText (juce::String (bar + 1), (int) x + 4, cycleZoneHeight, 40, rulerHeight - cycleZoneHeight,
+                g.setColour (bar % 4 == 0 ? Colours::textDim : Colours::textFaint);
+                g.drawText (juce::String (bar + 1), (int) x + 4, cycleBottom, 40, rulerHeight - cycleBottom - 2,
                             juce::Justification::centredLeft);
             }
         }
         else if (pixelsPerBeat >= 8.0)
         {
-            g.setColour (Colours::outline);
-            g.drawVerticalLine ((int) x, (float) rulerHeight - 6.0f, (float) rulerHeight);
+            g.setColour (Colours::line);
+            g.drawVerticalLine ((int) x, (float) rulerHeight - 4.0f, (float) rulerHeight);
         }
     }
 
     g.setColour (Colours::outline);
     g.drawHorizontalLine (rulerHeight - 1, (float) tl.getX(), (float) tl.getRight());
+}
+
+juce::Range<double> TrackArea::getOverviewRange() const
+{
+    // Toda la canción y un poco más (al menos 32 compases)
+    double end = 32.0 * getBeatsPerBar();
+
+    for (auto* t : audio.getTracks())
+        for (auto* c : t->getClips())
+            end = juce::jmax (end, c->getEndBeat().inBeats() + 4.0 * getBeatsPerBar());
+
+    return { 0.0, end };
+}
+
+void TrackArea::paintOverview (juce::Graphics& g)
+{
+    auto tl = getTimelineBounds();
+    auto area = juce::Rectangle<int> (tl.getX(), 0, tl.getWidth(), overviewHeight);
+    g.setColour (Colours::panel);
+    g.fillRect (area);
+
+    const auto range = getOverviewRange();
+    const int columns = juce::jmax (1, area.getWidth() / 3);
+    std::vector<float> h ((size_t) columns + 1, 0.0f);
+    auto tracks = audio.getTracks();
+
+    // Cuánto suena en cada momento: pistas con clips (las de audio pesan más), suavizado
+    for (auto* t : tracks)
+    {
+        if (t->isMuted (false))
+            continue;
+
+        for (auto* c : t->getClips())
+        {
+            const double a = c->getStartBeat().inBeats(), b = c->getEndBeat().inBeats();
+            const int i0 = juce::jmax (0, (int) ((a - range.getStart()) / range.getLength() * columns));
+            const int i1 = juce::jmin (columns, (int) ((b - range.getStart()) / range.getLength() * columns));
+            const float w = dynamic_cast<te::WaveAudioClip*> (c) != nullptr ? 1.2f : 1.0f;
+
+            for (int i = i0; i <= i1; ++i)
+                h[(size_t) i] += w;
+        }
+    }
+
+    float peak = 1.0f;
+
+    for (auto v : h)
+        peak = juce::jmax (peak, v);
+
+    juce::Path p;
+    const float bottom = (float) area.getBottom() - 2.0f, maxH = (float) area.getHeight() - 6.0f;
+    p.startNewSubPath ((float) area.getX(), bottom);
+
+    for (int i = 0; i <= columns; ++i)
+    {
+        float v = h[(size_t) i];
+
+        if (i > 0)          v = 0.5f * v + 0.25f * h[(size_t) i - 1];
+        if (i < columns)    v += 0.25f * h[(size_t) i + 1];
+
+        p.lineTo ((float) area.getX() + i * 3.0f, bottom - (v > 0.0f ? 3.0f + maxH * v / peak * 0.85f : 0.0f));
+    }
+
+    p.lineTo ((float) area.getRight(), bottom);
+    p.closeSubPath();
+    g.setColour (Colours::textDim.withAlpha (0.16f));
+    g.fillPath (p);
+    g.setColour (Colours::textDim.withAlpha (0.45f));
+    g.strokePath (p, juce::PathStrokeType (1.0f));
+
+    // Lo que se ve ahora en el timeline
+    auto toX = [&] (double beat) { return (float) area.getX() + (float) ((beat - range.getStart()) / range.getLength() * area.getWidth()); };
+    const float v1 = toX (scrollBeats), v2 = toX (xToBeat ((float) tl.getRight()));
+    auto view = juce::Rectangle<float> (v1, 1.5f, juce::jmax (4.0f, v2 - v1), (float) overviewHeight - 3.0f);
+    g.setColour (Colours::accent.withAlpha (0.06f));
+    g.fillRoundedRectangle (view, 2.0f);
+    g.setColour (Colours::accent.withAlpha (0.6f));
+    g.drawRoundedRectangle (view, 2.0f, 1.0f);
+
+    // Cursor de reproducción
+    const auto play = audio.getEdit().tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats();
+    g.setColour (Colours::text.withAlpha (0.7f));
+    g.fillRect (toX (play), 2.0f, 1.0f, (float) overviewHeight - 4.0f);
+
+    g.setColour (Colours::line);
+    g.fillRect (area.getX(), area.getBottom() - 1, area.getWidth(), 1);
 }
 
 void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> b)
@@ -1314,11 +1469,21 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     bool selected = isSelected (c);
     auto bf = b.toFloat();
 
-    g.setColour (colour.withAlpha (selected ? 0.55f : 0.35f));
+    // Como en la maqueta «Precisión»: fondo tenue del color de la pista, borde fino y cabecera
+    g.setColour (colour.withAlpha (selected ? 0.22f : 0.13f));
     g.fillRoundedRectangle (bf, 4.0f);
 
-    g.setColour (selected ? Colours::text : colour);
-    g.drawRoundedRectangle (bf.reduced (0.5f), 4.0f, selected ? 1.6f : 1.0f);
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        juce::Path clipShape;
+        clipShape.addRoundedRectangle (bf, 4.0f);
+        g.reduceClipRegion (clipShape);
+        g.setColour (colour.withAlpha (selected ? 0.42f : 0.28f));
+        g.fillRect (bf.withHeight (15.0f));
+    }
+
+    g.setColour (selected ? Colours::accent : colour.withAlpha (0.6f));
+    g.drawRoundedRectangle (bf.reduced (0.5f), 4.0f, 1.0f);
 
     // El clip abierto en el piano roll lleva una marca ámbar abajo
     if (c.itemID == editedClip)
@@ -1328,18 +1493,18 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     }
 
     // Cabecera del clip con el nombre
-    auto header = b.removeFromTop (18);
+    auto header = b.removeFromTop (15);
     auto* mc = asMidi (&c);
     int nameX = header.getX() + 5;
 
     if (const int numTakes = ClipHelpers::getNumTakes (c); numTakes > 0)
     {
         // Distintivo de carpeta de tomas: "▾ 3" (clic para desplegar)
-        auto badge = juce::Rectangle<int> (header.getX() + 3, header.getY() + 3, 40, 14);
-        g.setColour (Colours::background.withAlpha (0.7f));
-        g.fillRoundedRectangle (badge.toFloat(), 3.0f);
-        g.setColour (Colours::accent);
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        auto badge = juce::Rectangle<int> (header.getX() + 3, header.getY() + 2, 32, 11);
+        g.setColour (Colours::background.withAlpha (0.55f));
+        g.fillRoundedRectangle (badge.toFloat(), 2.0f);
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::mono (9.0f)));
         bool expanded = expandedClips.contains (c.itemID);
         g.drawText ((expanded ? txt ("▾ ") : txt ("▸ ")) + juce::String (numTakes),
                     badge, juce::Justification::centred);
@@ -1347,14 +1512,14 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     }
 
     g.setColour (Colours::text);
-    g.setFont (juce::FontOptions (12.0f));
+    g.setFont (juce::Font (Fonts::ui (10.5f)));
     g.drawText (c.getName(), nameX, header.getY(), juce::jmax (0, header.getRight() - nameX - 4), header.getHeight(),
                 juce::Justification::centredLeft, true);
 
     if (mc != nullptr)
-        paintNotes (g, *mc, mc->getSequence(), b.reduced (2, 3), colour.brighter (0.6f));
+        paintNotes (g, *mc, mc->getSequence(), b.reduced (2, 3), colour);
     else if (auto* wc = dynamic_cast<te::WaveAudioClip*> (&c))
-        paintWaveform (g, *wc, b.reduced (1, 2), colour.brighter (0.5f));
+        paintWaveform (g, *wc, b.reduced (1, 2), colour);
 }
 
 void TrackArea::paintNotes (juce::Graphics& g, te::MidiClip& clip, te::MidiList& list,
@@ -1508,7 +1673,19 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
         {
             auto beat = xToBeat ((float) e.x);
 
-            if (e.y < cycleZoneHeight)
+            if (e.y < overviewHeight)
+            {
+                // Vista general: centra el timeline donde se pulsa (y se puede arrastrar)
+                drag = Drag::overview;
+                const auto range = getOverviewRange();
+                const double target = range.getStart() + (e.x - getTimelineBounds().getX()) / (double) getTimelineBounds().getWidth() * range.getLength();
+                const double visible = getTimelineBounds().getWidth() / pixelsPerBeat;
+                scrollBeats = juce::jmax (0.0, target - visible * 0.5);
+                updateScrollBars();
+                resized();
+                repaint();
+            }
+            else if (e.y < overviewHeight + cycleZoneHeight)
             {
                 auto cr = audio.getCycleRange();
                 cycleAtDragStart = cr;
@@ -1695,6 +1872,18 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
         case Drag::scrub:
             audio.getTransport().setPosition (tempo.toTime (te::BeatPosition::fromBeats (snapBeat (beat, ! e.mods.isAltDown()))));
             break;
+
+        case Drag::overview:
+        {
+            const auto range = getOverviewRange();
+            const double target = range.getStart() + (e.x - getTimelineBounds().getX()) / (double) getTimelineBounds().getWidth() * range.getLength();
+            const double visible = getTimelineBounds().getWidth() / pixelsPerBeat;
+            scrollBeats = juce::jmax (0.0, target - visible * 0.5);
+            updateScrollBars();
+            resized();
+            repaint();
+            break;
+        }
 
         case Drag::newCycle:
         {
@@ -1912,7 +2101,7 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
 
 int TrackArea::cycleEdgeAt (juce::Point<int> p) const
 {
-    if (p.y >= cycleZoneHeight)
+    if (p.y < overviewHeight || p.y >= overviewHeight + cycleZoneHeight)
         return 0;
 
     auto cr = audio.getCycleRange();

@@ -31,6 +31,8 @@ namespace valley
         struct Box;
         /** Menú para cambiar el instrumento de la pista seleccionada. */
         void showInstrumentMenu (juce::Component& target);
+        /** Menú «+ Efecto» junto a otro control (el inspector). */
+        void showAddMenuAt (juce::Component& target);
 
     private:
         AudioEngine& audio;

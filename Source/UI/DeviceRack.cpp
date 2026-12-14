@@ -1,5 +1,6 @@
 #include "DeviceRack.h"
 #include "PluginWindow.h"
+#include "Icons.h"
 #include "Engine/Effects/Effects.h"
 
 namespace valley
@@ -253,7 +254,8 @@ struct DeviceRack::Box  : public juce::Component
     {
         external = dynamic_cast<te::ExternalPlugin*> (&p);
         title.setText (effect ? p.getName() : txt ("Instrumento · ") + p.getName(), juce::dontSendNotification);
-        title.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        title.setFont (juce::Font (Fonts::ui (12.0f, true)));
+        title.setColour (juce::Label::textColourId, Colours::text);
         title.setMinimumHorizontalScale (0.6f);
         title.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (title);
@@ -294,7 +296,6 @@ struct DeviceRack::Box  : public juce::Component
         {
             power.setClickingTogglesState (true);
             power.setToggleState (p.isEnabled(), juce::dontSendNotification);
-            power.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
             power.setTooltip (txt ("Encender o apagar el efecto"));
             power.onClick = [this]
             {
@@ -355,44 +356,70 @@ struct DeviceRack::Box  : public juce::Component
 
     void paint (juce::Graphics& g) override
     {
+        // Caja como en la maqueta: cuerpo S2, cabecera S3 de 30 px, borde fino y radio 4
         auto r = getLocalBounds().toFloat();
         g.setColour (Colours::panelLight);
-        g.fillRoundedRectangle (r, 6.0f);
+        g.fillRoundedRectangle (r, 4.0f);
+
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            juce::Path shape;
+            shape.addRoundedRectangle (r, 4.0f);
+            g.reduceClipRegion (shape);
+            g.setColour (Colours::panelHi);
+            g.fillRect (r.withHeight (30.0f));
+            g.setColour (Colours::line);
+            g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
+        }
 
         const bool on = ! effect || plugin->isEnabled();
-        g.setColour (on ? (effect ? Colours::accent : Colours::accentAlt) : Colours::outline);
-        g.fillRoundedRectangle (r.removeFromTop (3.0f), 2.0f);
+        g.setColour (on ? Colours::outline : Colours::line);
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        if (! effect)
+        {
+            g.setColour (Colours::accentAlt);
+            g.fillRect (1.0f, 9.0f, 2.0f, 12.0f);
+        }
 
         if (! on)
         {
-            g.setColour (Colours::background.withAlpha (0.35f));
-            g.fillRoundedRectangle (getLocalBounds().toFloat().withTrimmedTop (26.0f), 6.0f);
+            g.setColour (Colours::background.withAlpha (0.45f));
+            g.fillRoundedRectangle (r.withTrimmedTop (31.0f), 4.0f);
         }
     }
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (8, 4);
-        auto bar = r.removeFromTop (22);
+        auto r = getLocalBounds().reduced (8, 0);
+        auto bar = r.removeFromTop (30).reduced (0, 6);
 
         if (effect)
         {
-            power.setBounds (bar.removeFromLeft (34).reduced (1));
+            power.setBounds (bar.removeFromLeft (18));
             bar.removeFromLeft (6);
-            remove.setBounds (bar.removeFromRight (22).reduced (1));
-            right.setBounds (bar.removeFromRight (22).reduced (1));
-            left.setBounds (bar.removeFromRight (22).reduced (1));
+            remove.setBounds (bar.removeFromRight (18));
+            bar.removeFromRight (2);
+            right.setBounds (bar.removeFromRight (18));
+            bar.removeFromRight (2);
+            left.setBounds (bar.removeFromRight (18));
+            bar.removeFromRight (4);
         }
         else
         {
-            change.setBounds (bar.removeFromRight (62).reduced (1));
+            bar.removeFromLeft (4);
+            change.setBounds (bar.removeFromRight (62));
+            bar.removeFromRight (4);
         }
 
         if (external != nullptr)
-            open.setBounds (bar.removeFromRight (50).reduced (1));
+        {
+            open.setBounds (bar.removeFromRight (48));
+            bar.removeFromRight (4);
+        }
 
         title.setBounds (bar);
-        r.removeFromTop (4);
+        r.removeFromTop (8);
         auto row = r.withHeight (juce::jmin (r.getHeight(), 96));
 
         if (tuner != nullptr)
@@ -431,7 +458,8 @@ struct DeviceRack::Box  : public juce::Component
     bool effect;
     te::ExternalPlugin* external = nullptr;
     juce::Label title, info;
-    juce::TextButton power { "ON" }, left { "<" }, right { ">" }, remove { "X" }, open { "Abrir" }, change { "Cambiar" };
+    Icons::IconButton power { "power", {}, Colours::accent }, left { "left", {} }, right { "right", {} }, remove { "close", {} };
+    juce::TextButton open { "Abrir" }, change { "Cambiar" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
 };
@@ -439,7 +467,7 @@ struct DeviceRack::Box  : public juce::Component
 //==============================================================================
 DeviceRack::DeviceRack (AudioEngine& a)  : audio (a)
 {
-    header.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    header.setFont (juce::Font (Fonts::ui (11.0f, true)));
     header.setColour (juce::Label::textColourId, Colours::textDim);
     addAndMakeVisible (header);
 
@@ -565,6 +593,11 @@ namespace
 
 void DeviceRack::showAddMenu()
 {
+    showAddMenuAt (addButton);
+}
+
+void DeviceRack::showAddMenuAt (juce::Component& target)
+{
     juce::PopupMenu m;
     const auto& types = fx::getEffectTypes();
 
@@ -580,7 +613,7 @@ void DeviceRack::showAddMenu()
     m.addSubMenu (txt ("Plugins externos (VST3)"), externalMenu (externals));
     m.addItem (scanItem, txt ("Buscar plugins..."));
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton), [this, externals] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, externals] (int r)
     {
         if (r <= 0)
             return;
@@ -658,8 +691,11 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     });
 }
 
-void DeviceRack::paint (juce::Graphics&)
+void DeviceRack::paint (juce::Graphics& g)
 {
+    g.fillAll (Colours::panel);
+    g.setColour (Colours::line);
+    g.fillRect (0, 27, getWidth(), 1);
 }
 
 void DeviceRack::layoutBoxes()
@@ -679,8 +715,8 @@ void DeviceRack::layoutBoxes()
 
 void DeviceRack::resized()
 {
-    auto r = getLocalBounds();
-    auto top = r.removeFromTop (24);
+    auto r = getLocalBounds().reduced (10, 0);
+    auto top = r.removeFromTop (28).reduced (0, 3);
     addButton.setBounds (top.removeFromRight (90));
 
     if (master)
@@ -690,7 +726,8 @@ void DeviceRack::resized()
     }
 
     header.setBounds (top);
-    r.removeFromTop (4);
+    r.removeFromTop (8);
+    r.removeFromBottom (8);
     viewport.setBounds (r);
     layoutBoxes();
 }
