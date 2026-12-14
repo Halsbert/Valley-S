@@ -35,7 +35,7 @@ namespace valley
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::Label bpmLabel { {}, "BPM" };
         juce::ComboBox timeSigBox;
-        juce::Label positionLabel, projectLabel;
+        juce::Label positionLabel, projectLabel, midiLed;
         juce::TextButton audioButton { valley::txt ("Audio") };
 
         void showFileMenu();

@@ -117,6 +117,13 @@ namespace valley
         void toggleRecord();
         bool isRecording() const;
         const RecordSettings& getRecordSettings() const    { return recordSettings; }
+        /** Teclados y controladores MIDI (sin el teclado en pantalla). */
+        struct MidiInputInfo { juce::String name; bool enabled = true; };
+        juce::Array<MidiInputInfo> getMidiInputs();
+        void setMidiInputEnabled (const juce::String& name, bool);
+        /** Hace cuánto llegó la última nota de un teclado (ms; enorme si nunca). */
+        juce::uint32 getMsSinceMidiActivity() const;
+
         /** Entradas de audio disponibles (para grabar en pistas de audio). */
         juce::StringArray getAudioInputNames();
         juce::String getChosenAudioInput();
@@ -222,6 +229,9 @@ namespace valley
         void prepareEdit();
         void addInstrumentTo (te::AudioTrack&);
         void finishAudioRecording (te::AudioTrack&);
+        juce::StringArray disabledMidiInputs;
+        struct MidiActivity;
+        std::unique_ptr<MidiActivity> midiActivity;
         juce::File getRecordingsFolder() const;
         void connectMidiInputs();
         void applyRecordSettings();

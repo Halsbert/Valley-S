@@ -10,7 +10,8 @@ namespace valley
         configuración que funcione.
     */
     class AudioSettingsPanel  : public juce::Component,
-                                private juce::ChangeListener
+                                private juce::ChangeListener,
+                                private juce::Timer
     {
     public:
         explicit AudioSettingsPanel (AudioEngine&);
@@ -28,6 +29,13 @@ namespace valley
         juce::TextButton repairButton { valley::txt ("Buscar configuración que funcione") };
         juce::AudioDeviceSelectorComponent selector;
         juce::TextEditor log;
+
+        // Teclados y controladores MIDI: activar cada uno y piloto de actividad
+        juce::Label midiTitle, midiActivityLabel;
+        juce::OwnedArray<juce::ToggleButton> midiToggles;
+        juce::StringArray shownMidiInputs;
+        void refreshMidiList();
+        void timerCallback() override;
 
         void updateStatus();
         void changeListenerCallback (juce::ChangeBroadcaster*) override;

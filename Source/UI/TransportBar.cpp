@@ -89,6 +89,13 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     projectLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (projectLabel);
 
+    midiLed.setText ("MIDI", juce::dontSendNotification);
+    midiLed.setJustificationType (juce::Justification::centred);
+    midiLed.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    midiLed.setTooltip (txt ("Se enciende cuando llegan notas de un teclado MIDI (los teclados se eligen en Audio)"));
+    midiLed.setColour (juce::Label::textColourId, Colours::textDim.withAlpha (0.5f));
+    addAndMakeVisible (midiLed);
+
     refreshFromProject();
     startTimerHz (30);
 }
@@ -233,6 +240,15 @@ void TransportBar::updateStates()
 
 void TransportBar::timerCallback()
 {
+    // Piloto MIDI: se enciende al llegar notas de un teclado
+    {
+        const bool active = audio.getMsSinceMidiActivity() < 200;
+        const auto colour = active ? Colours::play : Colours::textDim.withAlpha (0.5f);
+
+        if (midiLed.findColour (juce::Label::textColourId) != colour)
+            midiLed.setColour (juce::Label::textColourId, colour);
+    }
+
     auto& edit = audio.getEdit();
     auto pos = audio.getTransport().getPosition();
     auto bb = edit.tempoSequence.toBarsAndBeats (pos);
@@ -274,7 +290,9 @@ void TransportBar::resized()
     fileButton.setBounds (r.removeFromLeft (96));
 
     audioButton.setBounds (r.removeFromRight (70));
-    r.removeFromRight (8);
+    r.removeFromRight (4);
+    midiLed.setBounds (r.removeFromRight (44));
+    r.removeFromRight (4);
     projectLabel.setBounds (r.removeFromRight (juce::jmin (170, juce::jmax (0, r.getWidth() - 900))));
 
     // Centro: transporte + posición + grabación + tempo

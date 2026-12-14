@@ -666,6 +666,90 @@ private:
 };
 
 //==============================================================================
+/** Piloto de MIDI: Tracktion avisa (sin prisa, en el hilo de la interfaz) cuando suenan notas. */
+struct AudioEngine::MidiActivity  : public te::PhysicalMidiInputDevice::Listener
+{
+    ~MidiActivity() override
+    {
+        for (auto& w : watched)
+            if (auto d = w.lock())
+                if (auto* p = dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()))
+                    p->removeListener (this);
+    }
+
+    /** Escucha los teclados que aún no escuchaba (los enchufados después incluidos). */
+    void watch (te::DeviceManager& dm)
+    {
+        for (auto& d : dm.getMidiInDevices())
+        {
+            auto* p = dynamic_cast<te::PhysicalMidiInputDevice*> (d.get());
+
+            if (p == nullptr)
+                continue;
+
+            bool known = false;
+
+            for (auto& w : watched)
+                if (w.lock() == d)
+                    known = true;
+
+            if (! known)
+            {
+                p->addListener (this);
+                watched.push_back (d);
+            }
+        }
+
+        watched.erase (std::remove_if (watched.begin(), watched.end(), [] (auto& w) { return w.expired(); }), watched.end());
+    }
+
+    // Llega desde el hilo MIDI: solo se apunta la hora
+    void handleIncomingMidiMessage (const juce::MidiMessage& m) override
+    {
+        if (m.isNoteOnOrOff() || m.isController() || m.isPitchWheel())
+            last.store (juce::Time::getMillisecondCounter());
+    }
+
+    std::vector<std::weak_ptr<te::MidiInputDevice>> watched;
+    std::atomic<juce::uint32> last { 0 };
+};
+
+juce::Array<AudioEngine::MidiInputInfo> AudioEngine::getMidiInputs()
+{
+    juce::Array<MidiInputInfo> list;
+
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+    {
+        if (d == nullptr || d->getDeviceID() == "all_midi_in" || d->getName() == virtualKeyboardName)
+            continue;
+
+        list.add ({ d->getName(), ! disabledMidiInputs.contains (d->getName()) });
+    }
+
+    return list;
+}
+
+void AudioEngine::setMidiInputEnabled (const juce::String& name, bool enabled)
+{
+    if (enabled)
+        disabledMidiInputs.removeString (name);
+    else
+        disabledMidiInputs.addIfNotAlreadyThere (name);
+
+    settingsFile->setValue ("midiDisabled", disabledMidiInputs.joinIntoString ("\n"));
+    settingsFile->saveIfNeeded();
+    connectMidiInputs();
+}
+
+juce::uint32 AudioEngine::getMsSinceMidiActivity() const
+{
+    if (midiActivity == nullptr || midiActivity->last.load() == 0)
+        return 0xffffffff;
+
+    return juce::Time::getMillisecondCounter() - midiActivity->last.load();
+}
+
+//==============================================================================
 /** Detecta cada cambio del proyecto (todo cambio pasa por el UndoManager). */
 struct AudioEngine::UndoWatcher  : public juce::ChangeListener
 {
@@ -691,6 +775,7 @@ AudioEngine::AudioEngine()
 
     // Efectos propios de Valley S.
     fx::registerEffects (engine);
+    midiActivity = std::make_unique<MidiActivity>();
 
     // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
     engine.getGrooveTemplateManager().useParameterizedGrooves (true);
@@ -751,6 +836,8 @@ void AudioEngine::loadSettings()
     recordSettings.countIn  = settingsFile->getBoolValue ("countIn", true);
     recordSettings.quantise = settingsFile->getValue ("recordQuantise", "(none)");
     recordSettings.audioInput = settingsFile->getValue ("recordAudioInput", {});
+    disabledMidiInputs = juce::StringArray::fromLines (settingsFile->getValue ("midiDisabled", {}));
+    disabledMidiInputs.removeEmptyStrings();
     recordSettings.monitorInput = settingsFile->getBoolValue ("recordMonitor", false);
 
     recentFiles.setMaxNumberOfItems (10);
@@ -1476,14 +1563,23 @@ void AudioEngine::connectMidiInputs()
     if (track == nullptr)
         return;
 
-    // Activa las entradas MIDI (teclados físicos y el teclado virtual)
+    if (midiActivity != nullptr)
+        midiActivity->watch (engine.getDeviceManager());
+
+    // Activa las entradas MIDI (teclados físicos y el teclado virtual), salvo las que se han apagado
+    // en Ajustes. Tracktion revisa cada pocos segundos si se ha enchufado alguno nuevo.
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
     {
         if (d == nullptr || d->getDeviceID() == "all_midi_in")
             continue;
 
-        if (! d->isEnabled())
-            d->setEnabled (true);
+        const bool wanted = ! disabledMidiInputs.contains (d->getName());
+
+        if (d->isEnabled() != wanted)
+            d->setEnabled (wanted);
+
+        if (! wanted)
+            continue;
 
         if (d->getMonitorMode() != te::InputDevice::MonitorMode::on)
             d->setMonitorMode (te::InputDevice::MonitorMode::on);
