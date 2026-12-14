@@ -84,6 +84,72 @@ namespace valley
         te::AudioTrack* addAudioTrack();
         static bool isAudioTrack (te::Track&);
 
+        //==============================================================================
+        // Enrutado (Routing.cpp): buses Aux, envíos, salidas, Track Stacks, grupos y bounce
+        enum class TrackKind { instrument, audio, aux, stack };
+        static TrackKind getTrackKind (te::Track&);
+        /** Aux o Track Stack: pistas sin clips que suman lo que les llega. */
+        static bool isBusTrack (te::Track&);
+        static constexpr int maxBuses = 32;
+
+        juce::String getBusName (int bus) const;
+        /** Pista Aux que recibe el bus (null si no hay). */
+        te::AudioTrack* getAuxTrack (int bus) const;
+        te::AudioTrack* getOrCreateAuxTrack (int bus);
+        static int getAuxBus (te::Track&);    // -1 si no es Aux
+        /** Primer bus sin usar (ni Aux ni envíos). */
+        int getFreeBus() const;
+
+        // Envíos (antes o después del fader)
+        static juce::Array<te::AuxSendPlugin*> getSends (te::AudioTrack&);
+        te::AuxSendPlugin* addSend (te::AudioTrack&, int bus);
+        void removeSend (te::AuxSendPlugin&);
+        void setSendBus (te::AuxSendPlugin&, int bus);
+        static bool isSendPreFader (te::AuxSendPlugin&);
+        void setSendPreFader (te::AuxSendPlugin&, bool);
+
+        // Salida de cada pista: al máster (null) o a un Aux / Track Stack
+        static te::AudioTrack* getTrackDestination (te::AudioTrack&);
+        bool setTrackOutput (te::AudioTrack&, te::AudioTrack* destination);
+        void setTrackOutputToBus (te::AudioTrack&, int bus);
+
+        // Track Stacks de suma (carpeta que suma sus pistas, con fader y efectos)
+        te::AudioTrack* createTrackStack (juce::Array<te::AudioTrack*> tracks);
+        te::AudioTrack* getStackOf (te::AudioTrack&) const;
+        juce::Array<te::AudioTrack*> getStackChildren (te::AudioTrack& stack) const;
+        void addToStack (te::AudioTrack&, te::AudioTrack& stack);
+        void removeFromStack (te::AudioTrack&);
+        /** Deshace el Track Stack: sus pistas vuelven al máster y se borra la carpeta. */
+        void dissolveStack (te::AudioTrack& stack);
+        static bool isStackFolded (te::AudioTrack&);
+        void setStackFolded (te::AudioTrack&, bool);
+        /** Pista oculta porque su Track Stack está plegado. */
+        bool isHiddenInFoldedStack (te::AudioTrack&) const;
+
+        // Grupos de mezcla: volumen, mute y solo enlazados
+        static constexpr int maxMixGroups = 8;
+        static int getMixGroup (te::Track&);   // 0 = ninguno
+        void setMixGroup (te::AudioTrack&, int group);
+        void setTrackVolumeDb (te::AudioTrack&, float db);
+        void setTrackMute (te::AudioTrack&, bool);
+        void setTrackSolo (te::AudioTrack&, bool);
+
+        // Entrada de las pistas de audio: la tarjeta (null) o la salida de otra pista o de un bus
+        te::AudioTrack* getTrackInputSource (te::AudioTrack&) const;
+        void setTrackInputSource (te::AudioTrack&, te::AudioTrack* source);
+
+        // Bounce in situ
+        struct BounceOptions
+        {
+            bool newTrack = true;            // false: reemplaza los clips en la misma pista
+            bool includeEffects = true;
+            bool includeVolumePan = false;
+            bool muteOriginal = true;        // con pista nueva: la original queda silenciada
+            double tailSeconds = 2.0;        // cola de reverbs y delays
+        };
+        /** Pasa a audio la pista (o solo esos clips). Devuelve la pista con el resultado. */
+        te::AudioTrack* bounceInPlace (te::AudioTrack&, juce::Array<te::Clip*> clips, const BounceOptions&, juce::String* error = nullptr);
+
         /** Importa un archivo de audio como clip (con warp si es un loop, como Ableton). */
         te::WaveAudioClip* importAudio (const juce::File&, te::AudioTrack&, te::BeatPosition start);
         static bool isAudioFile (const juce::File&);
@@ -262,6 +328,9 @@ namespace valley
         void finishAudioRecording (te::AudioTrack&);
         juce::StringArray disabledMidiInputs;
         te::AudioTrack* addTrackLike (te::AudioTrack& source, const juce::String& name, te::AudioTrack* after);
+        te::AudioTrack* insertBusTrack (const juce::String& kind, const juce::String& name, te::AudioTrack* after);
+        void applyTrackInputs (te::AudioTrack& selected);
+        juce::File getBounceFolder() const;
         void removeTake (te::Clip&, int take);
         struct GestureWatcher;
         std::unique_ptr<GestureWatcher> gestureWatcher;

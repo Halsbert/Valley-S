@@ -1170,8 +1170,8 @@ void AudioEngine::prepareEdit()
 
     for (auto* track : getTracks())
     {
-        if (isAudioTrack (*track))
-            continue;   // las pistas de audio no llevan sinte
+        if (getTrackKind (*track) != TrackKind::instrument)
+            continue;   // las pistas de audio, Aux y Track Stacks no llevan sinte
 
         if (track->getName().isEmpty() || track->getName().startsWith ("Track"))
             track->setName (txt ("Sinte ") + juce::String (n));
@@ -1188,6 +1188,11 @@ void AudioEngine::prepareEdit()
         for (auto* c : t->getClips())
             if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
                 ClipHelpers::prepareAudioClip (*ac);
+
+    // Pistas que graban la salida de otra pista o bus: esa salida se ofrece como entrada
+    for (auto* t : getTracks())
+        if (auto* src = getTrackInputSource (*t))
+            src->getWaveInputDevice().setEnabled (true);
 
     edit->getTransport().ensureContextAllocated();
     applyRecordSettings();
@@ -1372,6 +1377,12 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
     if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr)
         return isPan ? txt ("Pista: panorama") : txt ("Pista: volumen");
 
+    if (auto* send = dynamic_cast<te::AuxSendPlugin*> (p))
+    {
+        auto bus = p->edit.getAuxBusName (send->getBusNumber());
+        return txt ("Envío ") + (bus.isNotEmpty() ? bus : "Bus " + juce::String (send->getBusNumber() + 1));
+    }
+
     static const std::pair<const char*, const char*> names[] = {
         { "filterFreq", "Corte del filtro" }, { "filterResonance", "Resonancia" },
         { "ampAttack", "Ataque" }, { "ampDecay", "Caída" }, { "ampSustain", "Sostén" }, { "ampRelease", "Liberación" },
@@ -1396,7 +1407,13 @@ namespace
         for (int i = plugins.size(); --i >= 0;)
             if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugins[i].get()))
                 if (vp->state.getProperty ("valleyRole").toString().isEmpty())
+                {
+                    // Antes de los envíos pre-fader: así esos envíos llevan los efectos (como en Logic)
+                    while (i > 0 && dynamic_cast<te::AuxSendPlugin*> (plugins[i - 1].get()) != nullptr)
+                        --i;
+
                     return i;
+                }
 
         for (int i = 0; i < plugins.size(); ++i)
             if (dynamic_cast<te::LevelMeterPlugin*> (plugins[i].get()) != nullptr)
@@ -1458,7 +1475,7 @@ te::Plugin* AudioEngine::addExternalEffect (te::PluginList& list, const juce::Pl
 
 te::Plugin* AudioEngine::setInstrument (te::AudioTrack& track, const juce::PluginDescription* d)
 {
-    if (isAudioTrack (track))
+    if (getTrackKind (track) != TrackKind::instrument)
         return nullptr;
 
     edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
@@ -2074,8 +2091,10 @@ void AudioEngine::connectMidiInputs()
     }
 
     bool changed = false;
-    const bool audioTrack = isAudioTrack (*track);
+    const bool audioTrack = getTrackKind (*track) == TrackKind::audio;
+    const bool takesMidi = getTrackKind (*track) == TrackKind::instrument;
     const auto chosenInput = getChosenAudioInput();
+    auto* inputSource = audioTrack ? getTrackInputSource (*track) : nullptr;   // grabar desde otra pista o bus
 
     // Entradas de audio: solo la elegida, y solo hacia una pista de audio seleccionada
     for (auto* d : engine.getDeviceManager().getWaveInputDevices())
@@ -2095,11 +2114,28 @@ void AudioEngine::connectMidiInputs()
     for (auto* instance : edit->getAllInputDevices())
     {
         auto& dev = instance->getInputDevice();
+        const bool isTrackDevice = dev.getDeviceType() == te::InputDevice::trackWaveDevice;
 
-        if (dev.getDeviceType() != te::InputDevice::waveDevice)
+        if (dev.getDeviceType() != te::InputDevice::waveDevice && ! isTrackDevice)
             continue;
 
-        const bool wanted = audioTrack && dev.getName() == chosenInput;
+        if (isTrackDevice)
+        {
+            // La salida de otra pista: se graba, pero no se escucha dos veces
+            if (dev.getMonitorMode() != te::InputDevice::MonitorMode::off)
+                dev.setMonitorMode (te::InputDevice::MonitorMode::off);
+
+            if (auto* wd = dynamic_cast<te::WaveInputDevice*> (&dev))
+            {
+                const auto mode = te::WaveInputDevice::getMergeModes()[recordSettings.mode == RecordMode::replace ? 1 : 0];
+
+                if (wd->getMergeMode() != mode)
+                    wd->setMergeMode (mode);
+            }
+        }
+
+        const bool wanted = audioTrack && (inputSource != nullptr ? &dev == &inputSource->getWaveInputDevice()
+                                                                  : (! isTrackDevice && dev.getName() == chosenInput));
         auto targets = instance->getTargets();
 
         if (wanted)
@@ -2131,7 +2167,7 @@ void AudioEngine::connectMidiInputs()
         if (! isMidiInstance (*instance))
             continue;
 
-        if (audioTrack)
+        if (! takesMidi)
         {
             auto targets = instance->getTargets();
 
@@ -2234,6 +2270,16 @@ void AudioEngine::toggleRecord()
 
         if (d->getFilenameMask() != mask)
             d->setFilenameMask (mask);
+    }
+
+    // También las salidas de pistas que se graban desde otra pista o bus
+    for (auto* track : getTracks())
+    {
+        auto& d = track->getWaveInputDevice();
+        const auto mask = folder.getChildFile ("%track%_Toma_%take%").getFullPathName();
+
+        if (d.isEnabled() && d.getFilenameMask() != mask)
+            d.setFilenameMask (mask);
     }
 
     t.record (false);

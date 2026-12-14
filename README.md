@@ -130,6 +130,20 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
   pueden automatizar (último parámetro tocado, como el resto).
 - Efectos: **Utility**, **Auto Filter**, **Chorus-Ensemble**, **Phaser-Flanger**, **Auto Pan**, **Overdrive**,
   **Redux**, **Gate**, **Limiter** y **Tuner** (afinador).
+- **Enrutado como en Logic** (clic derecho en la cabecera de una pista, o en el Mezclador):
+  - **Envíos** a buses: en el Mezclador, **+ Envío** elige el bus; al usar un bus aparece su pista **Aux**
+    (con su fader y sus efectos). Arrastra el envío para el nivel, clic para cambiar de bus, pasarlo
+    **antes del fader (pre)** o quitarlo; doble clic, 0 dB. No deja crear bucles.
+  - **Salida** de cada pista: al máster o a un bus (p. ej. toda la batería a un Aux para comprimirla junta).
+  - **Track Stack de suma**: Ctrl + clic en varias cabeceras → **Crear Track Stack**. Es una carpeta que
+    suma sus pistas, con su fader y sus efectos; el triángulo la pliega. También: Meter en / Sacar del
+    Track Stack y Deshacer el Track Stack.
+  - **Grupos de mezcla** (1–8): el volumen (conservando las diferencias), el mute y el solo se mueven juntos.
+  - **Entrada para grabar** (pistas de audio): la tarjeta, un **bus** o la **salida de otra pista**
+    (para grabar un sinte con efectos, un resampleo...).
+  - **Bounce in situ…**: pasa a audio la pista (o los clips seleccionados) con o sin sus efectos y su
+    volumen/panorama, con cola para reverbs, a una **pista nueva** (la original queda silenciada) o
+    **reemplazando**.
 - **Plugins externos (VST3)**: **Archivo → Plugins externos (VST3)…** (o **+ Efecto → Buscar plugins…**) abre
   la lista; **Options… → Scan for new or updated VST3 plug-ins** los busca. La búsqueda va en **otro proceso**:
   si un plugin se cuelga, se aparta y Valley S. sigue. Luego aparecen en **+ Efecto → Plugins externos** (por
@@ -230,6 +244,7 @@ Source/
 - [x] Vista de clip: envolventes desligadas (con su propio loop) y groove en clips de audio
 - [x] Mezclador con máster, efectos nativos (tanda media), grabación de audio con tomas, ciclo de cualquier longitud
 - [x] Teclados MIDI (activar cada uno, piloto, al enchufar), plugins VST3 externos y comping tipo Logic
+- [x] Envíos y buses Aux, salidas, Track Stacks, grupos de mezcla, grabar desde un bus y bounce in situ
 - [ ] Efectos en alto: EQ Eight, compresor, Glue Compressor, delay, Saturator, transientes; en máximo: reverb y transientes por frecuencias
 - [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)
 - [ ] Más adelante: afinación de audio nota a nota al estilo **Flex Pitch** de Logic (corregir, mover notas, expresión)

@@ -191,6 +191,14 @@ namespace valley
         void paintWaveform (juce::Graphics&, te::WaveAudioClip&, juce::Rectangle<int>, juce::Colour);
         void importFilesAt (const juce::Array<juce::File>&, int trackIndex, double beat);
         std::map<juce::String, std::unique_ptr<te::SmartThumbnail>> thumbnails;   // por archivo
+
+        // Enrutado (TrackAreaRouting.cpp)
+        juce::Array<te::EditItemID> selectedTrackIDs;   // varias pistas (Ctrl/Mayús + clic en la cabecera)
+        void repaintHeaders();
+        void addRoutingMenuItems (juce::PopupMenu&, te::AudioTrack&);
+        void handleRoutingMenu (int result, te::EditItemID trackID);
+        void paintBusRow (juce::Graphics&, te::AudioTrack&, int trackIndex);
+        void showBounceDialog (te::AudioTrack&);
         te::SmartThumbnail* getFileThumbnail (const juce::File&);
         te::Edit* thumbnailsEdit = nullptr;
         te::SmartThumbnail* getThumbnail (te::WaveAudioClip&);

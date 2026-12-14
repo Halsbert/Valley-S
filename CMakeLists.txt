@@ -52,6 +52,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Stretch/Texture.cpp
     Source/Engine/Effects/Effects.cpp
     Source/Engine/Comping.cpp
+    Source/Engine/Routing.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
@@ -64,7 +65,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/DeviceRack.cpp
     Source/UI/MixerView.cpp
     Source/UI/PluginWindow.cpp
-    Source/UI/TrackAreaComp.cpp)
+    Source/UI/TrackAreaComp.cpp
+    Source/UI/TrackAreaRouting.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 

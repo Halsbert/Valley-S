@@ -86,6 +86,153 @@ namespace
 }
 
 //==============================================================================
+namespace
+{
+    /** Menú de buses (los que se usan y uno nuevo). Devuelve el bus o -1. */
+    void showBusMenu (AudioEngine& audio, juce::Component& target, te::AudioTrack* exclude, std::function<void (int)> done)
+    {
+        juce::PopupMenu m;
+
+        for (int b = 0; b < AudioEngine::maxBuses; ++b)
+        {
+            bool used = audio.getAuxTrack (b) != nullptr;
+
+            for (auto* t : audio.getTracks())
+                for (auto* s : AudioEngine::getSends (*t))
+                    used = used || s->getBusNumber() == b;
+
+            if (used && audio.getAuxTrack (b) != exclude)
+                m.addItem (b + 1, audio.getBusName (b));
+        }
+
+        m.addItem (1000, txt ("Bus nuevo"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [&audio, done] (int r)
+        {
+            if (r == 1000)   done (audio.getFreeBus());
+            else if (r > 0)  done (r - 1);
+        });
+    }
+
+    /** Un envío: nombre del bus y su nivel. Arrastrar: nivel; clic: menú; doble clic: 0 dB. */
+    struct SendSlot  : public juce::Component,
+                       public juce::SettableTooltipClient
+    {
+        SendSlot (AudioEngine& a, te::AudioTrack& t, te::AuxSendPlugin* s)  : audio (a), track (t), send (s), keepAlive (s)
+        {
+            setTooltip (s != nullptr ? txt ("Envío: arrastra para el nivel, clic para opciones, doble clic: 0 dB")
+                                     : txt ("Añadir un envío a un bus (Aux)"));
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
+            g.setColour (Colours::background);
+            g.fillRoundedRectangle (r, 3.0f);
+
+            if (send == nullptr)
+            {
+                g.setColour (Colours::textDim);
+                g.setFont (juce::FontOptions (10.5f));
+                g.drawText (txt ("+ Envío"), r, juce::Justification::centred);
+                return;
+            }
+
+            const float db = send->getGainDb();
+            const float prop = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
+            const bool pre = AudioEngine::isSendPreFader (*send);
+            g.setColour ((pre ? Colours::accent : Colours::accentAlt).withAlpha (0.45f));
+            g.fillRoundedRectangle (r.withWidth (r.getWidth() * prop), 3.0f);
+            g.setColour (Colours::text);
+            g.setFont (juce::FontOptions (10.5f));
+            g.drawText ((pre ? "pre " : "") + audio.getBusName (send->getBusNumber()), r.reduced (3.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1), r.reduced (3.0f, 0.0f), juce::Justification::centredRight, false);
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            startDb = send != nullptr ? send->getGainDb() : 0.0f;
+            dragged = false;
+
+            if (send != nullptr && ! e.mods.isPopupMenu())
+            {
+                send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+                audio.beginParameterGesture (*send->gain);
+            }
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (send == nullptr || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 3)
+                return;
+
+            dragged = true;
+            send->setGainDb (juce::jlimit (-60.0f, 6.0f, startDb + e.getDistanceFromDragStartX() * 0.25f));
+            repaint();
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (send != nullptr && ! e.mods.isPopupMenu())
+                audio.endParameterGesture (*send->gain);
+
+            if (dragged)
+                return;
+
+            if (send == nullptr)
+            {
+                showBusMenu (audio, *this, &track, [this] (int bus)
+                {
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Añadir envío"));
+                    audio.addSend (track, bus);
+                });
+                return;
+            }
+
+            juce::PopupMenu m, buses;
+
+            for (int b = 0; b < AudioEngine::maxBuses; ++b)
+                if (audio.getAuxTrack (b) != nullptr && audio.getAuxTrack (b) != &track)
+                    buses.addItem (100 + b, audio.getBusName (b), true, b == send->getBusNumber());
+
+            m.addSubMenu (txt ("Bus"), buses);
+            m.addItem (1, txt ("Antes del fader (pre)"), true, AudioEngine::isSendPreFader (*send));
+            m.addItem (2, txt ("Nivel a 0 dB"));
+            m.addSeparator();
+            m.addItem (3, txt ("Quitar envío"));
+            te::Plugin::Ptr keep (send);
+
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this), [this, keep] (int r)
+            {
+                auto* s = dynamic_cast<te::AuxSendPlugin*> (keep.get());
+                auto& um = keep->edit.getUndoManager();
+
+                if (r >= 100)    { um.beginNewTransaction (txt ("Bus del envío")); audio.setSendBus (*s, r - 100); }
+                if (r == 1)      { um.beginNewTransaction (txt ("Envío pre/post")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
+                if (r == 2)      { um.beginNewTransaction (txt ("Nivel del envío")); s->setGainDb (0.0f); }
+                if (r == 3)      { um.beginNewTransaction (txt ("Quitar envío")); audio.removeSend (*s); }
+            });
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent&) override
+        {
+            if (send != nullptr)
+            {
+                send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+                send->setGainDb (0.0f);
+                repaint();
+            }
+        }
+
+        AudioEngine& audio;
+        te::AudioTrack& track;
+        te::AuxSendPlugin* send;
+        te::Plugin::Ptr keepAlive;   // por si se quita antes de que se rehaga el mezclador
+        float startDb = 0.0f;
+        bool dragged = false;
+    };
+}
+
+//==============================================================================
 struct MixerView::Strip  : public juce::Component
 {
     Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t)
@@ -134,7 +281,11 @@ struct MixerView::Strip  : public juce::Component
             fader.onDragEnd   = [this] { audio.endParameterGesture (*getVolume()->volParam); };
             fader.onValueChange = [this]
             {
-                getVolume()->volParam->setParameter (te::decibelsToVolumeFaderPosition ((float) fader.getValue()), juce::sendNotification);
+                if (track != nullptr)
+                    audio.setTrackVolumeDb (*track, (float) fader.getValue());   // y las de su grupo de mezcla
+                else
+                    getVolume()->volParam->setParameter (te::decibelsToVolumeFaderPosition ((float) fader.getValue()), juce::sendNotification);
+
                 updateDbLabel();
             };
 
@@ -174,8 +325,50 @@ struct MixerView::Strip  : public juce::Component
             solo.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
             mute.setTooltip (txt ("Silenciar pista"));
             solo.setTooltip (txt ("Solo"));
-            mute.onClick = [this] { track->setMute (mute.getToggleState()); };
-            solo.onClick = [this] { track->setSolo (solo.getToggleState()); };
+            mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
+            solo.onClick = [this] { audio.setTrackSolo (*track, solo.getToggleState()); };
+
+            // Entrada (pistas de audio) y salida
+            for (auto* b : { &inButton, &outButton })
+            {
+                b->setWantsKeyboardFocus (false);
+                addAndMakeVisible (b);
+            }
+
+            inButton.setVisible (AudioEngine::getTrackKind (*track) == AudioEngine::TrackKind::audio);
+            inButton.setTooltip (txt ("Entrada para grabar: la tarjeta, un bus u otra pista"));
+            outButton.setTooltip (txt ("Salida: el máster o un bus (Aux)"));
+            inButton.onClick = [this] { showInputMenu(); };
+            outButton.onClick = [this]
+            {
+                juce::PopupMenu m;
+                m.addItem (1, txt ("Máster"), true, AudioEngine::getTrackDestination (*track) == nullptr);
+                m.addItem (2, txt ("Un bus…"));
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (outButton), [this] (int r)
+                {
+                    if (r == 1)
+                    {
+                        track->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+                        audio.removeFromStack (*track);
+                        audio.setTrackOutputToBus (*track, -1);
+                    }
+
+                    if (r == 2)
+                        showBusMenu (audio, outButton, track, [this] (int bus)
+                        {
+                            track->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+                            audio.setTrackOutputToBus (*track, bus);
+                        });
+                });
+            };
+
+            // Envíos (hasta 4 a la vista)
+            for (auto* s : AudioEngine::getSends (*track))
+                if (sends.size() < 4)
+                    addAndMakeVisible (sends.add (new SendSlot (audio, *track, s)));
+
+            if (sends.size() < 4)
+                addAndMakeVisible (sends.add (new SendSlot (audio, *track, nullptr)));
 
             if (auto* lm = track->getLevelMeterPlugin())
             {
@@ -191,6 +384,29 @@ struct MixerView::Strip  : public juce::Component
     {
         if (measurer != nullptr)
             measurer->removeClient (client);
+    }
+
+    void showInputMenu()
+    {
+        juce::PopupMenu m;
+        auto* src = audio.getTrackInputSource (*track);
+        m.addItem (1, txt ("Tarjeta de audio"), true, src == nullptr);
+        auto tracks = audio.getTracks();
+
+        for (int i = 0; i < tracks.size(); ++i)
+            if (tracks[i] != track)
+                m.addItem (100 + i, AudioEngine::getTrackKind (*tracks[i]) == AudioEngine::TrackKind::aux
+                                      ? audio.getBusName (AudioEngine::getAuxBus (*tracks[i])) + " (" + tracks[i]->getName() + ")"
+                                      : txt ("Salida de «") + tracks[i]->getName() + txt ("»"),
+                           true, src == tracks[i]);
+
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (inButton), [this, tracks] (int r)
+        {
+            if (r == 1)
+                audio.setTrackInputSource (*track, nullptr);
+            else if (r >= 100 && juce::isPositiveAndBelow (r - 100, tracks.size()))
+                audio.setTrackInputSource (*track, tracks[r - 100]);
+        });
     }
 
     te::VolumeAndPanPlugin* getVolume()
@@ -229,6 +445,21 @@ struct MixerView::Strip  : public juce::Component
 
             if (name.getText() != track->getName())
                 name.setText (track->getName(), juce::dontSendNotification);
+
+            auto* src = audio.getTrackInputSource (*track);
+            auto inText = src == nullptr ? txt ("In: tarjeta")
+                        : AudioEngine::getTrackKind (*src) == AudioEngine::TrackKind::aux ? "In: " + audio.getBusName (AudioEngine::getAuxBus (*src))
+                                                                                       : "In: " + src->getName();
+            auto* dest = AudioEngine::getTrackDestination (*track);
+            auto outText = dest == nullptr ? txt ("Out: máster")
+                         : AudioEngine::getTrackKind (*dest) == AudioEngine::TrackKind::aux ? "Out: " + audio.getBusName (AudioEngine::getAuxBus (*dest))
+                                                                                         : "Out: " + dest->getName();
+
+            if (inButton.getButtonText() != inText)    inButton.setButtonText (inText);
+            if (outButton.getButtonText() != outText)  outButton.setButtonText (outText);
+
+            for (auto* sl : sends)
+                sl->repaint();
         }
 
         // Efectos de la columna: el primero y cuántos más hay
@@ -271,6 +502,23 @@ struct MixerView::Strip  : public juce::Component
         g.fillRoundedRectangle (r, 5.0f);
         g.setColour (colour);
         g.fillRoundedRectangle (r.removeFromTop (4.0f), 2.0f);
+
+        // Grupo de mezcla y tipo (Aux / Track Stack)
+        if (track != nullptr)
+        {
+            juce::String tag;
+
+            if (AudioEngine::getTrackKind (*track) == AudioEngine::TrackKind::aux)    tag = "AUX";
+            if (AudioEngine::getTrackKind (*track) == AudioEngine::TrackKind::stack)  tag = "STACK";
+            if (const int grp = AudioEngine::getMixGroup (*track); grp > 0)           tag << (tag.isEmpty() ? "" : " ") << "G" << grp;
+
+            if (tag.isNotEmpty())
+            {
+                g.setColour (Colours::accent);
+                g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+                g.drawText (tag, getLocalBounds().reduced (6, 0).withY (6).withHeight (10), juce::Justification::centredRight);
+            }
+        }
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -282,11 +530,24 @@ struct MixerView::Strip  : public juce::Component
     void resized() override
     {
         auto r = getLocalBounds().reduced (6, 6);
+        r.removeFromTop (6);
+        name.setBounds (r.removeFromTop (18));
+
+        if (track != nullptr)
+        {
+            inButton.setBounds (inButton.isVisible() ? r.removeFromTop (17) : juce::Rectangle<int>());
+            outButton.setBounds (r.removeFromTop (17));
+            r.removeFromTop (2);
+
+            for (auto* sl : sends)
+                sl->setBounds (r.removeFromTop (16));
+
+            r.removeFromTop (2);
+        }
+
+        effectsButton.setBounds (r.removeFromTop (20));
         r.removeFromTop (2);
-        name.setBounds (r.removeFromTop (20));
-        effectsButton.setBounds (r.removeFromTop (22));
-        r.removeFromTop (4);
-        pan.setBounds (r.removeFromTop (36).withSizeKeepingCentre (36, 36));
+        pan.setBounds (r.removeFromTop (30).withSizeKeepingCentre (30, 30));
 
         if (track != nullptr)
         {
@@ -308,7 +569,8 @@ struct MixerView::Strip  : public juce::Component
     te::AudioTrack* track;
     juce::Colour colour;
     juce::Label name, dbLabel;
-    juce::TextButton effectsButton, mute { "M" }, solo { "S" };
+    juce::TextButton effectsButton, mute { "M" }, solo { "S" }, inButton, outButton;
+    juce::OwnedArray<SendSlot> sends;
     ValleySlider pan, fader;
     Meter meter;
     te::LevelMeasurer* measurer = nullptr;
@@ -382,6 +644,27 @@ void MixerView::timerCallback()
 
     static int frame = 0;
     const bool syncNow = (++frame % 4) == 0;
+
+    // Si cambian las pistas o sus envíos, se rehace el mezclador
+    if (syncNow)
+    {
+        juce::String sig;
+
+        for (auto* t : audio.getTracks())
+        {
+            sig << t->itemID.toString() << ":" << AudioEngine::getSends (*t).size() << ";";
+
+            for (auto* sn : AudioEngine::getSends (*t))
+                sig << juce::String::toHexString ((juce::pointer_sized_int) sn) << ",";
+        }
+
+        if (sig != routingSignature)
+        {
+            routingSignature = sig;
+            rebuild();
+            return;
+        }
+    }
 
     for (auto* s : strips)
     {

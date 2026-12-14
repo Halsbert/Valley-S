@@ -35,6 +35,7 @@ namespace valley
         juce::Component content;
         juce::OwnedArray<Strip> strips;
         std::unique_ptr<Strip> masterStrip;
+        juce::String routingSignature;
 
         void timerCallback() override;
 

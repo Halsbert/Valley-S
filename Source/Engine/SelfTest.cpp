@@ -1859,6 +1859,388 @@ namespace
                     }
 
                     inCompTests = false;
+                    startRoutingTests();
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        //==============================================================================
+        // Enrutado: envíos, buses Aux, salidas, Track Stacks, grupos, bounce y grabar desde un bus
+        bool inRoutingTests = false;
+        int routingStep = 0, routingWait = 0;
+        double routingRef = 0.0, routingBus = 0.0;
+        juce::File routingProject;
+
+        juce::File makeRoutingTone()
+        {
+            auto f = folder.getChildFile ("tono_enrutado.wav");
+            f.deleteFile();
+            const double sr = 44100.0;
+            juce::AudioBuffer<float> buf (2, (int) (sr * 2.0));
+
+            for (int k = 0; k < buf.getNumSamples(); ++k)
+            {
+                const auto v = (float) (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * k / sr));
+                buf.setSample (0, k, v);
+                buf.setSample (1, k, v);
+            }
+
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+            }
+
+            return f;
+        }
+
+        /** Nivel (RMS) de un archivo entre dos tiempos. */
+        static double fileRms (const juce::File& f, double from, double to)
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+
+            if (r == nullptr)
+                return -1.0;
+
+            const auto a = (juce::int64) (from * r->sampleRate), b = juce::jmin (r->lengthInSamples, (juce::int64) (to * r->sampleRate));
+
+            if (b <= a)
+                return 0.0;
+
+            juce::AudioBuffer<float> buf (2, (int) (b - a));
+            r->read (&buf, 0, buf.getNumSamples(), a, true, true);
+            return buf.getRMSLevel (0, 0, buf.getNumSamples());
+        }
+
+        double exportRms (int index)
+        {
+            return exportDone && exportError.isEmpty() ? fileRms (folder.getChildFile ("plugin" + juce::String (index) + ".wav"), 0.4, 1.6) : -1.0;
+        }
+
+        te::AudioTrack* routingTrack (const juce::String& name)
+        {
+            for (auto* t : audio->getTracks())
+                if (t->getName() == name)
+                    return t;
+
+            return nullptr;
+        }
+
+        static void setFaderDb (te::AudioTrack& t, float db)
+        {
+            if (auto* vp = t.getVolumePlugin())
+                vp->setVolumeDb (db);
+        }
+
+        te::AudioTrack* addToneTrack (const juce::String& name, const juce::File& tone)
+        {
+            auto* t = audio->addAudioTrack();
+
+            if (t == nullptr)
+                return nullptr;
+
+            t->setName (name);
+
+            if (auto* c = audio->importAudio (tone, *t, te::BeatPosition()))
+                c->setAutoTempo (false);
+
+            return t;
+        }
+
+        void startRoutingTests()
+        {
+            inCompTests = false;
+            audio->newProject();
+            audio->setBpm (120.0);
+            auto tone = makeRoutingTone();
+            auto* a = addToneTrack ("A", tone);
+
+            for (auto* t : audio->getTracks())
+                if (t != a)
+                    audio->deleteTrack (t);
+
+            check (a != nullptr && audio->getTracks().size() == 1, "enrutado: pista de prueba");
+
+            if (a == nullptr)
+            {
+                startRecordTests();
+                return;
+            }
+
+            inRoutingTests = true;
+            routingStep = 0;
+            startPluginExport (20);
+        }
+
+        void routingTick()
+        {
+            auto* a = routingTrack ("A");
+
+            if (a == nullptr && routingStep < 8)
+            {
+                check (false, "enrutado: la pista sigue ahí");
+                inRoutingTests = false;
+                startRecordTests();
+                return;
+            }
+
+            auto ratio = [this] (int index) { return exportRms (index) / juce::jmax (1.0e-9, routingRef); };
+
+            switch (routingStep++)
+            {
+                case 0:
+                {
+                    routingRef = exportRms (20);
+                    check (routingRef > 0.05, juce::String::formatted ("enrutado: referencia (nivel %.3f)", routingRef));
+
+                    // Envío post-fader con el fader de la pista al mínimo: no debe sonar nada
+                    setFaderDb (*a, -100.0f);
+                    auto* send = audio->addSend (*a, 0);
+                    auto* aux = audio->getAuxTrack (0);
+                    check (send != nullptr && aux != nullptr && AudioEngine::getTrackKind (*aux) == AudioEngine::TrackKind::aux
+                             && AudioEngine::getAuxBus (*aux) == 0 && ! AudioEngine::isSendPreFader (*send),
+                           "envíos: crear un envío crea su pista Aux");
+                    check (audio->addSend (*aux, 0) == nullptr, "envíos: un Aux no puede mandarse a sí mismo (sin bucles)");
+                    startPluginExport (21);
+                    break;
+                }
+
+                case 1:
+                {
+                    check (ratio (21) < 0.02, juce::String::formatted ("envíos: post-fader sigue al fader de la pista (%.3f)", ratio (21)));
+
+                    if (auto sends = AudioEngine::getSends (*a); ! sends.isEmpty())
+                        audio->setSendPreFader (*sends[0], true);
+
+                    startPluginExport (22);
+                    break;
+                }
+
+                case 2:
+                {
+                    check (std::abs (ratio (22) - 1.0) < 0.05,
+                           juce::String::formatted ("envíos: pre-fader suena aunque el fader esté al mínimo (%.3f, esperado 1)", ratio (22)));
+
+                    // Un efecto en el Aux afecta a lo que llega por el envío
+                    if (auto* aux = audio->getAuxTrack (0))
+                        if (auto* fx = audio->addEffect (aux->pluginList, "valleyUtility"))
+                            if (auto* g = findParam (*fx, "gain"))
+                                g->setParameter (-6.0206f, juce::sendNotificationSync);
+
+                    startPluginExport (23);
+                    break;
+                }
+
+                case 3:
+                {
+                    check (std::abs (ratio (23) - 0.5) < 0.03, juce::String::formatted ("buses: los efectos del Aux suenan (%.3f, esperado 0,5)", ratio (23)));
+
+                    for (auto* sn : AudioEngine::getSends (*a))
+                        audio->removeSend (*sn);
+
+                    setFaderDb (*a, 0.0f);
+                    audio->setTrackOutputToBus (*a, 1);
+                    check (AudioEngine::getTrackDestination (*a) == audio->getAuxTrack (1) && audio->getAuxTrack (1) != nullptr,
+                           "buses: salida de la pista a un bus");
+                    startPluginExport (24);
+                    break;
+                }
+
+                case 4:
+                {
+                    routingBus = ratio (24);
+                    check (routingBus > 0.6, juce::String::formatted ("buses: la pista suena por el bus (%.3f)", routingBus));
+                    setFaderDb (*audio->getAuxTrack (1), -6.0206f);
+                    startPluginExport (25);
+                    break;
+                }
+
+                case 5:
+                {
+                    check (std::abs (ratio (25) / routingBus - 0.5) < 0.03,
+                           juce::String::formatted ("buses: el fader del Aux manda (%.3f, esperado 0,5)", ratio (25) / routingBus));
+
+                    // Track Stack de suma con la pista
+                    audio->setTrackOutputToBus (*a, -1);
+                    auto* stack = audio->createTrackStack ({ a });
+                    check (stack != nullptr && audio->getStackOf (*a) == stack && audio->getStackChildren (*stack).size() == 1
+                             && audio->getTracks().indexOf (stack) == audio->getTracks().indexOf (a) - 1,
+                           "Track Stack: se crea encima de sus pistas");
+
+                    if (stack != nullptr)
+                    {
+                        setFaderDb (*stack, -6.0206f);
+                        audio->setStackFolded (*stack, true);
+                        check (audio->isHiddenInFoldedStack (*a), "Track Stack: plegar oculta sus pistas");
+                        audio->setStackFolded (*stack, false);
+                    }
+
+                    startPluginExport (26);
+                    break;
+                }
+
+                case 6:
+                {
+                    check (std::abs (ratio (26) / routingBus - 0.5) < 0.03,
+                           juce::String::formatted ("Track Stack: suma sus pistas y su fader manda (%.3f, esperado 0,5)", ratio (26) / routingBus));
+
+                    // Guardar y abrir: envío pre a -3 dB, stack, grupo y entrada de grabación
+                    if (auto* sn = audio->addSend (*a, 0))
+                    {
+                        audio->setSendPreFader (*sn, true);
+                        sn->setGainDb (-3.0f);
+                    }
+
+                    audio->setMixGroup (*a, 2);
+                    auto* r = addToneTrack ("R", folder.getChildFile ("tono_enrutado.wav"));
+
+                    if (r != nullptr)
+                        audio->setTrackInputSource (*r, audio->getAuxTrack (1));
+
+                    exporter.reset();
+                    routingProject = folder.getChildFile ("enrutado.valleys");
+                    te::EditFileOperations (audio->getEdit()).writeToFile (routingProject, false);
+                    check (audio->openProject (routingProject), "enrutado: abrir el proyecto guardado");
+
+                    a = routingTrack ("A");
+                    auto* stack = a != nullptr ? audio->getStackOf (*a) : nullptr;
+                    auto sends = a != nullptr ? AudioEngine::getSends (*a) : juce::Array<te::AuxSendPlugin*>();
+                    auto* r2 = routingTrack ("R");
+                    check (a != nullptr && stack != nullptr && sends.size() == 1 && sends[0]->getBusNumber() == 0
+                             && AudioEngine::isSendPreFader (*sends[0]) && std::abs (sends[0]->getGainDb() + 3.0f) < 0.05f
+                             && audio->getAuxTrack (0) != nullptr && audio->getAuxTrack (1) != nullptr
+                             && AudioEngine::getMixGroup (*a) == 2
+                             && r2 != nullptr && audio->getTrackInputSource (*r2) == audio->getAuxTrack (1),
+                           "enrutado: envíos, buses, stack, grupo y entrada se guardan con el proyecto");
+
+                    if (stack != nullptr)
+                    {
+                        audio->dissolveStack (*stack);
+                        a = routingTrack ("A");
+                        check (a != nullptr && AudioEngine::getTrackDestination (*a) == nullptr && routingTrack ("Stack 1") == nullptr,
+                               "Track Stack: deshacerlo devuelve sus pistas al máster");
+                    }
+
+                    // Grupo de mezcla: volumen, mute y solo enlazados
+                    if (a != nullptr && r2 != nullptr)
+                    {
+                        audio->setMixGroup (*r2, 2);
+                        setFaderDb (*r2, -2.0f);
+                        audio->setTrackVolumeDb (*a, -6.0f);
+                        audio->setTrackMute (*a, true);
+                        check (std::abs (r2->getVolumePlugin()->getVolumeDb() + 8.0f) < 0.05f && r2->isMuted (false),
+                               juce::String::formatted ("grupos: el volumen y el mute se mueven juntos (%.2f dB)", r2->getVolumePlugin()->getVolumeDb()));
+                        audio->setTrackMute (*a, false);
+                        audio->setMixGroup (*r2, 0);
+                        audio->setTrackVolumeDb (*a, -3.0f);
+                        check (std::abs (r2->getVolumePlugin()->getVolumeDb() + 8.0f) < 0.05f, "grupos: fuera del grupo ya no se mueve");
+                        r2->setMute (true);
+                    }
+
+                    // Bounce in situ: efecto (-6 dB) incluido, fader (-3 dB) no
+                    if (a != nullptr)
+                    {
+                        for (auto* sn : AudioEngine::getSends (*a))
+                            audio->removeSend (*sn);
+
+                        if (auto* fx = audio->addEffect (a->pluginList, "valleyUtility"))
+                            if (auto* g = findParam (*fx, "gain"))
+                                g->setParameter (-6.0206f, juce::sendNotificationSync);
+
+                        AudioEngine::BounceOptions o;
+                        o.tailSeconds = 0.0;
+                        juce::String err;
+                        auto* nt = audio->bounceInPlace (*a, {}, o, &err);
+                        check (nt != nullptr && a->isMuted (false) && nt->getClips().size() == 1
+                                 && AudioEngine::getTrackKind (*nt) == AudioEngine::TrackKind::audio,
+                               "bounce in situ: pista nueva y la original silenciada  " + err);
+                    }
+
+                    startPluginExport (27);
+                    break;
+                }
+
+                case 7:
+                {
+                    check (std::abs (ratio (27) - 0.5) < 0.03,
+                           juce::String::formatted ("bounce in situ: suena igual que la pista con su efecto (%.3f, esperado 0,5)", ratio (27)));
+
+                    // Reemplazar una pista de instrumento entera
+                    auto* s = audio->addInstrumentTrack();
+
+                    if (s != nullptr)
+                    {
+                        s->setName ("S");
+
+                        if (auto clip = s->insertMIDIClip ("notas", audio->getEdit().tempoSequence.toTime (
+                                                               te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+                            for (int b = 0; b < 4; ++b)
+                                clip->getSequence().addNote (60, te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (0.5), 110, 0, nullptr);
+
+                        const int count = audio->getTracks().size();
+                        const int index = audio->getTracks().indexOf (s);
+                        AudioEngine::BounceOptions o;
+                        o.newTrack = false;
+                        o.includeVolumePan = true;
+                        juce::String err;
+                        auto* nt = audio->bounceInPlace (*s, {}, o, &err);
+                        double level = -1.0;
+
+                        if (nt != nullptr && nt->getClips().size() == 1)
+                            if (auto* wc = dynamic_cast<te::WaveAudioClip*> (nt->getClips()[0]))
+                                level = fileRms (wc->getAudioFile().getFile(), 0.0, 2.0);
+
+                        check (nt != nullptr && audio->getTracks().size() == count && audio->getTracks().indexOf (nt) == index
+                                 && routingTrack ("S") == nt && AudioEngine::getTrackKind (*nt) == AudioEngine::TrackKind::audio && level > 0.01,
+                               juce::String::formatted ("bounce in situ: reemplazar una pista de sinte por su audio (nivel %.3f)  ", level) + err);
+                    }
+
+                    startBusRecordTest();
+                    break;
+                }
+
+                // Grabar desde un bus (en tiempo real)
+                case 8:
+                {
+                    if (routingWait-- > 0) { --routingStep; break; }
+                    audio->getTransport().setPosition (te::TimePosition());
+                    audio->toggleRecord();
+                    routingWait = 25;   // 2,5 s
+                    break;
+                }
+
+                case 9:
+                {
+                    if (routingWait-- > 0) { --routingStep; break; }
+                    check (audio->isRecording(), "grabar desde un bus: graba");
+                    audio->toggleRecord();
+                    routingWait = 15;
+                    break;
+                }
+
+                case 10:
+                {
+                    if (routingWait-- > 0) { --routingStep; break; }
+                    auto* r = routingTrack ("R");
+                    double level = -1.0;
+
+                    if (r != nullptr)
+                        for (auto* c : r->getClips())
+                            if (auto* wc = dynamic_cast<te::WaveAudioClip*> (c))
+                                level = juce::jmax (level, fileRms (wc->getAudioFile().getFile(), 0.3, 1.5));
+
+                    check (level > 0.1, juce::String::formatted ("grabar desde un bus: se graba lo que suena en el bus (nivel %.3f)", level));
+                    inRoutingTests = false;
                     startRecordTests();
                     break;
                 }
@@ -1866,6 +2248,51 @@ namespace
                 default:
                     break;
             }
+        }
+
+        void startBusRecordTest()
+        {
+            auto* dev = audio->getDeviceManager().getCurrentAudioDevice();
+
+            if (dev == nullptr)
+            {
+                std::cout << "  --    grabar desde un bus: omitido (no hay dispositivo de audio)" << std::endl;
+                inRoutingTests = false;
+                startRecordTests();
+                return;
+            }
+
+            // A suena por el bus 5; R graba la salida de ese bus
+            audio->newProject();
+            audio->setBpm (120.0);
+            audio->setCycleOn (false);
+            auto settings = audio->getRecordSettings();
+            settings.mode = RecordMode::takes;
+            settings.countIn = false;
+            audio->setRecordSettings (settings);
+
+            auto tone = makeRoutingTone();
+            auto* a = addToneTrack ("A", tone);
+            auto* r = audio->addAudioTrack();
+
+            for (auto* t : audio->getTracks())
+                if (t != a && t != r)
+                    audio->deleteTrack (t);
+
+            if (a == nullptr || r == nullptr)
+            {
+                check (false, "grabar desde un bus: pistas de prueba");
+                inRoutingTests = false;
+                startRecordTests();
+                return;
+            }
+
+            r->setName ("R");
+            audio->setTrackOutputToBus (*a, 5);
+            audio->setTrackInputSource (*r, audio->getAuxTrack (5));
+            audio->selectTrack (r);
+            routingStep = 8;
+            routingWait = 15;
         }
 
         //==============================================================================
@@ -1879,6 +2306,7 @@ namespace
             inEffectTests = false;
             inPluginTests = false;
             inCompTests = false;
+            inRoutingTests = false;
             auto& adm = audio->getDeviceManager();
             auto* dev = adm.getCurrentAudioDevice();
 
@@ -2042,6 +2470,16 @@ namespace
             if (inRecordTests)
             {
                 recordTick();
+                return;
+            }
+
+            if (inRoutingTests)
+            {
+                if (routingStep < 8 && ! exportDone && ++ticks < 600)
+                    return;
+
+                ticks = 0;
+                routingTick();
                 return;
             }
 

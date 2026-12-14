@@ -68,8 +68,7 @@ struct TrackArea::TrackHeader  : public juce::Component
         volume.onValueChange = [this]
         {
             // Por el parámetro, para que se pueda grabar su automatización
-            if (auto* vp = track.getVolumePlugin())
-                vp->volParam->setParameter (te::decibelsToVolumeFaderPosition ((float) volume.getValue()), juce::sendNotification);
+            audio.setTrackVolumeDb (track, (float) volume.getValue());   // y las de su grupo de mezcla
         };
         volume.onRightClick = [this] (const juce::MouseEvent&)
         {
@@ -100,9 +99,20 @@ struct TrackArea::TrackHeader  : public juce::Component
         soloButton.setToggleState (track.isSolo (false), juce::dontSendNotification);
         muteButton.setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
         soloButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
-        muteButton.onClick = [this] { track.setMute (muteButton.getToggleState()); };
-        soloButton.onClick = [this] { track.setSolo (soloButton.getToggleState()); };
+        muteButton.onClick = [this] { audio.setTrackMute (track, muteButton.getToggleState()); };
+        soloButton.onClick = [this] { audio.setTrackSolo (track, soloButton.getToggleState()); };
+
+        // Track Stack: triángulo para plegar o desplegar sus pistas
+        if (AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::stack)
+        {
+            foldButton.setWantsKeyboardFocus (false);
+            foldButton.setTooltip (txt ("Plegar o desplegar las pistas del Track Stack"));
+            foldButton.onClick = [this] { audio.setStackFolded (track, ! AudioEngine::isStackFolded (track)); };
+            addAndMakeVisible (foldButton);
+        }
     }
+
+    int getIndent() const   { return audio.getStackOf (track) != nullptr ? 14 : 0; }
 
     void paint (juce::Graphics& g) override
     {
@@ -110,11 +120,41 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         g.fillAll (selected ? Colours::panelLight : Colours::panel);
 
-        if (AudioEngine::isAudioTrack (track))
+        // Tipo de pista, entrada/salida y grupo (abajo a la izquierda)
         {
-            g.setColour (Colours::textDim);
-            g.setFont (juce::FontOptions (10.0f));
-            g.drawText (txt ("AUDIO"), 12, owner.getMainHeight() - 16, 40, 12, juce::Justification::centredLeft);
+            juce::String info;
+
+            switch (AudioEngine::getTrackKind (track))
+            {
+                case AudioEngine::TrackKind::audio:  info = txt ("AUDIO"); break;
+                case AudioEngine::TrackKind::aux:    info = txt ("AUX · ") + audio.getBusName (AudioEngine::getAuxBus (track)).toUpperCase(); break;
+                case AudioEngine::TrackKind::stack:  info = txt ("TRACK STACK · ") + juce::String (audio.getStackChildren (track).size()) + txt (" PISTAS"); break;
+                default: break;
+            }
+
+            if (auto* src = audio.getTrackInputSource (track))
+                info << txt ("  ← ") << src->getName();
+
+            if (auto* d = AudioEngine::getTrackDestination (track))
+                if (AudioEngine::getTrackKind (*d) != AudioEngine::TrackKind::stack)
+                    info << txt ("  → ") << d->getName();
+
+            if (const int grp = AudioEngine::getMixGroup (track); grp > 0)
+                info << "  G" << grp;
+
+            if (info.isNotEmpty())
+            {
+                g.setColour (Colours::textDim);
+                g.setFont (juce::FontOptions (10.0f));
+                g.drawText (info, 12 + getIndent(), owner.getMainHeight() - 16, getWidth() - 20 - getIndent(), 12, juce::Justification::centredLeft, true);
+            }
+        }
+
+        // Selección múltiple (para crear un Track Stack)
+        if (owner.selectedTrackIDs.contains (track.itemID) && owner.selectedTrackIDs.size() > 1)
+        {
+            g.setColour (Colours::accent.withAlpha (0.12f));
+            g.fillRect (getLocalBounds().withHeight (owner.getMainHeight()));
         }
 
         // Carriles extra de automatización: nombre y botón para quitarlo
@@ -137,6 +177,13 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         g.setColour (colourForTrack (index));
         g.fillRect (0, 0, selected ? 6 : 4, getHeight());
+
+        // Pista dentro de un Track Stack: sangrada, con una línea del color del stack
+        if (getIndent() > 0)
+        {
+            g.setColour (Colours::accentAlt.withAlpha (0.6f));
+            g.fillRect (8, 0, 3, getHeight());
+        }
         name.setColour (juce::Label::textColourId, selected ? Colours::accent : Colours::text);
         g.setColour (Colours::outline);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
@@ -188,9 +235,17 @@ struct TrackArea::TrackHeader  : public juce::Component
     void resized() override
     {
         auto r = getLocalBounds().withHeight (owner.getMainHeight()).reduced (10, 8);
-        r.removeFromLeft (2);
+        r.removeFromLeft (2 + getIndent());
 
         auto top = r.removeFromTop (24);
+
+        if (foldButton.isVisible())
+        {
+            foldButton.setButtonText (AudioEngine::isStackFolded (track) ? txt ("▸") : txt ("▾"));
+            foldButton.setBounds (top.removeFromLeft (22));
+            top.removeFromLeft (3);
+        }
+
         soloButton.setBounds (top.removeFromRight (24));
         top.removeFromRight (3);
         muteButton.setBounds (top.removeFromRight (24));
@@ -221,7 +276,25 @@ struct TrackArea::TrackHeader  : public juce::Component
             }
         }
 
+        // Ctrl o Mayús: varias pistas a la vez (para crear un Track Stack)
+        if (e.mods.isCommandDown() || e.mods.isShiftDown())
+        {
+            if (owner.selectedTrackIDs.isEmpty())
+                if (auto* cur = audio.getSelectedTrack())
+                    owner.selectedTrackIDs.add (cur->itemID);
+
+            if (owner.selectedTrackIDs.contains (track.itemID) && owner.selectedTrackIDs.size() > 1 && ! e.mods.isPopupMenu())
+                owner.selectedTrackIDs.removeFirstMatchingValue (track.itemID);
+            else
+                owner.selectedTrackIDs.addIfNotAlreadyThere (track.itemID);
+        }
+        else if (! (e.mods.isPopupMenu() && owner.selectedTrackIDs.contains (track.itemID)))
+        {
+            owner.selectedTrackIDs = { track.itemID };
+        }
+
         audio.selectTrack (&track);
+        owner.repaintHeaders();
 
         if (e.mods.isPopupMenu())
         {
@@ -229,7 +302,11 @@ struct TrackArea::TrackHeader  : public juce::Component
 
             juce::PopupMenu m;
             m.addItem (1, txt ("Renombrar"));
-            m.addItem (2, txt ("Eliminar pista"), audio.getTracks().size() > 1);
+            m.addItem (2, AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::stack ? txt ("Eliminar el Track Stack y sus pistas")
+                                                                                              : txt ("Eliminar pista"),
+                       audio.getTracks().size() > 1);
+            m.addSeparator();
+            owner.addRoutingMenuItems (m, track);
             m.addSeparator();
             m.addItem (3, txt ("Mostrar «") + (shown != nullptr ? AudioEngine::getParameterDisplayName (*shown) : juce::String())
                               + txt ("» en un carril aparte"), shown != nullptr);
@@ -238,8 +315,25 @@ struct TrackArea::TrackHeader  : public juce::Component
 
             m.showMenuAsync (juce::PopupMenu::Options(), [this, shown = te::AutomatableParameter::Ptr (shown)] (int r)
             {
+                if (r >= 100)
+                {
+                    owner.handleRoutingMenu (r, track.itemID);
+                    return;
+                }
+
                 if (r == 1)  name.showEditor();
-                if (r == 2)  audio.deleteTrack (&track);
+
+                if (r == 2)
+                {
+                    if (AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::stack)
+                    {
+                        // Primero sus pistas, luego el stack
+                        for (auto* child : audio.getStackChildren (track))
+                            audio.deleteTrack (child);
+                    }
+
+                    audio.deleteTrack (&track);
+                }
 
                 if (r == 3 && shown != nullptr)
                 {
@@ -265,10 +359,16 @@ struct TrackArea::TrackHeader  : public juce::Component
     int index;
     juce::Label name;
     valley::ValleySlider volume;
-    juce::TextButton muteButton { "M" }, soloButton { "S" };
+    juce::TextButton muteButton { "M" }, soloButton { "S" }, foldButton;
     juce::ComboBox paramBox;
     juce::String automatedSignature;
 };
+
+void TrackArea::repaintHeaders()
+{
+    for (auto* h : headers)
+        h->repaint();
+}
 
 //==============================================================================
 TrackArea::TrackArea (AudioEngine& a)  : audio (a)
@@ -281,10 +381,19 @@ TrackArea::TrackArea (AudioEngine& a)  : audio (a)
         juce::PopupMenu m;
         m.addItem (1, txt ("Pista de instrumento (sinte)"));
         m.addItem (2, txt ("Pista de audio"));
+        m.addItem (3, txt ("Aux (bus nuevo)"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addTrackButton), [this] (int r)
         {
             if (r == 1)  audio.addInstrumentTrack();
             if (r == 2)  audio.addAudioTrack();
+
+            if (r == 3)
+            {
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir Aux"));
+
+                if (auto* aux = audio.getOrCreateAuxTrack (audio.getFreeBus()))
+                    audio.selectTrack (aux);
+            }
         });
     };
     addAndMakeVisible (addTrackButton);
@@ -387,6 +496,9 @@ te::Clip* TrackArea::getExpandedClipOn (te::AudioTrack& t) const
 
 int TrackArea::getRowHeight (te::AudioTrack& t) const
 {
+    if (audio.isHiddenInFoldedStack (t))   // dentro de un Track Stack plegado
+        return 0;
+
     auto h = getMainHeight();
 
     if (auto* mc = getExpandedClipOn (t))
@@ -931,7 +1043,7 @@ void TrackArea::resized()
     {
         auto top = getRowTop (i);
         headers[i]->setBounds (0, top, headerWidth, getRowHeight (*tracks[i]));
-        headers[i]->setVisible (top + headers[i]->getHeight() > rulerHeight && top < tl.getBottom());
+        headers[i]->setVisible (headers[i]->getHeight() > 0 && top + headers[i]->getHeight() > rulerHeight && top < tl.getBottom());
     }
 
     hScroll.setBounds (headerWidth, getHeight() - scrollBarSize, tl.getWidth(), scrollBarSize);
@@ -1038,6 +1150,11 @@ void TrackArea::paint (juce::Graphics& g)
         // Clips y carpetas de tomas
         for (int i = 0; i < tracks.size(); ++i)
         {
+            if (getRowHeight (*tracks[i]) == 0)
+                continue;
+
+            paintBusRow (g, *tracks[i], i);
+
             for (auto* c : tracks[i]->getClips())
             {
                 auto b = getClipBounds (*c, i);
@@ -1669,7 +1786,7 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
                     auto* target = tracks[o.trackIndex + trackDelta];
 
-                    if (target != nullptr && c->getClipTrack() != target)
+                    if (target != nullptr && c->getClipTrack() != target && ! AudioEngine::isBusTrack (*target))   // Aux y stacks no llevan clips
                         c->moveTo (*target);
                 }
             }
@@ -2134,7 +2251,7 @@ void TrackArea::createClipAt (int trackIndex, double beat)
 {
     auto tracks = audio.getTracks();
 
-    if (! juce::isPositiveAndBelow (trackIndex, tracks.size()))
+    if (! juce::isPositiveAndBelow (trackIndex, tracks.size()) || AudioEngine::isBusTrack (*tracks[trackIndex]))
         return;
 
     auto& edit = audio.getEdit();

@@ -500,8 +500,14 @@ void DeviceRack::rebuild()
     if (master)
         header.setText (txt ("Máster · efectos de la salida general"), juce::dontSendNotification);
     else if (track != nullptr)
-        header.setText (track->getName() + (AudioEngine::isAudioTrack (*track) ? txt ("  ·  pista de audio") : juce::String()),
+    {
+        const auto kind = AudioEngine::getTrackKind (*track);
+        header.setText (track->getName() + (kind == AudioEngine::TrackKind::audio ? txt ("  ·  pista de audio")
+                                            : kind == AudioEngine::TrackKind::aux ? txt ("  ·  Aux (") + audio.getBusName (AudioEngine::getAuxBus (*track)) + ")"
+                                            : kind == AudioEngine::TrackKind::stack ? txt ("  ·  Track Stack")
+                                                                                    : juce::String()),
                         juce::dontSendNotification);
+    }
     else
         header.setText ({}, juce::dontSendNotification);
 
