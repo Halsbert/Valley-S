@@ -29,6 +29,8 @@ namespace valley
         void resized() override;
 
         struct Box;
+        /** Menú para cambiar el instrumento de la pista seleccionada. */
+        void showInstrumentMenu (juce::Component& target);
 
     private:
         AudioEngine& audio;

@@ -1,9 +1,36 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
 #include "Stretch/Transients.h"
+#include "Comping.h"
 
 namespace valley
 {
+/** Avisa de los mandos que se tocan en la ventana de un plugin externo. */
+struct AudioEngine::GestureWatcher  : public te::AutomatableParameter::Listener
+{
+    explicit GestureWatcher (AudioEngine& o) : owner (o) {}
+
+    void curveHasChanged (te::AutomatableParameter&) override {}
+
+    void parameterChangeGestureBegin (te::AutomatableParameter& p) override
+    {
+        if (owner.ownGesture)
+            return;
+
+        owner.lastTouched = &p;
+
+        if (auto* t = owner.getTrackOf (p))
+            if (t->automationMode.get() != te::AutomationMode::touch)
+                t->automationMode.setValue (te::AutomationMode::touch, nullptr);
+
+        if (owner.onParameterTouched)
+            owner.onParameterTouched (p);
+    }
+
+    AudioEngine& owner;
+    std::set<te::AutomatableParameter*> watched;
+};
+
 
 namespace
 {
@@ -102,19 +129,46 @@ namespace ClipHelpers
         juce::ValueTree audioTakes (te::Clip& c)   { return c.state.getChildWithName (takesID); }
     }
 
+    // MIDI: la toma oculta donde suena el comp no cuenta como toma
+    te::MidiList* getMidiTake (te::MidiClip& mc, int i)
+    {
+        const int hidden = comp::getMidiCompList (mc);
+
+        if (i < 0)
+            return nullptr;
+
+        return mc.getTakeSequence (hidden >= 0 && i >= hidden ? i + 1 : i);
+    }
+
     int getNumTakes (te::Clip& c)
     {
         if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
-            return mc->hasAnyTakes() ? mc->getNumTakes (false) : 0;
+        {
+            if (! mc->hasAnyTakes())
+                return 0;
+
+            const int n = mc->getNumTakes (true) - (comp::getMidiCompList (*mc) >= 0 ? 1 : 0);
+            return n > 1 || comp::getNumComps (c) > 0 ? n : 0;
+        }
 
         const int n = audioTakes (c).getNumChildren();
-        return n > 1 ? n : 0;
+        return n > 1 || (n == 1 && comp::getNumComps (c) > 0) ? n : 0;
     }
 
     int getCurrentTake (te::Clip& c)
     {
         if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
-            return mc->getCurrentTake();
+        {
+            const int raw = mc->getCurrentTake(), hidden = comp::getMidiCompList (*mc);
+
+            if (hidden < 0)
+                return raw;
+
+            if (raw == hidden)
+                return juce::jlimit (0, juce::jmax (0, getNumTakes (c) - 1), (int) c.state.getProperty (currentTakeID, 0));
+
+            return raw > hidden ? raw - 1 : raw;
+        }
 
         return juce::jlimit (0, juce::jmax (0, audioTakes (c).getNumChildren() - 1), (int) c.state.getProperty (currentTakeID, 0));
     }
@@ -128,9 +182,13 @@ namespace ClipHelpers
 
     void setCurrentTake (te::Clip& c, int i)
     {
+        comp::deactivate (c);
+
         if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
         {
-            mc->setCurrentTake (i);
+            const int hidden = comp::getMidiCompList (*mc);
+            c.state.setProperty (currentTakeID, i, &c.edit.getUndoManager());
+            mc->setCurrentTake (hidden >= 0 && i >= hidden ? i + 1 : i);
             return;
         }
 
@@ -168,12 +226,19 @@ namespace ClipHelpers
 
     void keepOnlyCurrentTake (te::Clip& c)
     {
+        // Si suena un comp, se queda el comp (aplanar)
+        if (comp::getActiveComp (c) >= 0)
+            comp::realise (c);
+
         if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
         {
             mc->clearTakes();
+            comp::removeAll (c);
+            c.state.removeProperty (currentTakeID, &c.edit.getUndoManager());
             return;
         }
 
+        comp::removeAll (c);
         c.state.removeChild (audioTakes (c), &c.edit.getUndoManager());
         c.state.removeProperty (currentTakeID, &c.edit.getUndoManager());
     }
@@ -776,6 +841,7 @@ AudioEngine::AudioEngine()
     // Efectos propios de Valley S.
     fx::registerEffects (engine);
     midiActivity = std::make_unique<MidiActivity>();
+    gestureWatcher = std::make_unique<GestureWatcher> (*this);
 
     // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
     engine.getGrooveTemplateManager().useParameterizedGrooves (true);
@@ -1063,6 +1129,20 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     edit->editFileRetriever = [file] { return file; };
 
     prepareEdit();
+
+    // Plugins externos del proyecto: sus mandos cuentan como «último tocado»
+    if (gestureWatcher != nullptr)
+    {
+        gestureWatcher->watched.clear();
+
+        for (auto* t : getTracks())
+            for (auto* p : t->pluginList.getPlugins())
+                watchPluginParameters (*p);
+
+        for (auto* p : edit->getMasterPluginList().getPlugins())
+            watchPluginParameters (*p);
+    }
+
     undoWatcher = std::make_unique<UndoWatcher> (*this, edit->getUndoManager());
     lastTouched = nullptr;
     edit->getAutomationRecordManager().setWritingAutomation (automationMode);
@@ -1233,7 +1313,9 @@ void AudioEngine::beginParameterGesture (te::AutomatableParameter& p)
         if (t->automationMode.get() != te::AutomationMode::touch)
             t->automationMode.setValue (te::AutomationMode::touch, nullptr);
 
+    ownGesture = true;
     p.parameterChangeGestureBegin();
+    ownGesture = false;
 
     if (onParameterTouched)
         onParameterTouched (p);
@@ -1304,17 +1386,6 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
 }
 
 //==============================================================================
-juce::Array<te::Plugin*> AudioEngine::getEffects (te::PluginList& list)
-{
-    juce::Array<te::Plugin*> result;
-
-    for (auto* p : list.getPlugins())
-        if (dynamic_cast<fx::Effect*> (p) != nullptr)
-            result.add (p);
-
-    return result;
-}
-
 namespace
 {
     /** Dónde va un efecto nuevo: justo antes del fader (el último VolumeAndPan sin papel especial). */
@@ -1333,6 +1404,423 @@ namespace
 
         return plugins.size();
     }
+}
+
+juce::Array<te::Plugin*> AudioEngine::getEffects (te::PluginList& list)
+{
+    juce::Array<te::Plugin*> result;
+
+    for (auto* p : list.getPlugins())
+        if (dynamic_cast<fx::Effect*> (p) != nullptr || (isExternal (*p) && ! p->isSynth()))
+            result.add (p);
+
+    return result;
+}
+
+bool AudioEngine::isExternal (te::Plugin& p)
+{
+    return dynamic_cast<te::ExternalPlugin*> (&p) != nullptr;
+}
+
+juce::Array<juce::PluginDescription> AudioEngine::getExternalPlugins (bool instruments)
+{
+    juce::Array<juce::PluginDescription> list;
+
+    for (auto& d : getKnownPlugins().getTypes())
+        if (d.isInstrument == instruments)
+            list.add (d);
+
+    std::sort (list.begin(), list.end(), [] (const auto& a, const auto& b)
+    {
+        const int m = a.manufacturerName.compareIgnoreCase (b.manufacturerName);
+        return m != 0 ? m < 0 : a.name.compareIgnoreCase (b.name) < 0;
+    });
+
+    return list;
+}
+
+te::Plugin* AudioEngine::addExternalEffect (te::PluginList& list, const juce::PluginDescription& d)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Añadir plugin"));
+    auto plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, d));
+
+    if (plugin == nullptr)
+        return nullptr;
+
+    list.insertPlugin (plugin, effectInsertIndex (list), nullptr);
+    watchPluginParameters (*plugin);
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+
+    return plugin.get();
+}
+
+te::Plugin* AudioEngine::setInstrument (te::AudioTrack& track, const juce::PluginDescription* d)
+{
+    if (isAudioTrack (track))
+        return nullptr;
+
+    edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
+    int index = 0;
+
+    if (auto* old = getInstrumentOf (track))
+    {
+        index = track.pluginList.getPlugins().indexOf (te::Plugin::Ptr (old));
+
+        if (lastTouched != nullptr && lastTouched->getPlugin() == old)
+            lastTouched = nullptr;
+
+        old->deleteFromParent();
+    }
+
+    te::Plugin::Ptr plugin;
+
+    if (d != nullptr)
+    {
+        plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, *d));
+    }
+    else
+    {
+        plugin = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+
+        if (plugin != nullptr)
+            if (auto vt = juce::ValueTree::fromXml (initPatch); vt.isValid())
+                plugin->restorePluginStateFromValueTree (vt);
+    }
+
+    if (plugin == nullptr)
+        return nullptr;
+
+    track.pluginList.insertPlugin (plugin, juce::jmax (0, index), nullptr);
+    watchPluginParameters (*plugin);
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+
+    return plugin.get();
+}
+
+void AudioEngine::watchPluginParameters (te::Plugin& p)
+{
+    if (! isExternal (p) || gestureWatcher == nullptr)
+        return;
+
+    for (auto* param : p.getAutomatableParameters())
+        if (gestureWatcher->watched.insert (param).second)
+            param->addListener (gestureWatcher.get());
+}
+
+//==============================================================================
+// Carpetas de tomas
+te::AudioTrack* AudioEngine::addTrackLike (te::AudioTrack& src, const juce::String& name, te::AudioTrack* after)
+{
+    auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, after != nullptr ? after : &src), nullptr);
+
+    if (t == nullptr)
+        return nullptr;
+
+    if (isAudioTrack (src))
+    {
+        t->state.setProperty ("valleyTrackType", "audio", &edit->getUndoManager());
+    }
+    else if (auto* inst = getInstrumentOf (src))
+    {
+        // El mismo instrumento con los mismos ajustes
+        auto copy = inst->state.createCopy();
+        te::EditItemID::remapIDs (copy, nullptr, *edit);
+
+        if (auto p = edit->getPluginCache().createNewPlugin (copy))
+        {
+            t->pluginList.insertPlugin (p, 0, nullptr);
+            watchPluginParameters (*p);
+        }
+    }
+    else
+    {
+        addInstrumentTo (*t);
+    }
+
+    t->setName (name);
+    return t.get();
+}
+
+namespace
+{
+    te::AudioFadeCurve::Type fadeTypeFor (comp::Curve c)
+    {
+        switch (c)
+        {
+            case comp::Curve::linear:  return te::AudioFadeCurve::linear;
+            case comp::Curve::sCurve:  return te::AudioFadeCurve::sCurve;
+            default:                   return te::AudioFadeCurve::convex;
+        }
+    }
+
+    /** Clip MIDI nuevo con las notas de una lista que empiezan en [a, b) (tiempos de la lista). */
+    te::MidiClip* midiClipFrom (te::AudioTrack& t, te::MidiClip& src, te::MidiList& list, double a, double b, const juce::String& name)
+    {
+        auto& ts = src.edit.tempoSequence;
+        const double contentStart = src.getContentStartBeat().inBeats();
+        const auto range = ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (contentStart + a), te::BeatDuration::fromBeats (b - a)));
+        auto clip = t.insertMIDIClip (name, range, nullptr);
+
+        if (clip == nullptr)
+            return nullptr;
+
+        auto& dest = clip->getSequence();
+        dest.setMidiChannel (list.getMidiChannel());
+
+        for (auto* n : list.getNotes())
+        {
+            const double ns = n->getStartBeat().inBeats();
+
+            if (ns < a - 1.0e-6 || ns >= b - 1.0e-6)
+                continue;
+
+            te::MidiNote copy (n->state.createCopy());
+            copy.setStartAndLength (te::BeatPosition::fromBeats (ns - a), n->getLengthBeats(), nullptr);
+            dest.addNote (copy, nullptr);
+        }
+
+        for (auto* e : list.getControllerEvents())
+        {
+            const double eb = e->getBeatPosition().inBeats();
+
+            if (eb >= a - 1.0e-6 && eb < b - 1.0e-6)
+                dest.addControllerEvent (te::BeatPosition::fromBeats (eb - a), e->getType(), e->getControllerValue(), e->getMetadata(), nullptr);
+        }
+
+        return clip.get();
+    }
+}
+
+void AudioEngine::flattenTakeFolder (te::Clip& c, bool merge)
+{
+    edit->getUndoManager().beginNewTransaction (merge ? txt ("Aplanar y unir") : txt ("Aplanar"));
+    auto* track = dynamic_cast<te::AudioTrack*> (c.getTrack());
+
+    if (merge || comp::getActiveComp (c) < 0 || track == nullptr)
+    {
+        ClipHelpers::keepOnlyCurrentTake (c);
+        return;
+    }
+
+    // Como Logic: un clip por sección, con fundidos donde se tocan
+    comp::realise (c);
+    const auto secs = comp::getSections (c);
+    const auto st = comp::getSettings (c);
+    const auto range = comp::getRange (c);
+    const double X = st.xfadeMs / 1000.0;
+    const auto name = c.getName();
+    te::Clip::Ptr keep (&c);
+
+    for (size_t i = 0; i < secs.size(); ++i)
+    {
+        const auto& s = secs[i];
+
+        if (s.take < 0)
+            continue;
+
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+        {
+            if (auto* list = ClipHelpers::getMidiTake (*mc, s.take))
+            {
+                const auto trim = comp::getTakeTrim (c, s.take);
+                midiClipFrom (*track, *mc, *list, juce::jmax (s.start, trim.getStart()), juce::jmin (s.end, trim.getEnd()),
+                              name + txt (" · T") + juce::String (s.take + 1));
+            }
+
+            continue;
+        }
+
+        const double len = s.end - s.start;
+        const double xl = i > 0 ? juce::jmin (X, len, secs[i - 1].end - secs[i - 1].start) : 0.0;
+        const double xr = i + 1 < secs.size() ? juce::jmin (X, len, secs[i + 1].end - secs[i + 1].start) : 0.0;
+        const auto trim = comp::getTakeTrim (c, s.take);
+        const auto extent = comp::getTakeExtent (c, s.take);
+        const double from = juce::jmax (range.getStart(), s.start - xl * 0.5, trim.getStart());
+        const double to   = juce::jmin (range.getEnd(),   s.end + xr * 0.5,   trim.getEnd());
+
+        if (to - from < 0.001)
+            continue;
+
+        const double origin = c.getPosition().getStart().inSeconds() - range.getStart();
+        te::ClipPosition pos { { te::TimePosition::fromSeconds (origin + from), te::TimePosition::fromSeconds (origin + to) },
+                               te::TimeDuration::fromSeconds (from - extent.getStart()) };
+
+        if (auto nc = track->insertWaveClip (name + txt (" · T") + juce::String (s.take + 1), comp::getTakeFile (c, s.take), pos, false))
+        {
+            nc->setAutoTempo (false);
+            nc->setFadeInType (fadeTypeFor (st.curve));
+            nc->setFadeOutType (fadeTypeFor (st.curve));
+
+            if (xl > 0.0 && s.start - xl * 0.5 >= from - 1.0e-6)   nc->setFadeIn (te::TimeDuration::fromSeconds (xl));
+            if (xr > 0.0 && s.end + xr * 0.5 <= to + 1.0e-6)       nc->setFadeOut (te::TimeDuration::fromSeconds (xr));
+        }
+    }
+
+    c.removeFromParent();
+}
+
+void AudioEngine::removeTake (te::Clip& c, int take)
+{
+    auto* um = &edit->getUndoManager();
+    const int current = ClipHelpers::getCurrentTake (c);
+    const bool compPlaying = comp::getActiveComp (c) >= 0;
+
+    if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+    {
+        if (auto* list = ClipHelpers::getMidiTake (*mc, take))
+        {
+            auto tree = list->state;
+            const int hidden = comp::getMidiCompList (*mc);
+            mc->setCurrentTake (0);
+            tree.getParent().removeChild (tree, um);
+            const int newHidden = comp::getMidiCompList (*mc);
+            juce::ignoreUnused (hidden);
+            mc->setCurrentTake (newHidden == 0 ? 1 : 0);
+        }
+    }
+    else
+    {
+        auto takes = c.state.getChildWithName ("VALLEYTAKES");
+        takes.removeChild (take, um);
+    }
+
+    comp::takeRemoved (c, take);
+    const int left = ClipHelpers::getNumTakes (c);
+
+    if (compPlaying && comp::getNumComps (c) > 0)
+        comp::realise (c);
+    else if (left > 0 || comp::getNumComps (c) > 0)
+        ClipHelpers::setCurrentTake (c, juce::jlimit (0, juce::jmax (0, left - 1), current > take ? current - 1 : (current == take ? 0 : current)));
+
+    // Si solo queda una toma y no hay comps, deja de ser carpeta
+    if (comp::getNumComps (c) == 0)
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+        {
+            if (mc->getNumTakes (true) <= 1)
+                mc->clearTakes();
+        }
+        else if (c.state.getChildWithName ("VALLEYTAKES").getNumChildren() == 1)
+        {
+            ClipHelpers::setCurrentTake (c, 0);
+            ClipHelpers::keepOnlyCurrentTake (c);
+        }
+    }
+}
+
+te::AudioTrack* AudioEngine::takeToNewTrack (te::Clip& c, int take, bool move)
+{
+    auto* src = dynamic_cast<te::AudioTrack*> (c.getTrack());
+
+    if (src == nullptr)
+        return nullptr;
+
+    edit->getUndoManager().beginNewTransaction (move ? txt ("Mover a una pista nueva") : txt ("Exportar a una pista nueva"));
+    const bool isComp = take < 0;
+
+    if (isComp)
+    {
+        if (comp::getActiveComp (c) < 0)
+            return nullptr;
+
+        comp::realise (c);
+    }
+
+    const auto label = isComp ? comp::getCompName (c, comp::getActiveComp (c)) : txt ("Toma ") + juce::String (take + 1);
+    auto* t = addTrackLike (*src, src->getName() + " - " + label, src);
+
+    if (t == nullptr)
+        return nullptr;
+
+    if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+    {
+        auto* list = isComp ? &mc->getSequence() : ClipHelpers::getMidiTake (*mc, take);
+        const auto r = isComp ? comp::getRange (c) : comp::getTakeTrim (c, take);
+
+        if (list != nullptr)
+            midiClipFrom (*t, *mc, *list, r.getStart(), r.getEnd(), c.getName() + " " + label);
+    }
+    else if (auto* wc = dynamic_cast<te::WaveAudioClip*> (&c))
+    {
+        if (isComp)
+        {
+            if (auto nc = t->insertWaveClip (c.getName() + " " + label, wc->getSourceFileReference().getFile(), c.getPosition(), false))
+                nc->setAutoTempo (false);
+        }
+        else
+        {
+            const auto trim = comp::getTakeTrim (c, take);
+            const auto extent = comp::getTakeExtent (c, take);
+            const double origin = c.getPosition().getStart().inSeconds() - comp::getRange (c).getStart();
+            const bool hasComps = comp::getNumComps (c) > 0;
+            const double base = hasComps ? origin : 0.0;
+            te::ClipPosition pos;
+
+            if (hasComps)
+                pos = { { te::TimePosition::fromSeconds (base + trim.getStart()), te::TimePosition::fromSeconds (base + trim.getEnd()) },
+                        te::TimeDuration::fromSeconds (trim.getStart() - extent.getStart()) };
+            else
+            {
+                auto tt = c.state.getChildWithName ("VALLEYTAKES").getChild (take);
+                const double s = (double) tt.getProperty ("start", 0.0);
+                pos = { { te::TimePosition::fromSeconds (s), te::TimePosition::fromSeconds (s + (double) tt.getProperty ("length", 0.0)) }, {} };
+            }
+
+            if (auto nc = t->insertWaveClip (c.getName() + " " + label, comp::getTakeFile (c, take), pos, false))
+                nc->setAutoTempo (false);
+        }
+    }
+
+    if (move)
+    {
+        if (isComp)
+            comp::deleteComp (c, comp::getActiveComp (c));
+        else
+            removeTake (c, take);
+    }
+
+    return t;
+}
+
+void AudioEngine::unpackTakeFolder (te::Clip& c)
+{
+    auto* src = dynamic_cast<te::AudioTrack*> (c.getTrack());
+    const int n = ClipHelpers::getNumTakes (c);
+
+    if (src == nullptr || n == 0)
+        return;
+
+    edit->getUndoManager().beginNewTransaction (txt ("Desempaquetar tomas"));
+    te::AudioTrack* after = src;
+    te::Clip::Ptr keep (&c);
+
+    for (int i = 0; i < n; ++i)
+    {
+        // Cada toma en su pista (silenciada, para que no cambie lo que suena)
+        auto* t = takeToNewTrack (c, i, false);
+
+        if (t == nullptr)
+            continue;
+
+        t->setMute (true);
+
+        if (t != after)
+            edit->moveTrack (t, te::TrackInsertPoint (nullptr, after));
+
+        after = t;
+    }
+
+    edit->getUndoManager().beginNewTransaction (txt ("Desempaquetar tomas"));
+    flattenTakeFolder (c, true);
+}
+
+juce::File AudioEngine::getPluginScanCrashFile() const
+{
+    return settingsFile->getFile().getSiblingFile ("PluginsQueFallan.txt");
 }
 
 te::Plugin* AudioEngine::addEffect (te::PluginList& list, const juce::String& xmlType)
@@ -1917,7 +2405,7 @@ void AudioEngine::recordingFinished()
             target->addTake (seq, te::MidiList::NoteAutomationType::none);
         }
 
-        target->setCurrentTake (target->getNumTakes (false) - 1);
+        ClipHelpers::setCurrentTake (*target, ClipHelpers::getNumTakes (*target) - 1);
         newClip->removeFromParent();
     }
 }
@@ -1926,6 +2414,22 @@ void AudioEngine::timerCallback()
 {
     if (edit == nullptr)
         return;
+
+    // Comps: después de deshacer, abrir un proyecto o editar las tomas, el clip vuelve a sonar como su comp
+    if (! comp::isEditing() && ++compCheckCounter >= 4)
+    {
+        compCheckCounter = 0;
+
+        for (auto* t : getTracks())
+            for (auto* c : t->getClips())
+                if (comp::getNumComps (*c) > 0 && ! edit->getTransport().isRecording())
+                {
+                    comp::followClipMove (*c);
+
+                    if (comp::needsRealise (*c))
+                        comp::realise (*c);
+                }
+    }
 
     // Detecta el inicio y el final de cada grabación
     bool rec = edit->getTransport().isRecording();

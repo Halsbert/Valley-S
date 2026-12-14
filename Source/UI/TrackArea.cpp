@@ -326,8 +326,8 @@ void TrackArea::rebuild()
         thumbnailsEdit = &audio.getEdit();
     }
 
-    for (auto it = thumbnails.begin(); it != thumbnails.end();)
-        it = findClip (it->first) == nullptr ? thumbnails.erase (it) : std::next (it);
+    if (thumbnails.size() > 200)   // por archivo: con muchos comps se acumulan
+        thumbnails.clear();
 
     resized();
     repaint();
@@ -390,7 +390,7 @@ int TrackArea::getRowHeight (te::AudioTrack& t) const
     auto h = getMainHeight();
 
     if (auto* mc = getExpandedClipOn (t))
-        h += ClipHelpers::getNumTakes (*mc) * laneHeight + 6;
+        h += getFolderHeight (*mc);
 
     if (audio.isAutomationMode())
         h += getExtraLanes (t).size() * autoLaneHeight;
@@ -405,7 +405,7 @@ int TrackArea::getLanesTop (int trackIndex) const
 
     if (juce::isPositiveAndBelow (trackIndex, tracks.size()))
         if (auto* mc = getExpandedClipOn (*tracks[trackIndex]))
-            top += ClipHelpers::getNumTakes (*mc) * laneHeight + 6;
+            top += getFolderHeight (*mc);
 
     return top;
 }
@@ -517,15 +517,31 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
     {
         if (auto* mc = getExpandedClipOn (track))
         {
-            auto b = getClipBounds (*mc, h.trackIndex);
+            auto bar = getCompBarBounds (*mc, rowTop);
 
-            if (p.x >= b.getX() && p.x <= b.getRight())
+            if (bar.expanded (0, 1).contains (p))
             {
-                h.type = Hit::takeLane;
+                h.type = Hit::compBar;
                 h.clip = mc;
-                h.takeIndex = juce::jlimit (0, ClipHelpers::getNumTakes (*mc) - 1, (p.y - rowTop - getMainHeight() - 3) / laneHeight);
+
+                // Botones a la izquierda de la barra: menú de comps y Quick Swipe
+                const int bx = juce::jmax (bar.getX(), getTimelineBounds().getX());
+
+                if (p.x < bx + 96)       h.compButton = 1;
+                else if (p.x < bx + 124) h.compButton = 2;
                 return h;
             }
+
+            const int n = ClipHelpers::getNumTakes (*mc);
+
+            for (int i = 0; i < n; ++i)
+                if (getTakeLaneBounds (*mc, rowTop, i).expanded (0, 2).contains (p))
+                {
+                    h.type = Hit::takeLane;
+                    h.clip = mc;
+                    h.takeIndex = i;
+                    return h;
+                }
         }
 
         h.type = Hit::emptyTrack;
@@ -1272,31 +1288,75 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::Clip& clip, int rowTop)
     auto tracks = audio.getTracks();
     int trackIndex = tracks.indexOf (dynamic_cast<te::AudioTrack*> (clip.getTrack()));
     auto colour = colourForTrack (juce::jmax (0, trackIndex));
-    auto clipBounds = getClipBounds (clip, trackIndex);
-    int numTakes = ClipHelpers::getNumTakes (clip);
-    int current = ClipHelpers::getCurrentTake (clip);
-    auto* midi = asMidi (&clip);
+    const int numTakes = ClipHelpers::getNumTakes (clip);
+    const int activeComp = comp::getActiveComp (clip);
+    const int current = ClipHelpers::getCurrentTake (clip);
+    const auto secs = activeComp >= 0 ? comp::getSections (clip) : std::vector<comp::Section>();
+    const bool qs = comp::getSettings (clip).quickSwipe;
+
+    paintCompBar (g, clip, rowTop);
 
     for (int i = 0; i < numTakes; ++i)
     {
-        auto lane = juce::Rectangle<int> (clipBounds.getX(), rowTop + getMainHeight() + 3 + i * laneHeight,
-                                          clipBounds.getWidth(), laneHeight - 4);
-        bool isCurrent = (i == current);
+        auto lane = getTakeLaneBounds (clip, rowTop, i);
+        const bool isCurrent = activeComp < 0 && i == current;
+        bool usedInComp = false;
 
-        g.setColour (colour.withAlpha (isCurrent ? 0.45f : 0.15f));
+        for (auto& x : secs)
+            usedInComp = usedInComp || x.take == i;
+
+        // Fondo: apagado; lo que suena de esta toma, encendido
+        g.setColour (colour.withAlpha (isCurrent ? 0.42f : 0.12f));
         g.fillRoundedRectangle (lane.toFloat(), 3.0f);
+
+        for (auto& x : secs)
+            if (x.take == i)
+            {
+                const float x1 = juce::jmax ((float) lane.getX(), unitToX (clip, x.start));
+                const float x2 = juce::jmin ((float) lane.getRight(), unitToX (clip, x.end));
+
+                if (x2 > x1)
+                {
+                    g.setColour (colour.withAlpha (0.5f));
+                    g.fillRect (juce::Rectangle<float> (x1, (float) lane.getY(), x2 - x1, (float) lane.getHeight()));
+                    g.setColour (Colours::accent);
+                    g.drawRect (juce::Rectangle<float> (x1, (float) lane.getY(), x2 - x1, (float) lane.getHeight()), 1.5f);
+                }
+            }
+
+        // Recorte de la toma (Quick Swipe apagado): fuera queda tachado
+        const auto trim = comp::getTakeTrim (clip, i);
+        const auto range = comp::getRange (clip);
+
+        if (trim.getStart() > range.getStart() + 1.0e-6 || trim.getEnd() < range.getEnd() - 1.0e-6)
+        {
+            g.setColour (Colours::background.withAlpha (0.55f));
+            const float t1 = unitToX (clip, trim.getStart()), t2 = unitToX (clip, trim.getEnd());
+
+            if (t1 > lane.getX())     g.fillRect (juce::Rectangle<float> ((float) lane.getX(), (float) lane.getY(), t1 - lane.getX(), (float) lane.getHeight()));
+            if (t2 < lane.getRight()) g.fillRect (juce::Rectangle<float> (t2, (float) lane.getY(), lane.getRight() - t2, (float) lane.getHeight()));
+        }
+
+        paintTakeContent (g, clip, i, lane.withTrimmedTop (12).reduced (1, 2),
+                          isCurrent || usedInComp ? colour.brighter (0.6f) : colour.withAlpha (0.55f));
+
         g.setColour (isCurrent ? Colours::accent : colour.withAlpha (0.5f));
         g.drawRoundedRectangle (lane.toFloat().reduced (0.5f), 3.0f, isCurrent ? 1.5f : 1.0f);
 
-        g.setColour (isCurrent ? Colours::text : Colours::textDim);
-        g.setFont (juce::FontOptions (11.0f, isCurrent ? juce::Font::bold : juce::Font::plain));
-        g.drawText (midi != nullptr ? txt ("Toma ") + juce::String (i + 1) : ClipHelpers::getTakeName (clip, i),
-                    lane.getX() + 5, lane.getY() + 1, juce::jmax (60, lane.getWidth() - 10), 12, juce::Justification::centredLeft, true);
+        if (! qs)
+        {
+            // Asas para recortar la toma
+            g.setColour (Colours::text.withAlpha (0.7f));
+            const float t1 = unitToX (clip, trim.getStart()), t2 = unitToX (clip, trim.getEnd());
+            g.fillRect (juce::Rectangle<float> (t1, (float) lane.getY() + 4.0f, 3.0f, (float) lane.getHeight() - 8.0f));
+            g.fillRect (juce::Rectangle<float> (t2 - 3.0f, (float) lane.getY() + 4.0f, 3.0f, (float) lane.getHeight() - 8.0f));
+        }
 
-        if (midi != nullptr)
-            if (auto* list = midi->getTakeSequence (i))
-                paintNotes (g, *midi, *list, lane.withTrimmedTop (12).reduced (2, 2),
-                            isCurrent ? colour.brighter (0.6f) : colour.withAlpha (0.6f));
+        g.setColour (isCurrent || usedInComp ? Colours::text : Colours::textDim);
+        g.setFont (juce::FontOptions (11.0f, isCurrent ? juce::Font::bold : juce::Font::plain));
+        auto label = comp::isMidi (clip) ? txt ("Toma ") + juce::String (i + 1) : ClipHelpers::getTakeName (clip, i);
+        const int lx = juce::jmax (lane.getX(), getTimelineBounds().getX()) + 5;
+        g.drawText (label, lx, lane.getY() + 1, juce::jmax (60, lane.getRight() - lx - 5), 12, juce::Justification::centredLeft, true);
     }
 }
 
@@ -1320,6 +1380,10 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
 
     if (juce::isPositiveAndBelow (hit.trackIndex, tracks.size()))
         audio.selectTrack (tracks[hit.trackIndex]);
+
+    // Carpeta de tomas desplegada: comping
+    if ((hit.type == Hit::takeLane || hit.type == Hit::compBar) && hit.clip != nullptr && handleCompMouseDown (e, hit))
+        return;
 
     switch (hit.type)
     {
@@ -1416,6 +1480,13 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
     if (e.getDistanceFromDragStart() > 2)
         dragMoved = true;
+
+    if (drag == Drag::compSwipe || drag == Drag::compBoundary || drag == Drag::compSection
+         || drag == Drag::takeTrimStart || drag == Drag::takeTrimEnd)
+    {
+        handleCompDrag (e);
+        return;
+    }
 
     switch (drag)
     {
@@ -1637,6 +1708,16 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
 void TrackArea::mouseUp (const juce::MouseEvent& e)
 {
+    if (drag == Drag::compSwipe || drag == Drag::compBoundary || drag == Drag::compSection
+         || drag == Drag::takeTrimStart || drag == Drag::takeTrimEnd)
+    {
+        handleCompMouseUp (e);
+        drag = Drag::none;
+        resized();
+        repaint();
+        return;
+    }
+
     // Automatización: clic sin arrastrar en vacío = punto nuevo
     if (drag == Drag::autoRubber && ! dragMoved)
     {
@@ -1733,12 +1814,34 @@ void TrackArea::mouseMove (const juce::MouseEvent& e)
     if (hit.type == Hit::ruler && cycleEdgeAt (e.getPosition()) != 0)
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else if (hit.type == Hit::clipEdge)                                  setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
-    else if (hit.type == Hit::takeBadge || hit.type == Hit::takeLane) setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    else if (hit.type == Hit::takeLane || hit.type == Hit::compBar)
+    {
+        auto hint = compCursorHint (hit, e.getPosition());
+        setMouseCursor (hint == "edge" ? juce::MouseCursor::LeftRightResizeCursor
+                      : hint == "move" ? juce::MouseCursor::DraggingHandCursor
+                      : hint == "swipe" ? juce::MouseCursor::IBeamCursor
+                                        : juce::MouseCursor::PointingHandCursor);
+    }
+    else if (hit.type == Hit::takeBadge) setMouseCursor (juce::MouseCursor::PointingHandCursor);
     else                                                            setMouseCursor (juce::MouseCursor::NormalCursor);
 }
 
 void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (! audio.isAutomationMode())
+    {
+        auto hit = hitTest (e.getPosition());
+
+        if (hit.type == Hit::takeLane && hit.clip != nullptr)
+        {
+            mouseDoubleClickOnTake (*hit.clip, hit.takeIndex);
+            return;
+        }
+
+        if (hit.type == Hit::compBar)
+            return;
+    }
+
     if (audio.isAutomationMode())
     {
         auto lanes = getAutomationLanes();
@@ -1871,10 +1974,15 @@ void TrackArea::showRenameEditor (te::Clip& clip, juce::Rectangle<int> area)
 
 te::SmartThumbnail* TrackArea::getThumbnail (te::WaveAudioClip& clip)
 {
-    auto& t = thumbnails[clip.itemID];
+    return getFileThumbnail (clip.getAudioFile().getFile());
+}
+
+te::SmartThumbnail* TrackArea::getFileThumbnail (const juce::File& f)
+{
+    auto& t = thumbnails[f.getFullPathName()];
 
     if (t == nullptr)
-        t = std::make_unique<te::SmartThumbnail> (audio.getEngine(), clip.getAudioFile(), *this, &audio.getEdit());
+        t = std::make_unique<te::SmartThumbnail> (audio.getEngine(), te::AudioFile (audio.getEngine(), f), *this, &audio.getEdit());
 
     return t.get();
 }
@@ -2177,15 +2285,25 @@ void TrackArea::showClipMenu (te::Clip& clip)
     {
         m.addSeparator();
         m.addItem (4, expandedClips.contains (id) ? txt ("Plegar tomas") : txt ("Desplegar tomas"));
-        m.addItem (5, txt ("Quedarse solo con la toma actual"));
+        juce::PopupMenu folder;
+        addCompMenuItems (folder, clip, ClipHelpers::getCurrentTake (clip), 1000);
+        m.addSubMenu (txt ("Carpeta de tomas"), folder);
     }
 
-    m.showMenuAsync (juce::PopupMenu::Options(), [this, id] (int r)
+    const int currentTake = ClipHelpers::getCurrentTake (clip);
+
+    m.showMenuAsync (juce::PopupMenu::Options(), [this, id, currentTake] (int r)
     {
         auto* c = findClip (id);
 
         if (c == nullptr)
             return;
+
+        if (r >= 1000)
+        {
+            handleCompMenuResult (r, id, currentTake, 1000);
+            return;
+        }
 
         switch (r)
         {

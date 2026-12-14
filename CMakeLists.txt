@@ -51,6 +51,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Stretch/Beats.cpp
     Source/Engine/Stretch/Texture.cpp
     Source/Engine/Effects/Effects.cpp
+    Source/Engine/Comping.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
@@ -61,7 +62,9 @@ target_sources(ValleyS PRIVATE
     Source/UI/AudioClipEditor.cpp
     Source/UI/AudioSettingsWindow.cpp
     Source/UI/DeviceRack.cpp
-    Source/UI/MixerView.cpp)
+    Source/UI/MixerView.cpp
+    Source/UI/PluginWindow.cpp
+    Source/UI/TrackAreaComp.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 
@@ -113,4 +116,27 @@ endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(ValleyS PRIVATE "-latomic")
+endif()
+
+# Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)
+option(VALLEY_BUILD_TEST_PLUGIN "Compilar el plugin VST3 de prueba" ON)
+
+if (VALLEY_BUILD_TEST_PLUGIN)
+    juce_add_plugin(ValleyTestPlugin
+        PRODUCT_NAME "Valley Test Gain"
+        COMPANY_NAME "Halsbert"
+        PLUGIN_MANUFACTURER_CODE Hlsb
+        PLUGIN_CODE VsTg
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+
+    target_sources(ValleyTestPlugin PRIVATE Tests/TestPlugin/TestPlugin.cpp)
+    target_compile_definitions(ValleyTestPlugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_link_libraries(ValleyTestPlugin PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+
+    if (MSVC)
+        target_compile_options(ValleyTestPlugin PRIVATE /utf-8)
+    endif()
 endif()

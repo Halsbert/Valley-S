@@ -30,14 +30,16 @@ jobs:
         run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
 
       - name: Compilar
-        run: cmake --build build --config Release --target ValleyS --parallel
+        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 --parallel
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 8
         continue-on-error: true
         run: |
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          # Plugin VST3 de prueba: la autoprueba lo busca, lo carga y comprueba su latencia
+          $env:VALLEY_TEST_VST3 = (Resolve-Path "build/ValleyTestPlugin_artefacts/Release/VST3/Valley Test Gain.vst3").Path
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { Write-Error "La autoprueba ha fallado (codigo $($p.ExitCode))"; exit 1 }
           Get-ChildItem "$env:RUNNER_TEMP\selftest" | Format-Table Name, Length

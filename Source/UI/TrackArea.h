@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "Engine/Comping.h"
 
 namespace valley
 {
@@ -63,6 +64,7 @@ namespace valley
         static constexpr int cycleZoneHeight = 13;
         static constexpr int trackHeight = 72;
         static constexpr int laneHeight = 34;
+        static constexpr int compBarHeight = 20;   // barra del comp (encima de las tomas)
         static constexpr int scrollBarSize = 12;
         static constexpr int autoMainHeight = 100;   // alto de la pista en modo automatización
         static constexpr int autoLaneHeight = 56;    // carriles extra de automatización
@@ -125,7 +127,8 @@ namespace valley
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve };
+        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
+                          compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;
@@ -160,10 +163,11 @@ namespace valley
 
         struct Hit
         {
-            enum Type { nothing, ruler, clipBody, clipEdge, takeBadge, takeLane, emptyTrack } type = nothing;
+            enum Type { nothing, ruler, clipBody, clipEdge, takeBadge, takeLane, compBar, emptyTrack } type = nothing;
             int trackIndex = -1;
             te::Clip* clip = nullptr;
             int takeIndex = -1;
+            int compButton = 0;   // barra del comp: 1 = menú de comps, 2 = Quick Swipe
         };
         Hit hitTest (juce::Point<int>) const;
 
@@ -186,12 +190,41 @@ namespace valley
         void paintClip (juce::Graphics&, te::Clip&, juce::Rectangle<int>);
         void paintWaveform (juce::Graphics&, te::WaveAudioClip&, juce::Rectangle<int>, juce::Colour);
         void importFilesAt (const juce::Array<juce::File>&, int trackIndex, double beat);
-        std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbnails;
+        std::map<juce::String, std::unique_ptr<te::SmartThumbnail>> thumbnails;   // por archivo
+        te::SmartThumbnail* getFileThumbnail (const juce::File&);
         te::Edit* thumbnailsEdit = nullptr;
         te::SmartThumbnail* getThumbnail (te::WaveAudioClip&);
         juce::Point<int> dropPosition { -1, -1 };
         void paintNotes (juce::Graphics&, te::MidiClip&, te::MidiList&, juce::Rectangle<int>, juce::Colour);
         void paintTakeLanes (juce::Graphics&, te::Clip&, int rowTop);
+
+        //==============================================================================
+        // Comping (TrackAreaComp.cpp)
+        int getFolderHeight (te::Clip&) const;
+        juce::Range<int> getFolderXRange (te::Clip&) const;
+        juce::Rectangle<int> getCompBarBounds (te::Clip&, int rowTop) const;
+        juce::Rectangle<int> getTakeLaneBounds (te::Clip&, int rowTop, int take) const;
+        float unitToX (te::Clip&, double unit) const;
+        double xToUnit (te::Clip&, float x) const;
+        double snapUnit (te::Clip&, double unit, bool allowSnap) const;
+        void paintCompBar (juce::Graphics&, te::Clip&, int rowTop);
+        void paintTakeContent (juce::Graphics&, te::Clip&, int take, juce::Rectangle<int>, juce::Colour);
+        int compBoundaryAt (te::Clip&, float x) const;   // borde entre secciones bajo el ratón (-1 si no hay)
+        bool handleCompMouseDown (const juce::MouseEvent&, const Hit&);
+        void handleCompDrag (const juce::MouseEvent&);
+        void handleCompMouseUp (const juce::MouseEvent&);
+        void showCompMenu (te::Clip&, int take);
+        void addCompMenuItems (juce::PopupMenu&, te::Clip&, int take, int base);
+        void handleCompMenuResult (int result, te::EditItemID clipID, int take, int base);
+        void showSectionMenu (te::Clip&, int section);
+        void mouseDoubleClickOnTake (te::Clip&, int take);
+        juce::String compCursorHint (const Hit&, juce::Point<int>) const;
+
+        te::EditItemID compClip;
+        int compTake = -1, compIndex = -1, compRowTop = 0;
+        double compStartUnit = 0.0;
+        std::vector<comp::Section> compOriginal;
+        juce::Range<double> trimOriginal;
 
         void timerCallback() override;
         void scrollBarMoved (juce::ScrollBar*, double) override;

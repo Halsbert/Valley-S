@@ -7,6 +7,7 @@
 */
 
 #include "AudioEngine.h"
+#include "Comping.h"
 #include "Exporter.h"
 #include "Effects/Effects.h"
 #include <iostream>
@@ -870,7 +871,7 @@ namespace
             if (effectIndex >= effectCases.size() || track == nullptr)
             {
                 check (track != nullptr, "efectos: pista de prueba");
-                startRecordTests();
+                startPluginTests();
                 return;
             }
 
@@ -1070,6 +1071,804 @@ namespace
         }
 
         //==============================================================================
+        // Plugins externos: el VST3 de prueba (ganancia con 10 ms de latencia).
+        // La compilación lo indica con la variable VALLEY_TEST_VST3.
+        bool inPluginTests = false;
+        int pluginStep = 0, pluginWait = 0;
+        juce::PluginDescription testPluginDesc;
+        juce::File pluginProject;
+        float pluginPeak[3] {};
+        int pluginPeakIndex[3] {};
+        float pluginSecondPeak = 0.0f;
+
+        juce::File makeImpulse()
+        {
+            auto f = folder.getChildFile ("impulso.wav");
+            f.deleteFile();
+            const double sr = 44100.0;
+            juce::AudioBuffer<float> buf (2, (int) (sr * 2.0));
+            buf.clear();
+            buf.setSample (0, (int) (sr * 0.5), 0.5f);
+            buf.setSample (1, (int) (sr * 0.5), 0.5f);
+
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+            }
+
+            return f;
+        }
+
+        te::ExternalPlugin* findTestPlugin (te::AudioTrack& t)
+        {
+            for (auto* p : AudioEngine::getEffects (t.pluginList))
+                if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p))
+                    return ext;
+
+            return nullptr;
+        }
+
+        te::AutomatableParameter* testPluginGain (te::Plugin& p)
+        {
+            for (auto* param : p.getAutomatableParameters())
+                if (param->getParameterName() == "Gain")
+                    return param;
+
+            return nullptr;
+        }
+
+        void startPluginExport (int index)
+        {
+            exportDone = false;
+            exportError = {};
+            exporter = std::make_unique<Exporter> (audio->getEdit());
+            ExportSettings es;
+            es.range = ExportSettings::Range::song;
+            es.sampleRate = 44100.0;
+            exporter->start (folder.getChildFile ("plugin" + juce::String (index) + ".wav"), es, [this] (juce::String err)
+            {
+                exportError = err;
+                exportDone = true;
+            });
+        }
+
+        /** Pico de la exportación (y el mayor pico lejos de él, para ver si hay dos golpes). */
+        bool readPluginExport (int index, float& peak, int& peakIndex, float& secondPeak)
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (folder.getChildFile ("plugin" + juce::String (index) + ".wav")));
+
+            if (! exportDone || exportError.isNotEmpty() || r == nullptr)
+                return false;
+
+            juce::AudioBuffer<float> b (1, (int) r->lengthInSamples);
+            r->read (&b, 0, b.getNumSamples(), 0, true, false);
+            peak = 0.0f;
+            peakIndex = 0;
+
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                if (std::abs (b.getSample (0, i)) > peak)
+                {
+                    peak = std::abs (b.getSample (0, i));
+                    peakIndex = i;
+                }
+
+            secondPeak = 0.0f;
+
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                if (std::abs (i - peakIndex) > 40)
+                    secondPeak = juce::jmax (secondPeak, std::abs (b.getSample (0, i)));
+
+            return true;
+        }
+
+        void startPluginTests()
+        {
+            inEffectTests = false;
+            auto path = juce::SystemStats::getEnvironmentVariable ("VALLEY_TEST_VST3", {});
+
+            if (path.isEmpty() || ! juce::File (path).exists())
+            {
+                std::cout << "  --    plugins externos: omitidos (no hay plugin de prueba)" << std::endl;
+                startCompTests();
+                return;
+            }
+
+            // 1. Buscar el plugin (en otro proceso, como hace la ventana de plugins)
+            juce::AudioPluginFormat* vst3 = nullptr;
+
+            for (auto* f : audio->getPluginFormats().getFormats())
+                if (f->getName() == "VST3")
+                    vst3 = f;
+
+            juce::OwnedArray<juce::PluginDescription> found;
+
+            if (vst3 != nullptr)
+                audio->getKnownPlugins().scanAndAddFile (path, true, found, *vst3);
+
+            check (found.size() == 1 && found[0]->name == "Valley Test Gain",
+                   juce::String::formatted ("plugins externos: buscar el VST3 en otro proceso (%d encontrados)", found.size()));
+
+            bool listed = false;
+
+            for (auto& d : audio->getExternalPlugins (false))
+                if (d.name == "Valley Test Gain")
+                {
+                    listed = true;
+                    testPluginDesc = d;
+                }
+
+            check (listed, "plugins externos: aparece en la lista de efectos");
+
+            if (! listed)
+            {
+                startCompTests();
+                return;
+            }
+
+            // 2. Dos pistas con el mismo golpe; una pasa por el plugin (ganancia 0,5 y 10 ms de latencia)
+            audio->newProject();
+            audio->setBpm (120.0);
+            auto impulse = makeImpulse();
+
+            for (int i = 0; i < 2; ++i)
+                if (auto* t = audio->addAudioTrack())
+                    if (auto* c = audio->importAudio (impulse, *t, te::BeatPosition()))
+                        c->setAutoTempo (false);
+
+            for (auto* t : audio->getTracks())   // el proyecto nuevo trae una pista de sinte: fuera
+                if (! AudioEngine::isAudioTrack (*t))
+                    audio->deleteTrack (t);
+
+            auto tracks = audio->getTracks();
+            check (tracks.size() == 2, "plugins externos: dos pistas de audio de prueba");
+            te::Plugin* plugin = tracks.size() >= 2 ? audio->addExternalEffect (tracks[0]->pluginList, testPluginDesc) : nullptr;
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin);
+            check (ext != nullptr && ! ext->isMissing() && ext->getAudioPluginInstance() != nullptr, "plugins externos: cargar el plugin");
+
+            if (ext == nullptr || ext->getAudioPluginInstance() == nullptr)
+            {
+                startCompTests();
+                return;
+            }
+
+            auto* gain = testPluginGain (*ext);
+            check (gain != nullptr, "plugins externos: sus parámetros se pueden automatizar");
+
+            if (gain != nullptr)
+                gain->setParameter (0.5f, juce::sendNotificationSync);
+
+            // Un mando tocado en la ventana del plugin cuenta como «último tocado»
+            if (auto* jp = ext->getAudioPluginInstance()->getParameters()[0])
+            {
+                jp->beginChangeGesture();
+                jp->endChangeGesture();
+            }
+
+            check (gain != nullptr && audio->getLastTouchedParameter() == gain, "plugins externos: «último parámetro tocado» desde su ventana");
+
+            inPluginTests = true;
+            pluginStep = 0;
+            startPluginExport (0);
+        }
+
+        void pluginTick()
+        {
+            auto tracks = audio->getTracks();
+
+            switch (pluginStep++)
+            {
+                case 0:
+                {
+                    // Las dos pistas sonando: si la latencia está compensada, un solo golpe de 1,5 veces
+                    float second = 0.0f;
+                    const bool ok = readPluginExport (0, pluginPeak[0], pluginPeakIndex[0], second);
+                    pluginSecondPeak = second;
+                    check (ok, "plugins externos: exportar");
+
+                    if (tracks.size() >= 1)
+                        tracks[0]->setMute (true);   // solo la pista sin plugin
+
+                    startPluginExport (1);
+                    break;
+                }
+
+                case 1:
+                {
+                    // Solo la pista con el plugin
+                    float second = 0.0f;
+                    readPluginExport (1, pluginPeak[1], pluginPeakIndex[1], second);
+
+                    if (tracks.size() >= 2)
+                    {
+                        tracks[0]->setMute (false);
+                        tracks[1]->setMute (true);
+                    }
+
+                    startPluginExport (2);
+                    break;
+                }
+
+                case 2:
+                {
+                    float second = 0.0f;
+                    readPluginExport (2, pluginPeak[2], pluginPeakIndex[2], second);
+                    const float ratio = pluginPeak[0] / juce::jmax (1.0e-6f, pluginPeak[1]);
+                    const float gainRatio = pluginPeak[2] / juce::jmax (1.0e-6f, pluginPeak[1]);
+
+                    check (std::abs (gainRatio - 0.5f) < 0.03f,
+                           juce::String::formatted ("plugins externos: el plugin procesa el audio (ganancia %.2f, esperada 0,50)", gainRatio));
+                    check (std::abs (ratio - 1.5f) < 0.05f && pluginSecondPeak < 0.05f * pluginPeak[0]
+                             && std::abs (pluginPeakIndex[0] - pluginPeakIndex[1]) <= 2 && std::abs (pluginPeakIndex[2] - pluginPeakIndex[1]) <= 2,
+                           juce::String::formatted ("plugins externos: latencia compensada (golpe %.2f veces, eco %.3f, desfases %d y %d muestras)",
+                                                    ratio, pluginSecondPeak / juce::jmax (1.0e-6f, pluginPeak[0]),
+                                                    pluginPeakIndex[0] - pluginPeakIndex[1], pluginPeakIndex[2] - pluginPeakIndex[1]));
+
+                    if (tracks.size() >= 2)
+                        tracks[1]->setMute (false);
+
+                    // 3. Guardar con otra ganancia y volver a abrir
+                    if (tracks.size() >= 1)
+                    {
+                        tracks[0]->setMute (false);
+
+                        if (auto* ext = findTestPlugin (*tracks[0]))
+                            if (auto* g = testPluginGain (*ext))
+                                g->setParameter (0.3f, juce::sendNotificationSync);
+                    }
+
+                    // El plugin recibe el valor en los siguientes bloques de audio (como al sonar)
+                    startPluginExport (4);
+                    break;
+                }
+
+                case 3:
+                {
+
+                    exporter.reset();
+                    pluginProject = folder.getChildFile ("plugins.valleys");
+                    auto& edit = audio->getEdit();
+                    te::EditFileOperations (edit).writeToFile (pluginProject, false);
+                    check (audio->openProject (pluginProject), "plugins externos: abrir el proyecto guardado");
+
+                    auto reopened = audio->getTracks();
+                    auto* ext = reopened.size() >= 1 ? findTestPlugin (*reopened[0]) : nullptr;
+                    check (ext != nullptr && ! ext->isMissing() && ext->getAudioPluginInstance() != nullptr,
+                           "plugins externos: el plugin se guarda con el proyecto");
+
+                    // Su ajuste: se comprueba con lo que suena (solo la pista del plugin)
+                    if (reopened.size() >= 2)
+                        reopened[1]->setMute (true);
+
+                    startPluginExport (3);
+                    break;
+                }
+
+                case 4:
+                {
+                    float peak = 0.0f, second = 0.0f;
+                    int index = 0;
+                    readPluginExport (3, peak, index, second);
+                    const float ratio = peak / juce::jmax (1.0e-6f, pluginPeak[1]);
+                    check (std::abs (ratio - 0.3f) < 0.03f,
+                           juce::String::formatted ("plugins externos: su ajuste se guarda (suena a %.2f, esperado 0,30)", ratio));
+
+                    // 4. Instrumento: volver al sinte de Valley S. en una pista MIDI
+                    if (auto* mt = audio->addInstrumentTrack())
+                    {
+                        auto* before = AudioEngine::getInstrumentOf (*mt);
+                        auto* inst = audio->setInstrument (*mt, nullptr);
+                        check (inst != nullptr && AudioEngine::getInstrumentOf (*mt) == inst && inst != before
+                                 && mt->pluginList.getPlugins().indexOf (te::Plugin::Ptr (inst)) == 0,
+                               "plugins externos: cambiar el instrumento de una pista");
+                    }
+
+                    inPluginTests = false;
+                    startCompTests();
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        //==============================================================================
+        // Comping (Quick Swipe Comping, como en Logic)
+        bool inCompTests = false;
+        int compStep = 0;
+        juce::File compProject;
+        juce::Array<juce::File> compTakeFiles;
+        static constexpr double compFreqs[3] = { 220.0, 330.0, 495.0 };
+
+        static juce::String describe (const std::vector<comp::Section>& secs)
+        {
+            juce::String d;
+
+            for (auto& x : secs)
+                d << "[" << juce::String (x.start, 2) << "-" << juce::String (x.end, 2) << " T" << x.take << "]";
+
+            return d;
+        }
+
+        static bool sameSections (const std::vector<comp::Section>& a, const std::vector<comp::Section>& b)
+        {
+            if (a.size() != b.size())
+                return false;
+
+            for (size_t i = 0; i < a.size(); ++i)
+                if (a[i].take != b[i].take || std::abs (a[i].start - b[i].start) > 1.0e-6 || std::abs (a[i].end - b[i].end) > 1.0e-6)
+                    return false;
+
+            return true;
+        }
+
+        static bool contiguous (const std::vector<comp::Section>& secs, juce::Range<double> range)
+        {
+            if (secs.empty() || std::abs (secs.front().start - range.getStart()) > 1.0e-9 || std::abs (secs.back().end - range.getEnd()) > 1.0e-9)
+                return false;
+
+            for (size_t i = 0; i < secs.size(); ++i)
+            {
+                if (secs[i].end <= secs[i].start)
+                    return false;
+
+                if (i > 0 && (secs[i].start != secs[i - 1].end || secs[i].take == secs[i - 1].take))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /** Tono de cada nota del comp MIDI, una por tiempo (beats 0..7). */
+        juce::String midiPattern (te::MidiClip& mc)
+        {
+            juce::String p;
+
+            for (auto* n : mc.getSequence().getNotes())
+                p << (n->getNoteNumber() == 60 ? "a" : n->getNoteNumber() == 62 ? "b" : n->getNoteNumber() == 64 ? "c" : "?");
+
+            return p;
+        }
+
+        te::MidiClip* findCompMidiClip()
+        {
+            for (auto* t : audio->getTracks())
+                for (auto* c : t->getClips())
+                    if (auto* mc = dynamic_cast<te::MidiClip*> (c))
+                        if (mc->getName() == "Comp MIDI")
+                            return mc;
+
+            return nullptr;
+        }
+
+        te::WaveAudioClip* findCompAudioClip()
+        {
+            for (auto* t : audio->getTracks())
+                for (auto* c : t->getClips())
+                    if (auto* wc = dynamic_cast<te::WaveAudioClip*> (c))
+                        if (wc->getName() == "Comp audio")
+                            return wc;
+
+            return nullptr;
+        }
+
+        juce::File makeCompTake (int i)
+        {
+            auto f = folder.getChildFile ("toma_comp" + juce::String (i + 1) + ".wav");
+            f.deleteFile();
+            const double sr = 44100.0;
+            juce::AudioBuffer<float> buf (2, (int) (sr * 4.0));
+
+            for (int k = 0; k < buf.getNumSamples(); ++k)
+            {
+                const auto v = (float) (0.4 * std::sin (2.0 * juce::MathConstants<double>::pi * compFreqs[i] * k / sr + 1.3 * i));
+                buf.setSample (0, k, v);
+                buf.setSample (1, k, v);
+            }
+
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 32, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+            }
+
+            return f;
+        }
+
+        /** Mayor salto entre muestras seguidas (un clic se ve como un salto grande). */
+        static float maxJump (const juce::AudioBuffer<float>& b, int from, int to)
+        {
+            float m = 0.0f;
+
+            for (int i = juce::jmax (1, from); i < juce::jmin (to, b.getNumSamples()); ++i)
+                m = juce::jmax (m, std::abs (b.getSample (0, i) - b.getSample (0, i - 1)));
+
+            return m;
+        }
+
+        /** Nivel mínimo (RMS en ventanas de 5 ms): un hueco o un bajón en un fundido se ve aquí. */
+        static float minRms (const juce::AudioBuffer<float>& b, int from, int to, double sr)
+        {
+            const int w = (int) (sr * 0.005);
+            float mn = 1.0e9f;
+
+            for (int i = juce::jmax (0, from); i + w <= juce::jmin (to, b.getNumSamples()); i += w / 2)
+                mn = juce::jmin (mn, b.getRMSLevel (0, i, w));
+
+            return mn;
+        }
+
+        void startCompTests()
+        {
+            inEffectTests = inPluginTests = false;
+            audio->newProject();
+            audio->setBpm (120.0);
+            auto& tempo = audio->getEdit().tempoSequence;
+
+            //------------------------------------------------------------------
+            // MIDI: 3 tomas con una nota por tiempo (do, re, mi)
+            auto* track = audio->addInstrumentTrack();
+            te::MidiClip* mc = nullptr;
+
+            if (track != nullptr)
+                if (auto clip = track->insertMIDIClip ("Comp MIDI", tempo.toTime (te::BeatRange (te::BeatPosition::fromBeats (4.0),
+                                                                                                  te::BeatDuration::fromBeats (8.0))), nullptr))
+                    mc = clip.get();
+
+            check (mc != nullptr, "comping MIDI: clip de prueba");
+
+            if (mc == nullptr)
+            {
+                startRecordTests();
+                return;
+            }
+
+            for (int take = 0; take < 3; ++take)
+            {
+                if (take > 0)
+                {
+                    juce::MidiMessageSequence empty;
+                    mc->addTake (empty, te::MidiList::NoteAutomationType::none);
+                }
+
+                auto* list = mc->getTakeSequence (take);
+
+                for (int b = 0; b < 8; ++b)
+                    list->addNote (60 + 2 * take, te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+            }
+
+            ClipHelpers::setCurrentTake (*mc, 0);
+            check (ClipHelpers::getNumTakes (*mc) == 3, "comping MIDI: 3 tomas");
+
+            comp::createComp (*mc);
+            comp::swipe (*mc, 1, 2.0, 4.0);
+            comp::swipe (*mc, 2, 3.0, 6.0);
+            const std::vector<comp::Section> expected { { 0, 0, 2 }, { 1, 2, 3 }, { 2, 3, 6 }, { 0, 6, 8 } };
+            check (sameSections (comp::getSections (*mc), expected),
+                   "comping MIDI: barrido entre tomas  " + describe (comp::getSections (*mc)));
+            check (ClipHelpers::getNumTakes (*mc) == 3, "comping MIDI: el comp no cuenta como toma");
+            check (midiPattern (*mc) == "aabcccaa", "comping MIDI: suenan las notas de cada sección  (" + midiPattern (*mc) + ")");
+
+            comp::moveBoundary (*mc, 2, 3.5);
+            check (midiPattern (*mc) == "aabbccaa", "comping MIDI: mover el borde entre secciones  (" + midiPattern (*mc) + ")");
+
+            comp::moveSection (*mc, 1, 1.0);   // la sección de la toma 2 (1,5 tiempos) pasa a empezar en 1
+            check (midiPattern (*mc) == "abbcccaa" && contiguous (comp::getSections (*mc), comp::getRange (*mc)),
+                   "comping MIDI: mover una sección entera sin dejar huecos  (" + midiPattern (*mc) + ")");
+
+            // Varios comps
+            const int c1 = comp::duplicateComp (*mc, 0);
+            comp::renameComp (*mc, c1, "Estrofa");
+            comp::swipe (*mc, 1, 0.0, 8.0);
+            check (comp::getNumComps (*mc) == 2 && comp::getCompName (*mc, 1) == "Estrofa" && midiPattern (*mc) == "bbbbbbbb",
+                   "comping MIDI: duplicar y renombrar comp  (" + midiPattern (*mc) + ")");
+            comp::setActiveComp (*mc, 0);
+            check (midiPattern (*mc) == "abbcccaa", "comping MIDI: cambiar de comp");
+
+            // Barridos al azar: siempre secciones seguidas, sin huecos ni solapes
+            {
+                const int c2 = comp::duplicateComp (*mc, 0);
+                juce::Random rnd (1234);
+                bool ok = true;
+                juce::String bad;
+
+                for (int i = 0; i < 300 && ok; ++i)
+                {
+                    const double a = rnd.nextDouble() * 9.0 - 0.5, b = rnd.nextDouble() * 9.0 - 0.5;
+
+                    switch (rnd.nextInt (4))
+                    {
+                        case 0:  comp::moveBoundary (*mc, rnd.nextInt (6), a); break;
+                        case 1:  comp::moveSection (*mc, rnd.nextInt (6), a); break;
+                        case 2:  comp::setSectionTake (*mc, rnd.nextInt (6), rnd.nextInt (4) - 1); break;
+                        default: comp::swipe (*mc, rnd.nextInt (3), a, b); break;
+                    }
+
+                    ok = contiguous (comp::getSections (*mc), comp::getRange (*mc));
+
+                    if (! ok)
+                        bad = describe (comp::getSections (*mc));
+                }
+
+                check (ok, "comping MIDI: 300 ediciones al azar sin huecos  " + bad);
+                comp::deleteComp (*mc, c2);
+                check (comp::getNumComps (*mc) == 2 && comp::getActiveComp (*mc) == 0 && comp::getCompName (*mc, 1) == "Estrofa",
+                       "comping MIDI: borrar comp");
+                comp::setActiveComp (*mc, 0);
+            }
+
+            //------------------------------------------------------------------
+            // Audio: 3 tomas (tonos distintos y desfasados), de 1 s a 5 s
+            auto* atrack = audio->addAudioTrack();
+            te::WaveAudioClip* wc = nullptr;
+            compTakeFiles.clear();
+
+            for (int i = 0; i < 3; ++i)
+                compTakeFiles.add (makeCompTake (i));
+
+            if (atrack != nullptr)
+                if (auto c = atrack->insertWaveClip ("Comp audio", compTakeFiles[0],
+                                                     { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (5.0) }, {} }, false))
+                    wc = c.get();
+
+            check (wc != nullptr, "comping audio: clip de prueba");
+
+            if (wc == nullptr)
+            {
+                startRecordTests();
+                return;
+            }
+
+            wc->setAutoTempo (false);
+
+            for (int i = 0; i < 3; ++i)
+                ClipHelpers::addAudioTake (*wc, compTakeFiles[i], { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (5.0) }, false);
+
+            ClipHelpers::setCurrentTake (*wc, 0);
+            comp::createComp (*wc);
+            comp::swipe (*wc, 1, 1.0, 2.0);
+            comp::swipe (*wc, 2, 2.5, 3.2);
+            const std::vector<comp::Section> expectedAudio { { 0, 0, 1 }, { 1, 1, 2 }, { 0, 2, 2.5 }, { 2, 2.5, 3.2 }, { 0, 3.2, 4 } };
+            check (sameSections (comp::getSections (*wc), expectedAudio), "comping audio: secciones  " + describe (comp::getSections (*wc)));
+
+            // Sin clics en las uniones (y la prueba sí los detecta sin fundido)
+            const double sr = 44100.0;
+            const float slope = (float) (2.0 * juce::MathConstants<double>::pi * compFreqs[2] * 0.4 / sr);
+            juce::String curveReport;
+            bool curvesOk = true;
+
+            for (auto curve : { comp::Curve::equalPower, comp::Curve::linear, comp::Curve::sCurve })
+            {
+                auto st = comp::getSettings (*wc);
+                st.curve = curve;
+                juce::AudioBuffer<float> buf;
+                double rate = 0.0;
+                comp::renderAudio (*wc, comp::getSections (*wc), st, buf, rate);
+                const float jump = maxJump (buf, 0, buf.getNumSamples());
+                const float dip = minRms (buf, 0, buf.getNumSamples(), rate) / 0.2828f;
+                curveReport << juce::String::formatted (" %.3f/%.2f", jump, dip);
+
+                // potencia constante: sin bajón; lineal y en S bajan algo en el centro con tonos distintos
+                curvesOk = curvesOk && jump < 1.3f * slope && dip > (curve == comp::Curve::equalPower ? 0.75f : 0.5f);
+            }
+
+            check (curvesOk, "comping audio: sin clics ni huecos en los fundidos (salto/nivel:" + curveReport + ")");
+
+            {
+                auto st = comp::getSettings (*wc);
+                st.xfadeMs = 0.0;
+                juce::AudioBuffer<float> buf;
+                double rate = 0.0;
+                comp::renderAudio (*wc, comp::getSections (*wc), st, buf, rate);
+                check (maxJump (buf, 0, buf.getNumSamples()) > 4.0f * slope,
+                       juce::String::formatted ("comping audio: sin fundido si hay clic (salto %.3f): la prueba funciona", maxJump (buf, 0, buf.getNumSamples())));
+            }
+
+            // Cada sección suena con su toma
+            {
+                juce::AudioBuffer<float> buf;
+                double rate = 0.0;
+                comp::renderAudio (*wc, comp::getSections (*wc), comp::getSettings (*wc), buf, rate);
+                double worst = 0.0;
+
+                for (auto& x : comp::getSections (*wc))
+                {
+                    const int a = (int) ((x.start + 0.05) * rate), b = (int) ((x.end - 0.05) * rate);
+
+                    for (int k = a; k < b; ++k)
+                    {
+                        const double expect = 0.4 * std::sin (2.0 * juce::MathConstants<double>::pi * compFreqs[x.take] * k / rate + 1.3 * x.take);
+                        worst = juce::jmax (worst, std::abs (buf.getSample (0, k) - expect));
+                    }
+                }
+
+                check (worst < 1.0e-4, juce::String::formatted ("comping audio: cada seccion es su toma (error %.6f)", worst));
+            }
+
+            check (wc->getSourceFileReference().getFile().getFileName().contains (" comp ")
+                     && std::abs (wc->getPosition().getStart().inSeconds() - 1.0) < 1.0e-6
+                     && std::abs (wc->getPosition().getLength().inSeconds() - 4.0) < 1.0e-3,
+                   "comping audio: el clip suena con el comp");
+
+            auto st = comp::getSettings (*wc);
+            st.xfadeMs = 20.0;
+            st.curve = comp::Curve::sCurve;
+            comp::setSettings (*wc, st);
+
+            // Guardar y abrir
+            exporter.reset();
+            compProject = folder.getChildFile ("comping.valleys");
+            te::EditFileOperations (audio->getEdit()).writeToFile (compProject, false);
+            check (audio->openProject (compProject), "comping: abrir el proyecto guardado");
+
+            if (auto* m2 = findCompMidiClip())
+                check (comp::getNumComps (*m2) == 2 && comp::getActiveComp (*m2) == 0 && comp::getCompName (*m2, 1) == "Estrofa"
+                         && midiPattern (*m2) == "abbcccaa" && ClipHelpers::getNumTakes (*m2) == 3,
+                       "comping MIDI: los comps se guardan con el proyecto  (" + midiPattern (*m2) + ")");
+            else
+                check (false, "comping MIDI: el clip sigue ahí");
+
+            if (auto* w2 = findCompAudioClip())
+            {
+                auto s2 = comp::getSettings (*w2);
+                check (sameSections (comp::getSections (*w2), expectedAudio) && std::abs (s2.xfadeMs - 20.0) < 1.0e-6
+                         && s2.curve == comp::Curve::sCurve && ! comp::needsRealise (*w2)
+                         && w2->getSourceFileReference().getFile().existsAsFile(),
+                       "comping audio: comp y fundidos guardados con el proyecto");
+            }
+            else
+            {
+                check (false, "comping audio: el clip sigue ahí");
+            }
+
+            // Exportar: lo que suena de verdad (sin clics y sin huecos)
+            if (auto* m2 = findCompMidiClip())
+                if (auto* t = dynamic_cast<te::AudioTrack*> (m2->getTrack()))
+                    t->setMute (true);
+
+            inCompTests = true;
+            compStep = 0;
+            startPluginExport (10);
+        }
+
+        void compTick()
+        {
+            switch (compStep++)
+            {
+                case 0:
+                {
+                    juce::AudioFormatManager fm;
+                    fm.registerBasicFormats();
+                    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (folder.getChildFile ("plugin10.wav")));
+                    check (exportDone && exportError.isEmpty() && r != nullptr, "comping audio: exportar");
+
+                    if (r != nullptr)
+                    {
+                        juce::AudioBuffer<float> b (2, (int) r->lengthInSamples);
+                        r->read (&b, 0, b.getNumSamples(), 0, true, true);
+                        const double sr = r->sampleRate;
+                        const float slope = (float) (2.0 * juce::MathConstants<double>::pi * compFreqs[2] * 0.4 / sr);
+                        const int a = (int) (1.01 * sr), e = (int) (4.99 * sr);
+                        float peak = 0.0f;
+
+                        for (int i = a; i < e; ++i)
+                            peak = juce::jmax (peak, std::abs (b.getSample (0, i)));
+
+                        const float scale = peak / 0.4f;   // ley de panorama del motor
+                        const float jump = maxJump (b, a, e) / juce::jmax (1.0e-6f, scale);
+                        const float level = minRms (b, a, e, sr) / juce::jmax (1.0e-6f, 0.2828f * scale);
+                        check (scale > 0.3f && jump < 1.3f * slope && level > 0.5f,
+                               juce::String::formatted ("comping audio: al reproducir, sin clics ni huecos (salto %.3f, nivel %.2f)", jump, level));
+                    }
+
+                    // Aplanar (un clip por sección, con fundidos)
+                    if (auto* w2 = findCompAudioClip())
+                    {
+                        auto* t = dynamic_cast<te::AudioTrack*> (w2->getTrack());
+                        audio->flattenTakeFolder (*w2, false);
+                        int clips = 0, faded = 0, withTakes = 0;
+
+                        if (t != nullptr)
+                            for (auto* c : t->getClips())
+                            {
+                                ++clips;
+
+                                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                                    if (ac->getFadeIn() > te::TimeDuration() || ac->getFadeOut() > te::TimeDuration())
+                                        ++faded;
+
+                                if (ClipHelpers::getNumTakes (*c) > 0)
+                                    ++withTakes;
+                            }
+
+                        check (clips == 5 && faded == 5 && withTakes == 0, juce::String::formatted ("comping audio: aplanar, un clip por seccion con fundidos (%d clips, %d con fundido)", clips, faded));
+                    }
+
+                    startPluginExport (11);
+                    break;
+                }
+
+                case 1:
+                {
+                    juce::AudioFormatManager fm;
+                    fm.registerBasicFormats();
+                    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (folder.getChildFile ("plugin11.wav")));
+
+                    if (r != nullptr)
+                    {
+                        juce::AudioBuffer<float> b (2, (int) r->lengthInSamples);
+                        r->read (&b, 0, b.getNumSamples(), 0, true, true);
+                        const double sr = r->sampleRate;
+                        const float slope = (float) (2.0 * juce::MathConstants<double>::pi * compFreqs[2] * 0.4 / sr);
+                        const int a = (int) (1.01 * sr), e = (int) (4.99 * sr);
+                        float peak = 0.0f;
+
+                        for (int i = a; i < e; ++i)
+                            peak = juce::jmax (peak, std::abs (b.getSample (0, i)));
+
+                        const float scale = peak / 0.4f;
+                        const float jump = maxJump (b, a, e) / juce::jmax (1.0e-6f, scale);
+                        const float level = minRms (b, a, e, sr) / juce::jmax (1.0e-6f, 0.2828f * scale);
+                        check (scale > 0.3f && jump < 1.3f * slope && level > 0.4f,
+                               juce::String::formatted ("comping audio: aplanado suena igual de limpio (salto %.3f, nivel %.2f)", jump, level));
+                    }
+                    else
+                    {
+                        check (false, "comping audio: exportar lo aplanado");
+                    }
+
+                    // MIDI: exportar el comp a una pista nueva, desempaquetar y aplanar
+                    if (auto* m2 = findCompMidiClip())
+                    {
+                        const int before = audio->getTracks().size();
+                        auto* nt = audio->takeToNewTrack (*m2, -1, false);
+                        te::MidiClip* copy = nullptr;
+
+                        if (nt != nullptr)
+                            for (auto* c : nt->getClips())
+                                copy = dynamic_cast<te::MidiClip*> (c);
+
+                        check (nt != nullptr && audio->getTracks().size() == before + 1 && copy != nullptr && midiPattern (*copy) == "abbcccaa"
+                                 && AudioEngine::getInstrumentOf (*nt) != nullptr,
+                               "comping MIDI: exportar el comp a una pista nueva");
+
+                        audio->takeToNewTrack (*m2, 2, true);
+                        check (ClipHelpers::getNumTakes (*m2) == 2 && midiPattern (*m2) == "abbaa",
+                               "comping MIDI: mover una toma a una pista nueva  (" + midiPattern (*m2) + ")");
+                    }
+
+                    if (auto* m2 = findCompMidiClip())
+                    {
+                        const int before = audio->getTracks().size();
+                        audio->unpackTakeFolder (*m2);
+                        auto* m3 = findCompMidiClip();
+                        check (audio->getTracks().size() == before + 2 && m3 != nullptr && ClipHelpers::getNumTakes (*m3) == 0
+                                 && midiPattern (*m3) == "abbaa",
+                               "comping MIDI: desempaquetar (una pista por toma) y aplanar");
+                    }
+
+                    inCompTests = false;
+                    startRecordTests();
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        //==============================================================================
         // Grabación de audio (en tiempo real): solo si el dispositivo tiene entradas
         bool inRecordTests = false;
         int recordStep = 0, recordWait = 0;
@@ -1078,6 +1877,8 @@ namespace
         void startRecordTests()
         {
             inEffectTests = false;
+            inPluginTests = false;
+            inCompTests = false;
             auto& adm = audio->getDeviceManager();
             auto* dev = adm.getCurrentAudioDevice();
 
@@ -1241,6 +2042,26 @@ namespace
             if (inRecordTests)
             {
                 recordTick();
+                return;
+            }
+
+            if (inCompTests)
+            {
+                if (! exportDone && ++ticks < 600)
+                    return;
+
+                ticks = 0;
+                compTick();
+                return;
+            }
+
+            if (inPluginTests)
+            {
+                if (! exportDone && ++ticks < 600)
+                    return;
+
+                ticks = 0;
+                pluginTick();
                 return;
             }
 

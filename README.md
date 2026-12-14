@@ -130,6 +130,13 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
   pueden automatizar (último parámetro tocado, como el resto).
 - Efectos: **Utility**, **Auto Filter**, **Chorus-Ensemble**, **Phaser-Flanger**, **Auto Pan**, **Overdrive**,
   **Redux**, **Gate**, **Limiter** y **Tuner** (afinador).
+- **Plugins externos (VST3)**: **Archivo → Plugins externos (VST3)…** (o **+ Efecto → Buscar plugins…**) abre
+  la lista; **Options… → Scan for new or updated VST3 plug-ins** los busca. La búsqueda va en **otro proceso**:
+  si un plugin se cuelga, se aparta y Valley S. sigue. Luego aparecen en **+ Efecto → Plugins externos** (por
+  fabricante) y, los instrumentos, en **Cambiar** del recuadro del instrumento. **Abrir** (o doble clic en el
+  recuadro) muestra su ventana; mover un mando ahí lo deja como «último parámetro tocado» para automatizarlo.
+  Se guardan con el proyecto (con sus ajustes) y su latencia se compensa sola. Si falta en el ordenador,
+  aparece «No encontrado» y sus ajustes se conservan.
 - Pestaña **Mezclador**: una columna por pista con sus efectos, panorama, fader, vúmetro con pico (clic en el
   vúmetro para borrar el pico), mute y solo, y el **Máster** a la derecha (sus efectos también: el Limiter va ahí).
 
@@ -139,6 +146,20 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
   pista de audio: queda armada. **R** o el botón rojo graba; con cuenta atrás si está activada.
 - Con «Crear tomas», cada pasada sobre un clip se guarda como **toma** (y en ciclo, una por vuelta): el
   distintivo ▸ del clip despliega las tomas; clic en una para elegirla.
+- **Comping** (como el Quick Swipe Comping de Logic), en carpetas de tomas de audio y de MIDI:
+  - Encima de las tomas está la **barra del comp**: el comp que suena (**Comp 1 ▾**: nuevo, duplicar,
+    renombrar, borrar), el botón **QS** (Quick Swipe) y las secciones («T1», «T2»…).
+  - Con **QS**: **arrastra sobre una toma** para elegir ese trozo (se quita de las demás). Clic en una toma:
+    esa toma para la sección de debajo; doble clic: la toma entera.
+  - Dentro de lo elegido, arrastra los **bordes** (nunca quedan huecos) o la **sección entera**; suéltala en
+    otra toma para cambiarla de toma. En la barra, los bordes también se arrastran y clic en una sección
+    elige su toma (o silencio). **Ctrl** quita el ajuste a la rejilla.
+  - En audio, cada unión lleva un **fundido cruzado** automático: 10 ms por defecto, de 0 a 100 ms, con curva
+    de potencia constante, lineal o en S (menú del comp → Fundido entre secciones).
+  - Sin **QS**: clic elige la toma entera y las asas de los lados **recortan** la toma.
+  - Menú del comp (o clic derecho en el clip → Carpeta de tomas): **Aplanar** (un clip por sección, con sus
+    fundidos), **Aplanar y unir** (un solo clip), **Exportar/Mover comp o toma a pista nueva** y
+    **Desempaquetar** (cada toma a su pista, silenciada).
 - Las grabaciones van a la carpeta «<proyecto> - Audio» junto al proyecto (o a Documentos/Valley S/Grabaciones
   si aún no está guardado). «Escuchar la entrada al grabar» está en el mismo menú.
 
@@ -208,6 +229,7 @@ Source/
 - [ ] Fase 3B: sampler instrumento (Clásico, One-Shot, Slice) con stretch propio
 - [x] Vista de clip: envolventes desligadas (con su propio loop) y groove en clips de audio
 - [x] Mezclador con máster, efectos nativos (tanda media), grabación de audio con tomas, ciclo de cualquier longitud
+- [x] Teclados MIDI (activar cada uno, piloto, al enchufar), plugins VST3 externos y comping tipo Logic
 - [ ] Efectos en alto: EQ Eight, compresor, Glue Compressor, delay, Saturator, transientes; en máximo: reverb y transientes por frecuencias
 - [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)
 - [ ] Más adelante: afinación de audio nota a nota al estilo **Flex Pitch** de Logic (corregir, mover notas, expresión)
@@ -215,7 +237,6 @@ Source/
 - [ ] Fase 4: instrumentos propios
 - [ ] Fase 5: efectos propios
 - [ ] Fase 6: mezclador y exportación
-- [ ] Más adelante: grabación de audio con comping completo (elegir trozos de cada toma, como el Quick Swipe Comping de Logic)
 
 ## Licencias
 

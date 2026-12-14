@@ -1,4 +1,5 @@
 #include "DeviceRack.h"
+#include "PluginWindow.h"
 #include "Engine/Effects/Effects.h"
 
 namespace valley
@@ -250,10 +251,44 @@ struct DeviceRack::Box  : public juce::Component
 {
     Box (DeviceRack& o, te::Plugin& p, bool isEffect)  : owner (o), plugin (&p), effect (isEffect)
     {
+        external = dynamic_cast<te::ExternalPlugin*> (&p);
         title.setText (effect ? p.getName() : txt ("Instrumento · ") + p.getName(), juce::dontSendNotification);
         title.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         title.setMinimumHorizontalScale (0.6f);
+        title.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (title);
+
+        if (external != nullptr)
+        {
+            open.setTooltip (txt ("Abrir la ventana del plugin"));
+            open.onClick = [this] { plugin->showWindowExplicitly(); };
+            open.setWantsKeyboardFocus (false);
+            addAndMakeVisible (open);
+
+            const bool missing = external->isMissing() || external->getAudioPluginInstance() == nullptr;
+            open.setEnabled (! missing);
+            auto err = external->getLoadError();
+            info.setText (missing ? txt ("No encontrado en este ordenador.") + (err.isNotEmpty() ? "\n" + err : juce::String())
+                                    + txt ("\nSus ajustes se conservan: si vuelves a instalarlo, sonará igual.")
+                                  : juce::String (p.getAutomatableParameters().size()) + txt (" parámetros. Ábrelo y mueve un mando: ")
+                                    + txt ("quedará como «último tocado» para automatizarlo.")
+                                    + (external->getLatencySeconds() > 0.0
+                                         ? juce::String::formatted ("\nLatencia %.1f ms (compensada)", external->getLatencySeconds() * 1000.0)
+                                         : juce::String()),
+                          juce::dontSendNotification);
+            info.setFont (juce::FontOptions (12.0f));
+            info.setColour (juce::Label::textColourId, missing ? juce::Colour (0xffe06c5a) : Colours::textDim);
+            info.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (info);
+        }
+
+        if (! effect)
+        {
+            change.setTooltip (txt ("Cambiar el instrumento (el de Valley S. o un plugin)"));
+            change.setWantsKeyboardFocus (false);
+            change.onClick = [this] { owner.showInstrumentMenu (change); };
+            addAndMakeVisible (change);
+        }
 
         if (effect)
         {
@@ -307,6 +342,9 @@ struct DeviceRack::Box  : public juce::Component
 
     int getPreferredWidth() const
     {
+        if (external != nullptr)
+            return 300;
+
         int w = 16 + (tuner != nullptr ? 220 : 0);
 
         for (auto* c : controls)
@@ -345,6 +383,13 @@ struct DeviceRack::Box  : public juce::Component
             right.setBounds (bar.removeFromRight (22).reduced (1));
             left.setBounds (bar.removeFromRight (22).reduced (1));
         }
+        else
+        {
+            change.setBounds (bar.removeFromRight (62).reduced (1));
+        }
+
+        if (external != nullptr)
+            open.setBounds (bar.removeFromRight (50).reduced (1));
 
         title.setBounds (bar);
         r.removeFromTop (4);
@@ -352,6 +397,9 @@ struct DeviceRack::Box  : public juce::Component
 
         if (tuner != nullptr)
             tuner->setBounds (row.removeFromLeft (220));
+
+        if (external != nullptr)
+            info.setBounds (r);
 
         for (auto* c : controls)
             c->setBounds (row.removeFromLeft (c->getPreferredWidth()));
@@ -372,11 +420,18 @@ struct DeviceRack::Box  : public juce::Component
             tuner->refresh();
     }
 
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        if (open.isEnabled() && external != nullptr)
+            plugin->showWindowExplicitly();
+    }
+
     DeviceRack& owner;
     te::Plugin::Ptr plugin;
     bool effect;
-    juce::Label title;
-    juce::TextButton power { "ON" }, left { "<" }, right { ">" }, remove { "X" };
+    te::ExternalPlugin* external = nullptr;
+    juce::Label title, info;
+    juce::TextButton power { "ON" }, left { "<" }, right { ">" }, remove { "X" }, open { "Abrir" }, change { "Cambiar" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
 };
@@ -464,6 +519,44 @@ void DeviceRack::rebuild()
     resized();
 }
 
+namespace
+{
+    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998;
+
+    /** Plugins agrupados por fabricante (ids externalBase + índice). */
+    juce::PopupMenu externalMenu (const juce::Array<juce::PluginDescription>& list)
+    {
+        juce::PopupMenu m;
+
+        if (list.isEmpty())
+        {
+            m.addItem (-1, txt ("(ninguno todavía: busca tus plugins)"), false);
+            return m;
+        }
+
+        juce::PopupMenu sub;
+        juce::String maker;
+
+        for (int i = 0; i < list.size(); ++i)
+        {
+            const auto& d = list.getReference (i);
+            auto name = d.manufacturerName.isNotEmpty() ? d.manufacturerName : txt ("Sin fabricante");
+
+            if (name != maker && maker.isNotEmpty())
+            {
+                m.addSubMenu (maker, sub);
+                sub = {};
+            }
+
+            maker = name;
+            sub.addItem (externalBase + i, d.name);
+        }
+
+        m.addSubMenu (maker, sub);
+        return m;
+    }
+}
+
 void DeviceRack::showAddMenu()
 {
     juce::PopupMenu m;
@@ -476,16 +569,86 @@ void DeviceRack::showAddMenu()
         m.addItem (item);
     }
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton), [this] (int r)
+    auto externals = audio.getExternalPlugins (false);
+    m.addSeparator();
+    m.addSubMenu (txt ("Plugins externos (VST3)"), externalMenu (externals));
+    m.addItem (scanItem, txt ("Buscar plugins..."));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addButton), [this, externals] (int r)
     {
         if (r <= 0)
             return;
 
+        if (r == scanItem)
+        {
+            PluginScanWindow::show (audio);
+            return;
+        }
+
         if (auto* list = getTargetList())
-            audio.addEffect (*list, fx::getEffectTypes()[(size_t) r - 1].xmlType);
+        {
+            if (r >= externalBase && r - externalBase < externals.size())
+            {
+                if (auto* p = audio.addExternalEffect (*list, externals.getReference (r - externalBase)))
+                    p->showWindowExplicitly();
+            }
+            else if (r <= (int) fx::getEffectTypes().size())
+            {
+                audio.addEffect (*list, fx::getEffectTypes()[(size_t) r - 1].xmlType);
+            }
+        }
 
         rebuild();
         viewport.setViewPositionProportionately (1.0, 0.0);
+    });
+}
+
+void DeviceRack::showInstrumentMenu (juce::Component& target)
+{
+    auto* track = audio.getSelectedTrack();
+
+    if (track == nullptr)
+        return;
+
+    juce::PopupMenu m;
+    auto instruments = audio.getExternalPlugins (true);
+    m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
+    m.addSeparator();
+    m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
+    m.addItem (scanItem, txt ("Buscar plugins..."));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
+                     [this, instruments, id = track->itemID] (int r)
+    {
+        if (r <= 0)
+            return;
+
+        if (r == scanItem)
+        {
+            PluginScanWindow::show (audio);
+            return;
+        }
+
+        te::AudioTrack* t = nullptr;
+
+        for (auto* tr : audio.getTracks())
+            if (tr->itemID == id)
+                t = tr;
+
+        if (t == nullptr)
+            return;
+
+        te::Plugin* p = nullptr;
+
+        if (r == valleySynthItem)
+            p = audio.setInstrument (*t, nullptr);
+        else if (r >= externalBase && r - externalBase < instruments.size())
+            p = audio.setInstrument (*t, &instruments.getReference (r - externalBase));
+
+        rebuild();
+
+        if (p != nullptr && AudioEngine::isExternal (*p))
+            p->showWindowExplicitly();
     });
 }
 
@@ -542,7 +705,19 @@ void DeviceRack::timerCallback()
                 if (n >= effects.size() || effects[n++] != b->plugin.get())
                     n = -1000;
 
-        if (n != effects.size())
+        te::Plugin* inst = nullptr;
+
+        if (! master)
+            if (auto* t = audio.getSelectedTrack())
+                inst = AudioEngine::getInstrumentOf (*t);
+
+        te::Plugin* shown = nullptr;
+
+        for (auto* b : boxes)
+            if (! b->effect)
+                shown = b->plugin.get();
+
+        if (n != effects.size() || inst != shown)
         {
             rebuild();
             return;

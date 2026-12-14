@@ -163,6 +163,27 @@ namespace valley
         void normaliseClipEnvelopes (te::AudioTrack&, te::AutomatableParameter&);
 
         //==============================================================================
+        // Carpetas de tomas (comping, como en Logic)
+        /** Aplanar: lo que suena (comp o toma) queda en clips normales; «unir» lo deja en un solo clip. */
+        void flattenTakeFolder (te::Clip&, bool merge);
+        /** Exportar (o mover) una toma (take >= 0) o el comp que suena (take = -1) a una pista nueva. */
+        te::AudioTrack* takeToNewTrack (te::Clip&, int take, bool move);
+        /** Desempaquetar: cada toma a una pista nueva (silenciada) y aquí queda lo que suena, aplanado. */
+        void unpackTakeFolder (te::Clip&);
+
+        // Plugins externos (VST3)
+        /** Plugins encontrados (instrumentos o efectos), ordenados por fabricante y nombre. */
+        juce::Array<juce::PluginDescription> getExternalPlugins (bool instruments);
+        te::Plugin* addExternalEffect (te::PluginList&, const juce::PluginDescription&);
+        /** Cambia el instrumento de la pista (null = el sinte de Valley S.). */
+        te::Plugin* setInstrument (te::AudioTrack&, const juce::PluginDescription*);
+        static bool isExternal (te::Plugin&);
+        /** Los mandos tocados en la ventana de un plugin también cuentan como «último tocado». */
+        void watchPluginParameters (te::Plugin&);
+        juce::KnownPluginList& getKnownPlugins()        { return engine.getPluginManager().knownPluginList; }
+        juce::AudioPluginFormatManager& getPluginFormats()  { return engine.getPluginManager().pluginFormatManager; }
+        juce::File getPluginScanCrashFile() const;
+
         // Efectos (Source/Engine/Effects): van antes del fader de la pista o del máster
         static juce::Array<te::Plugin*> getEffects (te::PluginList&);
         te::Plugin* addEffect (te::PluginList&, const juce::String& xmlType);
@@ -191,9 +212,19 @@ namespace valley
                 while (job.runJob() == juce::ThreadPoolJob::jobNeedsRunningAgain)
                 {}
             }
+
+            // Ventanas de los plugins externos (UI/PluginWindow.cpp)
+            std::unique_ptr<juce::Component> createPluginWindow (te::PluginWindowState&) override;
+            void recreatePluginWindowContentAsync (te::Plugin&) override;
         };
 
-        te::Engine engine { "Valley S", std::make_unique<ValleyUIBehaviour>(), nullptr };
+        /** Los plugins externos se buscan en otro proceso: si uno se cuelga, Valley S. sigue en pie. */
+        struct ValleyEngineBehaviour  : public te::EngineBehaviour
+        {
+            bool canScanPluginsOutOfProcess() override   { return true; }
+        };
+
+        te::Engine engine { "Valley S", std::make_unique<ValleyUIBehaviour>(), std::make_unique<ValleyEngineBehaviour>() };
         std::unique_ptr<te::Edit> edit;
         bool untitled = true;
         AudioDeviceReport audioReport;
@@ -230,6 +261,12 @@ namespace valley
         void addInstrumentTo (te::AudioTrack&);
         void finishAudioRecording (te::AudioTrack&);
         juce::StringArray disabledMidiInputs;
+        te::AudioTrack* addTrackLike (te::AudioTrack& source, const juce::String& name, te::AudioTrack* after);
+        void removeTake (te::Clip&, int take);
+        struct GestureWatcher;
+        std::unique_ptr<GestureWatcher> gestureWatcher;
+        bool ownGesture = false;
+        int compCheckCounter = 0;
         struct MidiActivity;
         std::unique_ptr<MidiActivity> midiActivity;
         juce::File getRecordingsFolder() const;
@@ -260,6 +297,7 @@ namespace valley
 
         /** Tomas de un clip (MIDI o audio), como las carpetas de tomas de Logic. 0 = sin tomas. */
         int getNumTakes (te::Clip&);
+        te::MidiList* getMidiTake (te::MidiClip&, int);
         int getCurrentTake (te::Clip&);
         void setCurrentTake (te::Clip&, int);
         void keepOnlyCurrentTake (te::Clip&);

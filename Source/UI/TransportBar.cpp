@@ -1,4 +1,5 @@
 #include "TransportBar.h"
+#include "PluginWindow.h"
 
 namespace valley
 {
@@ -140,6 +141,8 @@ void TransportBar::showFileMenu()
         recover.addItem (200 + i, copies[i].projectName + "  -  " + copies[i].time.formatted ("%d/%m %H:%M:%S"));
 
     m.addSubMenu (txt ("Recuperar autoguardado"), recover, ! copies.isEmpty());
+    m.addSeparator();
+    m.addItem (7, txt ("Plugins externos (VST3)…"));
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this, recent] (int r)
     {
@@ -149,6 +152,7 @@ void TransportBar::showFileMenu()
         if (r == 4 && onSaveAs)  onSaveAs();
         if (r == 5 && onExport)  onExport();
         if (r == 6 && onImportAudio)  onImportAudio();
+        if (r == 7)              PluginScanWindow::show (audio);
         if (r >= 200 && r < 300 && onRecoverAutosave)  onRecoverAutosave (r - 200);
 
         if (r >= 100 && r - 100 < recent.size() && onOpenRecent)

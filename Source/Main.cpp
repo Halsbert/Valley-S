@@ -33,10 +33,18 @@ namespace valley
     public:
         const juce::String getApplicationName() override       { return "Valley S"; }
         const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
-        bool moreThanOneInstanceAllowed() override             { return false; }
+        bool moreThanOneInstanceAllowed() override
+        {
+            // El buscador de plugins es otra copia de Valley S. que se abre aparte
+            return getCommandLineParameters().contains ("PluginScan");
+        }
 
         void initialise (const juce::String& commandLine) override
         {
+            // Proceso hijo que examina un plugin: si se cuelga, solo cae este proceso
+            if (te::PluginManager::startChildProcessPluginScan (commandLine))
+                return;
+
             // Autoprueba: Valley S.exe --selftest <carpeta>
             if (commandLine.contains ("--selftest"))
             {
