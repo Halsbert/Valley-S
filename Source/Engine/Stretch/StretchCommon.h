@@ -53,6 +53,10 @@ namespace valley::stretch
         double formants = 100.0;       // 0..100 % de conservación de formantes
         double envelopeOrder = 128.0;  // 8..256 detalle de la envolvente espectral
 
+        // Groove (como en Ableton): plantilla de Tracktion y cuánto se aplica
+        std::string groove;            // vacío = sin groove
+        double grooveAmount = 100.0;   // 0..100 %
+
         std::string toString() const;
         static Params fromString (const std::string&);
 

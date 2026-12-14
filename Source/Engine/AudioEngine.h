@@ -241,6 +241,19 @@ namespace valley
         void setWarpMode (te::AudioClipBase&, WarpMode);
         juce::String getWarpModeName (WarpMode);
 
+        /** Groove de un clip de audio (con Beats, Texture o Complex Pro y el warp activado). */
+        bool supportsAudioGroove (te::AudioClipBase&);
+        juce::String getAudioGroove (te::AudioClipBase&);
+        double getAudioGrooveAmount (te::AudioClipBase&);
+        void setAudioGroove (te::AudioClipBase&, const juce::String& name, double amount);
+
+        /** Envolventes desligadas (como en Ableton): el patrón de los primeros N tiempos del clip
+            se repite hasta el final. 0 = ligadas al clip. */
+        double getEnvelopeLoopBeats (te::AudioClipBase&);
+        void setEnvelopeLoopBeats (te::AudioClipBase&, double beats);
+        /** Repite el patrón; si se ha editado un punto de una repetición, se lleva al patrón. */
+        void applyEnvelopeLoop (te::AudioClipBase&, te::AutomatableParameter&, int editedPoint = -1);
+
         /** Ajustes del modo propio (Preservar, Bucle, Envolvente, Grano, Flux, Formantes…). */
         valley::stretch::Params getStretchParams (te::AudioClipBase&);
         void setStretchParams (te::AudioClipBase&, const valley::stretch::Params&);

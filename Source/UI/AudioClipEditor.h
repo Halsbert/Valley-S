@@ -56,6 +56,12 @@ namespace valley
         void applyModeParams();
         void refreshModeControls (te::WaveAudioClip&);
 
+        // Groove (con Beats, Texture y Complex Pro)
+        juce::ComboBox grooveBox;
+        valley::ValleySlider grooveAmount;
+        void refreshGroove (te::WaveAudioClip&);
+        void applyGroove();
+
         juce::Label bpmLabel;
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
         juce::TextButton detectButton { valley::txt ("Detectar") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
@@ -69,8 +75,10 @@ namespace valley
 
         // Envolventes del clip (como en Ableton)
         juce::TextButton envelopesButton { valley::txt ("Envolventes") };
-        juce::ComboBox envParamBox;
+        juce::ComboBox envParamBox, envLoopBox;
         juce::Array<te::AutomatableParameter::Ptr> envParams;
+        void applyEnvelopeLoops (int editedPoint = -1);
+        double lastClipLengthBeats = 0.0;
         static constexpr int toolbarHeight = 30;
         static constexpr int envelopeHeight = 110;
         bool showEnvelopes() const   { return envelopesButton.getToggleState(); }

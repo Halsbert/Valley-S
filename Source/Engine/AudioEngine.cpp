@@ -95,6 +95,103 @@ namespace ClipHelpers
         return p;
     }
 
+    bool supportsAudioGroove (te::AudioClipBase& c)
+    {
+        const auto m = getWarpMode (c);
+        return c.getAutoTempo() && (m == WarpMode::beats || m == WarpMode::texture || m == WarpMode::complexPro);
+    }
+
+    juce::String getAudioGroove (te::AudioClipBase& c)
+    {
+        return juce::String::fromUTF8 (getStretchParams (c).groove.c_str());
+    }
+
+    double getAudioGrooveAmount (te::AudioClipBase& c)
+    {
+        return getStretchParams (c).grooveAmount;
+    }
+
+    void setAudioGroove (te::AudioClipBase& c, const juce::String& name, double amount)
+    {
+        auto p = getStretchParams (c);
+        p.groove = name.toStdString();
+        p.grooveAmount = juce::jlimit (0.0, 100.0, amount);
+        setStretchParams (c, p);
+    }
+
+    double getEnvelopeLoopBeats (te::AudioClipBase& c)
+    {
+        return (double) c.state.getProperty ("valleyEnvLoopBeats", 0.0);
+    }
+
+    void setEnvelopeLoopBeats (te::AudioClipBase& c, double beats)
+    {
+        c.state.setProperty ("valleyEnvLoopBeats", juce::jmax (0.0, beats), &c.edit.getUndoManager());
+    }
+
+    void applyEnvelopeLoop (te::AudioClipBase& c, te::AutomatableParameter& param, int editedPoint)
+    {
+        const double L = getEnvelopeLoopBeats (c);
+
+        if (L <= 0.0)
+            return;
+
+        auto& curve = param.getCurve();
+        auto& ts = c.edit.tempoSequence;
+        auto* um = &c.edit.getUndoManager();
+        const double bs = ts.toBeats (c.getPosition().getStart()).inBeats();
+        const double be = ts.toBeats (c.getPosition().getEnd()).inBeats();
+        auto timeAt = [&ts] (double beat) { return ts.toTime (te::BeatPosition::fromBeats (beat)); };
+        auto beatOf = [&ts, &curve] (int i) { return ts.toBeats (curve.getPointTime (i)).inBeats(); };
+
+        // Un punto editado en una repetición se lleva a su sitio dentro del patrón
+        if (juce::isPositiveAndBelow (editedPoint, curve.getNumPoints()))
+        {
+            const double b = beatOf (editedPoint);
+
+            if (b >= bs + L && b < be)
+                curve.movePoint (editedPoint, timeAt (bs + std::fmod (b - bs, L)), curve.getPointValue (editedPoint),
+                                 param.getValueRange(), false, um);
+        }
+
+        // El patrón son los puntos de los primeros L tiempos (sin el último 1,5 ms, donde va
+        // el punto que cierra cada vuelta)
+        const auto edge = timeAt (bs + L) - te::TimeDuration::fromSeconds (0.0015);
+        struct Pt { double beat; float value, shape; };
+        std::vector<Pt> pattern;
+
+        for (int i = 0; i < curve.getNumPoints(); ++i)
+        {
+            const double b = beatOf (i);
+
+            if (b >= bs - 1.0e-6 && curve.getPointTime (i) < edge)
+                pattern.push_back ({ b, curve.getPointValue (i), curve.getPointCurve (i) });
+        }
+
+        const float def = param.getDefaultValue().value_or (param.getCurrentValue());
+        const float startValue = curve.getValueAt (timeAt (bs), def);
+        const float endValue = pattern.empty() ? startValue : pattern.back().value;   // tras el último punto, el valor se mantiene
+
+        // Fuera las repeticiones anteriores y se vuelven a poner
+        if (bs + L < be)
+            curve.removePoints (te::TimeRange (edge, timeAt (be)), um);
+
+        for (int k = 1; bs + k * L < be - 1.0e-6; ++k)
+        {
+            const double boundary = bs + k * L;
+            curve.addPoint (timeAt (boundary) - te::TimeDuration::fromSeconds (0.001), endValue, 0.0f, um);
+            curve.addPoint (timeAt (boundary), startValue, 0.0f, um);
+
+            for (auto& pt : pattern)
+            {
+                const double nb = pt.beat - bs + boundary;
+
+                if (nb > boundary + 1.0e-6 && nb < be - 1.0e-6)
+                    curve.addPoint (timeAt (nb), pt.value, pt.shape, um);
+            }
+        }
+    }
+
     void setStretchParams (te::AudioClipBase& c, const valley::stretch::Params& p)
     {
         auto options = c.elastiqueProOptions.get();

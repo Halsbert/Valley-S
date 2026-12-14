@@ -499,6 +499,41 @@ namespace
             return f;
         }
 
+        /** 8 tiempos a 100 BPM con un golpe en cada corchea. */
+        juce::File makeEighthsLoop()
+        {
+            auto f = folder.getChildFile ("corcheas100.wav");
+            f.deleteFile();
+            const double sr = 44100.0;
+            const int numSamples = (int) (sr * 4.8);
+            juce::AudioBuffer<float> buf (2, numSamples);
+            buf.clear();
+
+            for (int k = 0; k < 16; ++k)
+            {
+                const int start = (int) std::lround (k * 0.3 * sr);
+
+                for (int i = 0; i < 3000 && start + i < numSamples; ++i)
+                {
+                    const auto v = (float) (std::sin (i * 2.0 * juce::MathConstants<double>::pi * 110.0 / sr) * std::exp (-i / 600.0) * 0.8);
+                    buf.setSample (0, start + i, v);
+                    buf.setSample (1, start + i, v);
+                }
+            }
+
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (buf, 0, numSamples);
+            }
+
+            return f;
+        }
+
         void startNextStretchCase()
         {
             if (stretchIndex < stretchCases.size() && stretchCases[stretchIndex].tone
@@ -758,6 +793,7 @@ namespace
                     { return s.modulation > 4.0 ? juce::String() : juce::String::formatted ("modulación %.1f", s.modulation); } },
                 { "Tuner deja pasar el sonido", "valleyTuner", {}, [this] (EffectStats& s)
                     { return std::abs (s.rmsL / refRms - 1.0) < 0.01 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "groove", "", {}, {} },   // último: groove en un clip de audio (proyecto propio)
             };
 
             audio->newProject();
@@ -769,9 +805,53 @@ namespace
                 {
                     ClipHelpers::setClipBpm (*c, 100.0);
                     ClipHelpers::setWarpMode (*c, ClipHelpers::WarpMode::complexPro);
+                    checkUnlinkedEnvelope (*track, *c);
                 }
 
             startNextEffectCase();
+        }
+
+        /** Envolvente desligada de 1 tiempo: lo dibujado en el primer tiempo se repite hasta el final. */
+        void checkUnlinkedEnvelope (te::AudioTrack& track, te::WaveAudioClip& clip)
+        {
+            auto envs = audio->ensureClipEnvelopePlugins (track);
+            te::AutomatableParameter* gainParam = nullptr;
+
+            for (auto* p : envs)
+                if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (p))
+                    gainParam = vp->volParam.get();
+
+            if (gainParam == nullptr)
+            {
+                check (false, "envolvente desligada: parámetro de ganancia");
+                return;
+            }
+
+            auto& ts = audio->getEdit().tempoSequence;
+            auto* um = &audio->getEdit().getUndoManager();
+            const double bs = ts.toBeats (clip.getPosition().getStart()).inBeats();
+            auto timeAt = [&ts] (double b) { return ts.toTime (te::BeatPosition::fromBeats (b)); };
+            auto& curve = gainParam->getCurve();
+            curve.addPoint (timeAt (bs), 0.3f, 0.0f, um);
+            curve.addPoint (timeAt (bs + 0.5), 0.8f, 0.0f, um);
+
+            ClipHelpers::setEnvelopeLoopBeats (clip, 1.0);
+            ClipHelpers::applyEnvelopeLoop (clip, *gainParam);
+            ClipHelpers::applyEnvelopeLoop (clip, *gainParam);   // dos veces: no debe duplicar puntos
+            const int points = curve.getNumPoints();
+
+            bool same = true;
+
+            for (int k = 1; k < 7; ++k)
+                for (double f : { 0.1, 0.25, 0.5, 0.75, 0.9 })
+                    same = same && std::abs (curve.getValueAt (timeAt (bs + k + f), 0.0f) - curve.getValueAt (timeAt (bs + f), 0.0f)) < 0.01f;
+
+            check (same, "envolvente desligada: el patrón se repite");
+            check (points == 2 + 7 * 3, juce::String::formatted ("envolvente desligada: sin puntos de más (%d)", points));
+
+            // Volver a ligarla deja la envolvente como está; luego se limpia para las pruebas de efectos
+            ClipHelpers::setEnvelopeLoopBeats (clip, 0.0);
+            curve.clear (um);
         }
 
         te::AudioTrack* getEffectTrack()
@@ -798,6 +878,24 @@ namespace
                 audio->removeEffect (*e);
 
             const auto& ec = effectCases[effectIndex];
+
+            // Groove: corcheas a 100 BPM con «Basic 8th Swing»; las de contratiempo deben llegar tarde
+            if (ec.name == "groove")
+            {
+                audio->newProject();
+                audio->setBpm (100.0);
+                audio->setTimeSignature ("4/4");
+
+                if (auto* t = audio->addAudioTrack())
+                    if (auto* c = audio->importAudio (makeEighthsLoop(), *t, te::BeatPosition()))
+                    {
+                        c->setAutoTempo (true);
+                        ClipHelpers::setClipBpm (*c, 100.0);
+                        ClipHelpers::setWarpMode (*c, ClipHelpers::WarpMode::beats);
+                        ClipHelpers::setAudioGroove (*c, "Basic 8th Swing", 100.0);
+                        check (ClipHelpers::supportsAudioGroove (*c), "groove en audio: disponible con Beats y warp");
+                    }
+            }
 
             if (ec.type.isNotEmpty())
             {
@@ -910,6 +1008,62 @@ namespace
 
             if (effectIndex == 0)
                 refRms = juce::jmax (1.0e-6, st.rmsL);
+
+            if (ec.name == "groove")
+            {
+                // Golpes: energía en bloques de 1 ms por encima del 20 % del máximo tras un silencio
+                const int blk = (int) (sr * 0.001);
+                std::vector<float> env;
+
+                for (int i = 0; i + blk <= b.getNumSamples(); i += blk)
+                {
+                    double e = 0;
+
+                    for (int j = 0; j < blk; ++j)
+                        e += (double) b.getSample (0, i + j) * b.getSample (0, i + j);
+
+                    env.push_back ((float) std::sqrt (e / blk));
+                }
+
+                const float pk = env.empty() ? 0.0f : *std::max_element (env.begin(), env.end());
+                std::vector<double> hits;
+                int quiet = 1000;
+
+                for (size_t i = 0; i < env.size(); ++i)
+                {
+                    if (env[i] > 0.2f * pk && quiet > 100)  { hits.push_back ((double) i * blk / sr); quiet = 0; }
+                    else if (env[i] < 0.05f * pk)          { ++quiet; }
+                }
+
+                double worstOn = 0.0, minLate = 1.0, maxLate = 0.0;
+                int found = 0;
+
+                for (int k = 0; k < 16; ++k)
+                {
+                    const double t = k * 0.3;
+                    double best = 1.0e9, bestHit = 0.0;
+
+                    for (auto h : hits)
+                        if (std::abs (h - t - (k % 2 == 1 ? 0.05 : 0.0)) < best)
+                        {
+                            best = std::abs (h - t - (k % 2 == 1 ? 0.05 : 0.0));
+                            bestHit = h;
+                        }
+
+                    if (best > 0.12)
+                        continue;
+
+                    ++found;
+
+                    if (k % 2 == 0)   worstOn = juce::jmax (worstOn, std::abs (bestHit - t));
+                    else            { minLate = juce::jmin (minLate, bestHit - t); maxLate = juce::jmax (maxLate, bestHit - t); }
+                }
+
+                check (found == 16 && worstOn < 0.004 && minLate > 0.02 && maxLate - minLate < 0.004,
+                       juce::String::formatted ("groove en audio: tiempos en su sitio (%.1f ms) y contratiempos %.0f ms tarde",
+                                                worstOn * 1000.0, minLate * 1000.0));
+                return;
+            }
 
             auto problem = st.finite ? ec.verify (st) : juce::String ("valores no válidos");
             check (problem.isEmpty(), "efectos: " + ec.name + (problem.isEmpty() ? juce::String() : "  (" + problem + ")"));

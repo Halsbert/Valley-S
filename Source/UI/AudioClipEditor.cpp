@@ -265,10 +265,55 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 
         refreshEnvelopeParams();
         envParamBox.setEnabled (showEnvelopes());
+        envLoopBox.setEnabled (showEnvelopes());
         repaint();
     };
     noFocus (envelopesButton);
     addAndMakeVisible (envelopesButton);
+
+    // Envolventes desligadas: un patrón corto que se repite (como en Ableton)
+    envLoopBox.addItem (txt ("Ligada al clip"), 1);
+    envLoopBox.addItem (txt ("Desligada: 1 tiempo"), 2);
+    envLoopBox.addItem (txt ("Desligada: 2 tiempos"), 3);
+    envLoopBox.addItem (txt ("Desligada: 1 compás"), 4);
+    envLoopBox.addItem (txt ("Desligada: 2 compases"), 5);
+    envLoopBox.addItem (txt ("Desligada: 4 compases"), 6);
+    envLoopBox.addItem (txt ("Desligada: 8 compases"), 7);
+    envLoopBox.setSelectedId (1, juce::dontSendNotification);
+    envLoopBox.setTooltip (txt ("Desligada: lo que dibujes al principio del clip se repite con esa duración hasta el final"));
+    envLoopBox.onChange = [this]
+    {
+        if (auto* c = getClip())
+        {
+            const double bar = audio.getEdit().tempoSequence.getTimeSigAt (c->getPosition().getStart()).numerator.get();
+            static const double barsOrBeats[] = { 0.0, 1.0, 2.0, -1.0, -2.0, -4.0, -8.0 };   // negativo = compases
+            const double v = barsOrBeats[juce::jlimit (0, 6, envLoopBox.getSelectedId() - 1)];
+            beginTransaction (txt ("Envolvente ligada o desligada"));
+            ClipHelpers::setEnvelopeLoopBeats (*c, v < 0.0 ? -v * bar : v);
+            applyEnvelopeLoops();
+            repaint();
+        }
+    };
+    envLoopBox.setEnabled (false);
+    noFocus (envLoopBox);
+    addAndMakeVisible (envLoopBox);
+
+    // Groove del clip de audio
+    grooveBox.setTooltip (txt ("Groove: mueve el audio hacia el swing de la plantilla (con Beats, Texture o Complex Pro)"));
+    grooveBox.onChange = [this] { applyGroove(); };
+    noFocus (grooveBox);
+    addAndMakeVisible (grooveBox);
+
+    grooveAmount.setSliderStyle (juce::Slider::LinearHorizontal);
+    grooveAmount.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 20);
+    grooveAmount.setRange (0.0, 100.0, 1.0);
+    grooveAmount.setTextValueSuffix (" %");
+    grooveAmount.setDoubleClickReturnValue (true, 100.0);
+    grooveAmount.setTooltip (txt ("Cuánto groove se aplica"));
+    grooveAmount.onDragStart = [this] { beginTransaction (txt ("Groove")); };
+    grooveAmount.onValueChange = [this] { applyGroove(); };
+    noFocus (grooveAmount);
+    addAndMakeVisible (grooveAmount);
 
     envParamBox.setTooltip (txt ("Qué se automatiza dentro del clip"));
     envParamBox.onChange = [this] { repaint(); };
@@ -442,7 +487,27 @@ void AudioClipEditor::refreshControls()
     modeBox.setSelectedId ((int) ClipHelpers::getWarpMode (*c) + 1, juce::dontSendNotification);
     modeBox.setEnabled (c->getAutoTempo());
     refreshModeControls (*c);
+    refreshGroove (*c);
     resized();
+
+    // Duración de la envolvente desligada
+    {
+        const double loopBeats = ClipHelpers::getEnvelopeLoopBeats (*c);
+        const double bar = audio.getEdit().tempoSequence.getTimeSigAt (c->getPosition().getStart()).numerator.get();
+        int id = 1;
+
+        if (loopBeats > 0.0)
+        {
+            const double options[] = { 1.0, 2.0, bar, 2.0 * bar, 4.0 * bar, 8.0 * bar };
+
+            for (int i = 0; i < 6; ++i)
+                if (std::abs (options[i] - loopBeats) < 1.0e-6)
+                    id = i + 2;
+        }
+
+        envLoopBox.setSelectedId (id, juce::dontSendNotification);
+        envLoopBox.setEnabled (showEnvelopes());
+    }
     bool repitch = c->getAutoTempo() && ClipHelpers::getWarpMode (*c) == ClipHelpers::WarpMode::repitch;
     transpose.setEnabled (! repitch);
     cents.setEnabled (! repitch);
@@ -460,6 +525,62 @@ void AudioClipEditor::refreshControls()
     fadeOut.setValue (c->getFadeOut().inSeconds() * 1000.0, juce::dontSendNotification);
     reverseToggle.setToggleState (c->getIsReversed(), juce::dontSendNotification);
     loopToggle.setToggleState (c->isLooping(), juce::dontSendNotification);
+}
+
+void AudioClipEditor::refreshGroove (te::WaveAudioClip& c)
+{
+    auto names = audio.getEngine().getGrooveTemplateManager().getTemplateNames();
+    const auto current = ClipHelpers::getAudioGroove (c);
+
+    if (grooveBox.getNumItems() != names.size() + 1)
+    {
+        grooveBox.clear (juce::dontSendNotification);
+        grooveBox.addItem (txt ("Sin groove"), 1);
+
+        for (int i = 0; i < names.size(); ++i)
+            grooveBox.addItem (names[i], i + 2);
+    }
+
+    const int idx = names.indexOf (current);
+    grooveBox.setSelectedId (idx >= 0 ? idx + 2 : 1, juce::dontSendNotification);
+
+    if (! grooveAmount.isMouseButtonDown())
+        grooveAmount.setValue (ClipHelpers::getAudioGrooveAmount (c), juce::dontSendNotification);
+
+    const bool ok = ClipHelpers::supportsAudioGroove (c);
+    grooveBox.setEnabled (ok);
+    grooveAmount.setEnabled (ok && idx >= 0);
+}
+
+void AudioClipEditor::applyGroove()
+{
+    auto* c = getClip();
+
+    if (c == nullptr)
+        return;
+
+    const auto id = grooveBox.getSelectedId();
+    const auto name = id >= 2 ? grooveBox.getItemText (id - 1) : juce::String();
+
+    if (! grooveAmount.isMouseButtonDown())
+        beginTransaction (txt ("Groove"));
+
+    ClipHelpers::setAudioGroove (*c, name, grooveAmount.getValue());
+    grooveAmount.setEnabled (name.isNotEmpty());
+}
+
+void AudioClipEditor::applyEnvelopeLoops (int editedPoint)
+{
+    auto* c = getClip();
+
+    if (c == nullptr || ClipHelpers::getEnvelopeLoopBeats (*c) <= 0.0)
+        return;
+
+    auto* shown = getEnvParam();
+
+    for (auto& p : envParams)
+        if (p != nullptr)
+            ClipHelpers::applyEnvelopeLoop (*c, *p, p.get() == shown ? editedPoint : -1);
 }
 
 void AudioClipEditor::applyPitch()
@@ -568,6 +689,12 @@ void AudioClipEditor::resized()
 
     r.removeFromTop (2);
 
+    row = r.removeFromTop (24);
+    grooveBox.setBounds (row.removeFromLeft (row.getWidth() / 2 + 10));
+    row.removeFromLeft (4);
+    grooveAmount.setBounds (row);
+    r.removeFromTop (4);
+
     row = r.removeFromTop (26);
     bpmLabel.setBounds (row.removeFromLeft (92));
     doubleButton.setBounds (row.removeFromRight (30));
@@ -606,6 +733,8 @@ void AudioClipEditor::resized()
     envelopesButton.setBounds (tb.removeFromLeft (110));
     tb.removeFromLeft (6);
     envParamBox.setBounds (tb.removeFromLeft (230));
+    tb.removeFromLeft (6);
+    envLoopBox.setBounds (tb.removeFromLeft (190));
     tb.removeFromLeft (16);
     nudgeLabel.setBounds (tb.removeFromLeft (70));
     nudgeLeft.setBounds (tb.removeFromLeft (30));
@@ -1015,11 +1144,16 @@ void AudioClipEditor::mouseDrag (const juce::MouseEvent& e)
 
 void AudioClipEditor::mouseUp (const juce::MouseEvent&)
 {
-    if (drag == Drag::envPoint)
+    if (drag == Drag::envPoint || drag == Drag::envCurve)
+    {
+        // Desligada: lo editado pasa al patrón y se vuelve a repetir
+        applyEnvelopeLoops (drag == Drag::envPoint ? dragEnvPoint : -1);
+
         if (auto* c = getClip())
             if (auto* track = dynamic_cast<te::AudioTrack*> (c->getTrack()))
                 if (auto* p = getEnvParam())
                     audio.normaliseClipEnvelopes (*track, *p);
+    }
 
     drag = Drag::none;
     dragMarker = -1;
@@ -1070,6 +1204,7 @@ void AudioClipEditor::mouseDoubleClick (const juce::MouseEvent& e)
             {
                 beginTransaction (txt ("Borrar punto"));
                 p->getCurve().removePoint (i, &audio.getEdit().getUndoManager());
+                applyEnvelopeLoops();
             }
             else if (e.mods.isAltDown())
             {
@@ -1285,6 +1420,30 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
     if (c == nullptr || p == nullptr)
         return;
 
+    // Desligada: dónde empieza cada repetición del patrón
+    if (const double L = ClipHelpers::getEnvelopeLoopBeats (*c); L > 0.0)
+    {
+        auto& ts = audio.getEdit().tempoSequence;
+        const double bs = ts.toBeats (c->getPosition().getStart()).inBeats();
+        const double be = ts.toBeats (c->getPosition().getEnd()).inBeats();
+
+        for (int k = 0; bs + k * L < be; ++k)
+        {
+            const auto x = timeToX (ClipHelpers::editTimeToWarpSeconds (*c, ts.toTime (te::BeatPosition::fromBeats (bs + k * L))));
+            g.setColour (k == 0 ? Colours::accent.withAlpha (0.12f) : Colours::outline);
+
+            if (k == 0)
+            {
+                const auto x2 = timeToX (ClipHelpers::editTimeToWarpSeconds (*c, ts.toTime (te::BeatPosition::fromBeats (bs + L))));
+                g.fillRect (juce::Rectangle<float> (x, (float) area.getY(), x2 - x, (float) area.getHeight()));
+            }
+            else
+            {
+                g.drawVerticalLine ((int) x, (float) area.getY(), (float) area.getBottom());
+            }
+        }
+    }
+
     auto& curve = p->getCurve();
     auto clipStart = ClipHelpers::getStartWarpSeconds (*c);
     auto clipEnd = c->isLooping() ? ClipHelpers::getLoopWarpRange (*c).second : ClipHelpers::getEndWarpSeconds (*c);
@@ -1373,7 +1532,20 @@ void AudioClipEditor::timerCallback()
     {
         // Mantiene los controles al día (deshacer, cambios desde otro sitio)
         if (! isMouseButtonDownAnywhere())
+        {
             refreshControls();
+
+            // Si el clip cambia de largo, las repeticiones de la envolvente desligada llegan hasta el final
+            const double len = c->getLengthInBeats().inBeats();
+
+            if (std::abs (len - lastClipLengthBeats) > 1.0e-6)
+            {
+                if (lastClipLengthBeats > 0.0)
+                    applyEnvelopeLoops();
+
+                lastClipLengthBeats = len;
+            }
+        }
 
         if (audio.getTransport().isPlaying() || drag != Drag::none)
             repaint();

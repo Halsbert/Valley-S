@@ -17,6 +17,48 @@ namespace valley::stretch
             return buf;
         }
 
+        // Los nombres de groove pueden llevar caracteres que separan campos
+        std::string escape (const std::string& t)
+        {
+            std::string out;
+
+            for (unsigned char ch : t)
+            {
+                if (ch == ';' || ch == '=' || ch == '/' || ch == '%')
+                {
+                    char buf[4];
+                    std::snprintf (buf, sizeof (buf), "%%%02X", ch);
+                    out += buf;
+                }
+                else
+                {
+                    out += (char) ch;
+                }
+            }
+
+            return out;
+        }
+
+        std::string unescape (const std::string& t)
+        {
+            std::string out;
+
+            for (size_t i = 0; i < t.size(); ++i)
+            {
+                if (t[i] == '%' && i + 2 < t.size())
+                {
+                    out += (char) std::strtol (t.substr (i + 1, 2).c_str(), nullptr, 16);
+                    i += 2;
+                }
+                else
+                {
+                    out += t[i];
+                }
+            }
+
+            return out;
+        }
+
         const char* modeCode (int m)
         {
             switch (m)
@@ -40,6 +82,8 @@ namespace valley::stretch
         s += ";fx=" + number (flux);
         s += ";fo=" + number (formants);
         s += ";en=" + number (envelopeOrder);
+        s += ";ga=" + number (grooveAmount);
+        s += ";gv=" + escape (groove);
         return s;
     }
 
@@ -73,6 +117,8 @@ namespace valley::stretch
                 else if (key == "fx")  p.flux = std::clamp (v, 0.0, 100.0);
                 else if (key == "fo")  p.formants = std::clamp (v, 0.0, 100.0);
                 else if (key == "en")  p.envelopeOrder = std::clamp (v, 8.0, 256.0);
+                else if (key == "ga")  p.grooveAmount = std::clamp (v, 0.0, 100.0);
+                else if (key == "gv")  p.groove = unescape (value);
             }
 
             pos = end + 1;

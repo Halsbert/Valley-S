@@ -69,6 +69,16 @@ public:
         auto params = ::valley::stretch::Params::fromString (options.custom.toStdString());
         params.mode = mode;
 
+        // Groove (solo en clips con tempo): el contenido se desplaza hacia la plantilla
+        if (! params.groove.empty() && params.grooveAmount > 0.0 && tempoSeq != nullptr && file.engine != nullptr)
+        {
+            if (auto* gt = file.engine->getGrooveTemplateManager().getTemplateByName (juce::String::fromUTF8 (params.groove.c_str())))
+            {
+                groove = std::make_unique<GrooveTemplate> (*gt);
+                grooveStrength = (float) (params.grooveAmount / 100.0);
+            }
+        }
+
         ::valley::stretch::Context ctx;
         ctx.source = &adapter;
         ctx.outputSampleRate = outRate;
@@ -318,12 +328,27 @@ private:
             const double origin = loopIsWrapped ? ls : 0.0;
             const double k = std::floor ((w - origin) / ll);
             const double inLoop = ls + (w - origin - k * ll);
-            const double filePos = warpToSource (inLoop) * srcRate;
+            const double filePos = warpToSource (ungroove (inLoop)) * srcRate;
 
             return loopView.active ? filePos + k * (double) loopView.length : filePos;
         }
 
-        return warpToSource (w) * srcRate;
+        return warpToSource (ungroove (w)) * srcRate;
+    }
+
+    /** Con groove: qué parte del audio suena ahora (la que el groove trae a este instante). */
+    double ungroove (double w) const
+    {
+        if (groove == nullptr)
+            return w;
+
+        const double b = tempoSeq->toBeats (TimePosition::fromSeconds (w)).inBeats();
+        double x = b;
+
+        for (int i = 0; i < 4; ++i)
+            x -= groove->beatsTimeToGroovyTime (BeatPosition::fromBeats (x), grooveStrength).inBeats() - b;
+
+        return tempoSeq->toTime (BeatPosition::fromBeats (x)).inSeconds();
     }
 
     /** Tiempo «warpeado» (rejilla del clip) → tiempo del original. */
@@ -382,6 +407,8 @@ private:
     ::valley::stretch::LoopView loopView;
     WarpMap map;
     std::shared_ptr<tempo::Sequence> tempoSeq;
+    std::unique_ptr<GrooveTemplate> groove;
+    float grooveStrength = 1.0f;
     Adapter adapter;
     Grid grid;
     std::unique_ptr<::valley::stretch::Engine> engine;
