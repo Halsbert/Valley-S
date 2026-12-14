@@ -56,6 +56,8 @@ MainComponent::MainComponent (AudioEngine& a)
         trackArea.clearThumbnails();
         devicePanel.getAudioClipEditor().setClip (nullptr);
         devicePanel.getPianoRoll().setClip (nullptr);
+        devicePanel.getDeviceRack().clear();
+        devicePanel.getMixer().clear();
     };
 
     devicePanel.onTabChanged = [this]
@@ -64,7 +66,7 @@ MainComponent::MainComponent (AudioEngine& a)
         if (devicePanel.isEditorVisible())
             bottomHeight = juce::jmax (bottomHeight, (int) (getHeight() * 0.55));
         else
-            bottomHeight = 260;
+            bottomHeight = 300;
 
         resized();
     };
@@ -101,6 +103,7 @@ MainComponent::MainComponent (AudioEngine& a)
 
     audio.onProjectChanged = [this] { onProjectChanged(); };
     audio.onTracksChanged  = [this] { trackArea.rebuild(); devicePanel.rebuild(); };
+    audio.onEffectsChanged = [this] { devicePanel.getDeviceRack().rebuild(); };
 
     setWantsKeyboardFocus (true);
     setSize (1280, 800);

@@ -50,6 +50,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Stretch/ComplexPro.cpp
     Source/Engine/Stretch/Beats.cpp
     Source/Engine/Stretch/Texture.cpp
+    Source/Engine/Effects/Effects.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
@@ -58,7 +59,9 @@ target_sources(ValleyS PRIVATE
     Source/UI/PianoRoll.cpp
     Source/UI/ExportWindow.cpp
     Source/UI/AudioClipEditor.cpp
-    Source/UI/AudioSettingsWindow.cpp)
+    Source/UI/AudioSettingsWindow.cpp
+    Source/UI/DeviceRack.cpp
+    Source/UI/MixerView.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 

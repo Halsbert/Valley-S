@@ -151,6 +151,19 @@ namespace valley
         void normaliseClipEnvelopes (te::AudioTrack&, te::AutomatableParameter&);
 
         //==============================================================================
+        // Efectos (Source/Engine/Effects): van antes del fader de la pista o del máster
+        static juce::Array<te::Plugin*> getEffects (te::PluginList&);
+        te::Plugin* addEffect (te::PluginList&, const juce::String& xmlType);
+        void removeEffect (te::Plugin&);
+        void moveEffect (te::Plugin&, int delta);
+        te::PluginList& getMasterPlugins();
+        te::VolumeAndPanPlugin* getMasterVolume();
+        /** Medidor de la salida general (null si aún no hay reproducción preparada). */
+        te::LevelMeasurer* getMasterLevels();
+        /** Avisa a la interfaz de que ha cambiado una cadena de efectos. */
+        std::function<void()> onEffectsChanged;
+
+        //==============================================================================
         // Audio
         const AudioDeviceReport& getAudioReport() const    { return audioReport; }
         AudioDeviceReport repairAudio();                  // busca una configuración que funcione

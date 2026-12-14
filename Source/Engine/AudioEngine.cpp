@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include "Effects/Effects.h"
 #include "Stretch/Transients.h"
 
 namespace valley
@@ -507,6 +508,9 @@ AudioEngine::AudioEngine()
     auto& dm = engine.getDeviceManager();
 
     loadSettings();
+
+    // Efectos propios de Valley S.
+    fx::registerEffects (engine);
 
     // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
     engine.getGrooveTemplateManager().useParameterizedGrooves (true);
@@ -1026,6 +1030,110 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
             return p->getName() + ": " + txt (v);
 
     return p->getName() + ": " + param.getParameterName();
+}
+
+//==============================================================================
+juce::Array<te::Plugin*> AudioEngine::getEffects (te::PluginList& list)
+{
+    juce::Array<te::Plugin*> result;
+
+    for (auto* p : list.getPlugins())
+        if (dynamic_cast<fx::Effect*> (p) != nullptr)
+            result.add (p);
+
+    return result;
+}
+
+namespace
+{
+    /** Dónde va un efecto nuevo: justo antes del fader (el último VolumeAndPan sin papel especial). */
+    int effectInsertIndex (te::PluginList& list)
+    {
+        auto plugins = list.getPlugins();
+
+        for (int i = plugins.size(); --i >= 0;)
+            if (auto* vp = dynamic_cast<te::VolumeAndPanPlugin*> (plugins[i].get()))
+                if (vp->state.getProperty ("valleyRole").toString().isEmpty())
+                    return i;
+
+        for (int i = 0; i < plugins.size(); ++i)
+            if (dynamic_cast<te::LevelMeterPlugin*> (plugins[i].get()) != nullptr)
+                return i;
+
+        return plugins.size();
+    }
+}
+
+te::Plugin* AudioEngine::addEffect (te::PluginList& list, const juce::String& xmlType)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Añadir efecto"));
+    auto plugin = edit->getPluginCache().createNewPlugin (xmlType, {});
+
+    if (plugin == nullptr)
+        return nullptr;
+
+    list.insertPlugin (plugin, effectInsertIndex (list), nullptr);
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+
+    return plugin.get();
+}
+
+void AudioEngine::removeEffect (te::Plugin& p)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Quitar efecto"));
+
+    if (lastTouched != nullptr && lastTouched->getPlugin() == &p)
+        lastTouched = nullptr;
+
+    p.deleteFromParent();
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+}
+
+void AudioEngine::moveEffect (te::Plugin& p, int delta)
+{
+    auto* list = p.getOwnerList();
+
+    if (list == nullptr)
+        return;
+
+    auto effects = getEffects (*list);
+    const int i = effects.indexOf (&p), j = i + delta;
+
+    if (i < 0 || ! juce::isPositiveAndBelow (j, effects.size()))
+        return;
+
+    // Se intercambia con el efecto vecino (los demás plugins de la cadena no se mueven)
+    edit->getUndoManager().beginNewTransaction (txt ("Mover efecto"));
+    auto plugins = list->getPlugins();
+    const int target = plugins.indexOf (te::Plugin::Ptr (effects[j]));
+    te::Plugin::Ptr keep (&p);
+    p.removeFromParent();
+    list->insertPlugin (keep, target, nullptr);
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+}
+
+te::PluginList& AudioEngine::getMasterPlugins()
+{
+    return edit->getMasterPluginList();
+}
+
+te::VolumeAndPanPlugin* AudioEngine::getMasterVolume()
+{
+    return edit->getMasterVolumePlugin().get();
+}
+
+te::LevelMeasurer* AudioEngine::getMasterLevels()
+{
+    if (auto* ctx = edit->getCurrentPlaybackContext())
+        return &ctx->masterLevels;
+
+    return nullptr;
 }
 
 //==============================================================================
@@ -1559,7 +1667,7 @@ te::BeatRange AudioEngine::getCycleRange() const
 
 void AudioEngine::setCycleRange (te::BeatRange r)
 {
-    if (r.getLength() <= te::BeatDuration::fromBeats (0.25))
+    if (r.getLength() < te::BeatDuration::fromBeats (1.0 / 64.0))   // cualquier longitud útil
         return;
 
     edit->getTransport().setLoopRange (edit->tempoSequence.toTime (r));

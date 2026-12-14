@@ -55,7 +55,7 @@ namespace valley
             void mouseDrag (const juce::MouseEvent& e) override   { if (onDrag) onDrag (e.getScreenY() - startY); startY = e.getScreenY(); }
         };
         Divider divider;
-        int bottomHeight = 260;
+        int bottomHeight = 300;
 
         enum class ActiveArea { tracks, pianoRoll };
         ActiveArea activeArea = ActiveArea::tracks;

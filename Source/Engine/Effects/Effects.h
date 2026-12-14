@@ -1,0 +1,104 @@
+#pragma once
+
+#include "Common.h"
+
+/*
+    Valley S. · efectos nativos (inspirados en los de Ableton)
+
+    Todos derivan de Effect, que se encarga de lo común: parámetros automatizables
+    (se guardan con el proyecto), encendido/apagado, tempo para los LFO sincronizados
+    y el paso a estéreo. Cada efecto solo describe sus parámetros y su sonido.
+*/
+namespace valley::fx
+{
+    enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio };
+
+    struct ParamSpec
+    {
+        juce::String id, name;
+        float min = 0.0f, max = 1.0f, def = 0.0f;
+        Unit unit = Unit::plain;
+        float centre = 0.0f;              // si > 0, valor que queda a mitad del mando
+        juce::StringArray choices;        // para Unit::choice
+    };
+
+    /** Tempo y posición al empezar el bloque (para los LFO sincronizados). */
+    struct BlockInfo
+    {
+        bool playing = false;
+        double beat = 0.0;     // tiempos desde el inicio del proyecto
+        double bpm = 120.0;
+    };
+
+    //==============================================================================
+    class Effect  : public te::Plugin
+    {
+    public:
+        Effect (te::PluginCreationInfo, std::vector<ParamSpec>);
+        ~Effect() override;
+
+        const std::vector<ParamSpec>& getSpecs() const      { return specs; }
+        te::AutomatableParameter& getParam (int i)          { return *params[(size_t) i]; }
+        int getNumParams() const                            { return (int) specs.size(); }
+
+        /** Texto del valor de un parámetro con su unidad. */
+        static juce::String format (const ParamSpec&, float value);
+
+        // te::Plugin
+        int getNumOutputChannelsGivenInputs (int) override  { return 2; }
+        BusLayout getBusses() const override                { return BusLayout::singleStereoInOut(); }
+        juce::String getSelectableDescription() override    { return getName(); }
+        void initialise (const te::PluginInitialisationInfo&) override;
+        void deinitialise() override {}
+        void reset() override;
+        void applyToBuffer (const te::PluginRenderContext&) override;
+        void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+
+    protected:
+        float value (int i) const       { return params[(size_t) i]->getCurrentValue(); }
+        bool isOn (int i) const         { return value (i) >= 0.5f; }
+        int choiceOf (int i) const      { return juce::roundToInt (value (i)); }
+
+        virtual void prepare (double sampleRate, int maxBlock) = 0;
+        virtual void clear() {}
+        virtual void process (float* left, float* right, int numSamples, const BlockInfo&) = 0;
+
+        double rate = 44100.0;
+
+    private:
+        std::vector<ParamSpec> specs;
+        std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
+        std::vector<te::AutomatableParameter::Ptr> params;
+        juce::AudioBuffer<float> monoScratch;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Effect)
+    };
+
+    //==============================================================================
+    /** Datos del afinador para la interfaz (se leen desde el hilo de la pantalla). */
+    struct TunerReading
+    {
+        bool valid = false;
+        double frequency = 0.0;
+        int midiNote = 0;
+        double cents = 0.0;
+    };
+
+    /** Efectos que se pueden añadir, en el orden del menú. */
+    struct EffectType
+    {
+        const char* xmlType;
+        juce::String name;
+        juce::String description;
+    };
+
+    const std::vector<EffectType>& getEffectTypes();
+
+    /** Registra todos los efectos en el motor (una vez, al arrancar). */
+    void registerEffects (te::Engine&);
+
+    /** El afinador expone lo último que ha oído. */
+    TunerReading readTuner (te::Plugin&);
+    bool isTuner (te::Plugin&);
+    juce::String noteName (int midiNote);
+}

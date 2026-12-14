@@ -3,13 +3,17 @@
 #include "Engine/AudioEngine.h"
 #include "UI/PianoRoll.h"
 #include "UI/AudioClipEditor.h"
+#include "UI/DeviceRack.h"
+#include "UI/MixerView.h"
 
 namespace valley
 {
     /**
-        Franja inferior (estilo Ableton), con dos pestañas:
-        - Instrumento: los controles del instrumento de la pista seleccionada.
+        Franja inferior (estilo Ableton), con pestañas:
+        - Dispositivos: el instrumento y los efectos de la pista seleccionada (o del máster).
+        - Mezclador: todas las pistas en columnas y el máster.
         - Piano roll: el editor de notas del clip abierto.
+        - Clip de audio: warp, tono y envolventes del clip de audio abierto.
         Debajo, siempre visible, el teclado para tocar con el ratón o el teclado del ordenador.
     */
     class DevicePanel  : public juce::Component,
@@ -32,6 +36,12 @@ namespace valley
         void showPianoRoll (te::MidiClip*);
         void showAudioClip (te::WaveAudioClip*);
         void showInstrument();
+        void showMixer();
+        /** Dispositivos de la pista seleccionada, o del máster. */
+        void showDevices (bool master);
+        bool isMixerVisible() const         { return tab == Tab::mixer; }
+        DeviceRack& getDeviceRack()         { return rack; }
+        MixerView& getMixer()               { return mixer; }
         bool isPianoRollVisible() const     { return tab == Tab::pianoRoll; }
         bool isEditorVisible() const        { return tab != Tab::instrument; }
         PianoRoll& getPianoRoll()           { return pianoRoll; }
@@ -43,18 +53,19 @@ namespace valley
     private:
         AudioEngine& audio;
 
-        struct Knob;
-        juce::OwnedArray<Knob> knobs;
-        juce::Label titleLabel, octaveLabel;
+        juce::Label octaveLabel;
         juce::TextButton octaveDown { "-" }, octaveUp { "+" };
         juce::MidiKeyboardComponent keyboard;
-        juce::TextButton instrumentTab { valley::txt ("Instrumento") }, pianoRollTab { valley::txt ("Piano roll") },
-                         audioClipTab { valley::txt ("Clip de audio") };
+        juce::TextButton instrumentTab { valley::txt ("Dispositivos") }, mixerTab { valley::txt ("Mezclador") },
+                         pianoRollTab { valley::txt ("Piano roll") }, audioClipTab { valley::txt ("Clip de audio") };
         PianoRoll pianoRoll;
         AudioClipEditor audioClipEditor;
-        enum class Tab { instrument, pianoRoll, audioClip };
+        DeviceRack rack;
+        MixerView mixer;
+        enum class Tab { instrument, mixer, pianoRoll, audioClip };
         Tab tab = Tab::instrument;
         bool pianoRollVisible = false;   // (compatibilidad)
+        te::EditItemID lastSelectedTrack;
 
         void updateTabs();
         juce::Rectangle<int> getContentArea() const;

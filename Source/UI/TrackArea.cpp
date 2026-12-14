@@ -1,4 +1,5 @@
 #include "TrackArea.h"
+#include "Widgets.h"
 #include "AutomationCurves.h"
 
 namespace valley
@@ -69,6 +70,19 @@ struct TrackArea::TrackHeader  : public juce::Component
             // Por el parámetro, para que se pueda grabar su automatización
             if (auto* vp = track.getVolumePlugin())
                 vp->volParam->setParameter (te::decibelsToVolumeFaderPosition ((float) volume.getValue()), juce::sendNotification);
+        };
+        volume.onRightClick = [this] (const juce::MouseEvent&)
+        {
+            juce::PopupMenu m;
+            m.addItem (1, txt ("Volver a 0 dB"));
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (volume), [this] (int r)
+            {
+                if (r == 1)
+                {
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista"));
+                    volume.setValue (0.0, juce::sendNotificationSync);
+                }
+            });
         };
         addAndMakeVisible (volume);
 
@@ -250,7 +264,7 @@ struct TrackArea::TrackHeader  : public juce::Component
     te::AudioTrack& track;
     int index;
     juce::Label name;
-    juce::Slider volume;
+    valley::ValleySlider volume;
     juce::TextButton muteButton { "M" }, soloButton { "S" };
     juce::ComboBox paramBox;
     juce::String automatedSignature;
@@ -1317,7 +1331,12 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                 auto cr = audio.getCycleRange();
                 cycleAtDragStart = cr;
                 dragStartBeat = beat;
-                drag = (beat >= cr.getStart().inBeats() && beat <= cr.getEnd().inBeats()) ? Drag::moveCycle : Drag::newCycle;
+                const int edge = cycleEdgeAt (e.getPosition());
+
+                // Bordes: se estira o se encoge (a cualquier longitud); dentro: se mueve; fuera: uno nuevo
+                if (edge < 0)       drag = Drag::cycleStart;
+                else if (edge > 0)  drag = Drag::cycleEnd;
+                else                drag = (beat >= cr.getStart().inBeats() && beat <= cr.getEnd().inBeats()) ? Drag::moveCycle : Drag::newCycle;
             }
             else
             {
@@ -1503,6 +1522,24 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::cycleStart:
+        case Drag::cycleEnd:
+        {
+            if (! dragMoved)
+                break;
+
+            // Longitud mínima: una división de la rejilla (con Alt, libre hasta 1/64 de tiempo)
+            const double minLen = allowSnap ? getSnapSize() : 1.0 / 64.0;
+            const double b = snapBeat (beat, allowSnap);
+            auto s0 = cycleAtDragStart.getStart().inBeats(), e0 = cycleAtDragStart.getEnd().inBeats();
+
+            if (drag == Drag::cycleStart)  s0 = juce::jlimit (0.0, e0 - minLen, b);
+            else                           e0 = juce::jmax (s0 + minLen, b);
+
+            audio.setCycleRange ({ te::BeatPosition::fromBeats (s0), te::BeatPosition::fromBeats (e0) });
+            break;
+        }
+
         case Drag::moveCycle:
         {
             if (! dragMoved)
@@ -1674,11 +1711,27 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
     repaint();
 }
 
+int TrackArea::cycleEdgeAt (juce::Point<int> p) const
+{
+    if (p.y >= cycleZoneHeight)
+        return 0;
+
+    auto cr = audio.getCycleRange();
+    const float x1 = beatToX (cr.getStart().inBeats()), x2 = beatToX (cr.getEnd().inBeats());
+    const float grab = juce::jmin (6.0f, (x2 - x1) / 3.0f);   // ciclos muy cortos: el centro sigue sirviendo para moverlo
+
+    if (std::abs ((float) p.x - x1) <= grab)  return -1;
+    if (std::abs ((float) p.x - x2) <= grab)  return 1;
+    return 0;
+}
+
 void TrackArea::mouseMove (const juce::MouseEvent& e)
 {
     auto hit = hitTest (e.getPosition());
 
-    if (hit.type == Hit::clipEdge)                                  setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    if (hit.type == Hit::ruler && cycleEdgeAt (e.getPosition()) != 0)
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (hit.type == Hit::clipEdge)                                  setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else if (hit.type == Hit::takeBadge || hit.type == Hit::takeLane) setMouseCursor (juce::MouseCursor::PointingHandCursor);
     else                                                            setMouseCursor (juce::MouseCursor::NormalCursor);
 }

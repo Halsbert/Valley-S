@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "Widgets.h"
 
 namespace valley
 {
@@ -50,7 +51,7 @@ namespace valley
         // Ajustes del modo (como en Ableton)
         juce::ComboBox preserveBox, loopModeBox;
         juce::Label modeLabelA, modeLabelB;
-        juce::Slider modeSliderA, modeSliderB;
+        valley::ValleySlider modeSliderA, modeSliderB;
         void layoutModeControls();
         void applyModeParams();
         void refreshModeControls (te::WaveAudioClip&);
@@ -61,7 +62,7 @@ namespace valley
         juce::TextButton clearMarkersButton { valley::txt ("Quitar marcadores") };
 
         juce::Label transposeLabel, centsLabel, gainLabel, fadeInLabel, fadeOutLabel;
-        juce::Slider transpose, cents, gain, fadeIn, fadeOut;
+        valley::ValleySlider transpose, cents, gain, fadeIn, fadeOut;
         juce::ToggleButton reverseToggle { valley::txt ("Reverse") }, loopToggle { valley::txt ("Loop") };
         juce::Label nudgeLabel;
         juce::TextButton nudgeLeft { valley::txt ("◀") }, nudgeRight { valley::txt ("▶") };

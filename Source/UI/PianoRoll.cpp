@@ -1,4 +1,5 @@
 #include "PianoRoll.h"
+#include "Widgets.h"
 #include "AutomationCurves.h"
 #include "Engine/MidiFunctions.h"
 
@@ -70,7 +71,7 @@ namespace
                 auto* l = labels.add (new juce::Label ({}, p.name));
                 addAndMakeVisible (l);
 
-                auto* s = sliders.add (new juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
+                auto* s = sliders.add (new valley::ValleySlider (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
                 s->setRange (p.min, p.max, p.step);
                 s->setValue (p.value, juce::dontSendNotification);
                 s->setTextValueSuffix (p.suffix);
@@ -128,7 +129,7 @@ namespace
     private:
         juce::Label titleLabel;
         juce::OwnedArray<juce::Label> labels;
-        juce::OwnedArray<juce::Slider> sliders;
+        juce::OwnedArray<valley::ValleySlider> sliders;
         juce::ToggleButton toggle;
         juce::TextButton applyButton;
         std::function<void (std::vector<double>, bool)> onApply;

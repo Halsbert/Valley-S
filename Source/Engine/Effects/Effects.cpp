@@ -1,0 +1,1106 @@
+#include "Effects.h"
+
+namespace valley::fx
+{
+namespace
+{
+    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+
+    inline float dbToGain (float db, float floorDb = -59.9f)   { return db <= floorDb ? 0.0f : std::pow (10.0f, db * 0.05f); }
+
+    // Divisiones para los LFO sincronizados (en tiempos de negra)
+    const juce::StringArray divisionNames { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", "1 compás", "2 compases", "4 compases" };
+    const double divisionBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0, 4.0, 8.0, 16.0 };
+
+    juce::StringArray shapeNames()   { return { txt ("Seno"), txt ("Triángulo"), txt ("Sierra"), txt ("Cuadrada"), txt ("Aleatoria") }; }
+
+    ParamSpec p (const char* id, const char* name, float mn, float mx, float def, Unit u, float centre = 0.0f)
+    {
+        ParamSpec s;
+        s.id = id;
+        s.name = txt (name);
+        s.min = mn;
+        s.max = mx;
+        s.def = def;
+        s.unit = u;
+        s.centre = centre;
+        return s;
+    }
+
+    ParamSpec choice (const char* id, const char* name, juce::StringArray items, int def)
+    {
+        auto s = p (id, name, 0.0f, (float) (items.size() - 1), (float) def, Unit::choice);
+        s.choices = items;
+        return s;
+    }
+
+    //==============================================================================
+    /** LFO con formas de onda, libre (Hz) o sincronizado al tempo. */
+    struct Lfo
+    {
+        double phase = 0.0;
+        float held = 0.0f, smooth = 0.0f;
+        uint32_t seed = 0x2545f491u;
+        double lastCycle = -1.0;
+
+        /** Fase (0..1) de la muestra i del bloque. */
+        double phaseAt (bool sync, int division, float hz, const BlockInfo& bi, int i, double sr, double offset)
+        {
+            if (sync)
+            {
+                const double beats = divisionBeats[juce::jlimit (0, 10, division)];
+                const double beat = bi.beat + (double) i * bi.bpm / 60.0 / sr;
+                return std::fmod (beat / beats + offset + 1000.0, 1.0);
+            }
+
+            return std::fmod (phase + offset, 1.0);
+        }
+
+        void advanceFree (float hz, int n, double sr)
+        {
+            phase = std::fmod (phase + (double) hz * n / sr, 1.0);
+        }
+
+        /** Valor -1..1 de la forma elegida en la fase dada. */
+        float shapeAt (int shape, double ph)
+        {
+            switch (shape)
+            {
+                case 0:  return (float) std::sin (twoPi * ph);
+                case 1:  return (float) (ph < 0.5 ? 4.0 * ph - 1.0 : 3.0 - 4.0 * ph);
+                case 2:  return (float) (2.0 * ph - 1.0);
+                case 3:  return ph < 0.5 ? 1.0f : -1.0f;
+                default:
+                {
+                    // Aleatoria (muestra y retención): valor nuevo en cada vuelta, suavizado para que no haga clic
+                    if (ph < lastCycle)
+                    {
+                        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+                        held = (float) ((double) seed / 2147483648.0 - 1.0);
+                    }
+
+                    lastCycle = ph;
+                    smooth += (held - smooth) * 0.01f;
+                    return smooth;
+                }
+            }
+        }
+    };
+
+    /** Línea de retardo con lectura interpolada (cúbica). */
+    struct DelayLine
+    {
+        std::vector<float> buf;
+        int mask = 0, write = 0;
+
+        void setMaxSamples (int n)
+        {
+            int size = 1;
+            while (size < n + 4)
+                size <<= 1;
+            buf.assign ((size_t) size, 0.0f);
+            mask = size - 1;
+            write = 0;
+        }
+
+        void clear()                    { std::fill (buf.begin(), buf.end(), 0.0f); }
+        void push (float x)             { buf[(size_t) write] = x; write = (write + 1) & mask; }
+
+        float read (double delaySamples) const
+        {
+            const double pos = (double) write - 1.0 - delaySamples;
+            const auto i = (int) std::floor (pos);
+            const auto t = (float) (pos - i);
+            auto at = [this] (int k) { return buf[(size_t) (k & mask)]; };
+            const float y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2);
+            const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+            return ((c3 * t + c2) * t + c1) * t + y1;
+        }
+    };
+
+    /** Filtro de estado variable (Cytomic/Simper): estable aunque se module muy rápido. */
+    struct Svf
+    {
+        float ic1 = 0.0f, ic2 = 0.0f, g = 0.1f, k = 1.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+
+        void set (double fc, double sr, float kDamp)
+        {
+            g = (float) std::tan (juce::MathConstants<double>::pi * juce::jlimit (10.0, sr * 0.45, fc) / sr);
+            k = kDamp;
+            a1 = 1.0f / (1.0f + g * (g + k));
+            a2 = g * a1;
+            a3 = g * a2;
+        }
+
+        void clear()  { ic1 = ic2 = 0.0f; }
+
+        /** type: 0 paso bajo, 1 paso alto, 2 paso banda, 3 notch */
+        float process (float x, int type)
+        {
+            const float v3 = x - ic2;
+            const float v1 = a1 * ic1 + a2 * v3;
+            const float v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = 2.0f * v1 - ic1;
+            ic2 = 2.0f * v2 - ic2;
+
+            switch (type)
+            {
+                case 0:  return v2;
+                case 1:  return x - k * v1 - v2;
+                case 2:  return k * v1;   // ganancia unidad en el centro
+                default: return x - k * v1;
+            }
+        }
+    };
+
+    inline float onePoleCoef (double ms, double sr)   { return ms <= 0.0 ? 1.0f : (float) (1.0 - std::exp (-1.0 / (ms * 0.001 * sr))); }
+
+    #define VALLEY_EFFECT_NAMES(display, xml) \
+        static const char* getPluginName()                  { return display; } \
+        static constexpr const char* xmlTypeName = xml; \
+        juce::String getName() const override               { return display; } \
+        juce::String getPluginType() override               { return xmlTypeName; } \
+        juce::String getShortName (int) override            { return display; }
+
+    //==============================================================================
+    class Utility final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Utility", "valleyUtility")
+
+        explicit Utility (te::PluginCreationInfo info)
+            : Effect (info, { p ("gain", "Ganancia", -60.0f, 35.0f, 0.0f, Unit::dB, 0.0f),
+                              p ("pan", "Panorama", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("width", "Anchura", 0.0f, 400.0f, 100.0f, Unit::percent, 100.0f),
+                              p ("mono", "Mono", 0.0f, 1.0f, 0.0f, Unit::toggle),
+                              p ("invertL", "Invertir I", 0.0f, 1.0f, 0.0f, Unit::toggle),
+                              p ("invertR", "Invertir D", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
+
+        void prepare (double sr, int) override
+        {
+            for (auto* s : { &gl, &gr, &w })
+                s->reset (sr, 0.02);
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            const float g = dbToGain (value (0));
+            const float pan = value (1) / 100.0f;
+            gl.setTargetValue (g * (pan > 0.0f ? 1.0f - pan : 1.0f) * (isOn (4) ? -1.0f : 1.0f));
+            gr.setTargetValue (g * (pan < 0.0f ? 1.0f + pan : 1.0f) * (isOn (5) ? -1.0f : 1.0f));
+            w.setTargetValue (isOn (3) ? 0.0f : value (2) / 100.0f);
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float m = 0.5f * (L[i] + R[i]), s = 0.5f * (L[i] - R[i]) * w.getNextValue();
+                L[i] = (m + s) * gl.getNextValue();
+                R[i] = (m - s) * gr.getNextValue();
+            }
+        }
+
+    private:
+        juce::SmoothedValue<float> gl { 1.0f }, gr { 1.0f }, w { 1.0f };
+    };
+
+    //==============================================================================
+    class AutoFilter final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Auto Filter", "valleyAutoFilter")
+
+        enum { type, freq, res, lfoAmt, lfoRate, sync, division, shape, spread, envAmt, envAttack, envRelease, mix };
+
+        explicit AutoFilter (te::PluginCreationInfo info)
+            : Effect (info, { choice ("type", "Tipo", { txt ("Paso bajo"), txt ("Paso alto"), txt ("Paso banda"), "Notch" }, 0),
+                              p ("freq", "Frecuencia", 20.0f, 20000.0f, 2000.0f, Unit::hz, 1000.0f),
+                              p ("res", "Resonancia", 0.0f, 100.0f, 20.0f, Unit::percent),
+                              p ("lfoAmount", "LFO", 0.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("lfoRate", "Velocidad", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
+                              p ("lfoSync", "Sincro", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              choice ("lfoDivision", "División", divisionNames, 6),
+                              choice ("lfoShape", "Forma", shapeNames(), 0),
+                              p ("lfoSpread", "Fase estéreo", 0.0f, 360.0f, 0.0f, Unit::degrees),
+                              p ("envAmount", "Envolvente", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("envAttack", "Ataque env.", 0.1f, 100.0f, 6.0f, Unit::ms, 10.0f),
+                              p ("envRelease", "Liberación env.", 1.0f, 1000.0f, 200.0f, Unit::ms, 100.0f),
+                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+
+        void prepare (double, int) override   { clear(); }
+        void clear() override                 { for (auto& f : filters) f.clear(); env = 0.0f; }
+
+        void process (float* L, float* R, int n, const BlockInfo& bi) override
+        {
+            const int t = choiceOf (type);
+            const float r = value (res) / 100.0f;
+            const float kDamp = 2.0f - 1.96f * r;
+            const double base = value (freq);
+            const float amtL = value (lfoAmt) / 100.0f, amtE = value (envAmt) / 100.0f;
+            const bool sy = isOn (sync);
+            const int div = choiceOf (division), sh = choiceOf (shape);
+            const double spr = value (spread) / 360.0;
+            const float atk = onePoleCoef (value (envAttack), rate), rel = onePoleCoef (value (envRelease), rate);
+            const float wet = value (mix) / 100.0f;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float in = std::max (std::abs (L[i]), std::abs (R[i]));
+                env += (in - env) * (in > env ? atk : rel);
+
+                if ((i & 7) == 0)
+                {
+                    const double ph = lfo.phaseAt (sy, div, value (lfoRate), bi, i, rate, 0.0);
+                    const float l0 = lfo.shapeAt (sh, ph);
+                    const float l1 = spr > 0.0 ? lfo2.shapeAt (sh, std::fmod (ph + spr, 1.0)) : l0;
+                    const double envOct = amtE * 5.0 * std::min (1.0f, env * 2.0f);
+                    filters[0].set (base * std::pow (2.0, amtL * 3.0 * l0 + envOct), rate, kDamp);
+                    filters[1].set (base * std::pow (2.0, amtL * 3.0 * l1 + envOct), rate, kDamp);
+                }
+
+                const float yl = filters[0].process (L[i], t), yr = filters[1].process (R[i], t);
+                L[i] += (yl - L[i]) * wet;
+                R[i] += (yr - R[i]) * wet;
+            }
+
+            if (! sy)
+                lfo.advanceFree (value (lfoRate), n, rate);
+        }
+
+    private:
+        Svf filters[2];
+        Lfo lfo, lfo2;
+        float env = 0.0f;
+    };
+
+    //==============================================================================
+    class Redux final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Redux", "valleyRedux")
+
+        explicit Redux (te::PluginCreationInfo info)
+            : Effect (info, { p ("bits", "Bits", 1.0f, 16.0f, 16.0f, Unit::bits),
+                              p ("downsample", "Submuestreo", 1.0f, 100.0f, 1.0f, Unit::ratio, 10.0f),
+                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+
+        void prepare (double, int) override   { clear(); }
+        void clear() override                 { counter = 1.0; held[0] = held[1] = 0.0f; }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            const int bits = juce::roundToInt (value (0));
+            const float q = (float) (1 << (bits - 1));
+            const double step = 1.0 / std::max (1.0f, value (1));
+            const float wet = value (2) / 100.0f;
+            float* ch[2] = { L, R };
+
+            for (int i = 0; i < n; ++i)
+            {
+                counter += step;
+
+                if (counter >= 1.0)
+                {
+                    counter -= 1.0;
+
+                    for (int c = 0; c < 2; ++c)
+                        held[c] = bits >= 16 ? ch[c][i] : std::round (juce::jlimit (-1.0f, 1.0f, ch[c][i]) * q) / q;
+                }
+
+                for (int c = 0; c < 2; ++c)
+                    ch[c][i] += (held[c] - ch[c][i]) * wet;
+            }
+        }
+
+    private:
+        double counter = 1.0;
+        float held[2] {};
+    };
+
+    //==============================================================================
+    /** Limitador con anticipación: nunca pasa del techo y no deforma el ataque. */
+    class Limiter final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Limiter", "valleyLimiter")
+
+        explicit Limiter (te::PluginCreationInfo info)
+            : Effect (info, { p ("gain", "Ganancia", 0.0f, 24.0f, 0.0f, Unit::dB),
+                              p ("ceiling", "Techo", -24.0f, 0.0f, -0.3f, Unit::dB),
+                              p ("release", "Liberación", 1.0f, 1000.0f, 100.0f, Unit::ms, 100.0f),
+                              choice ("lookahead", "Anticipación", { "1,5 ms", "3 ms", "6 ms" }, 1) }) {}
+
+        void prepare (double sr, int) override
+        {
+            maxLook = (int) std::ceil (sr * 0.006) + 2;
+            delay[0].assign ((size_t) maxLook + 1, 0.0f);
+            delay[1].assign ((size_t) maxLook + 1, 0.0f);
+            box.assign ((size_t) maxLook + 1, 1.0f);
+            dqVal.assign ((size_t) maxLook + 2, 1.0f);
+            dqIdx.assign ((size_t) maxLook + 2, 0);
+            clear();
+        }
+
+        void clear() override
+        {
+            for (auto& d : delay)
+                std::fill (d.begin(), d.end(), 0.0f);
+
+            std::fill (box.begin(), box.end(), 1.0f);
+            boxSum = 0.0;
+            look = -1;
+            env = 1.0f;
+            dqHead = dqTail = 0;
+            count = 0;
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            static const double lookMs[] = { 1.5, 3.0, 6.0 };
+            const int la = juce::jlimit (1, maxLook - 1, (int) std::round (rate * lookMs[juce::jlimit (0, 2, choiceOf (3))] * 0.001));
+
+            if (la != look)
+            {
+                look = la;
+                clear();
+                look = la;
+                boxSum = (double) look;
+            }
+
+            const float gain = dbToGain (value (0), -100.0f);
+            const float ceil = dbToGain (value (1), -100.0f);
+            const float rel = onePoleCoef (value (2), rate);
+            const int size = look + 1;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float l = L[i] * gain, r = R[i] * gain;
+                const float peak = std::max (std::abs (l), std::abs (r));
+                const float need = peak > ceil ? ceil / peak : 1.0f;
+
+                // Mínimo de las últimas look+1 muestras (cola monótona)
+                while (dqTail != dqHead && dqVal[(size_t) ((dqTail - 1 + (int) dqVal.size()) % (int) dqVal.size())] >= need)
+                    dqTail = (dqTail - 1 + (int) dqVal.size()) % (int) dqVal.size();
+
+                dqVal[(size_t) dqTail] = need;
+                dqIdx[(size_t) dqTail] = count;
+                dqTail = (dqTail + 1) % (int) dqVal.size();
+
+                while (dqIdx[(size_t) dqHead] <= count - size)
+                    dqHead = (dqHead + 1) % (int) dqVal.size();
+
+                const float held = dqVal[(size_t) dqHead];
+
+                // Media de las últimas «look» muestras retenidas: llega al mínimo justo a tiempo
+                const int bi = (int) (count % look);
+                boxSum += (double) held - (double) box[(size_t) bi];
+                box[(size_t) bi] = held;
+                const float smoothG = (float) (boxSum / look);
+
+                env = smoothG < env ? smoothG : env + (smoothG - env) * rel;
+
+                // Retardo de «look» muestras
+                const int di = (int) (count % size);
+                const float dl = delay[0][(size_t) di], dr = delay[1][(size_t) di];
+                delay[0][(size_t) di] = l;
+                delay[1][(size_t) di] = r;
+
+                L[i] = juce::jlimit (-ceil, ceil, dl * env);
+                R[i] = juce::jlimit (-ceil, ceil, dr * env);
+                ++count;
+            }
+        }
+
+    private:
+        std::vector<float> delay[2], box, dqVal;
+        std::vector<int64_t> dqIdx;
+        int maxLook = 300, look = -1, dqHead = 0, dqTail = 0;
+        int64_t count = 0;
+        double boxSum = 0.0;
+        float env = 1.0f;
+    };
+
+    //==============================================================================
+    class ChorusEnsemble final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Chorus-Ensemble", "valleyChorus")
+
+        explicit ChorusEnsemble (te::PluginCreationInfo info)
+            : Effect (info, { choice ("mode", "Modo", { "Chorus", "Ensemble", "Vibrato" }, 0),
+                              p ("rate", "Velocidad", 0.01f, 10.0f, 0.6f, Unit::hz, 1.0f),
+                              p ("amount", "Cantidad", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("feedback", "Realimentación", 0.0f, 95.0f, 0.0f, Unit::percent),
+                              p ("width", "Anchura", 0.0f, 200.0f, 100.0f, Unit::percent),
+                              p ("mix", "Mezcla", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
+
+        void prepare (double sr, int) override
+        {
+            for (auto& d : lines)
+                d.setMaxSamples ((int) (sr * 0.05));
+
+            clear();
+        }
+
+        void clear() override
+        {
+            for (auto& d : lines)
+                d.clear();
+
+            fb[0] = fb[1] = 0.0f;
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            const int mode = choiceOf (0);
+            const double hz = value (1);
+            const float amount = value (2) / 100.0f;
+            const float feedback = mode == 2 ? 0.0f : value (3) / 100.0f;
+            const float width = value (4) / 100.0f;
+            const float wet = mode == 2 ? 1.0f : value (5) / 100.0f;
+            const int voices = mode == 1 ? 3 : (mode == 0 ? 2 : 1);
+            const double baseMs = mode == 2 ? 3.0 : (mode == 1 ? 9.0 : 7.0);
+            const double depthMs = (mode == 2 ? 3.0 : 6.0) * amount;
+            const float norm = 1.0f / std::sqrt ((float) voices);
+            float* ch[2] = { L, R };
+
+            for (int i = 0; i < n; ++i)
+            {
+                float out[2];
+
+                for (int c = 0; c < 2; ++c)
+                {
+                    float acc = 0.0f;
+
+                    for (int v = 0; v < voices; ++v)
+                    {
+                        const double ph = phase + (double) v / voices + (c == 1 ? 0.25 : 0.0);
+                        const double ms = baseMs + depthMs * 0.5 * (1.0 + std::sin (twoPi * ph));
+                        acc += lines[c].read (ms * 0.001 * rate);
+                    }
+
+                    out[c] = acc * norm;
+                    lines[c].push (ch[c][i] + fb[c] * feedback);
+                    fb[c] = out[c];
+                }
+
+                // Anchura del eco (medio/lados)
+                const float m = 0.5f * (out[0] + out[1]), s = 0.5f * (out[0] - out[1]) * width;
+                L[i] += (m + s - L[i]) * wet;
+                R[i] += (m - s - R[i]) * wet;
+                phase = std::fmod (phase + hz / rate, 1.0);
+            }
+        }
+
+    private:
+        DelayLine lines[2];
+        double phase = 0.0;
+        float fb[2] {};
+    };
+
+    //==============================================================================
+    class PhaserFlanger final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Phaser-Flanger", "valleyPhaser")
+
+        explicit PhaserFlanger (te::PluginCreationInfo info)
+            : Effect (info, { choice ("mode", "Modo", { "Phaser", "Flanger", "Doubler" }, 0),
+                              p ("rate", "Velocidad", 0.01f, 10.0f, 0.5f, Unit::hz, 1.0f),
+                              p ("amount", "Cantidad", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("feedback", "Realimentación", -95.0f, 95.0f, 0.0f, Unit::percent),
+                              p ("freq", "Frecuencia", 50.0f, 18000.0f, 800.0f, Unit::hz, 1000.0f),
+                              choice ("stages", "Muescas", { "2", "4", "6", "8", "12" }, 1),
+                              p ("spin", "Giro estéreo", 0.0f, 180.0f, 90.0f, Unit::degrees),
+                              p ("mix", "Mezcla", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
+
+        void prepare (double sr, int) override
+        {
+            for (auto& d : lines)
+                d.setMaxSamples ((int) (sr * 0.06));
+
+            clear();
+        }
+
+        void clear() override
+        {
+            for (auto& d : lines)
+                d.clear();
+
+            for (auto& s : ap)
+                for (auto& v : s)
+                    v = 0.0f;
+
+            fb[0] = fb[1] = 0.0f;
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            static const int stageCounts[] = { 2, 4, 6, 8, 12 };
+            const int mode = choiceOf (0);
+            const double hz = value (1);
+            const float amount = value (2) / 100.0f;
+            const float feedback = mode == 2 ? 0.0f : value (3) / 100.0f;
+            const double f0 = value (4);
+            const int stages = stageCounts[juce::jlimit (0, 4, choiceOf (5))];
+            const double spin = value (6) / 360.0;
+            const float wet = value (7) / 100.0f;
+            float* ch[2] = { L, R };
+
+            for (int i = 0; i < n; ++i)
+            {
+                for (int c = 0; c < 2; ++c)
+                {
+                    const double lfo = std::sin (twoPi * (phase + (c == 1 ? spin : 0.0)));
+                    const float x = ch[c][i];
+                    float y;
+
+                    if (mode == 0)
+                    {
+                        // Cadena de pasa-todos de primer orden: cada par hace una muesca
+                        const double fc = juce::jlimit (20.0, rate * 0.45, f0 * std::pow (2.0, amount * 2.5 * lfo));
+                        const double t = std::tan (juce::MathConstants<double>::pi * fc / rate);
+                        const auto a = (float) ((t - 1.0) / (t + 1.0));
+                        float s = x + fb[c] * feedback;
+
+                        for (int k = 0; k < stages; ++k)
+                        {
+                            const float out = a * s + ap[c][k];
+                            ap[c][k] = s - a * out;
+                            s = out;
+                        }
+
+                        fb[c] = s;
+                        y = s;
+                    }
+                    else
+                    {
+                        // Flanger: retardo corto modulado; Doubler: más largo y suave
+                        const double baseMs = mode == 1 ? juce::jlimit (0.2, 10.0, 1000.0 / f0) : 20.0;
+                        const double ms = mode == 1 ? baseMs * (1.0 + amount * 0.9 * lfo) : baseMs + 10.0 * amount * lfo;
+                        y = lines[c].read (std::max (1.0, ms * 0.001 * rate));
+                        lines[c].push (x + y * feedback);
+                    }
+
+                    // Al 50 % suena el clásico: original + desfasado a partes iguales
+                    ch[c][i] = x + (y - x) * wet;
+                }
+
+                phase = std::fmod (phase + hz / rate, 1.0);
+            }
+        }
+
+    private:
+        DelayLine lines[2];
+        float ap[2][12] {};
+        float fb[2] {};
+        double phase = 0.0;
+    };
+
+    //==============================================================================
+    /** Saturación tipo pedal con sobremuestreo (sin el brillo metálico del aliasing). */
+    class Overdrive final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Overdrive", "valleyOverdrive")
+
+        explicit Overdrive (te::PluginCreationInfo info)
+            : Effect (info, { p ("drive", "Drive", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("tone", "Tono", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("lowCut", "Graves", 20.0f, 600.0f, 80.0f, Unit::hz, 150.0f),
+                              p ("output", "Volumen", -24.0f, 12.0f, 0.0f, Unit::dB),
+                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+
+        void prepare (double, int maxBlock) override
+        {
+            oversampling = std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+            oversampling->initProcessing ((size_t) std::max (64, maxBlock));
+            dry.setSize (2, std::max (64, maxBlock));
+            clear();
+        }
+
+        void clear() override
+        {
+            if (oversampling != nullptr)
+                oversampling->reset();
+
+            for (auto& v : hp) v = 0.0f;
+            for (auto& v : hpx) v = 0.0f;
+            for (auto& v : lp) v = 0.0f;
+            for (auto& v : dc) v = 0.0f;
+            for (auto& v : dcx) v = 0.0f;
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            // Bloques más grandes de lo previsto: se procesan por partes
+            const int maxN = dry.getNumSamples();
+
+            for (int done = 0; done < n;)
+            {
+                const int m = std::min (maxN, n - done);
+                processChunk (L + done, R + done, m);
+                done += m;
+            }
+        }
+
+    private:
+        std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
+        juce::AudioBuffer<float> dry;
+        float hp[2] {}, hpx[2] {}, lp[2] {}, dc[2] {}, dcx[2] {};
+
+        void processChunk (float* L, float* R, int n)
+        {
+            const float drive = value (0) / 100.0f;
+            const float k = 1.0f + drive * drive * 40.0f;
+            const double osRate = rate * 2.0;
+            const float hpA = (float) std::exp (-twoPi * value (2) / rate);
+            const double toneHz = 800.0 * std::pow (20.0, value (1) / 100.0);
+            const float lpA = (float) (1.0 - std::exp (-twoPi * std::min (toneHz, osRate * 0.45) / osRate));
+            const float outGain = dbToGain (value (3), -100.0f) / (1.0f + 0.12f * k);
+            const float wet = value (4) / 100.0f;
+            float* ch[2] = { L, R };
+
+            for (int c = 0; c < 2; ++c)
+            {
+                dry.copyFrom (c, 0, ch[c], n);
+
+                // Corte de graves antes de saturar (el bajo no se emborrona)
+                for (int i = 0; i < n; ++i)
+                {
+                    const float x = ch[c][i];
+                    hp[c] = hpA * (hp[c] + x - hpx[c]);
+                    hpx[c] = x;
+                    ch[c][i] = hp[c];
+                }
+            }
+
+            juce::dsp::AudioBlock<float> block (ch, 2, (size_t) n);
+            auto up = oversampling->processSamplesUp (block);
+
+            for (size_t c = 0; c < 2; ++c)
+            {
+                float* d = up.getChannelPointer (c);
+
+                for (size_t i = 0; i < up.getNumSamples(); ++i)
+                {
+                    const float x = d[i] * k;
+                    const float y = std::tanh (x + 0.15f * x * x / (1.0f + x * x));   // un poco asimétrico, como un pedal
+                    lp[c] += (y - lp[c]) * lpA;
+                    d[i] = lp[c];
+                }
+            }
+
+            oversampling->processSamplesDown (block);
+
+            for (int c = 0; c < 2; ++c)
+            {
+                const float* dr = dry.getReadPointer (c);
+
+                for (int i = 0; i < n; ++i)
+                {
+                    // Quita la continua que deja la asimetría
+                    const float x = ch[c][i];
+                    dc[c] = 0.9995f * (dc[c] + x - dcx[c]);
+                    dcx[c] = x;
+                    ch[c][i] = dr[i] + (dc[c] * outGain - dr[i]) * wet;
+                }
+            }
+        }
+    };
+
+    //==============================================================================
+    class AutoPan final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Auto Pan", "valleyAutoPan")
+
+        explicit AutoPan (te::PluginCreationInfo info)
+            : Effect (info, { p ("amount", "Cantidad", 0.0f, 100.0f, 100.0f, Unit::percent),
+                              p ("rate", "Velocidad", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
+                              p ("sync", "Sincro", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              choice ("division", "División", divisionNames, 6),
+                              choice ("shape", "Forma", shapeNames(), 0),
+                              p ("phase", "Fase", 0.0f, 360.0f, 180.0f, Unit::degrees),
+                              p ("offset", "Desfase", 0.0f, 360.0f, 0.0f, Unit::degrees) }) {}
+
+        void prepare (double sr, int) override
+        {
+            smoothA = onePoleCoef (1.0, sr);
+            clear();
+        }
+
+        void clear() override   { gs[0] = gs[1] = 1.0f; }
+
+        void process (float* L, float* R, int n, const BlockInfo& bi) override
+        {
+            const float amount = value (0) / 100.0f;
+            const bool sy = isOn (2);
+            const int div = choiceOf (3), sh = choiceOf (4);
+            const double ph = value (5) / 360.0, off = value (6) / 360.0;
+            float* ch[2] = { L, R };
+
+            for (int i = 0; i < n; ++i)
+            {
+                const double base = lfo.phaseAt (sy, div, value (1), bi, i, rate, off);
+                const float l0 = lfo.shapeAt (sh, base);
+                const float l1 = lfo2.shapeAt (sh, std::fmod (base + ph, 1.0));
+                const float target[2] = { 1.0f - amount * (0.5f - 0.5f * l0), 1.0f - amount * (0.5f - 0.5f * l1) };
+
+                for (int c = 0; c < 2; ++c)
+                {
+                    gs[c] += (target[c] - gs[c]) * smoothA;   // sin clics con la onda cuadrada
+                    ch[c][i] *= gs[c];
+                }
+            }
+
+            if (! sy)
+                lfo.advanceFree (value (1), n, rate);
+        }
+
+    private:
+        Lfo lfo, lfo2;
+        float gs[2] { 1.0f, 1.0f }, smoothA = 0.02f;
+    };
+
+    //==============================================================================
+    class Gate final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Gate", "valleyGate")
+
+        explicit Gate (te::PluginCreationInfo info)
+            : Effect (info, { p ("threshold", "Umbral", -80.0f, 0.0f, -40.0f, Unit::dB),
+                              p ("return", "Retorno", 0.0f, 24.0f, 3.0f, Unit::dB),
+                              p ("attack", "Ataque", 0.02f, 150.0f, 0.1f, Unit::ms, 5.0f),
+                              p ("hold", "Mantener", 0.0f, 500.0f, 10.0f, Unit::ms, 50.0f),
+                              p ("release", "Liberación", 1.0f, 2000.0f, 100.0f, Unit::ms, 100.0f),
+                              p ("floor", "Suelo", -80.0f, 0.0f, -80.0f, Unit::dB),
+                              p ("flip", "Invertir", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
+
+        void prepare (double, int) override   { clear(); }
+        void clear() override                 { level = 0.0f; gain = 0.0f; open = false; holdLeft = 0; }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            const float thrOpen = dbToGain (value (0), -100.0f);
+            const float thrClose = dbToGain (value (0) - value (1), -100.0f);
+            const float atk = onePoleCoef (value (2), rate), rel = onePoleCoef (value (4), rate);
+            const int holdSamples = (int) (value (3) * 0.001 * rate);
+            const float floorGain = dbToGain (value (5), -79.9f);
+            const bool flip = isOn (6);
+            const float detRel = onePoleCoef (10.0, rate);
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float in = std::max (std::abs (L[i]), std::abs (R[i]));
+                level = in > level ? in : level + (in - level) * detRel;
+
+                if (! open && level >= thrOpen)
+                {
+                    open = true;
+                    holdLeft = holdSamples;
+                }
+                else if (open)
+                {
+                    if (level >= thrClose)
+                        holdLeft = holdSamples;
+                    else if (--holdLeft <= 0)
+                        open = false;
+                }
+
+                const float target = (open != flip) ? 1.0f : floorGain;
+                gain += (target - gain) * (target > gain ? atk : rel);
+                L[i] *= gain;
+                R[i] *= gain;
+            }
+        }
+
+    private:
+        float level = 0.0f, gain = 0.0f;
+        bool open = false;
+        int holdLeft = 0;
+    };
+
+    //==============================================================================
+    /** Afinador: deja pasar el sonido y guarda lo último que ha oído para analizarlo. */
+    class Tuner final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Tuner", "valleyTuner")
+
+        explicit Tuner (te::PluginCreationInfo info)
+            : Effect (info, { p ("reference", "Referencia", 410.0f, 480.0f, 440.0f, Unit::hz) }) {}
+
+        void prepare (double, int) override
+        {
+            ring.assign (ringSize, 0.0f);
+            writePos.store (0);
+        }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            auto w = writePos.load (std::memory_order_relaxed);
+
+            for (int i = 0; i < n; ++i)
+                ring[(size_t) ((w + i) & (ringSize - 1))] = 0.5f * (L[i] + R[i]);
+
+            writePos.store (w + n, std::memory_order_release);
+        }
+
+        /** Se llama desde la interfaz: detección de tono (YIN) sobre lo último que sonó. */
+        TunerReading analyse()
+        {
+            TunerReading r;
+
+            if (ring.empty())
+                return r;
+
+            const int N = 4096;
+            std::vector<float> x ((size_t) N);
+            const auto w = writePos.load (std::memory_order_acquire);
+
+            for (int i = 0; i < N; ++i)
+                x[(size_t) i] = ring[(size_t) ((w - N + i) & (ringSize - 1))];
+
+            double energy = 0.0;
+
+            for (auto v : x)
+                energy += (double) v * v;
+
+            if (std::sqrt (energy / N) < 0.002)
+                return r;
+
+            const int W = N / 2;
+            const int maxTau = std::min (W - 2, (int) (rate / 40.0));
+            const int minTau = std::max (2, (int) (rate / 2000.0));
+            std::vector<double> d ((size_t) maxTau + 2, 0.0);
+
+            for (int tau = 1; tau <= maxTau; ++tau)
+            {
+                double s = 0.0;
+
+                for (int j = 0; j < W; ++j)
+                {
+                    const double diff = (double) x[(size_t) j] - x[(size_t) (j + tau)];
+                    s += diff * diff;
+                }
+
+                d[(size_t) tau] = s;
+            }
+
+            // Diferencia normalizada acumulada y primer mínimo bajo el umbral
+            double running = 0.0;
+            int best = -1;
+            std::vector<double> cmnd ((size_t) maxTau + 2, 1.0);
+
+            for (int tau = 1; tau <= maxTau; ++tau)
+            {
+                running += d[(size_t) tau];
+                cmnd[(size_t) tau] = running > 0.0 ? d[(size_t) tau] * tau / running : 1.0;
+            }
+
+            for (int tau = minTau; tau < maxTau; ++tau)
+            {
+                if (cmnd[(size_t) tau] < 0.15)
+                {
+                    while (tau + 1 < maxTau && cmnd[(size_t) tau + 1] < cmnd[(size_t) tau])
+                        ++tau;
+
+                    best = tau;
+                    break;
+                }
+            }
+
+            if (best < 0)
+                return r;
+
+            // Interpolación parabólica del mínimo
+            const double a = cmnd[(size_t) best - 1], b = cmnd[(size_t) best], c = cmnd[(size_t) best + 1];
+            const double den = a - 2.0 * b + c;
+            const double tau = best + (std::abs (den) > 1.0e-12 ? 0.5 * (a - c) / den : 0.0);
+
+            r.frequency = rate / tau;
+            const double midi = 69.0 + 12.0 * std::log2 (r.frequency / std::max (1.0f, value (0)));
+            r.midiNote = (int) std::lround (midi);
+            r.cents = (midi - r.midiNote) * 100.0;
+            r.valid = r.midiNote > 0 && r.midiNote < 128;
+            return r;
+        }
+
+    private:
+        static constexpr int ringSize = 8192;
+        std::vector<float> ring;
+        std::atomic<int> writePos { 0 };
+    };
+
+    template <typename T>
+    void registerOne (te::Engine& e)   { e.getPluginManager().createBuiltInType<T>(); }
+}
+
+//==============================================================================
+Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
+    : te::Plugin (info), specs (std::move (s))
+{
+    auto* um = getUndoManager();
+
+    for (auto& sp : specs)
+    {
+        auto cv = std::make_unique<juce::CachedValue<float>>();
+        cv->referTo (state, juce::Identifier (sp.id), um, sp.def);
+
+        juce::NormalisableRange<float> range (sp.min, sp.max);
+
+        if (sp.unit == Unit::choice || sp.unit == Unit::toggle || sp.unit == Unit::bits)
+            range.interval = 1.0f;
+
+        if (sp.centre > sp.min && sp.centre < sp.max)
+            range.setSkewForCentre (sp.centre);
+
+        auto spec = sp;
+        auto* param = addParam (sp.id, sp.name, range,
+                                [spec] (float v)              { return format (spec, v); },
+                                [] (const juce::String& t)    { return t.getFloatValue(); });
+        param->attachToCurrentValue (*cv);
+        params.push_back (param);
+        values.push_back (std::move (cv));
+    }
+}
+
+Effect::~Effect()
+{
+    notifyListenersOfDeletion();
+
+    for (auto& p : params)
+        p->detachFromCurrentValue();
+}
+
+juce::String Effect::format (const ParamSpec& s, float v)
+{
+    switch (s.unit)
+    {
+        case Unit::dB:       return v <= s.min + 0.05f && s.min <= -59.0f ? juce::String ("-inf dB") : juce::String (v, 1) + " dB";
+        case Unit::hz:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " Hz";
+        case Unit::ms:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms";
+        case Unit::percent:  return juce::String (juce::roundToInt (v)) + " %";
+        case Unit::degrees:  return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("°");
+        case Unit::bits:     return juce::String (juce::roundToInt (v)) + " bits";
+        case Unit::ratio:    return "1:" + juce::String (v, v < 10.0f ? 1 : 0);
+        case Unit::toggle:   return v >= 0.5f ? txt ("Sí") : txt ("No");
+        case Unit::choice:   return s.choices[juce::jlimit (0, s.choices.size() - 1, juce::roundToInt (v))];
+        case Unit::plain:
+        default:             return juce::String (v, 2);
+    }
+}
+
+void Effect::initialise (const te::PluginInitialisationInfo& info)
+{
+    rate = info.sampleRate;
+    monoScratch.setSize (1, std::max (64, info.blockSizeSamples));
+    prepare (rate, std::max (64, info.blockSizeSamples));
+}
+
+void Effect::reset()
+{
+    clear();
+}
+
+void Effect::applyToBuffer (const te::PluginRenderContext& fc)
+{
+    if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0 || fc.destBuffer->getNumChannels() < 1)
+        return;
+
+    auto& b = *fc.destBuffer;
+    const int start = fc.bufferStartSample, n = fc.bufferNumSamples;
+
+    BlockInfo bi;
+    bi.playing = fc.isPlaying;
+    const auto t = fc.editTime.getStart();
+    bi.beat = edit.tempoSequence.toBeats (t).inBeats();
+    bi.bpm = edit.tempoSequence.getBpmAt (t);
+
+    if (b.getNumChannels() >= 2)
+    {
+        process (b.getWritePointer (0, start), b.getWritePointer (1, start), n, bi);
+    }
+    else
+    {
+        // Mono: se procesa como estéreo y se vuelve a juntar
+        for (int done = 0; done < n;)
+        {
+            const int m = std::min (monoScratch.getNumSamples(), n - done);
+            float* l = b.getWritePointer (0, start + done);
+            float* r = monoScratch.getWritePointer (0);
+            std::copy (l, l + m, r);
+            process (l, r, m, bi);
+
+            for (int i = 0; i < m; ++i)
+                l[i] = 0.5f * (l[i] + r[i]);
+
+            done += m;
+        }
+    }
+
+    te::sanitiseValues (b, start, n, 4.0f);
+}
+
+void Effect::restorePluginStateFromValueTree (const juce::ValueTree& v)
+{
+    for (size_t i = 0; i < specs.size(); ++i)
+        if (v.hasProperty (juce::Identifier (specs[i].id)))
+            values[i]->setValue ((float) v.getProperty (juce::Identifier (specs[i].id)), nullptr);
+
+    for (auto& p : params)
+        p->updateFromAttachedValue();
+}
+
+//==============================================================================
+const std::vector<EffectType>& getEffectTypes()
+{
+    static const std::vector<EffectType> types {
+        { Utility::xmlTypeName,        "Utility",         txt ("Ganancia, panorama, anchura estéreo, mono e invertir fase") },
+        { AutoFilter::xmlTypeName,     "Auto Filter",     txt ("Filtro con LFO y seguidor de envolvente") },
+        { ChorusEnsemble::xmlTypeName, "Chorus-Ensemble", txt ("Chorus, ensemble y vibrato") },
+        { PhaserFlanger::xmlTypeName,  "Phaser-Flanger",  txt ("Phaser, flanger y doubler") },
+        { AutoPan::xmlTypeName,        "Auto Pan",        txt ("Panorama o trémolo con LFO, sincronizable al tempo") },
+        { Overdrive::xmlTypeName,      "Overdrive",       txt ("Distorsión tipo pedal") },
+        { Redux::xmlTypeName,          "Redux",           txt ("Reductor de bits y de muestreo") },
+        { Gate::xmlTypeName,           "Gate",            txt ("Puerta de ruido") },
+        { Limiter::xmlTypeName,        "Limiter",         txt ("Limitador (para el máster)") },
+        { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador") },
+    };
+
+    return types;
+}
+
+void registerEffects (te::Engine& e)
+{
+    registerOne<Utility> (e);
+    registerOne<AutoFilter> (e);
+    registerOne<Redux> (e);
+    registerOne<Limiter> (e);
+    registerOne<ChorusEnsemble> (e);
+    registerOne<PhaserFlanger> (e);
+    registerOne<Overdrive> (e);
+    registerOne<AutoPan> (e);
+    registerOne<Gate> (e);
+    registerOne<Tuner> (e);
+}
+
+TunerReading readTuner (te::Plugin& p)
+{
+    if (auto* t = dynamic_cast<Tuner*> (&p))
+        return t->analyse();
+
+    return {};
+}
+
+bool isTuner (te::Plugin& p)
+{
+    return dynamic_cast<Tuner*> (&p) != nullptr;
+}
+
+juce::String noteName (int midiNote)
+{
+    static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return juce::String (names[((midiNote % 12) + 12) % 12]) + juce::String (midiNote / 12 - 1);
+}
+}

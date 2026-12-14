@@ -8,6 +8,7 @@
 
 #include "AudioEngine.h"
 #include "Exporter.h"
+#include "Effects/Effects.h"
 #include <iostream>
 
 namespace valley
@@ -249,6 +250,28 @@ namespace
             // La automatización se mueve con el clip (de la pista 1 a la 2, 6 tiempos más tarde)
             audio->transferAutomation (*track1, clip->getEditBeatRange(), *track2, 6.0, true);
 
+            // Efectos: Auto Filter en la pista 1 y Limiter en el máster (se comprueban tras reabrir)
+            if (auto* af = audio->addEffect (track1->pluginList, "valleyAutoFilter"))
+                if (auto* fp = findParam (*af, "freq"))
+                    fp->setParameter (500.0f, juce::sendNotificationSync);
+
+            if (auto* lim = audio->addEffect (audio->getMasterPlugins(), "valleyLimiter"))
+                if (auto* cp = findParam (*lim, "ceiling"))
+                    cp->setParameter (-1.0f, juce::sendNotificationSync);
+
+            {
+                auto plugins = track1->pluginList.getPlugins();
+                int fxIndex = -1, volIndex = -1;
+
+                for (int i = 0; i < plugins.size(); ++i)
+                {
+                    if (dynamic_cast<fx::Effect*> (plugins[i].get()) != nullptr)  fxIndex = i;
+                    if (plugins[i].get() == track1->getVolumePlugin())             volIndex = i;
+                }
+
+                check (fxIndex >= 0 && fxIndex < volIndex, "el efecto va antes del fader");
+            }
+
             // --- Guarda y vuelve a abrir ---
             clip = nullptr;   // el proyecto se va a cerrar: no hay que quedarse con sus clips
             auto file = folder.getChildFile ("autoprueba.valleys");
@@ -308,6 +331,17 @@ namespace
 
                 if (auto* vp = tracks[0]->getVolumePlugin())
                     check (std::abs (vp->getVolumeDb() + 6.0f) < 0.1f, "volumen -6 dB");
+
+                {
+                    auto fxs = AudioEngine::getEffects (tracks[0]->pluginList);
+                    auto* fp = fxs.size() == 1 ? findParam (*fxs[0], "freq") : nullptr;
+                    check (fp != nullptr && fxs[0]->getPluginType() == "valleyAutoFilter" && std::abs (fp->getCurrentValue() - 500.0f) < 1.0f,
+                           "efecto de pista guardado con su ajuste");
+
+                    auto mfx = AudioEngine::getEffects (audio->getMasterPlugins());
+                    auto* cp = mfx.size() == 1 ? findParam (*mfx[0], "ceiling") : nullptr;
+                    check (cp != nullptr && std::abs (cp->getCurrentValue() + 1.0f) < 0.01f, "efecto del máster guardado");
+                }
 
                 check (AudioEngine::getInstrumentOf (*tracks[0]) != nullptr && AudioEngine::getInstrumentOf (*tracks[1]) != nullptr,
                        "cada pista de sinte conserva su sinte");
@@ -484,7 +518,7 @@ namespace
 
             if (stretchIndex >= stretchCases.size() || clip == nullptr)
             {
-                finishAll();
+                startEffectTests();
                 return;
             }
 
@@ -659,6 +693,228 @@ namespace
             }
         }
 
+        //==============================================================================
+        // Efectos: se exporta un tono con cada efecto y se mide lo que debe hacer
+        static te::AutomatableParameter* findParam (te::Plugin& p, const juce::String& id)
+        {
+            for (auto* param : p.getAutomatableParameters())
+                if (param->paramID == id)
+                    return param;
+
+            return nullptr;
+        }
+
+        struct EffectStats
+        {
+            double rmsL = 0, rmsR = 0, peak = 0, h3 = -200, modulation = 1;
+            bool finite = true;
+        };
+
+        struct EffectCase
+        {
+            juce::String name;
+            juce::String type;                                   // vacío = referencia sin efecto
+            std::vector<std::pair<juce::String, float>> params;
+            std::function<juce::String (EffectStats&)> verify;   // devuelve el problema (vacío si va bien)
+        };
+
+        std::vector<EffectCase> effectCases;
+        size_t effectIndex = 0;
+        bool inEffectTests = false;
+        double refRms = 0.0;
+
+        void startEffectTests()
+        {
+            inStretchTests = false;
+            inEffectTests = true;
+            effectIndex = 0;
+
+            effectCases = {
+                { "referencia", {}, {}, [] (EffectStats& s) { return s.rmsL > 0.2 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL); } },
+                { "Utility -6 dB", "valleyUtility", { { "gain", -6.0f } }, [this] (EffectStats& s)
+                    { const double r = s.rmsL / refRms; return std::abs (r - 0.501) < 0.03 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                { "Utility panorama a la derecha", "valleyUtility", { { "pan", 100.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.01 * refRms && std::abs (s.rmsR / refRms - 1.0) < 0.05 ? juce::String()
+                                 : juce::String::formatted ("I %.3f D %.3f", s.rmsL / refRms, s.rmsR / refRms); } },
+                { "Limiter no pasa del techo", "valleyLimiter", { { "gain", 12.0f }, { "ceiling", -6.0f } }, [this] (EffectStats& s)
+                    { return s.peak <= 0.5013 && s.rmsL > refRms * 1.05 ? juce::String() : juce::String::formatted ("pico %.4f RMS %.3f", s.peak, s.rmsL / refRms); } },
+                { "Gate cierra bajo el umbral", "valleyGate", { { "threshold", -3.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.02 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Gate abre sobre el umbral", "valleyGate", { { "threshold", -20.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL > 0.95 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Redux a 3 bits", "valleyRedux", { { "bits", 3.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL > 0.5 * refRms && s.h3 > -40.0 ? juce::String() : juce::String::formatted ("RMS %.3f h3 %.1f dB", s.rmsL / refRms, s.h3); } },
+                { "Overdrive satura", "valleyOverdrive", { { "drive", 100.0f } }, [] (EffectStats& s)
+                    { return s.h3 > -25.0 && s.rmsL > 0.05 ? juce::String() : juce::String::formatted ("h3 %.1f dB RMS %.3f", s.h3, s.rmsL); } },
+                { "Auto Filter recorta encima del corte", "valleyAutoFilter", { { "freq", 100.0f }, { "res", 0.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.4 * refRms && s.rmsL > 0.05 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Chorus-Ensemble", "valleyChorus", { { "mode", 1.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL > 0.3 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Phaser-Flanger", "valleyPhaser", {}, [this] (EffectStats& s)
+                    { return s.rmsL > 0.2 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Flanger", "valleyPhaser", { { "mode", 1.0f }, { "feedback", 60.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL > 0.1 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Auto Pan modula", "valleyAutoPan", { { "sync", 0.0f }, { "rate", 4.0f } }, [] (EffectStats& s)
+                    { return s.modulation > 4.0 ? juce::String() : juce::String::formatted ("modulación %.1f", s.modulation); } },
+                { "Tuner deja pasar el sonido", "valleyTuner", {}, [this] (EffectStats& s)
+                    { return std::abs (s.rmsL / refRms - 1.0) < 0.01 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+            };
+
+            audio->newProject();
+            audio->setBpm (100.0);
+            audio->setTimeSignature ("4/4");
+
+            if (auto* track = audio->addAudioTrack())
+                if (auto* c = audio->importAudio (folder.getChildFile ("tono100.wav"), *track, te::BeatPosition()))
+                {
+                    ClipHelpers::setClipBpm (*c, 100.0);
+                    ClipHelpers::setWarpMode (*c, ClipHelpers::WarpMode::complexPro);
+                }
+
+            startNextEffectCase();
+        }
+
+        te::AudioTrack* getEffectTrack()
+        {
+            for (auto* t : audio->getTracks())
+                if (AudioEngine::isAudioTrack (*t) && ! t->getClips().isEmpty())
+                    return t;
+
+            return nullptr;
+        }
+
+        void startNextEffectCase()
+        {
+            auto* track = getEffectTrack();
+
+            if (effectIndex >= effectCases.size() || track == nullptr)
+            {
+                check (track != nullptr, "efectos: pista de prueba");
+                finishAll();
+                return;
+            }
+
+            for (auto* e : AudioEngine::getEffects (track->pluginList))
+                audio->removeEffect (*e);
+
+            const auto& ec = effectCases[effectIndex];
+
+            if (ec.type.isNotEmpty())
+            {
+                auto* plugin = audio->addEffect (track->pluginList, ec.type);
+                check (plugin != nullptr, "efectos: añadir " + ec.name);
+
+                if (plugin != nullptr)
+                    for (auto& [id, v] : ec.params)
+                        if (auto* param = findParam (*plugin, id))
+                            param->setParameter (v, juce::sendNotificationSync);
+            }
+
+            exportDone = false;
+            exportError = {};
+            exporter = std::make_unique<Exporter> (audio->getEdit());
+            ExportSettings es;
+            es.range = ExportSettings::Range::song;
+            es.sampleRate = 44100.0;
+            exporter->start (folder.getChildFile ("efecto" + juce::String ((int) effectIndex) + ".wav"), es, [this] (juce::String err)
+            {
+                exportError = err;
+                exportDone = true;
+            });
+        }
+
+        void checkEffectResult()
+        {
+            const auto& ec = effectCases[effectIndex];
+            auto file = folder.getChildFile ("efecto" + juce::String ((int) effectIndex) + ".wav");
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+
+            if (! (exportDone && exportError.isEmpty() && r != nullptr))
+            {
+                check (false, "efectos: exportar " + ec.name);
+                return;
+            }
+
+            juce::AudioBuffer<float> b (2, (int) r->lengthInSamples);
+            r->read (&b, 0, b.getNumSamples(), 0, true, true);
+            const double sr = r->sampleRate;
+            const int s0 = (int) (sr * 0.3), s1 = juce::jmin (b.getNumSamples(), (int) (sr * 4.5));
+            EffectStats st;
+            double sl = 0, sr2 = 0;
+
+            for (int i = s0; i < s1; ++i)
+            {
+                const float l = b.getSample (0, i), rr = b.getSample (1, i);
+                st.finite = st.finite && std::isfinite (l) && std::isfinite (rr);
+                sl += (double) l * l;
+                sr2 += (double) rr * rr;
+                st.peak = juce::jmax (st.peak, (double) std::abs (l), (double) std::abs (rr));
+            }
+
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                st.peak = juce::jmax (st.peak, (double) std::abs (b.getSample (0, i)), (double) std::abs (b.getSample (1, i)));
+
+            st.rmsL = std::sqrt (sl / juce::jmax (1, s1 - s0));
+            st.rmsR = std::sqrt (sr2 / juce::jmax (1, s1 - s0));
+
+            // Modulación del canal izquierdo (bloques de 20 ms)
+            {
+                const int blk = (int) (sr * 0.02);
+                double mn = 1.0e9, mx = 0.0;
+
+                for (int i = s0; i + blk < s1; i += blk)
+                {
+                    double e = 0;
+
+                    for (int j = 0; j < blk; ++j)
+                        e += (double) b.getSample (0, i + j) * b.getSample (0, i + j);
+
+                    e = std::sqrt (e / blk);
+                    mn = juce::jmin (mn, e);
+                    mx = juce::jmax (mx, e);
+                }
+
+                st.modulation = mx / juce::jmax (1.0e-6, mn);
+            }
+
+            // Tercer armónico (660 Hz) respecto al fundamental (220 Hz)
+            {
+                const int order = 14, size = 1 << order;
+
+                if (s0 + size < b.getNumSamples())
+                {
+                    juce::dsp::FFT fft (order);
+                    std::vector<float> data ((size_t) (2 * size), 0.0f);
+
+                    for (int i = 0; i < size; ++i)
+                        data[(size_t) i] = b.getSample (0, s0 + i) * (float) (0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * i / size));
+
+                    fft.performFrequencyOnlyForwardTransform (data.data(), true);
+
+                    auto peakNear = [&] (double hz)
+                    {
+                        const int k = (int) std::round (hz * size / sr);
+                        float m = 0.0f;
+
+                        for (int j = k - 3; j <= k + 3; ++j)
+                            m = juce::jmax (m, data[(size_t) j]);
+
+                        return (double) m;
+                    };
+
+                    st.h3 = 20.0 * std::log10 (juce::jmax (1.0e-12, peakNear (660.0)) / juce::jmax (1.0e-12, peakNear (220.0)));
+                }
+            }
+
+            if (effectIndex == 0)
+                refRms = juce::jmax (1.0e-6, st.rmsL);
+
+            auto problem = st.finite ? ec.verify (st) : juce::String ("valores no válidos");
+            check (problem.isEmpty(), "efectos: " + ec.name + (problem.isEmpty() ? juce::String() : "  (" + problem + ")"));
+        }
+
         void finishAll()
         {
             stopTimer();
@@ -674,6 +930,18 @@ namespace
 
         void timerCallback() override
         {
+            if (inEffectTests)
+            {
+                if (! exportDone && ++ticks < 600)
+                    return;
+
+                ticks = 0;
+                checkEffectResult();
+                ++effectIndex;
+                startNextEffectCase();
+                return;
+            }
+
             if (inStretchTests)
             {
                 if (! exportDone && ++ticks < 600)

@@ -125,7 +125,7 @@ namespace valley
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, scrub, autoPoints, autoRubber, autoCurve };
+        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;
@@ -138,6 +138,8 @@ namespace valley
         // Geometría
         juce::Rectangle<int> getTimelineBounds() const;      // zona de pistas (sin regla ni barras)
         float beatToX (double beat) const;
+        /** Borde del ciclo bajo el ratón en la regla: -1 inicio, 1 final, 0 ninguno. */
+        int cycleEdgeAt (juce::Point<int>) const;
         double xToBeat (float x) const;
         double snapBeat (double beat, bool allowSnap = true) const;
         double getSnapSize() const;
