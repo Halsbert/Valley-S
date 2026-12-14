@@ -150,7 +150,7 @@ namespace valley
         int getTotalRowsHeight() const;
         int getTrackIndexAt (int y) const;
         juce::Rectangle<int> getClipBounds (te::Clip&, int trackIndex) const;
-        te::MidiClip* getExpandedClipOn (te::AudioTrack&) const;
+        te::Clip* getExpandedClipOn (te::AudioTrack&) const;
 
         // Selección
         juce::Array<te::Clip*> getSelectedClips() const;
@@ -191,7 +191,7 @@ namespace valley
         te::SmartThumbnail* getThumbnail (te::WaveAudioClip&);
         juce::Point<int> dropPosition { -1, -1 };
         void paintNotes (juce::Graphics&, te::MidiClip&, te::MidiList&, juce::Rectangle<int>, juce::Colour);
-        void paintTakeLanes (juce::Graphics&, te::MidiClip&, int rowTop);
+        void paintTakeLanes (juce::Graphics&, te::Clip&, int rowTop);
 
         void timerCallback() override;
         void scrollBarMoved (juce::ScrollBar*, double) override;

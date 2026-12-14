@@ -177,8 +177,22 @@ void TransportBar::showRecordMenu()
     for (int i = 0; i < (int) std::size (quantise); ++i)
         m.addItem (20 + i, txt (quantise[i].first), true, s.quantise == quantise[i].second);
 
+    // Pistas de audio: qué entrada se graba y si se escucha
+    m.addSeparator();
+    m.addSectionHeader (txt ("Entrada de audio (pistas de audio)"));
+    auto inputs = audio.getAudioInputNames();
+    const auto chosen = audio.getChosenAudioInput();
+
+    if (inputs.isEmpty())
+        m.addItem (99, txt ("No hay entradas: actívalas en Audio"), false);
+
+    for (int i = 0; i < inputs.size(); ++i)
+        m.addItem (100 + i, inputs[i], true, inputs[i] == chosen);
+
+    m.addItem (11, txt ("Escuchar la entrada al grabar"), ! inputs.isEmpty(), s.monitorInput);
+
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (recordOptionsButton),
-                     [this, quantise] (int r)
+                     [this, quantise, inputs] (int r)
     {
         auto settings = audio.getRecordSettings();
 
@@ -186,6 +200,8 @@ void TransportBar::showRecordMenu()
         else if (r == 2)   settings.mode = RecordMode::merge;
         else if (r == 3)   settings.mode = RecordMode::replace;
         else if (r == 10)  settings.countIn = ! settings.countIn;
+        else if (r == 11)  settings.monitorInput = ! settings.monitorInput;
+        else if (r >= 100 && r < 100 + inputs.size())  settings.audioInput = inputs[r - 100];
         else if (r >= 20 && r < 20 + (int) std::size (quantise))  settings.quantise = quantise[r - 20].second;
         else               return;
 

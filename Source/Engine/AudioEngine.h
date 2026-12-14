@@ -21,6 +21,8 @@ namespace valley
         RecordMode mode = RecordMode::takes;
         bool countIn = true;                  // un compás de cuenta atrás
         juce::String quantise = "(none)";     // tipo de cuantización de Tracktion ("(none)", "1/4 beat"...)
+        juce::String audioInput;              // entrada para las pistas de audio (vacío = la primera)
+        bool monitorInput = false;            // escuchar la entrada mientras se graba
     };
 
     /**
@@ -115,6 +117,9 @@ namespace valley
         void toggleRecord();
         bool isRecording() const;
         const RecordSettings& getRecordSettings() const    { return recordSettings; }
+        /** Entradas de audio disponibles (para grabar en pistas de audio). */
+        juce::StringArray getAudioInputNames();
+        juce::String getChosenAudioInput();
         void setRecordSettings (const RecordSettings&);
 
         //==============================================================================
@@ -216,6 +221,8 @@ namespace valley
         void setEdit (std::unique_ptr<te::Edit>, bool isUntitledProject);
         void prepareEdit();
         void addInstrumentTo (te::AudioTrack&);
+        void finishAudioRecording (te::AudioTrack&);
+        juce::File getRecordingsFolder() const;
         void connectMidiInputs();
         void applyRecordSettings();
         void loadSettings();
@@ -240,6 +247,15 @@ namespace valley
         WarpMode getWarpMode (te::AudioClipBase&);
         void setWarpMode (te::AudioClipBase&, WarpMode);
         juce::String getWarpModeName (WarpMode);
+
+        /** Tomas de un clip (MIDI o audio), como las carpetas de tomas de Logic. 0 = sin tomas. */
+        int getNumTakes (te::Clip&);
+        int getCurrentTake (te::Clip&);
+        void setCurrentTake (te::Clip&, int);
+        void keepOnlyCurrentTake (te::Clip&);
+        juce::String getTakeName (te::Clip&, int);
+        /** Tomas de audio: cada una es un archivo con su sitio en el proyecto. */
+        void addAudioTake (te::WaveAudioClip&, const juce::File&, te::TimeRange, bool makeCurrent);
 
         /** Groove de un clip de audio (con Beats, Texture o Complex Pro y el warp activado). */
         bool supportsAudioGroove (te::AudioClipBase&);

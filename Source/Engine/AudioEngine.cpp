@@ -95,6 +95,89 @@ namespace ClipHelpers
         return p;
     }
 
+    namespace
+    {
+        const juce::Identifier takesID ("VALLEYTAKES"), takeID ("TAKE"), currentTakeID ("valleyTake");
+
+        juce::ValueTree audioTakes (te::Clip& c)   { return c.state.getChildWithName (takesID); }
+    }
+
+    int getNumTakes (te::Clip& c)
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+            return mc->hasAnyTakes() ? mc->getNumTakes (false) : 0;
+
+        const int n = audioTakes (c).getNumChildren();
+        return n > 1 ? n : 0;
+    }
+
+    int getCurrentTake (te::Clip& c)
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+            return mc->getCurrentTake();
+
+        return juce::jlimit (0, juce::jmax (0, audioTakes (c).getNumChildren() - 1), (int) c.state.getProperty (currentTakeID, 0));
+    }
+
+    juce::String getTakeName (te::Clip& c, int i)
+    {
+        auto t = audioTakes (c).getChild (i);
+        return txt ("Toma ") + juce::String (i + 1)
+             + (t.isValid() ? txt ("  ·  ") + juce::File (t.getProperty ("file").toString()).getFileNameWithoutExtension() : juce::String());
+    }
+
+    void setCurrentTake (te::Clip& c, int i)
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+        {
+            mc->setCurrentTake (i);
+            return;
+        }
+
+        auto takes = audioTakes (c);
+        auto t = takes.getChild (i);
+        auto* wc = dynamic_cast<te::WaveAudioClip*> (&c);
+
+        if (! t.isValid() || wc == nullptr)
+            return;
+
+        auto* um = &c.edit.getUndoManager();
+        c.state.setProperty (currentTakeID, i, um);
+        wc->getSourceFileReference().setToFile (juce::File (t.getProperty ("file").toString()),
+                                           te::SourceFileReference::PathStyle::alwaysAbsolute, false);
+
+        // Cada toma lleva su sitio (las pasadas pueden empezar y acabar en momentos distintos)
+        const auto start = te::TimePosition::fromSeconds ((double) t.getProperty ("start", c.getPosition().getStart().inSeconds()));
+        const auto length = te::TimeDuration::fromSeconds ((double) t.getProperty ("length", c.getPosition().getLength().inSeconds()));
+        c.setPosition ({ { start, start + length }, te::TimeDuration() });
+    }
+
+    void addAudioTake (te::WaveAudioClip& c, const juce::File& f, te::TimeRange range, bool makeCurrent)
+    {
+        auto* um = &c.edit.getUndoManager();
+        auto takes = c.state.getOrCreateChildWithName (takesID, um);
+        juce::ValueTree t (takeID);
+        t.setProperty ("file", f.getFullPathName(), nullptr);
+        t.setProperty ("start", range.getStart().inSeconds(), nullptr);
+        t.setProperty ("length", range.getLength().inSeconds(), nullptr);
+        takes.addChild (t, -1, um);
+
+        if (makeCurrent)
+            setCurrentTake (c, takes.getNumChildren() - 1);
+    }
+
+    void keepOnlyCurrentTake (te::Clip& c)
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+        {
+            mc->clearTakes();
+            return;
+        }
+
+        c.state.removeChild (audioTakes (c), &c.edit.getUndoManager());
+        c.state.removeProperty (currentTakeID, &c.edit.getUndoManager());
+    }
+
     bool supportsAudioGroove (te::AudioClipBase& c)
     {
         const auto m = getWarpMode (c);
@@ -667,6 +750,8 @@ void AudioEngine::loadSettings()
     recordSettings.mode     = (RecordMode) settingsFile->getIntValue ("recordMode", (int) RecordMode::takes);
     recordSettings.countIn  = settingsFile->getBoolValue ("countIn", true);
     recordSettings.quantise = settingsFile->getValue ("recordQuantise", "(none)");
+    recordSettings.audioInput = settingsFile->getValue ("recordAudioInput", {});
+    recordSettings.monitorInput = settingsFile->getBoolValue ("recordMonitor", false);
 
     recentFiles.setMaxNumberOfItems (10);
     recentFiles.restoreFromString (settingsFile->getValue ("recentProjects"));
@@ -680,6 +765,8 @@ void AudioEngine::saveSettings()
     settingsFile->setValue ("recordMode", (int) recordSettings.mode);
     settingsFile->setValue ("countIn", recordSettings.countIn);
     settingsFile->setValue ("recordQuantise", recordSettings.quantise);
+    settingsFile->setValue ("recordAudioInput", recordSettings.audioInput);
+    settingsFile->setValue ("recordMonitor", recordSettings.monitorInput);
     settingsFile->setValue ("recentProjects", recentFiles.toString());
     settingsFile->saveIfNeeded();
 }
@@ -1403,12 +1490,75 @@ void AudioEngine::connectMidiInputs()
     }
 
     bool changed = false;
+    const bool audioTrack = isAudioTrack (*track);
+    const auto chosenInput = getChosenAudioInput();
 
-    // Y las conecta (armadas para grabar) a la pista seleccionada
+    // Entradas de audio: solo la elegida, y solo hacia una pista de audio seleccionada
+    for (auto* d : engine.getDeviceManager().getWaveInputDevices())
+    {
+        const auto monitor = recordSettings.monitorInput ? te::InputDevice::MonitorMode::automatic : te::InputDevice::MonitorMode::off;
+
+        if (d->getMonitorMode() != monitor)
+            d->setMonitorMode (monitor);
+
+        // Sustituir: borra los clips que pisa; si no, se graba encima y luego se ordena (tomas o capas)
+        const auto mode = te::WaveInputDevice::getMergeModes()[recordSettings.mode == RecordMode::replace ? 1 : 0];
+
+        if (d->getMergeMode() != mode)
+            d->setMergeMode (mode);
+    }
+
+    for (auto* instance : edit->getAllInputDevices())
+    {
+        auto& dev = instance->getInputDevice();
+
+        if (dev.getDeviceType() != te::InputDevice::waveDevice)
+            continue;
+
+        const bool wanted = audioTrack && dev.getName() == chosenInput;
+        auto targets = instance->getTargets();
+
+        if (wanted)
+        {
+            if (targets.size() != 1 || targets.getFirst() != track->itemID)
+            {
+                for (auto t : targets)
+                    [[maybe_unused]] auto r = instance->removeTarget (t, nullptr);
+
+                [[maybe_unused]] auto res = instance->setTarget (track->itemID, true, nullptr);
+                changed = true;
+            }
+
+            if (! instance->isRecordingEnabled (track->itemID))
+                instance->setRecordingEnabled (track->itemID, true);
+        }
+        else if (! targets.isEmpty())
+        {
+            for (auto t : targets)
+                [[maybe_unused]] auto r = instance->removeTarget (t, nullptr);
+
+            changed = true;
+        }
+    }
+
+    // Y las MIDI se conectan (armadas para grabar) a la pista seleccionada si es de instrumento
     for (auto* instance : edit->getAllInputDevices())
     {
         if (! isMidiInstance (*instance))
             continue;
+
+        if (audioTrack)
+        {
+            auto targets = instance->getTargets();
+
+            if (targets.contains (track->itemID))
+            {
+                [[maybe_unused]] auto r = instance->removeTarget (track->itemID, nullptr);
+                changed = true;
+            }
+
+            continue;
+        }
 
         auto targets = instance->getTargets();
 
@@ -1452,6 +1602,26 @@ void AudioEngine::applyRecordSettings()
     }
 }
 
+juce::StringArray AudioEngine::getAudioInputNames()
+{
+    juce::StringArray names;
+
+    for (auto* d : engine.getDeviceManager().getWaveInputDevices())
+        names.add (d->getName());
+
+    return names;
+}
+
+juce::String AudioEngine::getChosenAudioInput()
+{
+    auto names = getAudioInputNames();
+
+    if (names.contains (recordSettings.audioInput))
+        return recordSettings.audioInput;
+
+    return names.isEmpty() ? juce::String() : names[0];
+}
+
 bool AudioEngine::isRecording() const
 {
     return edit != nullptr && edit->getTransport().isRecording();
@@ -1469,7 +1639,29 @@ void AudioEngine::toggleRecord()
 
     applyRecordSettings();
     connectMidiInputs();
+
+    // Dónde van las grabaciones de audio: junto al proyecto, o en Documentos si aún no tiene nombre
+    auto folder = getRecordingsFolder();
+    folder.createDirectory();
+
+    for (auto* d : engine.getDeviceManager().getWaveInputDevices())
+    {
+        const auto mask = folder.getChildFile ("%track%_Toma_%take%").getFullPathName();
+
+        if (d->getFilenameMask() != mask)
+            d->setFilenameMask (mask);
+    }
+
     t.record (false);
+}
+
+juce::File AudioEngine::getRecordingsFolder() const
+{
+    if (edit == nullptr || untitled || ! edit->editFileRetriever)
+        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Valley S").getChildFile ("Grabaciones");
+
+    auto project = edit->editFileRetriever();
+    return project.getParentDirectory().getChildFile (project.getFileNameWithoutExtension() + " - Audio");
 }
 
 void AudioEngine::recordingStarted()
@@ -1486,6 +1678,83 @@ void AudioEngine::recordingStarted()
     }
 }
 
+void AudioEngine::finishAudioRecording (te::AudioTrack& track)
+{
+    juce::Array<te::WaveAudioClip*> newClips, oldClips;
+
+    for (auto* c : track.getClips())
+        if (auto* wc = dynamic_cast<te::WaveAudioClip*> (c))
+            (clipsBeforeRecording.contains (c->itemID) ? oldClips : newClips).add (wc);
+
+    for (auto* nc : newClips)
+    {
+        if (nc->getName().contains ("Recording"))
+            nc->setName (nc->getName().replace ("Recording", txt ("Grabación")));
+
+        // Grabación en ciclo: Tracktion deja una toma por vuelta (de proyecto); pasan a tomas de Valley S.
+        juce::Array<juce::File> files;
+        auto tracktionTakes = nc->state.getChildWithName (te::IDs::TAKES);
+
+        for (auto t : tracktionTakes)
+        {
+            auto f = te::SourceFileReference::findFileFromString (*edit, t.getProperty (te::IDs::source).toString());
+
+            if (f.existsAsFile())
+                files.addIfNotAlreadyThere (f);
+        }
+
+        if (tracktionTakes.isValid())
+            nc->state.removeChild (tracktionTakes, nullptr);
+
+        if (files.isEmpty())
+            files.add (nc->getSourceFileReference().getFile());
+
+        // Ruta completa: si luego se guarda el proyecto en otra carpeta, el audio se sigue encontrando
+        nc->getSourceFileReference().setToFile (files.getLast(), te::SourceFileReference::PathStyle::alwaysAbsolute, false);
+
+        const auto range = nc->getPosition().time;
+
+        if (files.size() > 1)
+            for (int i = 0; i < files.size(); ++i)
+                ClipHelpers::addAudioTake (*nc, files[i], range, i == files.size() - 1);
+
+        if (recordSettings.mode != RecordMode::takes)
+            continue;
+
+        // Toma nueva de un clip que ya estaba ahí (carpeta de tomas, como en Logic)
+        te::WaveAudioClip* target = nullptr;
+        double bestOverlap = 0.0;
+
+        for (auto* old : oldClips)
+        {
+            const auto overlap = old->getPosition().time.getIntersectionWith (range).getLength().inSeconds();
+
+            if (overlap > bestOverlap)
+            {
+                bestOverlap = overlap;
+                target = old;
+            }
+        }
+
+        if (target == nullptr)
+            continue;
+
+        if (ClipHelpers::getNumTakes (*target) == 0)
+        {
+            // La grabación de antes pasa a ser la toma 1
+            const auto keepRange = target->getPosition().time;
+            const auto keepFile = target->getSourceFileReference().getFile();
+            target->state.removeChild (target->state.getChildWithName ("VALLEYTAKES"), nullptr);
+            ClipHelpers::addAudioTake (*target, keepFile, keepRange, false);
+        }
+
+        for (int i = 0; i < files.size(); ++i)
+            ClipHelpers::addAudioTake (*target, files[i], range, i == files.size() - 1);
+
+        nc->removeFromParent();
+    }
+}
+
 void AudioEngine::recordingFinished()
 {
     te::AudioTrack* track = nullptr;
@@ -1496,6 +1765,8 @@ void AudioEngine::recordingFinished()
 
     if (track == nullptr)
         return;
+
+    finishAudioRecording (*track);
 
     // Separa los clips nuevos de los que ya estaban
     juce::Array<te::MidiClip*> newClips, oldClips;

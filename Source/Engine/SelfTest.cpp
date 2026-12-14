@@ -870,7 +870,7 @@ namespace
             if (effectIndex >= effectCases.size() || track == nullptr)
             {
                 check (track != nullptr, "efectos: pista de prueba");
-                finishAll();
+                startRecordTests();
                 return;
             }
 
@@ -1069,6 +1069,160 @@ namespace
             check (problem.isEmpty(), "efectos: " + ec.name + (problem.isEmpty() ? juce::String() : "  (" + problem + ")"));
         }
 
+        //==============================================================================
+        // Grabación de audio (en tiempo real): solo si el dispositivo tiene entradas
+        bool inRecordTests = false;
+        int recordStep = 0, recordWait = 0;
+        juce::AudioDeviceManager::AudioDeviceSetup setupBeforeRecording;
+
+        void startRecordTests()
+        {
+            inEffectTests = false;
+            auto& adm = audio->getDeviceManager();
+            auto* dev = adm.getCurrentAudioDevice();
+
+            if (dev == nullptr || dev->getInputChannelNames().size() < 1)
+            {
+                std::cout << "  --    grabación de audio: omitida (el dispositivo no tiene entradas)" << std::endl;
+                finishAll();
+                return;
+            }
+
+            adm.getAudioDeviceSetup (setupBeforeRecording);
+            auto setup = setupBeforeRecording;
+            setup.useDefaultInputChannels = false;
+            setup.inputChannels.clear();
+            setup.inputChannels.setRange (0, juce::jmin (2, dev->getInputChannelNames().size()), true);
+            adm.setAudioDeviceSetup (setup, true);
+
+            audio->newProject();
+            audio->setBpm (120.0);
+            audio->setCycleOn (false);
+            auto settings = audio->getRecordSettings();
+            settings.mode = RecordMode::takes;
+            settings.countIn = false;
+            settings.audioInput = {};
+            audio->setRecordSettings (settings);
+
+            if (auto* t = audio->addAudioTrack())
+                audio->selectTrack (t);
+
+            inRecordTests = true;
+            recordStep = 0;
+            recordWait = 20;   // da tiempo a que aparezcan las entradas
+        }
+
+        void recordTick()
+        {
+            if (recordWait-- > 0)
+                return;
+
+            auto& transport = audio->getTransport();
+            te::AudioTrack* track = nullptr;
+
+            for (auto* t : audio->getTracks())
+                if (AudioEngine::isAudioTrack (*t))
+                    track = t;
+
+            auto waveClips = [track]
+            {
+                juce::Array<te::WaveAudioClip*> r;
+
+                if (track != nullptr)
+                    for (auto* c : track->getClips())
+                        if (auto* wc = dynamic_cast<te::WaveAudioClip*> (c))
+                            r.add (wc);
+
+                return r;
+            };
+
+            switch (recordStep++)
+            {
+                case 0:
+                    check (audio->getAudioInputNames().size() > 0, "grabación de audio: hay entradas");
+                    transport.setPosition (te::TimePosition());
+                    audio->toggleRecord();
+                    recordWait = 20;   // 2 s
+                    break;
+
+                case 1:
+                    check (audio->isRecording(), "grabación de audio: graba");
+                    audio->toggleRecord();
+                    recordWait = 15;
+                    break;
+
+                case 2:
+                {
+                    auto clips = waveClips();
+                    const bool ok = clips.size() == 1 && clips[0]->getSourceFileReference().getFile().existsAsFile();
+                    check (ok, juce::String::formatted ("grabación de audio: clip nuevo con su archivo (%d clips)", clips.size()));
+
+                    if (ok)
+                        check (std::abs (clips[0]->getPosition().getLength().inSeconds() - 2.0) < 0.5,
+                               juce::String::formatted ("grabación de audio: dura lo grabado (%.2f s)", clips[0]->getPosition().getLength().inSeconds()));
+
+                    transport.setPosition (te::TimePosition());
+                    audio->toggleRecord();
+                    recordWait = 15;
+                    break;
+                }
+
+                case 3:
+                    audio->toggleRecord();
+                    recordWait = 15;
+                    break;
+
+                case 4:
+                {
+                    auto clips = waveClips();
+                    const int takes = clips.size() == 1 ? ClipHelpers::getNumTakes (*clips[0]) : -1;
+                    check (clips.size() == 1 && takes == 2 && ClipHelpers::getCurrentTake (*clips[0]) == 1,
+                           juce::String::formatted ("grabación de audio: segunda pasada como toma (%d clips, %d tomas)", clips.size(), takes));
+
+                    if (clips.size() == 1 && takes == 2)
+                    {
+                        ClipHelpers::setCurrentTake (*clips[0], 0);
+                        check (ClipHelpers::getCurrentTake (*clips[0]) == 0
+                                 && std::abs (clips[0]->getPosition().getLength().inSeconds() - 2.0) < 0.5,
+                               "grabación de audio: elegir otra toma");
+                    }
+
+                    // Grabación en ciclo (1 compás = 2 s a 120 BPM): cada vuelta, una toma
+                    for (auto* c : clips)
+                        c->removeFromParent();
+
+                    audio->setCycleRange ({ te::BeatPosition::fromBeats (8.0), te::BeatPosition::fromBeats (12.0) });
+                    audio->setCycleOn (true);
+                    transport.setPosition (te::TimePosition::fromSeconds (4.0));
+                    audio->toggleRecord();
+                    recordWait = 47;   // dos vueltas y un poco
+                    break;
+                }
+
+                case 5:
+                    audio->toggleRecord();
+                    recordWait = 15;
+                    break;
+
+                case 6:
+                {
+                    auto clips = waveClips();
+                    const int takes = clips.size() == 1 ? ClipHelpers::getNumTakes (*clips[0]) : -1;
+                    check (clips.size() == 1 && takes >= 2,
+                           juce::String::formatted ("grabación en ciclo: una toma por vuelta (%d clips, %d tomas)", clips.size(), takes));
+
+                    audio->setCycleOn (false);
+                    audio->getDeviceManager().setAudioDeviceSetup (setupBeforeRecording, true);
+                    inRecordTests = false;
+                    finishAll();
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
         void finishAll()
         {
             stopTimer();
@@ -1084,6 +1238,12 @@ namespace
 
         void timerCallback() override
         {
+            if (inRecordTests)
+            {
+                recordTick();
+                return;
+            }
+
             if (inEffectTests)
             {
                 if (! exportDone && ++ticks < 600)

@@ -6,7 +6,7 @@ namespace valley
 AudioSettingsPanel::AudioSettingsPanel (AudioEngine& a)
     : audio (a),
       selector (a.getDeviceManager(),
-                0, 2,      // entradas: ninguna o estéreo
+                0, 16,     // entradas (para grabar en pistas de audio)
                 1, 2,      // salidas: mono o estéreo
                 true,      // mostrar entradas MIDI
                 false,     // sin salida MIDI

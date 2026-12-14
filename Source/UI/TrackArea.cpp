@@ -376,12 +376,11 @@ double TrackArea::snapBeat (double beat, bool allowSnap) const
     return juce::jmax (0.0, std::round (beat / s) * s);
 }
 
-te::MidiClip* TrackArea::getExpandedClipOn (te::AudioTrack& t) const
+te::Clip* TrackArea::getExpandedClipOn (te::AudioTrack& t) const
 {
     for (auto* c : t.getClips())
-        if (expandedClips.contains (c->itemID))
-            if (auto* mc = asMidi (c); mc != nullptr && mc->hasAnyTakes())
-                return mc;
+        if (expandedClips.contains (c->itemID) && ClipHelpers::getNumTakes (*c) > 0)
+            return c;
 
     return nullptr;
 }
@@ -391,7 +390,7 @@ int TrackArea::getRowHeight (te::AudioTrack& t) const
     auto h = getMainHeight();
 
     if (auto* mc = getExpandedClipOn (t))
-        h += mc->getNumTakes (false) * laneHeight + 6;
+        h += ClipHelpers::getNumTakes (*mc) * laneHeight + 6;
 
     if (audio.isAutomationMode())
         h += getExtraLanes (t).size() * autoLaneHeight;
@@ -406,7 +405,7 @@ int TrackArea::getLanesTop (int trackIndex) const
 
     if (juce::isPositiveAndBelow (trackIndex, tracks.size()))
         if (auto* mc = getExpandedClipOn (*tracks[trackIndex]))
-            top += mc->getNumTakes (false) * laneHeight + 6;
+            top += ClipHelpers::getNumTakes (*mc) * laneHeight + 6;
 
     return top;
 }
@@ -524,7 +523,7 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
             {
                 h.type = Hit::takeLane;
                 h.clip = mc;
-                h.takeIndex = juce::jlimit (0, mc->getNumTakes (false) - 1, (p.y - rowTop - getMainHeight() - 3) / laneHeight);
+                h.takeIndex = juce::jlimit (0, ClipHelpers::getNumTakes (*mc) - 1, (p.y - rowTop - getMainHeight() - 3) / laneHeight);
                 return h;
             }
         }
@@ -545,7 +544,7 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
 
         h.clip = c;
 
-        if (auto* mc = asMidi (c); mc != nullptr && mc->hasAnyTakes()
+        if (ClipHelpers::getNumTakes (*c) > 0
              && juce::Rectangle<int> (b.getX() + 3, b.getY() + 3, 40, 16).contains (p))
             h.type = Hit::takeBadge;
         else if (p.x >= b.getRight() - 6)
@@ -1200,7 +1199,7 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     auto* mc = asMidi (&c);
     int nameX = header.getX() + 5;
 
-    if (mc != nullptr && mc->hasAnyTakes())
+    if (const int numTakes = ClipHelpers::getNumTakes (c); numTakes > 0)
     {
         // Distintivo de carpeta de tomas: "▾ 3" (clic para desplegar)
         auto badge = juce::Rectangle<int> (header.getX() + 3, header.getY() + 3, 40, 14);
@@ -1209,7 +1208,7 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
         g.setColour (Colours::accent);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         bool expanded = expandedClips.contains (c.itemID);
-        g.drawText ((expanded ? txt ("▾ ") : txt ("▸ ")) + juce::String (mc->getNumTakes (false)),
+        g.drawText ((expanded ? txt ("▾ ") : txt ("▸ ")) + juce::String (numTakes),
                     badge, juce::Justification::centred);
         nameX = badge.getRight() + 5;
     }
@@ -1268,14 +1267,15 @@ void TrackArea::paintNotes (juce::Graphics& g, te::MidiClip& clip, te::MidiList&
     }
 }
 
-void TrackArea::paintTakeLanes (juce::Graphics& g, te::MidiClip& clip, int rowTop)
+void TrackArea::paintTakeLanes (juce::Graphics& g, te::Clip& clip, int rowTop)
 {
     auto tracks = audio.getTracks();
     int trackIndex = tracks.indexOf (dynamic_cast<te::AudioTrack*> (clip.getTrack()));
     auto colour = colourForTrack (juce::jmax (0, trackIndex));
     auto clipBounds = getClipBounds (clip, trackIndex);
-    int numTakes = clip.getNumTakes (false);
-    int current = clip.getCurrentTake();
+    int numTakes = ClipHelpers::getNumTakes (clip);
+    int current = ClipHelpers::getCurrentTake (clip);
+    auto* midi = asMidi (&clip);
 
     for (int i = 0; i < numTakes; ++i)
     {
@@ -1290,12 +1290,13 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::MidiClip& clip, int rowTo
 
         g.setColour (isCurrent ? Colours::text : Colours::textDim);
         g.setFont (juce::FontOptions (11.0f, isCurrent ? juce::Font::bold : juce::Font::plain));
-        g.drawText (txt ("Toma ") + juce::String (i + 1), lane.getX() + 5, lane.getY() + 1, 60, 12,
-                    juce::Justification::centredLeft);
+        g.drawText (midi != nullptr ? txt ("Toma ") + juce::String (i + 1) : ClipHelpers::getTakeName (clip, i),
+                    lane.getX() + 5, lane.getY() + 1, juce::jmax (60, lane.getWidth() - 10), 12, juce::Justification::centredLeft, true);
 
-        if (auto* list = clip.getTakeSequence (i))
-            paintNotes (g, clip, *list, lane.withTrimmedTop (12).reduced (2, 2),
-                        isCurrent ? colour.brighter (0.6f) : colour.withAlpha (0.6f));
+        if (midi != nullptr)
+            if (auto* list = midi->getTakeSequence (i))
+                paintNotes (g, *midi, *list, lane.withTrimmedTop (12).reduced (2, 2),
+                            isCurrent ? colour.brighter (0.6f) : colour.withAlpha (0.6f));
     }
 }
 
@@ -1352,11 +1353,11 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             break;
 
         case Hit::takeLane:
-            if (auto* mc = asMidi (hit.clip))
+            if (hit.clip != nullptr)
             {
                 audio.getEdit().getUndoManager().beginNewTransaction (txt ("Elegir toma"));
-                mc->setCurrentTake (hit.takeIndex);
-                selectOnly (mc);
+                ClipHelpers::setCurrentTake (*hit.clip, hit.takeIndex);
+                selectOnly (hit.clip);
             }
             break;
 
@@ -2164,8 +2165,7 @@ void TrackArea::duplicateSelected()
 
 void TrackArea::showClipMenu (te::Clip& clip)
 {
-    auto* mc = asMidi (&clip);
-    bool hasTakes = mc != nullptr && mc->hasAnyTakes();
+    bool hasTakes = ClipHelpers::getNumTakes (clip) > 0;
     auto id = clip.itemID;
 
     juce::PopupMenu m;
@@ -2194,10 +2194,9 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 3: deleteSelected(); break;
             case 4: toggleExpanded (*c); break;
             case 5:
-                if (auto* midi = asMidi (c))
                 {
                     audio.getEdit().getUndoManager().beginNewTransaction (txt ("Aplanar tomas"));
-                    midi->clearTakes();
+                    ClipHelpers::keepOnlyCurrentTake (*c);
                     expandedClips.removeFirstMatchingValue (id);
                     resized();
                     repaint();

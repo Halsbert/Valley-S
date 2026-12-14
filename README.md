@@ -104,6 +104,8 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
     cuantizar marcadores, poner el inicio o el final aquí.
   - **Envolventes**: ganancia, panorama y **transposición** del clip, y volumen/panorama de la pista.
     Se dibujan como en Ableton (clic añade, arrastrar mueve, doble clic borra) y viajan con el clip.
+    **Desligada**: lo dibujado en el primer tiempo/compás(es) se repite hasta el final del clip.
+  - **Groove** (con Beats, Texture o Complex Pro): plantilla de swing y cantidad.
 - **Beats, Texture y Complex Pro son propios de Valley S.** (`Source/Engine/Stretch`) y hacen en un solo
   paso el warp, el tempo y el tono (Tracktion encadenaría dos estiradores):
   - **Beats** trocea en cada golpe (o en la rejilla) y dispara cada trozo a su hora y a su velocidad original:
@@ -120,6 +122,25 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - Tones y Re-Pitch usan SoundTouch; Complex usa Signalsmith Stretch.
 - Para enchufar estos modos, Valley S. hace tres cambios pequeños en Tracktion al configurar
   (`cmake/PatchTracktion.cmake`).
+
+## Efectos y mezclador
+
+- Pestaña **Dispositivos**: el instrumento y los efectos de la pista seleccionada. **+ Efecto** añade uno
+  antes del fader; cada efecto se enciende/apaga (ON), se mueve (< >) y se quita (X). Todos sus mandos se
+  pueden automatizar (último parámetro tocado, como el resto).
+- Efectos: **Utility**, **Auto Filter**, **Chorus-Ensemble**, **Phaser-Flanger**, **Auto Pan**, **Overdrive**,
+  **Redux**, **Gate**, **Limiter** y **Tuner** (afinador).
+- Pestaña **Mezclador**: una columna por pista con sus efectos, panorama, fader, vúmetro con pico (clic en el
+  vúmetro para borrar el pico), mute y solo, y el **Máster** a la derecha (sus efectos también: el Limiter va ahí).
+
+## Grabar audio
+
+- Activa las entradas en **Audio**, elige la entrada en **Grabación ▾ → Entrada de audio** y selecciona una
+  pista de audio: queda armada. **R** o el botón rojo graba; con cuenta atrás si está activada.
+- Con «Crear tomas», cada pasada sobre un clip se guarda como **toma** (y en ciclo, una por vuelta): el
+  distintivo ▸ del clip despliega las tomas; clic en una para elegirla.
+- Las grabaciones van a la carpeta «<proyecto> - Audio» junto al proyecto (o a Documentos/Valley S/Grabaciones
+  si aún no está guardado). «Escuchar la entrada al grabar» está en el mismo menú.
 
 ## Piano roll
 
@@ -185,7 +206,9 @@ Source/
 - [x] Automatización en las pistas al estilo Ableton (último parámetro tocado, selector, carriles, grabación)
 - [x] Fase 3A+2: Beats propio (Preservar, bucles, envolvente), Texture granular, Complex Pro con formantes, bucles sin costura, curvas de automatización
 - [ ] Fase 3B: sampler instrumento (Clásico, One-Shot, Slice) con stretch propio
-- [ ] Pendiente de la vista de clip: envolventes desvinculadas (con su propio loop) y groove en clips de audio
+- [x] Vista de clip: envolventes desligadas (con su propio loop) y groove en clips de audio
+- [x] Mezclador con máster, efectos nativos (tanda media), grabación de audio con tomas, ciclo de cualquier longitud
+- [ ] Efectos en alto: EQ Eight, compresor, Glue Compressor, delay, Saturator, transientes; en máximo: reverb y transientes por frecuencias
 - [ ] Más adelante: actualizaciones automáticas desde la app (instalador + versiones)
 - [ ] Más adelante: afinación de audio nota a nota al estilo **Flex Pitch** de Logic (corregir, mover notas, expresión)
 - [ ] Fase 3: sampler con time-stretch al estilo Ableton
