@@ -2,6 +2,8 @@
 
 namespace valley
 {
+bool getNativeChildExtent (void* parentHandle, int& width, int& height);
+
 #if JUCE_LINUX
  constexpr bool addPluginWindowToDesktop = false;
 #else
@@ -24,10 +26,12 @@ PluginWindow::PluginWindow (te::Plugin& p)
    #endif
 
     updateStoredBounds = true;
+    startTimer (250);
 }
 
 PluginWindow::~PluginWindow()
 {
+    stopTimer();
     updateStoredBounds = false;
     plugin.edit.flushPluginStateIfNeeded (plugin);
     setEditor (nullptr);
@@ -58,10 +62,60 @@ void PluginWindow::setEditor (std::unique_ptr<te::Plugin::EditorComponent> newEd
     if (editor != nullptr)
         setContentNonOwned (editor.get(), true);
 
-    setResizable (editor == nullptr || editor->allowWindowResizing(), false);
+    // Si el plugin sabe cambiar de tamaño (Serum 2, FabFilter...), la ventana se puede estirar desde el borde
+    const bool pluginResizes = editor != nullptr && (editor->allowWindowResizing() || editor->isEditorResizable());
+    setResizable (pluginResizes, false);
 
-    if (editor != nullptr && editor->allowWindowResizing())
-        setConstrainer (editor->getBoundsConstrainer());
+    if (pluginResizes)
+        if (auto* c = editor->getBoundsConstrainer())
+            setConstrainer (c);
+
+    fitChecks = 0;
+    fitAttempts = 0;
+}
+
+void PluginWindow::timerCallback()
+{
+    // Al abrir, muchos plugins cambian de tamaño durante el primer segundo: se vigila más a menudo
+    if (++fitChecks == 24)
+        startTimer (1000);
+
+    fitToNativeEditor();
+}
+
+void PluginWindow::fitToNativeEditor()
+{
+    if (editor == nullptr || isMinimised() || ! isShowing())
+        return;
+
+    auto* peer = getPeer();
+
+    if (peer == nullptr)
+        return;
+
+    int w = 0, h = 0;
+
+    if (! getNativeChildExtent (peer->getNativeHandle(), w, h))
+        return;
+
+    // De píxeles físicos a los de la interfaz
+    const double scale = juce::jmax (0.5, peer->getPlatformScaleFactor());
+    const auto content = editor->getBounds();
+    const int needW = (int) std::ceil (w / scale) - content.getX();
+    const int needH = (int) std::ceil (h / scale) - content.getY();
+
+    const int tolerance = 2;
+
+    // Pocos intentos por ventana: si el plugin vuelve a su tamaño, no se insiste (evita parpadeos)
+    if ((needW > content.getWidth() + tolerance || needH > content.getHeight() + tolerance) && fitAttempts < 3)
+    {
+        ++fitAttempts;
+        auto area = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds())->userArea;
+        const int newW = juce::jmin (juce::jmax (content.getWidth(), needW), area.getWidth());
+        const int newH = juce::jmin (juce::jmax (content.getHeight(), needH), area.getHeight() - getTitleBarHeight());
+        editor->setSize (newW, newH);
+        setContentComponentSize (newW, newH);
+    }
 }
 
 void PluginWindow::recreateEditor()

@@ -235,7 +235,7 @@ struct MixerView::Strip  : public juce::Component
 {
     Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t)
     {
-        colour = track != nullptr ? Colours::forTrack (index) : Colours::accent;
+        colour = track != nullptr ? AudioEngine::getTrackColour (*track, index) : Colours::accent;
 
         name.setText (track != nullptr ? track->getName() : txt ("Máster"), juce::dontSendNotification);
         name.setFont (juce::Font (Fonts::ui (11.5f, true)));

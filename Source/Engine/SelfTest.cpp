@@ -2205,6 +2205,92 @@ namespace
                                juce::String::formatted ("bounce in situ: reemplazar una pista de sinte por su audio (nivel %.3f)  ", level) + err);
                     }
 
+                    // Aux ocultas en el arreglo, mostrar, duplicar, mover y color
+                    {
+                        auto* aux = audio->getAuxTrack (0);
+                        check (aux != nullptr && AudioEngine::isTrackHidden (*aux) && audio->isHiddenInArrange (*aux),
+                               "pistas: las Aux de los envíos no salen en el arreglo (como en Logic)");
+
+                        if (aux != nullptr)
+                        {
+                            audio->setTrackHidden (*aux, false);
+                            check (! audio->isHiddenInArrange (*aux), "pistas: una Aux se puede mostrar en el arreglo");
+                        }
+
+                        if (auto* c = addToneTrack ("C", folder.getChildFile ("tono_enrutado.wav")))
+                        {
+                            const int before = audio->getTracks().size();
+                            audio->setTrackColourIndex (*c, 4);
+                            auto* d = audio->duplicateTrack (*c, true);
+                            auto* e = audio->duplicateTrack (*c, false);
+                            check (d != nullptr && e != nullptr && audio->getTracks().size() == before + 2
+                                     && d->getClips().size() == c->getClips().size() && e->getClips().isEmpty()
+                                     && audio->getTracks().indexOf (e) == audio->getTracks().indexOf (c) + 1
+                                     && AudioEngine::getTrackColourIndex (*d) == 4,
+                                   "pistas: duplicar con y sin contenido (debajo, con su color)");
+
+                            if (d != nullptr)
+                            {
+                                const int i = audio->getTracks().indexOf (d);
+                                audio->moveTrackBy (*d, -1);
+                                check (audio->getTracks().indexOf (d) == i - 1, "pistas: subir una pista");
+                            }
+
+                            // Bounce in situ de un clip: pista nueva y solo ese clip silenciado
+                            if (! c->getClips().isEmpty())
+                            {
+                                auto* clip = c->getClips()[0];
+                                AudioEngine::BounceOptions o;
+                                o.tailSeconds = 0.0;
+                                juce::String err;
+                                auto* nt = audio->bounceInPlace (*c, { clip }, o, &err);
+                                double level = -1.0;
+
+                                if (nt != nullptr && nt->getClips().size() == 1)
+                                    if (auto* wc = dynamic_cast<te::WaveAudioClip*> (nt->getClips()[0]))
+                                        level = fileRms (wc->getAudioFile().getFile(), 0.0, 1.0);
+
+                                check (nt != nullptr && ! c->isMuted (false) && clip->isMuted() && level > 0.01,
+                                       juce::String::formatted ("bounce in situ de un clip: silencia el clip, no la pista (nivel %.3f)  ", level) + err);
+                            }
+
+                            // Crossfader A/B
+                            audio->setCrossfadeSide (*c, 2);
+                            check (AudioEngine::getCrossfadeSide (*c) == 2 && audio->getCrossfaderParam (false) != nullptr
+                                     && AudioEngine::getEffects (c->pluginList).isEmpty(),
+                                   "crossfader: la pista va al lado B y el máster tiene el crossfader (oculto en la lista de efectos)");
+                            audio->setCrossfadeSide (*c, 0);
+                            check (AudioEngine::getCrossfadeSide (*c) == 0, "crossfader: quitar el lado");
+                        }
+                    }
+
+                    // Pista Máster: tempo de la canción en rampa, volumen y parámetros
+                    {
+                        audio->setMasterTrackShown (true);
+                        audio->setMasterLanes ({ "tempo", "vol", "xfade" });
+                        const int i = audio->addTempoPoint (16.0, 140.0);
+                        auto pts = audio->getTempoPoints();
+                        const double mid = audio->getBpmAtBeat (8.0);
+                        check (i == 1 && pts.size() == 2 && pts[0].ramp && std::abs (audio->getBpmAtBeat (20.0) - 140.0) < 0.01
+                                 && mid > 125.0 && mid < 135.0,
+                               juce::String::formatted ("tempo: rampa de 120 a 140 BPM (a mitad %.2f)", mid));
+
+                        audio->setTempoRamp (0, false);
+                        check (std::abs (audio->getBpmAtBeat (8.0) - 120.0) < 0.01, "tempo: salto sin rampa");
+                        audio->setTempoPoint (1, 32.0, 90.0);
+                        pts = audio->getTempoPoints();
+                        check (pts.size() == 2 && std::abs (pts[1].beat - 32.0) < 1.0e-6 && std::abs (pts[1].bpm - 90.0) < 1.0e-6,
+                               "tempo: mover un punto y cambiar su BPM");
+                        audio->removeTempoPoint (1);
+                        check (audio->getTempoPoints().size() == 1, "tempo: borrar un cambio de tempo");
+
+                        auto* vol = audio->getMasterParam ("vol");
+                        check (vol != nullptr && audio->getMasterParam ("xfade") != nullptr && audio->getMasterLanes().size() == 3
+                                 && audio->getMasterParamChoices().size() >= 4,
+                               "pista Máster: carriles de volumen, crossfader y tempo");
+                        audio->setMasterTrackShown (false);
+                    }
+
                     startBusRecordTest();
                     break;
                 }

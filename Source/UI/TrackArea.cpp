@@ -153,7 +153,16 @@ struct TrackArea::TrackHeader  : public juce::Component
         // Número de pista y dB
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::mono (10.0f)));
-        g.drawText (juce::String (index + 1), 3 + getIndent(), 9, 22, 14, juce::Justification::centred);
+        int number = 0;   // número entre las pistas que se ven (las ocultas no cuentan)
+        {
+            auto all = audio.getTracks();
+
+            for (int k = 0; k <= index && k < all.size(); ++k)
+                if (! AudioEngine::isTrackHidden (*all[k]))
+                    ++number;
+        }
+
+        g.drawText (juce::String (number), 3 + getIndent(), 9, 22, 14, juce::Justification::centred);
 
         if (auto* vp = track.getVolumePlugin())
         {
@@ -218,7 +227,7 @@ struct TrackArea::TrackHeader  : public juce::Component
             }
         }
 
-        g.setColour (colourForTrack (index));
+        g.setColour (AudioEngine::getTrackColour (track, index));
         g.fillRect (0, 0, 3, getHeight());
 
         // Pista dentro de un Track Stack: sangrada, con una línea del color del stack
@@ -354,11 +363,48 @@ struct TrackArea::TrackHeader  : public juce::Component
         {
             auto* shown = owner.getShownParam (track);
 
+            const auto kind = AudioEngine::getTrackKind (track);
             juce::PopupMenu m;
             m.addItem (1, txt ("Renombrar"));
-            m.addItem (2, AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::stack ? txt ("Eliminar el Track Stack y sus pistas")
-                                                                                              : txt ("Eliminar pista"),
+            m.addItem (5, txt ("Duplicar pista\tCtrl+Mayús+D"), kind != AudioEngine::TrackKind::stack);
+            m.addItem (6, txt ("Duplicar pista sin contenido"), kind != AudioEngine::TrackKind::stack);
+            m.addItem (2, kind == AudioEngine::TrackKind::stack ? txt ("Eliminar el Track Stack y sus pistas")
+                                                                : txt ("Eliminar pista"),
                        audio.getTracks().size() > 1);
+            m.addSeparator();
+
+            {
+                juce::PopupMenu below;
+                TrackArea::addNewTrackItems (below, 10);
+                m.addSubMenu (txt ("Nueva pista debajo"), below);
+            }
+
+            {
+                juce::PopupMenu colours;
+                static const char* names[] = { "Pizarra", "Musgo", "Arcilla", "Ámbar", "Cielo", "Roca" };
+                const int current = AudioEngine::getTrackColourIndex (track);
+
+                for (int c = 0; c < 6; ++c)
+                    colours.addColouredItem (20 + c, txt (names[c]), Colours::forTrack (c), true, current == c);
+
+                colours.addSeparator();
+                colours.addItem (26, txt ("Automático (según la posición)"), true, current < 0);
+                m.addSubMenu (txt ("Color"), colours);
+            }
+
+            m.addItem (7, txt ("Subir pista"));
+            m.addItem (8, txt ("Bajar pista"));
+            m.addItem (9, txt ("Ocultar en el arreglo (sigue en el mezclador)"));
+
+            {
+                juce::PopupMenu xf;
+                const int side = AudioEngine::getCrossfadeSide (track);
+                xf.addItem (30, txt ("Ninguno"), true, side == 0);
+                xf.addItem (31, txt ("Lado A"), true, side == 1);
+                xf.addItem (32, txt ("Lado B"), true, side == 2);
+                m.addSubMenu (txt ("Crossfader"), xf);
+            }
+
             m.addSeparator();
             owner.addRoutingMenuItems (m, track);
             m.addSeparator();
@@ -376,6 +422,35 @@ struct TrackArea::TrackHeader  : public juce::Component
                 }
 
                 if (r == 1)  name.showEditor();
+                // Acciones que rehacen las cabeceras (esta incluida): se hacen después, fuera de la cabecera
+                if ((r >= 5 && r <= 9) || (r >= 11 && r <= 13) || (r >= 20 && r <= 26) || (r >= 30 && r <= 32))
+                {
+                    juce::Component::SafePointer<TrackArea> area (&owner);
+                    const auto id = track.itemID;
+
+                    juce::MessageManager::callAsync ([area, id, r]
+                    {
+                        if (area == nullptr)
+                            return;
+
+                        auto& a = area->audio;
+                        auto* t = area->findTrack (id);
+
+                        if (t == nullptr)
+                            return;
+
+                        if (r == 5)  a.duplicateTrack (*t, true);
+                        if (r == 6)  a.duplicateTrack (*t, false);
+                        if (r >= 11 && r <= 13)  area->addNewTrack (r - 10, id);
+                        if (r >= 20 && r <= 25)  a.setTrackColourIndex (*t, r - 20);
+                        if (r == 26)  a.setTrackColourIndex (*t, -1);
+                        if (r == 7)  a.moveTrackBy (*t, -1);
+                        if (r == 8)  a.moveTrackBy (*t, 1);
+                        if (r == 9)  { a.getEdit().getUndoManager().beginNewTransaction (txt ("Ocultar pista")); a.setTrackHidden (*t, true); }
+                        if (r >= 30 && r <= 32)  a.setCrossfadeSide (*t, r - 30);
+                    });
+                    return;
+                }
 
                 if (r == 2)
                 {
@@ -428,29 +503,10 @@ void TrackArea::repaintHeaders()
 //==============================================================================
 TrackArea::TrackArea (AudioEngine& a)  : audio (a)
 {
-    addTrackButton.setTooltip (txt ("Añadir una pista con instrumento"));
+    addTrackButton.setTooltip (txt ("Añadir una pista (también con clic derecho debajo de las pistas)"));
     addTrackButton.setWantsKeyboardFocus (false);
     addTrackButton.setMouseClickGrabsKeyboardFocus (false);
-    addTrackButton.onClick = [this]
-    {
-        juce::PopupMenu m;
-        m.addItem (1, txt ("Pista de instrumento (sinte)"));
-        m.addItem (2, txt ("Pista de audio"));
-        m.addItem (3, txt ("Aux (bus nuevo)"));
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addTrackButton), [this] (int r)
-        {
-            if (r == 1)  audio.addInstrumentTrack();
-            if (r == 2)  audio.addAudioTrack();
-
-            if (r == 3)
-            {
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir Aux"));
-
-                if (auto* aux = audio.getOrCreateAuxTrack (audio.getFreeBus()))
-                    audio.selectTrack (aux);
-            }
-        });
-    };
+    addTrackButton.onClick = [this] { showNewTrackMenu (&addTrackButton); };
     addAndMakeVisible (addTrackButton);
 
     for (auto* s : { &hScroll, &vScroll })
@@ -472,6 +528,8 @@ TrackArea::~TrackArea()
 void TrackArea::rebuild()
 {
     headers.clear();
+    masterHeader.reset();
+    selectedTempoPoint = -1;
 
     int i = 0;
 
@@ -551,7 +609,7 @@ te::Clip* TrackArea::getExpandedClipOn (te::AudioTrack& t) const
 
 int TrackArea::getRowHeight (te::AudioTrack& t) const
 {
-    if (audio.isHiddenInFoldedStack (t))   // dentro de un Track Stack plegado
+    if (audio.isHiddenInArrange (t))   // oculta (p. ej. una Aux) o dentro de un Track Stack plegado
         return 0;
 
     auto h = getMainHeight();
@@ -595,7 +653,7 @@ int TrackArea::getTotalRowsHeight() const
     for (auto* t : audio.getTracks())
         h += getRowHeight (*t);
 
-    return h;
+    return h + getMasterHeight();
 }
 
 int TrackArea::getTrackIndexAt (int y) const
@@ -830,14 +888,10 @@ void TrackArea::automationModeChanged()
 juce::Array<TrackArea::AutoLane> TrackArea::getAutomationLanes() const
 {
     juce::Array<AutoLane> lanes;
-
-    if (! audio.isAutomationMode())
-        return lanes;
-
     auto tracks = audio.getTracks();
     auto tl = getTimelineBounds();
 
-    for (int i = 0; i < tracks.size(); ++i)
+    for (int i = 0; audio.isAutomationMode() && i < tracks.size(); ++i)
     {
         auto* t = tracks[i];
         auto top = getRowTop (i);
@@ -853,6 +907,12 @@ juce::Array<TrackArea::AutoLane> TrackArea::getAutomationLanes() const
             y += autoLaneHeight;
         }
     }
+
+    // Carriles de la pista Máster (siempre editables, como en Ableton); el de tempo va aparte
+    for (auto& ml : getMasterLanes())
+        if (ml.id != "tempo")
+            if (auto* p = audio.getMasterParam (ml.id))
+                lanes.add ({ nullptr, p, ml.area, false });
 
     return lanes;
 }
@@ -938,7 +998,12 @@ void TrackArea::paintAutomationLane (juce::Graphics& g, const AutoLane& lane)
 
         g.setColour (Colours::textDim);
         g.setFont (juce::FontOptions (11.0f));
-        g.drawText (AudioEngine::getParameterDisplayName (*lane.param) + "  " + lane.param->getCurrentValueAsStringWithLabel()
+        auto pname = AudioEngine::getParameterDisplayName (*lane.param);
+
+        if (lane.track == nullptr)
+            pname = pname.replace (txt ("Pista"), txt ("Máster"));
+
+        g.drawText (pname + "  " + lane.param->getCurrentValueAsStringWithLabel()
                       + txt ("  ·  clic para añadir puntos"), area.reduced (6, 2),
                     lane.isMain ? juce::Justification::bottomRight : juce::Justification::topLeft);
         return;
@@ -998,7 +1063,11 @@ bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
         return false;
 
     auto& lane = lanes.getReference (li);
-    audio.selectTrack (lane.track);
+
+    if (lane.track != nullptr)
+        audio.selectTrack (lane.track);
+
+    selectedTempoPoint = -1;
     dragLane = li;
     autoDragStart = e.getPosition();
     dragMoved = false;
@@ -1101,6 +1170,8 @@ void TrackArea::resized()
         headers[i]->setVisible (headers[i]->getHeight() > 0 && top + headers[i]->getHeight() > rulerHeight && top < tl.getBottom());
     }
 
+    layoutMasterHeader();
+
     hScroll.setBounds (headerWidth, getHeight() - scrollBarSize, tl.getWidth(), scrollBarSize);
     vScroll.setBounds (getWidth() - scrollBarSize, rulerHeight, scrollBarSize, tl.getHeight());
     updateScrollBars();
@@ -1166,8 +1237,12 @@ void TrackArea::paint (juce::Graphics& g)
     g.setFont (juce::Font (Fonts::ui (9.5f)));
     g.drawText (txt ("VISTA GENERAL"), 0, 0, headerWidth - 12, overviewHeight, juce::Justification::centredRight);
     g.setFont (juce::Font (Fonts::ui (10.5f)));
-    g.drawText (juce::String (tracks.size()) + (tracks.size() == 1 ? txt (" pista") : txt (" pistas")),
-                12, overviewHeight, headerWidth - 24, rulerHeight - overviewHeight, juce::Justification::centredLeft);
+    {
+        const int hiddenCount = audio.getHiddenTracks().size(), shownCount = tracks.size() - hiddenCount;
+        g.drawText (juce::String (shownCount) + (shownCount == 1 ? txt (" pista") : txt (" pistas"))
+                      + (hiddenCount > 0 ? txt ("  ·  ") + juce::String (hiddenCount) + (hiddenCount == 1 ? txt (" oculta") : txt (" ocultas")) : juce::String()),
+                    12, overviewHeight, headerWidth - 24, rulerHeight - overviewHeight, juce::Justification::centredLeft);
+    }
 
     {
         juce::Graphics::ScopedSaveState s (g);
@@ -1236,7 +1311,10 @@ void TrackArea::paint (juce::Graphics& g)
                 paintTakeLanes (g, *mc, getRowTop (i));
         }
 
-        // Automatización (modo automatización)
+        // Pista Máster (tempo; sus otros carriles se pintan con la automatización)
+        paintMasterRow (g);
+
+        // Automatización (modo automatización y carriles del máster)
         for (auto& lane : getAutomationLanes())
             paintAutomationLane (g, lane);
 
@@ -1465,7 +1543,7 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
 {
     auto tracks = audio.getTracks();
     int trackIndex = tracks.indexOf (dynamic_cast<te::AudioTrack*> (c.getTrack()));
-    auto colour = colourForTrack (juce::jmax (0, trackIndex));
+    auto colour = c.getTrack() != nullptr ? AudioEngine::getTrackColour (*c.getTrack(), juce::jmax (0, trackIndex)) : colourForTrack (0);
     bool selected = isSelected (c);
     auto bf = b.toFloat();
 
@@ -1569,7 +1647,7 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::Clip& clip, int rowTop)
 {
     auto tracks = audio.getTracks();
     int trackIndex = tracks.indexOf (dynamic_cast<te::AudioTrack*> (clip.getTrack()));
-    auto colour = colourForTrack (juce::jmax (0, trackIndex));
+    auto colour = clip.getTrack() != nullptr ? AudioEngine::getTrackColour (*clip.getTrack(), juce::jmax (0, trackIndex)) : colourForTrack (0);
     const int numTakes = ClipHelpers::getNumTakes (clip);
     const int activeComp = comp::getActiveComp (clip);
     const int current = ClipHelpers::getCurrentTake (clip);
@@ -1652,11 +1730,31 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     dragMoved = false;
     dragCopied = false;
 
+    // Pista Máster: tempo y sus carriles de automatización
+    if (isInMasterArea (e.getPosition()) && e.x >= headerWidth)
+    {
+        if (handleTempoMouseDown (e))
+            return;
+
+        if (! e.mods.isPopupMenu())
+            handleAutomationMouseDown (e);
+
+        return;
+    }
+
     // En modo automatización, las pistas son para dibujar la automatización
     if (audio.isAutomationMode() && ! e.mods.isPopupMenu() && e.y >= rulerHeight && handleAutomationMouseDown (e))
         return;
 
     auto hit = hitTest (e.getPosition());
+
+    // Clic derecho en el hueco de debajo de las pistas: pistas nuevas (como en Logic)
+    if (e.mods.isPopupMenu() && hit.type == Hit::nothing && e.y >= rulerHeight
+         && e.y >= getRowTop (audio.getTracks().size()) + getMasterHeight())
+    {
+        showNewTrackMenu (nullptr);
+        return;
+    }
     auto tracks = audio.getTracks();
     auto& tempo = audio.getEdit().tempoSequence;
 
@@ -1779,6 +1877,12 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
          || drag == Drag::takeTrimStart || drag == Drag::takeTrimEnd)
     {
         handleCompDrag (e);
+        return;
+    }
+
+    if (drag == Drag::tempoPoint)
+    {
+        handleTempoDrag (e);
         return;
     }
 
@@ -2014,6 +2118,14 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
 void TrackArea::mouseUp (const juce::MouseEvent& e)
 {
+    if (drag == Drag::tempoPoint)
+    {
+        drag = Drag::none;
+        tempoDragIndex = -1;
+        repaint();
+        return;
+    }
+
     if (drag == Drag::compSwipe || drag == Drag::compBoundary || drag == Drag::compSection
          || drag == Drag::takeTrimStart || drag == Drag::takeTrimEnd)
     {
@@ -2134,6 +2246,18 @@ void TrackArea::mouseMove (const juce::MouseEvent& e)
 
 void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    // Doble clic en un punto de tempo: escribir el BPM exacto
+    for (auto& ml : getMasterLanes())
+        if (ml.id == "tempo" && ml.area.expanded (0, 4).contains (e.getPosition()))
+        {
+            const int i = tempoPointAt (ml.area, e.getPosition());
+
+            if (i >= 0)
+                editTempoPointValue (i);
+
+            return;
+        }
+
     if (! audio.isAutomationMode())
     {
         auto hit = hitTest (e.getPosition());
@@ -2148,7 +2272,7 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
             return;
     }
 
-    if (audio.isAutomationMode())
+    if (audio.isAutomationMode() || isInMasterArea (e.getPosition()))
     {
         auto lanes = getAutomationLanes();
         auto li = laneAt (e.getPosition());
@@ -2582,10 +2706,17 @@ void TrackArea::showClipMenu (te::Clip& clip)
     bool hasTakes = ClipHelpers::getNumTakes (clip) > 0;
     auto id = clip.itemID;
 
+    // El clic derecho actúa sobre el clip pulsado (y los que ya estuvieran seleccionados con él)
+    if (! isSelected (clip))
+        selectOnly (&clip);
+
     juce::PopupMenu m;
     m.addItem (1, txt ("Copiar\tCtrl+C"));
     m.addItem (2, txt ("Duplicar\tCtrl+D"));
     m.addItem (3, txt ("Borrar\tSupr"));
+    m.addSeparator();
+    m.addItem (6, getSelectedClips().size() > 1 ? txt ("Bounce in situ de los clips seleccionados…")
+                                                : txt ("Bounce in situ del clip…"));
 
     if (hasTakes)
     {
@@ -2617,6 +2748,10 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 2: duplicateSelected(); break;
             case 3: deleteSelected(); break;
             case 4: toggleExpanded (*c); break;
+            case 6:
+                if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                    showBounceDialog (*t);
+                break;
             case 5:
                 {
                     audio.getEdit().getUndoManager().beginNewTransaction (txt ("Aplanar tomas"));
@@ -2636,7 +2771,17 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     auto cmd = key.getModifiers().isCommandDown();
     auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
 
-    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && audio.isAutomationMode() && ! selectedPoints.isEmpty())
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && selectedTempoPoint > 0)
+    {
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar cambio de tempo"));
+        audio.removeTempoPoint (selectedTempoPoint);
+        selectedTempoPoint = -1;
+        repaint();
+        return true;
+    }
+
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && ! selectedPoints.isEmpty()
+         && (audio.isAutomationMode() || audio.isMasterTrackShown()))
     {
         deleteSelectedPoints();
         return true;
@@ -2646,6 +2791,15 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     if (key == juce::KeyPress::escapeKey)                                          { selectOnly (nullptr); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
     if (cmd && code == 'V')   { paste(); return true; }
+    if (cmd && key.getModifiers().isShiftDown() && code == 'D')
+    {
+        if (auto* t = audio.getSelectedTrack())
+            if (AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::stack)
+                audio.duplicateTrack (*t, true);
+
+        return true;
+    }
+
     if (cmd && code == 'D')   { duplicateSelected(); return true; }
 
     if (cmd && code == 'A')
@@ -2693,6 +2847,8 @@ void TrackArea::timerCallback()
     // Durante la grabación los clips crecen: repintamos siempre
     for (auto* h : headers)
         h->syncFromModel();
+
+    syncMasterHeader();
 
     // Mientras se graba automatización, la curva cambia sola
     if (audio.isAutomationMode() && audio.getTransport().isPlaying())

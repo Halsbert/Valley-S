@@ -2,13 +2,14 @@
 // pista al máster o a un bus, Track Stacks de suma, grupos de mezcla, grabar desde otra pista
 // o bus, y bounce in situ.
 #include "AudioEngine.h"
+#include "Effects/Effects.h"
 
 namespace valley
 {
 namespace
 {
     const juce::Identifier typeID ("valleyTrackType"), foldedID ("valleyFolded"), groupID ("valleyMixGroup"),
-                           inputID ("valleyInputTrack");
+                           inputID ("valleyInputTrack"), hiddenID ("valleyHidden"), colourID ("valleyColour");
 
     te::VolumeAndPanPlugin* trackFader (te::AudioTrack& t)
     {
@@ -680,7 +681,10 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
         return true;
     }();
 
-    if (! o.newTrack && ! allClips && getTrackKind (track) == TrackKind::audio)
+    // Reemplazar unos clips en su propia pista solo si el audio sale «en seco» (sin efectos ni fader):
+    // si no, los efectos de la pista sonarían dos veces. Con efectos, el resultado va a una pista nueva
+    // debajo y los clips originales se quitan (suena igual que reemplazar).
+    if (! o.newTrack && ! allClips && getTrackKind (track) == TrackKind::audio && ! o.includeEffects && ! o.includeVolumePan)
     {
         // Reemplazar unos clips de audio en su pista: lo incluido se quita de la pista para no duplicarlo
         for (auto* c : clips)
@@ -728,7 +732,13 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     if (o.newTrack)
     {
         if (o.muteOriginal)
-            track.setMute (true);
+        {
+            if (wholeTrack)
+                track.setMute (true);
+            else
+                for (auto* c : clips)   // se eligieron clips: se silencian esos, no la pista entera
+                    c->setMuted (true);
+        }
     }
     else if (allClips)
     {
@@ -749,5 +759,369 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     selectedTrackID = {};
     selectTrack (nt);
     return nt;
+}
+
+//==============================================================================
+// Pistas ocultas, duplicar, mover y color
+bool AudioEngine::isTrackHidden (te::AudioTrack& t)
+{
+    if (t.state.hasProperty (hiddenID))
+        return (bool) t.state.getProperty (hiddenID);
+
+    return getTrackKind (t) == TrackKind::aux;   // las Aux, ocultas salvo que se pidan
+}
+
+void AudioEngine::setTrackHidden (te::AudioTrack& t, bool hidden)
+{
+    t.state.setProperty (hiddenID, hidden, &edit->getUndoManager());
+
+    if (onTracksChanged)
+        onTracksChanged();
+}
+
+bool AudioEngine::isHiddenInArrange (te::AudioTrack& t) const
+{
+    return isTrackHidden (t) || isHiddenInFoldedStack (t);
+}
+
+juce::Array<te::AudioTrack*> AudioEngine::getHiddenTracks() const
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto* t : getTracks())
+        if (isTrackHidden (*t))
+            r.add (t);
+
+    return r;
+}
+
+te::AudioTrack* AudioEngine::duplicateTrack (te::AudioTrack& src, bool withContent)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Duplicar pista"));
+    te::Track::Ptr keep (&src);
+    auto copy = edit->copyTrack (keep, te::TrackInsertPoint (src.getParentTrack(), &src));
+    auto* t = dynamic_cast<te::AudioTrack*> (copy.get());
+
+    if (t == nullptr)
+        return nullptr;
+
+    if (! withContent)
+    {
+        auto clips = t->getClips();
+
+        for (int i = clips.size(); --i >= 0;)
+            clips[i]->removeFromParent();
+    }
+
+    // Una Aux duplicada no puede recibir el mismo bus: pasa a ser una pista normal de audio
+    if (getTrackKind (*t) == TrackKind::aux)
+    {
+        auto plugins = t->pluginList.getPlugins();
+
+        for (auto* p : plugins)
+            if (dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr)
+                p->deleteFromParent();
+
+        t->state.setProperty (typeID, "audio", &edit->getUndoManager());
+    }
+
+    t->state.removeProperty (hiddenID, &edit->getUndoManager());
+    t->setName (src.getName() + txt (" copia"));
+
+    for (auto* p : t->pluginList.getPlugins())
+        watchPluginParameters (*p);
+
+    connectMidiInputs();
+    selectedTrackID = {};
+    selectTrack (t);
+
+    if (onTracksChanged)
+        onTracksChanged();
+
+    return t;
+}
+
+void AudioEngine::moveTrackAfter (te::AudioTrack& t, te::AudioTrack* after)
+{
+    if (after == &t)
+        return;
+
+    edit->moveTrack (te::Track::Ptr (&t), te::TrackInsertPoint (t.getParentTrack(), after));
+
+    if (onTracksChanged)
+        onTracksChanged();
+}
+
+void AudioEngine::moveTrackBy (te::AudioTrack& t, int delta)
+{
+    auto tracks = getTracks();
+    int i = tracks.indexOf (&t);
+
+    if (i < 0)
+        return;
+
+    // Se saltan las pistas que no se ven en el arreglo
+    int j = i;
+
+    do { j += delta; }
+    while (juce::isPositiveAndBelow (j, tracks.size()) && isHiddenInArrange (*tracks[j]));
+
+    if (! juce::isPositiveAndBelow (j, tracks.size()))
+        return;
+
+    edit->getUndoManager().beginNewTransaction (txt ("Mover pista"));
+
+    if (delta < 0)
+        moveTrackAfter (t, j > 0 ? tracks[j - 1] : nullptr);
+    else
+        moveTrackAfter (t, tracks[j]);
+}
+
+int AudioEngine::getTrackColourIndex (te::Track& t)
+{
+    return (int) t.state.getProperty (colourID, -1);
+}
+
+juce::Colour AudioEngine::getTrackColour (te::Track& t, int index)
+{
+    const int c = getTrackColourIndex (t);
+    return Colours::forTrack (c >= 0 ? c : index);
+}
+
+void AudioEngine::setTrackColourIndex (te::AudioTrack& t, int paletteIndex)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Color de pista"));
+
+    if (paletteIndex < 0)
+        t.state.removeProperty (colourID, &edit->getUndoManager());
+    else
+        t.state.setProperty (colourID, paletteIndex, &edit->getUndoManager());
+
+    if (onTracksChanged)
+        onTracksChanged();
+}
+
+//==============================================================================
+// Pista Máster en el arreglo
+bool AudioEngine::isMasterTrackShown() const
+{
+    return (bool) edit->state.getProperty ("valleyShowMaster", false);
+}
+
+void AudioEngine::setMasterTrackShown (bool shown)
+{
+    edit->state.setProperty ("valleyShowMaster", shown, nullptr);
+
+    if (onTracksChanged)
+        onTracksChanged();
+}
+
+juce::StringArray AudioEngine::getMasterLanes() const
+{
+    auto lanes = juce::StringArray::fromTokens (edit->state.getProperty ("valleyMasterLanes", "tempo").toString(), ",", {});
+    lanes.removeEmptyStrings();
+
+    if (lanes.isEmpty())
+        lanes.add ("tempo");
+
+    return lanes;
+}
+
+void AudioEngine::setMasterLanes (const juce::StringArray& lanes)
+{
+    edit->state.setProperty ("valleyMasterLanes", lanes.joinIntoString (","), nullptr);
+}
+
+juce::Array<AudioEngine::MasterParamChoice> AudioEngine::getMasterParamChoices()
+{
+    juce::Array<MasterParamChoice> list;
+    list.add ({ "tempo", txt ("Tempo de la canción"), txt ("Mezcla") });
+    list.add ({ "vol",   txt ("Volumen"),             txt ("Mezcla") });
+    list.add ({ "pan",   txt ("Panorama"),            txt ("Mezcla") });
+    list.add ({ "xfade", txt ("Crossfader"),          txt ("Mezcla") });
+
+    for (auto* p : getEffects (getMasterPlugins()))
+        for (auto* param : p->getAutomatableParameters())
+            list.add ({ p->itemID.toString() + "/" + param->paramID, getParameterDisplayName (*param), p->getName() });
+
+    return list;
+}
+
+te::AutomatableParameter* AudioEngine::getMasterParam (const juce::String& id)
+{
+    if (id == "vol" || id == "pan")
+        if (auto* v = getMasterVolume())
+            return id == "vol" ? v->volParam.get() : v->panParam.get();
+
+    if (id == "xfade")
+        return getCrossfaderParam (true);
+
+    const auto pluginID = id.upToFirstOccurrenceOf ("/", false, false), paramID = id.fromFirstOccurrenceOf ("/", false, false);
+
+    for (auto* p : getMasterPlugins().getPlugins())
+        if (p->itemID.toString() == pluginID)
+            for (auto* param : p->getAutomatableParameters())
+                if (param->paramID == paramID)
+                    return param;
+
+    return nullptr;
+}
+
+juce::String AudioEngine::getMasterParamName (const juce::String& id)
+{
+    for (auto& c : getMasterParamChoices())
+        if (c.id == id)
+            return c.group == txt ("Mezcla") ? c.name : c.group + " · " + c.name;
+
+    return id;
+}
+
+//==============================================================================
+// Crossfader
+te::AutomatableParameter* AudioEngine::getCrossfaderParam (bool create)
+{
+    for (auto* p : getMasterPlugins().getPlugins())
+        if (p->getPluginType() == fx::crossfaderType())
+            if (auto* e = dynamic_cast<fx::Effect*> (p))
+                return &e->getParam (0);
+
+    if (! create)
+        return nullptr;
+
+    if (auto p = edit->getPluginCache().createNewPlugin (fx::crossfaderType(), {}))
+    {
+        getMasterPlugins().insertPlugin (p, -1, nullptr);
+
+        if (auto* e = dynamic_cast<fx::Effect*> (p.get()))
+            return &e->getParam (0);
+    }
+
+    return nullptr;
+}
+
+int AudioEngine::getCrossfadeSide (te::AudioTrack& t)
+{
+    for (auto* p : t.pluginList.getPlugins())
+        if (p->getPluginType() == fx::xfadeGainType())
+            if (auto* e = dynamic_cast<fx::Effect*> (p))
+                return 1 + juce::roundToInt (e->getParam (0).getCurrentValue());
+
+    return 0;
+}
+
+void AudioEngine::setCrossfadeSide (te::AudioTrack& t, int side)
+{
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction (txt ("Crossfader A/B"));
+    te::Plugin::Ptr existing;
+
+    for (auto* p : t.pluginList.getPlugins())
+        if (p->getPluginType() == fx::xfadeGainType())
+            existing = p;
+
+    if (side == 0)
+    {
+        if (existing != nullptr)
+            existing->deleteFromParent();
+    }
+    else
+    {
+        if (existing == nullptr)
+        {
+            existing = edit->getPluginCache().createNewPlugin (fx::xfadeGainType(), {});
+
+            if (existing == nullptr)
+                return;
+
+            t.pluginList.insertPlugin (existing, faderIndex (t), nullptr);   // antes del fader
+        }
+
+        if (auto* e = dynamic_cast<fx::Effect*> (existing.get()))
+            e->getParam (0).setParameter ((float) (side - 1), juce::sendNotification);
+
+        getCrossfaderParam (true);
+    }
+
+    if (onTracksChanged)
+        onTracksChanged();
+}
+
+//==============================================================================
+// Tempo de la canción
+juce::Array<AudioEngine::TempoPoint> AudioEngine::getTempoPoints() const
+{
+    juce::Array<TempoPoint> pts;
+    auto& ts = edit->tempoSequence;
+
+    for (int i = 0; i < ts.getNumTempos(); ++i)
+        if (auto* t = ts.getTempo (i))
+            pts.add ({ t->getStartBeat().inBeats(), t->getBpm(), std::abs (std::abs (t->getCurve()) - 1.0f) > 0.01f });
+
+    return pts;
+}
+
+int AudioEngine::addTempoPoint (double beat, double bpm)
+{
+    auto& ts = edit->tempoSequence;
+    beat = juce::jmax (0.0, beat);
+
+    // El punto nuevo sigue la línea que ya había: el tramo anterior pasa a ser rampa hasta él
+    auto pts = getTempoPoints();
+    int prev = -1;
+
+    for (int i = 0; i < pts.size(); ++i)
+        if (pts[i].beat < beat - 1.0e-6)
+            prev = i;
+
+    auto t = ts.insertTempo (te::BeatPosition::fromBeats (beat), juce::jlimit (20.0, 300.0, bpm), 0.0f);
+
+    if (t == nullptr)
+        return -1;
+
+    if (prev >= 0)
+        if (auto* p = ts.getTempo (prev))
+            if (! pts[prev].ramp && std::abs (pts[prev].bpm - bpm) > 1.0e-3)
+                p->setCurve (0.0f);
+
+    for (int i = 0; i < ts.getNumTempos(); ++i)
+        if (ts.getTempo (i) == t.get())
+            return i;
+
+    return -1;
+}
+
+void AudioEngine::setTempoPoint (int index, double beat, double bpm)
+{
+    auto& ts = edit->tempoSequence;
+
+    if (auto* t = ts.getTempo (index))
+    {
+        // El primero se queda en el principio; los demás, entre sus vecinos
+        double lo = 0.0, hi = 1.0e9;
+
+        if (auto* p = ts.getTempo (index - 1))  lo = p->getStartBeat().inBeats() + 1.0 / 16.0;
+        if (auto* n = ts.getTempo (index + 1))  hi = n->getStartBeat().inBeats() - 1.0 / 16.0;
+
+        const double b = index == 0 ? 0.0 : juce::jlimit (lo, juce::jmax (lo, hi), beat);
+        t->set (te::BeatPosition::fromBeats (b), juce::jlimit (20.0, 300.0, bpm), t->getCurve(), true);   // los clips siguen en su compás
+    }
+}
+
+void AudioEngine::setTempoRamp (int index, bool ramp)
+{
+    if (auto* t = edit->tempoSequence.getTempo (index))
+        t->setCurve (ramp ? 0.0f : 1.0f);
+}
+
+void AudioEngine::removeTempoPoint (int index)
+{
+    if (index > 0 && index < edit->tempoSequence.getNumTempos())
+        edit->tempoSequence.removeTempo (index, false);
+}
+
+double AudioEngine::getBpmAtBeat (double beat) const
+{
+    auto& ts = edit->tempoSequence;
+    return ts.getBpmAt (ts.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, beat))));
 }
 }

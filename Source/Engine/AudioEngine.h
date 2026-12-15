@@ -126,6 +126,50 @@ namespace valley
         /** Pista oculta porque su Track Stack está plegado. */
         bool isHiddenInFoldedStack (te::AudioTrack&) const;
 
+        // Pistas ocultas en el arreglo (como en Logic, las Aux de los envíos solo salen en el mezclador)
+        static bool isTrackHidden (te::AudioTrack&);
+        void setTrackHidden (te::AudioTrack&, bool hidden);
+        /** No ocupa fila en el arreglo: oculta o dentro de un Track Stack plegado. */
+        bool isHiddenInArrange (te::AudioTrack&) const;
+        juce::Array<te::AudioTrack*> getHiddenTracks() const;
+
+        // Pista Máster en el arreglo (como en Ableton): tempo de la canción, volumen, panorama,
+        // crossfader y parámetros de sus efectos. Carriles: "tempo", "vol", "pan", "xfade" o "<plugin>/<parámetro>".
+        bool isMasterTrackShown() const;
+        void setMasterTrackShown (bool);
+        juce::StringArray getMasterLanes() const;
+        void setMasterLanes (const juce::StringArray&);
+        struct MasterParamChoice { juce::String id, name, group; };
+        juce::Array<MasterParamChoice> getMasterParamChoices();
+        te::AutomatableParameter* getMasterParam (const juce::String& id);
+        juce::String getMasterParamName (const juce::String& id);
+
+        // Crossfader (como en Ableton): cada pista puede ir al lado A o B
+        te::AutomatableParameter* getCrossfaderParam (bool create);
+        static int getCrossfadeSide (te::AudioTrack&);   // 0 ninguno, 1 A, 2 B
+        void setCrossfadeSide (te::AudioTrack&, int side);
+
+        // Tempo de la canción: puntos (cada uno sube o baja en rampa hasta el siguiente, o salta)
+        struct TempoPoint { double beat, bpm; bool ramp; };
+        juce::Array<TempoPoint> getTempoPoints() const;
+        int addTempoPoint (double beat, double bpm);
+        void setTempoPoint (int index, double beat, double bpm);
+        void setTempoRamp (int index, bool ramp);
+        void removeTempoPoint (int index);
+        double getBpmAtBeat (double beat) const;
+
+        // Más acciones de pista
+        /** Duplica la pista (con sus clips o vacía) justo debajo. */
+        te::AudioTrack* duplicateTrack (te::AudioTrack&, bool withContent);
+        /** Mueve la pista arriba (-1) o abajo (+1) entre las demás. */
+        void moveTrackBy (te::AudioTrack&, int delta);
+        /** Coloca la pista justo detrás de otra (null: al principio). */
+        void moveTrackAfter (te::AudioTrack&, te::AudioTrack* after);
+        /** Color de la pista: el elegido (paleta de 6) o el que le toca por su posición. */
+        static juce::Colour getTrackColour (te::Track&, int index);
+        static int getTrackColourIndex (te::Track&);   // -1 = automático
+        void setTrackColourIndex (te::AudioTrack&, int paletteIndex);
+
         // Grupos de mezcla: volumen, mute y solo enlazados
         static constexpr int maxMixGroups = 8;
         static int getMixGroup (te::Track&);   // 0 = ninguno
@@ -167,6 +211,8 @@ namespace valley
         // Tempo, metrónomo y ciclo
         double getBpm() const;
         void setBpm (double);
+        /** BPM donde está el cursor (con cambios de tempo puede no ser el del principio). */
+        double getCurrentBpm() const;
         bool isMetronomeOn() const;
         void setMetronomeOn (bool);
 
@@ -302,6 +348,10 @@ namespace valley
 
         RecordSettings recordSettings;
         std::unique_ptr<juce::PropertiesFile> settingsFile;
+    public:
+        /** Ajustes de la aplicación (tamaños de paneles, favoritos...). */
+        juce::PropertiesFile& getSettings()     { return *settingsFile; }
+    private:
 
         // Seguimiento de la grabación para montar las carpetas de tomas
         bool wasRecording = false;

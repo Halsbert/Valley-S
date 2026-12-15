@@ -1428,7 +1428,7 @@ juce::Array<te::Plugin*> AudioEngine::getEffects (te::PluginList& list)
     juce::Array<te::Plugin*> result;
 
     for (auto* p : list.getPlugins())
-        if (dynamic_cast<fx::Effect*> (p) != nullptr || (isExternal (*p) && ! p->isSynth()))
+        if ((dynamic_cast<fx::Effect*> (p) != nullptr && ! fx::isInternal (*p)) || (isExternal (*p) && ! p->isSynth()))
             result.add (p);
 
     return result;
@@ -2523,8 +2523,18 @@ double AudioEngine::getBpm() const
 
 void AudioEngine::setBpm (double bpm)
 {
-    if (auto* t = edit->tempoSequence.getTempo (0))
+    // Con cambios de tempo, se cambia el tramo donde está el cursor
+    auto& ts = edit->tempoSequence;
+
+    if (ts.getNumTempos() > 1)
+        ts.getTempoAt (edit->getTransport().getPosition()).setBpm (juce::jlimit (20.0, 300.0, bpm));
+    else if (auto* t = ts.getTempo (0))
         t->setBpm (juce::jlimit (20.0, 300.0, bpm));
+}
+
+double AudioEngine::getCurrentBpm() const
+{
+    return edit->tempoSequence.getBpmAt (edit->getTransport().getPosition());
 }
 
 bool AudioEngine::isMetronomeOn() const        { return edit->clickTrackEnabled.get(); }

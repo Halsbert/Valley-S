@@ -330,6 +330,9 @@ namespace
 
             newTrack.onStateChange = [this] { muteOriginal.setEnabled (newTrack.getToggleState()); };
 
+            if (! clips.isEmpty())
+                muteOriginal.setButtonText (clips.size() == 1 ? txt ("Silenciar el clip original") : txt ("Silenciar los clips originales"));
+
             tailLabel.setText (txt ("Cola (reverbs, delays):"), juce::dontSendNotification);
             addAndMakeVisible (tailLabel);
             int id = 1;

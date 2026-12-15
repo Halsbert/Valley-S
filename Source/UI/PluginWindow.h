@@ -5,7 +5,8 @@
 namespace valley
 {
     /** Ventana con la interfaz propia de un plugin externo (o una genérica si no trae). */
-    class PluginWindow  : public juce::DocumentWindow
+    class PluginWindow  : public juce::DocumentWindow,
+                          private juce::Timer
     {
     public:
         explicit PluginWindow (te::Plugin&);
@@ -22,6 +23,12 @@ namespace valley
         float getDesktopScaleFactor() const override   { return 1.0f; }
 
         void setEditor (std::unique_ptr<te::Plugin::EditorComponent>);
+
+        /** Algunos plugins (p. ej. Serum) dibujan su interfaz más grande de lo que dicen, sobre todo con la
+            pantalla escalada en Windows: se mide lo que ocupan de verdad y la ventana se agranda para que quepa. */
+        void timerCallback() override;
+        void fitToNativeEditor();
+        int fitChecks = 0, fitAttempts = 0;
 
         te::Plugin& plugin;
         std::unique_ptr<te::Plugin::EditorComponent> editor;

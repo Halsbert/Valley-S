@@ -40,7 +40,7 @@ struct TransportBar::Lcd  : public juce::Component,
         return { Cell { juce::String (bb.bars + 1) + " . " + juce::String (beat) + " . " + juce::String (div) + " . "
                           + juce::String (tick).paddedLeft ('0', 3), txt ("COMPÁS · TIEMPO · DIV · TICK"), 176, Colours::accent, 19.0f },
                  Cell { time, txt ("TIEMPO"), 112, Colours::text, 15.0f },
-                 Cell { juce::String (audio.getBpm(), 3).replaceCharacter ('.', ','), "BPM", 86, Colours::text, 15.0f },
+                 Cell { juce::String (audio.getCurrentBpm(), 3).replaceCharacter ('.', ','), "BPM", 86, Colours::text, 15.0f },
                  Cell { audio.getTimeSignature(), txt ("COMPÁS"), 62, Colours::text, 15.0f } };
     }
 
@@ -105,7 +105,7 @@ struct TransportBar::Lcd  : public juce::Component,
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        dragStartBpm = audio.getBpm();
+        dragStartBpm = audio.getCurrentBpm();
 
         if (cellBounds (2).contains (e.getPosition()))
             audio.getEdit().getUndoManager().beginNewTransaction (txt ("Cambiar tempo"));
@@ -140,7 +140,7 @@ struct TransportBar::Lcd  : public juce::Component,
     {
         if (cellBounds (2).contains (e.getPosition()))
         {
-            bpmEditor.setText (juce::String (audio.getBpm(), 2), false);
+            bpmEditor.setText (juce::String (audio.getCurrentBpm(), 2), false);
             bpmEditor.setVisible (true);
             bpmEditor.grabKeyboardFocus();
             bpmEditor.selectAll();

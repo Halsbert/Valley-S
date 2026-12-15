@@ -1,0 +1,72 @@
+// Utilidades nativas de ventanas (sin JUCE, para no mezclar cabeceras de Windows con las de JUCE)
+
+#include <algorithm>
+
+#ifdef _WIN32
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+
+namespace
+{
+    struct ExtentSearch
+    {
+        POINT origin;
+        long right = 0, bottom = 0;
+    };
+
+    BOOL CALLBACK collectChild (HWND child, LPARAM param)
+    {
+        auto& s = *reinterpret_cast<ExtentSearch*> (param);
+
+        if (! IsWindowVisible (child))
+            return TRUE;
+
+        RECT r;
+
+        if (GetWindowRect (child, &r))
+        {
+            s.right  = (std::max) (s.right,  r.right  - s.origin.x);
+            s.bottom = (std::max) (s.bottom, r.bottom - s.origin.y);
+        }
+
+        return TRUE;
+    }
+}
+
+namespace valley
+{
+    /** Tamaño (en píxeles físicos) que ocupan de verdad las ventanas hijas, p. ej. la interfaz de un plugin. */
+    bool getNativeChildExtent (void* parentHandle, int& width, int& height)
+    {
+        auto parent = static_cast<HWND> (parentHandle);
+
+        if (parent == nullptr)
+            return false;
+
+        ExtentSearch s;
+        s.origin = { 0, 0 };
+        ClientToScreen (parent, &s.origin);
+        EnumChildWindows (parent, collectChild, reinterpret_cast<LPARAM> (&s));
+
+        if (s.right <= 0 || s.bottom <= 0)
+            return false;
+
+        width = (int) s.right;
+        height = (int) s.bottom;
+        return true;
+    }
+}
+
+#else
+
+namespace valley
+{
+    bool getNativeChildExtent (void*, int&, int&)   { return false; }
+}
+
+#endif

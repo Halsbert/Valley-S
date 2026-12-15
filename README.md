@@ -213,6 +213,19 @@ Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia 
 - **Cabeceras de pista**: número, nombre, M/S/R/I, volumen y tipo. R arma la pista para grabar; I escucha la entrada.
 - **Barra de estado**: motor, frecuencia y bits, búfer y latencia, dispositivo, entrada y si hay cambios sin guardar.
 
+## Pistas, pista Máster y tempo
+
+- **Pantalla completa**: F11 o Ver → Pantalla completa (Esc para salir).
+- **Paneles a tu medida**: arrastra el borde del inspector, del navegador o del panel inferior (flecha doble). El tamaño se recuerda; Ver → Restablecer lo deja como al principio.
+- **Aux como en Logic**: las Aux que se crean con los envíos no salen en el arreglo, solo en el mezclador. Pulsa un envío en el inspector y su canal aparece al lado del de la pista. Clic derecho en el envío → «Mostrar su Aux en el arreglo».
+- **Clic derecho en el hueco de debajo de las pistas** (o «+ Pista»): pista de instrumento, de audio o Aux, la pista Máster y las pistas ocultas.
+- **Clic derecho en una pista**: duplicar (con o sin contenido, Ctrl+Mayús+D), nueva pista debajo, color, subir/bajar, ocultar y lado del crossfader (A/B).
+- **Pista Máster (como en Ableton)**: carriles de *tempo de la canción*, volumen, panorama, crossfader y parámetros de los efectos del máster. Con «+» añades carriles.
+  - Tempo: clic para poner un punto, arrastra para moverlo (Mayús: fino), doble clic para escribir el BPM exacto. Clic derecho: rampa hasta el siguiente punto o salto. Los clips se quedan en su compás.
+- **Bounce in situ de un clip**: clic derecho en un clip de audio o MIDI → «Bounce in situ del clip…». Con pista nueva, se silencia solo ese clip.
+- **Favoritos**: en el navegador, la estrella de cada instrumento, efecto o plugin lo pone arriba, en «Favoritos».
+- **Plugins**: la ventana se ajusta a lo que ocupa de verdad la interfaz del plugin (p. ej. con la pantalla escalada en Windows) y, si el plugin lo permite, se puede estirar.
+
 ## Estructura
 
 ```

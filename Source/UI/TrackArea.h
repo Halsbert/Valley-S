@@ -89,6 +89,39 @@ namespace valley
 
         struct AutoLane { te::AudioTrack* track; te::AutomatableParameter* param; juce::Rectangle<int> area; bool isMain; };
         juce::Array<AutoLane> getAutomationLanes() const;
+
+        //==============================================================================
+        // Pista Máster en el arreglo y menú de pistas nuevas (TrackAreaMaster.cpp)
+    public:
+        /** Menú «Nueva pista» (también la Máster y las pistas ocultas). afterID: dónde colocarla. */
+        void showNewTrackMenu (juce::Component* target, te::EditItemID afterID = {});
+        void addNewTrack (int kind, te::EditItemID afterID);   // 1 instrumento, 2 audio, 3 Aux, 4 Máster (mostrar/ocultar)
+        static void addNewTrackItems (juce::PopupMenu&, int base);
+    private:
+        struct MasterHeader;
+        std::unique_ptr<juce::Component> masterHeader;   // un MasterHeader
+        static constexpr int masterMainHeight = 72;
+        struct MasterLane { juce::String id; juce::Rectangle<int> area; bool isMain; };
+        int getMasterHeight() const;
+        int getMasterTop() const;
+        juce::Array<MasterLane> getMasterLanes() const;
+        bool isInMasterArea (juce::Point<int>) const;
+        void layoutMasterHeader();
+        void syncMasterHeader();
+        void showMasterLaneMenu (int lane, juce::Rectangle<int> target);
+        void paintMasterRow (juce::Graphics&);
+        void paintTempoLane (juce::Graphics&, juce::Rectangle<int>);
+        juce::Range<double> getTempoDisplayRange() const;
+        float bpmToY (double bpm, juce::Rectangle<int>) const;
+        double yToBpm (float y, juce::Rectangle<int>) const;
+        int tempoPointAt (juce::Rectangle<int>, juce::Point<int>) const;
+        bool handleTempoMouseDown (const juce::MouseEvent&);
+        void handleTempoDrag (const juce::MouseEvent&);
+        void editTempoPointValue (int index);
+        int tempoDragIndex = -1, selectedTempoPoint = -1;
+        double tempoDragStartBeat = 0.0, tempoDragStartBpm = 120.0;
+        juce::Range<double> tempoDragRange;
+        juce::Rectangle<int> tempoDragArea;
         int laneAt (juce::Point<int>) const;
         int getLanesTop (int trackIndex) const;   // y donde empiezan los carriles extra de esa pista
 
@@ -129,7 +162,7 @@ namespace valley
 
         // Arrastre en curso
         enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
-                          compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd, overview };
+                          compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd, overview, tempoPoint };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
         int dragStartTrack = 0;

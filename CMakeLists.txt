@@ -66,8 +66,10 @@ target_sources(ValleyS PRIVATE
     Source/UI/DeviceRack.cpp
     Source/UI/MixerView.cpp
     Source/UI/PluginWindow.cpp
+    Source/UI/NativeWindows.cpp
     Source/UI/TrackAreaComp.cpp
     Source/UI/TrackAreaRouting.cpp
+    Source/UI/TrackAreaMaster.cpp
     Source/UI/Panels.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)

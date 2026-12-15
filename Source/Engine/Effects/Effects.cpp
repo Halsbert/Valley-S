@@ -932,6 +932,51 @@ namespace
         std::atomic<int> writePos { 0 };
     };
 
+    //==============================================================================
+    // Crossfader del máster (como en Ableton): el valor lo deja el máster y lo leen las pistas A/B
+    std::atomic<float> crossfadeNow { 0.0f };   // -1 (todo A) .. 1 (todo B)
+
+    class Crossfader final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Crossfader", "valleyCrossfader")
+
+        explicit Crossfader (te::PluginCreationInfo info)
+            : Effect (info, { p ("xfade", "Crossfader", -100.0f, 100.0f, 0.0f, Unit::percent) }) {}
+
+        void prepare (double, int) override {}
+        void process (float*, float*, int, const BlockInfo&) override    { crossfadeNow.store (value (0) / 100.0f); }
+    };
+
+    class XfadeGain final  : public Effect
+    {
+    public:
+        VALLEY_EFFECT_NAMES ("Crossfade A/B", "valleyXfadeGain")
+
+        explicit XfadeGain (te::PluginCreationInfo info)
+            : Effect (info, { choice ("side", "Lado", { "A", "B" }, 0) }) {}
+
+        void prepare (double sr, int) override   { gain.reset (sr, 0.02); }
+
+        void process (float* L, float* R, int n, const BlockInfo&) override
+        {
+            // Curva de Ableton por defecto: el lado propio suena entero hasta el centro y luego baja
+            const float x = juce::jlimit (-1.0f, 1.0f, crossfadeNow.load());
+            const float own = choiceOf (0) == 0 ? x : -x;   // >0: el crossfader se aleja de este lado
+            gain.setTargetValue (own <= 0.0f ? 1.0f : std::cos (own * juce::MathConstants<float>::halfPi));
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float g = gain.getNextValue();
+                L[i] *= g;
+                R[i] *= g;
+            }
+        }
+
+    private:
+        juce::SmoothedValue<float> gain { 1.0f };
+    };
+
     template <typename T>
     void registerOne (te::Engine& e)   { e.getPluginManager().createBuiltInType<T>(); }
 }
@@ -1083,6 +1128,16 @@ void registerEffects (te::Engine& e)
     registerOne<AutoPan> (e);
     registerOne<Gate> (e);
     registerOne<Tuner> (e);
+    registerOne<Crossfader> (e);
+    registerOne<XfadeGain> (e);
+}
+
+const char* crossfaderType()    { return Crossfader::xmlTypeName; }
+const char* xfadeGainType()     { return XfadeGain::xmlTypeName; }
+
+bool isInternal (te::Plugin& p)
+{
+    return dynamic_cast<Crossfader*> (&p) != nullptr || dynamic_cast<XfadeGain*> (&p) != nullptr;
 }
 
 TunerReading readTuner (te::Plugin& p)

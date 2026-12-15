@@ -100,5 +100,10 @@ namespace valley::fx
     /** El afinador expone lo último que ha oído. */
     TunerReading readTuner (te::Plugin&);
     bool isTuner (te::Plugin&);
+
+    /** Crossfader del máster y ganancia A/B de las pistas: piezas internas (no salen en la lista de efectos). */
+    const char* crossfaderType();
+    const char* xfadeGainType();
+    bool isInternal (te::Plugin&);
     juce::String noteName (int midiNote);
 }

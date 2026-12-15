@@ -57,18 +57,45 @@ namespace valley
 
         std::unique_ptr<juce::FileChooser> chooser;
 
-        // Separador arrastrable entre las pistas y el panel inferior
+        // Bordes arrastrables entre zonas (con la flecha doble de cambiar tamaño)
         struct Divider  : public juce::Component
         {
             std::function<void (int)> onDrag;
-            int startY = 0;
-            Divider()   { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
-            void paint (juce::Graphics& g) override   { g.fillAll (Colours::outline); }
-            void mouseDown (const juce::MouseEvent& e) override   { startY = e.getScreenY(); }
-            void mouseDrag (const juce::MouseEvent& e) override   { if (onDrag) onDrag (e.getScreenY() - startY); startY = e.getScreenY(); }
+            std::function<void()> onDragEnd;
+            bool vertical = false;   // true: borde vertical (se arrastra a izquierda/derecha)
+            int start = 0;
+            bool over = false;
+            explicit Divider (bool isVertical = false)  : vertical (isVertical)
+            {
+                setMouseCursor (vertical ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+            }
+            void paint (juce::Graphics& g) override
+            {
+                g.fillAll (Colours::background);
+                g.setColour (over || isMouseButtonDown() ? Colours::accent.withAlpha (0.7f) : Colours::line);
+                if (vertical)  g.fillRect (getWidth() / 2, 0, 1, getHeight());
+                else           g.fillRect (0, getHeight() / 2, getWidth(), 1);
+            }
+            void mouseEnter (const juce::MouseEvent&) override  { over = true; repaint(); }
+            void mouseExit (const juce::MouseEvent&) override   { over = false; repaint(); }
+            void mouseDown (const juce::MouseEvent& e) override { start = vertical ? e.getScreenX() : e.getScreenY(); repaint(); }
+            void mouseUp (const juce::MouseEvent&) override     { repaint(); if (onDragEnd) onDragEnd(); }
+            void mouseDrag (const juce::MouseEvent& e) override
+            {
+                const int p = vertical ? e.getScreenX() : e.getScreenY();
+                if (onDrag) onDrag (p - start);
+                start = p;
+            }
         };
-        Divider divider;
-        int bottomHeight = 300;
+        Divider divider, inspectorDivider { true }, browserDivider { true };
+        int bottomHeight = 300, inspectorWidth = 236, browserWidth = 252;
+        void saveLayout();
+
+    public:
+        /** Pantalla completa (F11). */
+        void toggleFullScreen();
+        bool isFullScreen() const;
+    private:
 
         enum class ActiveArea { tracks, pianoRoll };
         ActiveArea activeArea = ActiveArea::tracks;

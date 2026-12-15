@@ -70,7 +70,9 @@ namespace valley
         AudioEngine& audio;
         te::EditItemID trackID;
         juce::OwnedArray<juce::Component> rows;
-        std::unique_ptr<Channel> channel;
+        std::unique_ptr<Channel> channel, channel2;   // la pista y, al lado, su Aux o su destino (como Logic)
+        int focusBus = -1;                           // Aux elegido al pulsar un envío
+        te::AudioTrack* getSecondTrack (te::AudioTrack&);
         juce::Label nameLabel;
         juce::String signature;
         int contentHeight = 0;
@@ -110,7 +112,14 @@ namespace valley
             juce::PluginDescription plugin;    // plugin externo
             bool isPlugin = false, isValleySynth = false;
             juce::File file;
+            juce::String key;                  // para favoritos
+            bool isHeader = false, favourite = false;
         };
+
+        // Favoritos (instrumentos, efectos y plugins), guardados en los ajustes
+        juce::StringArray favourites;
+        void toggleFavourite (const juce::String& key);
+        void sortFavouritesFirst();
 
         AudioEngine& audio;
         juce::TextEditor search;
@@ -130,6 +139,7 @@ namespace valley
         int getNumRows() override;
         void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
         void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+        void listBoxItemClicked (int row, const juce::MouseEvent&) override;
         void returnKeyPressed (int row) override;
         void selectedRowsChanged (int) override;
 

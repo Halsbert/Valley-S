@@ -36,11 +36,35 @@ MainComponent::MainComponent (AudioEngine& a)
     };
     browser.onImportSample         = [this] (const juce::File& f) { trackArea.importFiles ({ f }); };
 
+    // Tamaños de los paneles: se recuerdan entre sesiones
+    {
+        auto& st = audio.getSettings();
+        bottomHeight   = st.getIntValue ("layoutBottom", bottomHeight);
+        inspectorWidth = st.getIntValue ("layoutInspector", inspectorWidth);
+        browserWidth   = st.getIntValue ("layoutBrowser", browserWidth);
+    }
+
+    addAndMakeVisible (inspectorDivider);
+    addAndMakeVisible (browserDivider);
+
     divider.onDrag = [this] (int dy)
     {
-        bottomHeight = juce::jlimit (200, juce::jmax (200, getHeight() - 56 - 120), bottomHeight - dy);
+        bottomHeight = juce::jlimit (140, juce::jmax (140, getHeight() - 104 - 120), bottomHeight - dy);
         resized();
     };
+    inspectorDivider.onDrag = [this] (int dx)
+    {
+        inspectorWidth = juce::jlimit (200, 420, inspectorWidth + dx);
+        resized();
+    };
+    browserDivider.onDrag = [this] (int dx)
+    {
+        browserWidth = juce::jlimit (200, 460, browserWidth - dx);
+        resized();
+    };
+
+    for (auto* d : { &divider, &inspectorDivider, &browserDivider })
+        d->onDragEnd = [this] { saveLayout(); };
 
     trackArea.onActivated = [this] { activeArea = ActiveArea::tracks; };
     devicePanel.getPianoRoll().onActivated = [this] { activeArea = ActiveArea::pianoRoll; };
@@ -157,6 +181,10 @@ MainComponent::MainComponent (AudioEngine& a)
 MainComponent::~MainComponent()
 {
     stopTimer();
+
+    if (isFullScreen())
+        juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
+
     audio.onProjectChanged = nullptr;
     audio.onTracksChanged = nullptr;
     menuStrip.reset();
@@ -178,20 +206,56 @@ void MainComponent::resized()
 
     if (showEditor)
     {
-        auto bottom = juce::jlimit (200, juce::jmax (200, r.getHeight() - 160), bottomHeight);
+        auto bottom = juce::jlimit (140, juce::jmax (140, r.getHeight() - 160), bottomHeight);
         devicePanel.setBounds (r.removeFromBottom (bottom));
-        divider.setBounds (r.removeFromBottom (3));
+        divider.setBounds (r.removeFromBottom (5));
     }
 
     // Con la ventana estrecha, los paneles laterales se apartan para dejar sitio a las pistas
-    const bool roomForBoth = r.getWidth() >= 1180;
+    const bool roomForBoth = r.getWidth() >= inspectorWidth + browserWidth + 690;
     inspector.setVisible (showInspector);
     browser.setVisible (showBrowser && (roomForBoth || ! showInspector));
+    inspectorDivider.setVisible (inspector.isVisible());
+    browserDivider.setVisible (browser.isVisible());
 
-    if (inspector.isVisible())  inspector.setBounds (r.removeFromLeft (236));
-    if (browser.isVisible())    browser.setBounds (r.removeFromRight (252));
+    if (inspector.isVisible())
+    {
+        inspector.setBounds (r.removeFromLeft (inspectorWidth));
+        inspectorDivider.setBounds (r.removeFromLeft (5));
+    }
+
+    if (browser.isVisible())
+    {
+        browser.setBounds (r.removeFromRight (browserWidth));
+        browserDivider.setBounds (r.removeFromRight (5));
+    }
 
     trackArea.setBounds (r);
+}
+
+void MainComponent::saveLayout()
+{
+    auto& st = audio.getSettings();
+    st.setValue ("layoutBottom", bottomHeight);
+    st.setValue ("layoutInspector", inspectorWidth);
+    st.setValue ("layoutBrowser", browserWidth);
+    st.saveIfNeeded();
+}
+
+bool MainComponent::isFullScreen() const
+{
+    return juce::Desktop::getInstance().getKioskModeComponent() == getTopLevelComponent();
+}
+
+void MainComponent::toggleFullScreen()
+{
+    if (auto* top = getTopLevelComponent())
+    {
+        auto& desktop = juce::Desktop::getInstance();
+        desktop.setKioskModeComponent (isFullScreen() ? nullptr : top, false);
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) { safe->resized(); safe->grabKeyboardFocus(); } });
+    }
 }
 
 void MainComponent::updatePanels()
@@ -251,8 +315,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 2:
             m.addItem (1, txt ("Nueva pista de instrumento"));
             m.addItem (2, txt ("Nueva pista de audio"));
-            m.addItem (3, txt ("Nuevo Aux (bus)"));
+            m.addItem (3, txt ("Nueva pista Aux (bus)"));
+            m.addItem (6, txt ("Pista Máster en el arreglo"), true, audio.isMasterTrackShown());
             m.addSeparator();
+            m.addItem (5, txt ("Duplicar la pista seleccionada\tCtrl+Mayús+D"), audio.getSelectedTrack() != nullptr);
             m.addItem (4, txt ("Eliminar la pista seleccionada"), audio.getTracks().size() > 1);
             break;
 
@@ -279,6 +345,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (1, txt ("Inspector"), true, showInspector);
             m.addItem (2, txt ("Navegador"), true, showBrowser);
             m.addItem (3, txt ("Panel inferior (dispositivos y editores)"), true, showEditor);
+            m.addSeparator();
+            m.addItem (4, txt ("Pantalla completa\tF11"), true, isFullScreen());
+            m.addItem (5, txt ("Restablecer el tamaño de los paneles"));
             break;
 
         case 7:
@@ -347,16 +416,12 @@ void MainComponent::menuItemSelected (int id, int menu)
             break;
 
         case 2:
-            if (id == 1)  audio.addInstrumentTrack();
-            if (id == 2)  audio.addAudioTrack();
+            if (id >= 1 && id <= 3)  trackArea.addNewTrack (id, {});
+            if (id == 6)  audio.setMasterTrackShown (! audio.isMasterTrackShown());
 
-            if (id == 3)
-            {
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir Aux"));
-
-                if (auto* aux = audio.getOrCreateAuxTrack (audio.getFreeBus()))
-                    audio.selectTrack (aux);
-            }
+            if (id == 5)
+                if (auto* t = audio.getSelectedTrack())
+                    audio.duplicateTrack (*t, true);
 
             if (id == 4)  audio.deleteTrack (audio.getSelectedTrack());
             break;
@@ -386,6 +451,8 @@ void MainComponent::menuItemSelected (int id, int menu)
             if (id == 1)  showInspector = ! showInspector;
             if (id == 2)  showBrowser = ! showBrowser;
             if (id == 3)  showEditor = ! showEditor;
+            if (id == 4)  { toggleFullScreen(); break; }
+            if (id == 5)  { bottomHeight = 300; inspectorWidth = 236; browserWidth = 252; saveLayout(); }
             updatePanels();
             break;
 
@@ -414,6 +481,13 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     auto& t = audio.getTransport();
     auto cmd = key.getModifiers().isCommandDown();
     auto code = (int) juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
+
+    // Pantalla completa: F11 entra o sale; Esc también sale
+    if (key.getKeyCode() == juce::KeyPress::F11Key || (key == juce::KeyPress::escapeKey && isFullScreen()))
+    {
+        toggleFullScreen();
+        return true;
+    }
 
     // Primero, los atajos de la zona activa (piano roll o pistas)
     if (activeArea == ActiveArea::pianoRoll && devicePanel.isPianoRollVisible())
