@@ -2229,6 +2229,13 @@ namespace
                                      && AudioEngine::getTrackColourIndex (*d) == 4,
                                    "pistas: duplicar con y sin contenido (debajo, con su color)");
 
+                            if (d != nullptr && ! d->getClips().isEmpty())
+                                if (auto* ac = dynamic_cast<te::AudioClipBase*> (d->getClips()[0]))
+                                {
+                                    ac->setUsesProxy (true);   // como un clip copiado, grabado o duplicado
+                                    check (! ac->canUseProxy(), "warp en tiempo real también en clips duplicados (sin proxies que dejaban Complex Pro mudo)");
+                                }
+
                             if (d != nullptr)
                             {
                                 const int i = audio->getTracks().indexOf (d);

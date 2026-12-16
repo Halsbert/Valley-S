@@ -152,6 +152,7 @@ public:
 
         readPos = (double) t;
         engine->reset();
+        ::valley::stretch::debugCounters().resets++;
     }
 
     void setSpeedRatio (double newSpeed) override             { speed = newSpeed; }
@@ -169,7 +170,29 @@ public:
 
         adapter.allOk = true;
         Positions positions (*this);
+        const auto t0 = std::chrono::steady_clock::now();
         engine->process (positions, std::pow (2.0, semitones / 12.0), outs, numCh, numFrames);
+
+        if (auto& d = ::valley::stretch::debugCounters(); d.enabled)
+        {
+            const float ms = std::chrono::duration<float, std::milli> (std::chrono::steady_clock::now() - t0).count();
+            d.blocks++;
+
+            if (ms > d.worstMs.load())
+                d.worstMs = ms;
+
+            if (! adapter.allOk)
+                d.failedReads++;
+
+            float pk = 0.0f;
+
+            for (int c = 0; c < numCh; ++c)
+                for (int i = 0; i < numFrames; ++i)
+                    pk = std::max (pk, std::abs (outs[c][i]));
+
+            if (pk > d.peak.load())
+                d.peak = pk;
+        }
 
         for (int c = 0; c < numCh; ++c)
         {

@@ -55,6 +55,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Comping.cpp
     Source/Engine/Routing.cpp
     Source/Engine/Stretch/Transients.cpp
+    Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp

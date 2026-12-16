@@ -1,6 +1,8 @@
 #include "Engine/AudioEngine.h"
 #include "UI/MainComponent.h"
 
+namespace valley::stretch { void runBench(); }
+
 namespace valley
 {
     void startSelfTest (const juce::File&);
@@ -44,6 +46,57 @@ namespace valley
             // Proceso hijo que examina un plugin: si se cuelga, solo cae este proceso
             if (te::PluginManager::startChildProcessPluginScan (commandLine))
                 return;
+
+            // Rendimiento de los modos de warp: Valley S.exe --bench-stretch
+            if (commandLine.contains ("--bench-stretch"))
+            {
+                valley::stretch::runBench();
+                quit();
+                return;
+            }
+
+            // Reproducción en tiempo real de un clip con un modo de warp: --rt-stretch <wav> <modo 0-6> <bpm>
+            if (commandLine.contains ("--rt-stretch"))
+            {
+                auto args = juce::StringArray::fromTokens (commandLine.fromFirstOccurrenceOf ("--rt-stretch", false, false), true);
+                args.removeEmptyStrings();
+                valley::stretch::debugCounters().enabled = true;
+                audio = std::make_unique<AudioEngine>();
+                audio->newProject();
+                audio->setBpm (args[2].getDoubleValue() > 0 ? args[2].getDoubleValue() : 90.0);
+
+                for (auto* t : audio->getTracks())
+                    audio->deleteTrack (t);
+
+                if (auto* track = audio->addAudioTrack())
+                    if (auto* c = audio->importAudio (juce::File (args[0].unquoted()), *track, te::BeatPosition()))
+                    {
+                        c->setAutoTempo (true);
+                        if (args[3].getDoubleValue() > 0) ClipHelpers::setClipBpm (*c, args[3].getDoubleValue());
+                        ClipHelpers::setWarpMode (*c, (ClipHelpers::WarpMode) args[1].getIntValue());
+
+                        if (args.contains ("proxy"))
+                            c->setUsesProxy (true);   // como un clip copiado o grabado
+
+                        std::cout << "clip " << c->getName() << " bpm " << ClipHelpers::getClipBpm (*c) << " modo " << args[1] << std::endl;
+                    }
+
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    valley::stretch::debugCounters().resets = 0;
+                    audio->getTransport().play (false);
+
+                    juce::Timer::callAfterDelay (5000, [this]
+                    {
+                        auto& d = valley::stretch::debugCounters();
+                        std::cout << "bloques " << d.blocks.load() << " reinicios " << d.resets.load() << " lecturas fallidas " << d.failedReads.load()
+                                  << " pico " << d.peak.load() << " peor bloque " << d.worstMs.load() << " ms" << std::endl;
+                        audio->getTransport().stop (false, false);
+                        quit();
+                    });
+                });
+                return;
+            }
 
             // Autoprueba: Valley S.exe --selftest <carpeta>
             if (commandLine.contains ("--selftest"))

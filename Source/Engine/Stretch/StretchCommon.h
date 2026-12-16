@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <chrono>
 
 namespace valley::stretch
 {
@@ -197,6 +198,16 @@ namespace valley::stretch
     };
 
     std::unique_ptr<Engine> createEngine (int mode);
+
+    /** Contadores para diagnosticar la reproducción en tiempo real (--rt-stretch). */
+    struct DebugCounters
+    {
+        bool enabled = false;   // solo con --rt-stretch
+        std::atomic<int> resets { 0 }, blocks { 0 }, failedReads { 0 };
+        std::atomic<float> peak { 0.0f }, worstMs { 0.0f };
+    };
+
+    inline DebugCounters& debugCounters()   { static DebugCounters d; return d; }
 
     /** Análisis de transitorios de un archivo (Transients.cpp); si no está, se empieza en segundo plano. */
     std::shared_ptr<TransientAnalysis> requestTransientAnalysis (const std::string& pathUtf8);

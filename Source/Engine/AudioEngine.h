@@ -351,6 +351,7 @@ namespace valley
 
         RecordSettings recordSettings;
         std::unique_ptr<juce::PropertiesFile> settingsFile;
+        static constexpr auto editRole = te::Edit::proxiesDisabled;   // warp siempre en tiempo real
     public:
         /** Ajustes de la aplicación (tamaños de paneles, favoritos...). */
         juce::PropertiesFile& getSettings()     { return *settingsFile; }

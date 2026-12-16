@@ -984,7 +984,14 @@ bool AudioEngine::hasUnsavedChanges() const
 void AudioEngine::newProject()
 {
     auto file = createUntitledFile();
-    setEdit (te::createEmptyEdit (engine, file), true);
+    auto id = te::ProjectItemID::createNewID (te::ProjectID{});
+
+    // Sin «proxies» (archivos estirados de antemano): el warp suena siempre en tiempo real.
+    // Con proxies, un clip grabado, copiado o duplicado con Beats, Texture o Complex Pro se
+    // quedaba sin sonido y Tracktion se ponía a renderizarlo sin fin (el ordenador se colgaba).
+    setEdit (te::Edit::createEdit (te::Edit::Options { engine, te::loadEditFromFile (engine, {}, id), id,
+                                                       editRole, nullptr, te::Edit::getDefaultNumUndoLevels(),
+                                                       [file] { return file; }, {} }), true);
 }
 
 bool AudioEngine::openProject (const juce::File& file)
@@ -992,7 +999,7 @@ bool AudioEngine::openProject (const juce::File& file)
     if (! file.existsAsFile())
         return false;
 
-    auto loaded = te::loadEditFromFile (engine, file);
+    auto loaded = te::loadEditFromFile (engine, file, editRole);
 
     if (loaded == nullptr)
         return false;
@@ -1116,7 +1123,7 @@ bool AudioEngine::recoverAutosave (const AutosaveCopy& copyInfo)
     auto copy = createUntitledFile();
     copyInfo.file.copyFileTo (copy);
 
-    auto loaded = te::loadEditFromFile (engine, copy);
+    auto loaded = te::loadEditFromFile (engine, copy, editRole);
 
     if (loaded == nullptr)
         return false;
