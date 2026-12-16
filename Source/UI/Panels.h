@@ -70,6 +70,11 @@ namespace valley
         AudioEngine& audio;
         te::EditItemID trackID;
         juce::OwnedArray<juce::Component> rows;
+        juce::Array<juce::Component*> effectRows;   // filas de efectos, para arrastrarlas
+        int dragEffect = -1, dropEffect = -1;
+    public:
+        void paintOverChildren (juce::Graphics&) override;
+    private:
         std::unique_ptr<Channel> channel, channel2;   // la pista y, al lado, su Aux o su destino (como Logic)
         int focusBus = -1;                           // Aux elegido al pulsar un envío
         te::AudioTrack* getSecondTrack (te::AudioTrack&);

@@ -183,6 +183,10 @@ int TrackArea::getMasterHeight() const
     if (! audio.isMasterTrackShown())
         return 0;
 
+    // Sin el modo automatización, solo su fila (los carriles salen al activarlo, como en las pistas)
+    if (! audio.isAutomationMode())
+        return trackHeight;
+
     return masterMainHeight + (audio.getMasterLanes().size() - 1) * autoLaneHeight;
 }
 
@@ -195,7 +199,7 @@ juce::Array<TrackArea::MasterLane> TrackArea::getMasterLanes() const
 {
     juce::Array<MasterLane> lanes;
 
-    if (! audio.isMasterTrackShown())
+    if (! audio.isMasterTrackShown() || ! audio.isAutomationMode())
         return lanes;
 
     auto tl = getTimelineBounds();
@@ -431,6 +435,16 @@ void TrackArea::paintMasterRow (juce::Graphics& g)
     g.fillRect (tl.getX(), top, tl.getWidth(), 1);
     g.setColour (Colours::line);
     g.drawHorizontalLine (top + h - 1, (float) tl.getX(), (float) tl.getRight());
+
+    if (! audio.isAutomationMode())
+    {
+        g.setColour (Colours::textFaint);
+        g.setFont (juce::Font (Fonts::ui (10.5f)));
+        g.drawText (txt ("Tempo ") + juce::String (audio.getCurrentBpm(), 2).replaceCharacter ('.', ',')
+                      + (audio.getTempoPoints().size() > 1 ? txt (" BPM (con cambios de tempo)") : txt (" BPM"))
+                      + txt ("  ·  activa la automatización para ver y editar sus carriles"),
+                    tl.getX() + 8, top, tl.getWidth() - 16, h, juce::Justification::centredLeft);
+    }
 
     for (auto& lane : getMasterLanes())
     {

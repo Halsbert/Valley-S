@@ -434,6 +434,8 @@ InspectorPanel::~InspectorPanel()
 
 void InspectorPanel::clear()
 {
+    effectRows.clear();
+    dragEffect = dropEffect = -1;
     rows.clear();
     channel.reset();
     channel2.reset();
@@ -533,6 +535,8 @@ te::AudioTrack* InspectorPanel::getSecondTrack (te::AudioTrack& t)
 
 void InspectorPanel::rebuild()
 {
+    effectRows.clear();
+    dragEffect = dropEffect = -1;
     rows.clear();
     channel.reset();
     channel2.reset();
@@ -737,6 +741,62 @@ void InspectorPanel::rebuild()
                 return;
             }
 
+            if (big && onShowDevices)
+                onShowDevices();
+        };
+
+        if (big)
+            return;
+
+        // Efectos: arrastrar para cambiarlos de orden (una línea ámbar marca dónde caerá)
+        effectRows.add (&row);
+        const int myIndex = effectRows.size() - 1;
+
+        row.setMouseCursor (juce::MouseCursor::NormalCursor);
+        row.onDrag = [this, myIndex, &row] (const juce::MouseEvent& e)
+        {
+            if (e.mouseDownPosition.x < 22 || e.getDistanceFromDragStart() < 5)
+                return;
+
+            row.setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+            dragEffect = myIndex;
+            const int y = e.getEventRelativeTo (this).y;
+            int drop = effectRows.size();
+
+            for (int i = 0; i < effectRows.size(); ++i)
+                if (y < effectRows[i]->getBounds().getCentreY())
+                {
+                    drop = i;
+                    break;
+                }
+
+            dropEffect = drop;
+            repaint();
+        };
+        row.onUp = [this, plug, myIndex, &row] (const juce::MouseEvent& e)
+        {
+            row.setMouseCursor (juce::MouseCursor::NormalCursor);
+
+            if (e.mods.isPopupMenu() || e.mouseDownPosition.x < 22)
+                return;
+
+            if (dragEffect >= 0)
+            {
+                // Posición final entre los efectos (quitando el propio)
+                int target = dropEffect > myIndex ? dropEffect - 1 : dropEffect;
+                dragEffect = dropEffect = -1;
+                repaint();
+
+                if (target != myIndex)
+                {
+                    te::Plugin::Ptr p (plug);
+                    auto& a = audio;
+                    juce::MessageManager::callAsync ([&a, p, target] { a.moveEffectTo (*p, target); });
+                }
+
+                return;
+            }
+
             if (onShowDevices)
                 onShowDevices();
         };
@@ -921,6 +981,19 @@ void InspectorPanel::rebuild()
     }
     resized();
     repaint();
+}
+
+void InspectorPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (dragEffect < 0 || dropEffect < 0 || effectRows.isEmpty())
+        return;
+
+    // Dónde caerá el efecto que se arrastra
+    auto r = dropEffect < effectRows.size() ? effectRows[dropEffect]->getBounds() : effectRows.getLast()->getBounds();
+    const int y = dropEffect < effectRows.size() ? r.getY() - 2 : r.getBottom() + 1;
+    g.setColour (Colours::accent);
+    g.fillRoundedRectangle ((float) r.getX(), (float) y - 1.0f, (float) r.getWidth(), 2.5f, 1.0f);
+    g.fillEllipse ((float) r.getX() - 3.0f, (float) y - 3.0f, 6.0f, 6.0f);
 }
 
 void InspectorPanel::paint (juce::Graphics& g)

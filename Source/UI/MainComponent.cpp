@@ -182,8 +182,6 @@ MainComponent::~MainComponent()
 {
     stopTimer();
 
-    if (isFullScreen())
-        juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
 
     audio.onProjectChanged = nullptr;
     audio.onTracksChanged = nullptr;
@@ -244,18 +242,56 @@ void MainComponent::saveLayout()
 
 bool MainComponent::isFullScreen() const
 {
-    return juce::Desktop::getInstance().getKioskModeComponent() == getTopLevelComponent();
+    return fullScreen;
 }
 
 void MainComponent::toggleFullScreen()
 {
-    if (auto* top = getTopLevelComponent())
+    // Pantalla completa «sin bordes»: la ventana pierde la barra de título y ocupa todo el monitor.
+    // (El modo quiosco de JUCE dejaba la ventana en blanco en algunos Windows.)
+    auto* window = dynamic_cast<juce::DocumentWindow*> (getTopLevelComponent());
+
+    if (window == nullptr)
+        return;
+
+    if (! fullScreen)
     {
-        auto& desktop = juce::Desktop::getInstance();
-        desktop.setKioskModeComponent (isFullScreen() ? nullptr : top, false);
-        juce::Component::SafePointer<MainComponent> safe (this);
-        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) { safe->resized(); safe->grabKeyboardFocus(); } });
+        windowedBounds = window->getBounds();
+        wasMaximised = window->isFullScreen();
+        auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds());
+
+        if (display == nullptr)
+            return;
+
+        fullScreen = true;
+        window->setFullScreen (false);
+        window->setUsingNativeTitleBar (false);
+        window->setTitleBarHeight (0);
+        window->setResizable (false, false);
+        window->setBounds (display->totalArea);
     }
+    else
+    {
+        fullScreen = false;
+        window->setUsingNativeTitleBar (true);
+        window->setResizable (true, true);
+        window->setBounds (windowedBounds);
+
+        if (wasMaximised)
+            window->setFullScreen (true);
+    }
+
+    window->toFront (true);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::MessageManager::callAsync ([safe]
+    {
+        if (safe != nullptr)
+        {
+            safe->resized();
+            safe->repaint();
+            safe->grabKeyboardFocus();
+        }
+    });
 }
 
 void MainComponent::updatePanels()

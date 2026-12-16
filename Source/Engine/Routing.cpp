@@ -684,7 +684,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     // Reemplazar unos clips en su propia pista solo si el audio sale «en seco» (sin efectos ni fader):
     // si no, los efectos de la pista sonarían dos veces. Con efectos, el resultado va a una pista nueva
     // debajo y los clips originales se quitan (suena igual que reemplazar).
-    if (! o.newTrack && ! allClips && getTrackKind (track) == TrackKind::audio && ! o.includeEffects && ! o.includeVolumePan)
+    if (! o.newTrack && (! allClips || o.joinInPlace) && getTrackKind (track) == TrackKind::audio && ! o.includeEffects && ! o.includeVolumePan)
     {
         // Reemplazar unos clips de audio en su pista: lo incluido se quita de la pista para no duplicarlo
         for (auto* c : clips)

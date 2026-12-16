@@ -132,6 +132,17 @@ namespace valley
         std::vector<SelPoint> movingPoints;
         int dragLane = -1;
         juce::Rectangle<int> autoRubber;
+        juce::Rectangle<int> clipRubber;               // recuadro para seleccionar varios clips
+        juce::Array<te::EditItemID> rubberStartSelection;
+        bool loopStarted = false;
+    public:
+        /** Bucle (como Logic): el clip repite su contenido. Si no lo hacía, su contenido actual pasa a ser el bucle. */
+        static bool makeClipLoop (te::Clip&);
+        /** Activa o desactiva los clips seleccionados (tecla 0, como en Ableton). */
+        void toggleSelectedClipsActive();
+        /** Une los clips seleccionados de cada pista en uno (Ctrl+J): MIDI en un clip MIDI, audio en un archivo. */
+        void joinSelectedClips();
+    private:
         juce::Point<int> autoDragStart;
 
         float autoValueToY (te::AutomatableParameter&, float, juce::Rectangle<int>) const;
@@ -161,7 +172,7 @@ namespace valley
         std::vector<ClipboardItem> clipboard;
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
+        enum class Drag { none, moveClips, resizeClips, loopClips, clipRubber, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
                           compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd, overview, tempoPoint };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
@@ -197,7 +208,7 @@ namespace valley
 
         struct Hit
         {
-            enum Type { nothing, ruler, clipBody, clipEdge, takeBadge, takeLane, compBar, emptyTrack } type = nothing;
+            enum Type { nothing, ruler, clipBody, clipEdge, clipLoop, takeBadge, takeLane, compBar, emptyTrack } type = nothing;
             int trackIndex = -1;
             te::Clip* clip = nullptr;
             int takeIndex = -1;

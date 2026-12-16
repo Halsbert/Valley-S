@@ -190,6 +190,7 @@ namespace valley
             bool includeVolumePan = false;
             bool muteOriginal = true;        // con pista nueva: la original queda silenciada
             double tailSeconds = 2.0;        // cola de reverbs y delays
+            bool joinInPlace = false;        // unir (Ctrl+J): el resultado sustituye a los clips en su pista
         };
         /** Pasa a audio la pista (o solo esos clips). Devuelve la pista con el resultado. */
         te::AudioTrack* bounceInPlace (te::AudioTrack&, juce::Array<te::Clip*> clips, const BounceOptions&, juce::String* error = nullptr);
@@ -301,6 +302,8 @@ namespace valley
         te::Plugin* addEffect (te::PluginList&, const juce::String& xmlType);
         void removeEffect (te::Plugin&);
         void moveEffect (te::Plugin&, int delta);
+        /** Coloca el efecto en esa posición entre los efectos de su cadena (arrastrando). */
+        void moveEffectTo (te::Plugin&, int newIndex);
         te::PluginList& getMasterPlugins();
         te::VolumeAndPanPlugin* getMasterVolume();
         /** Medidor de la salida general (null si aún no hay reproducción preparada). */
@@ -465,6 +468,8 @@ namespace valley
         void setEndWarpSeconds (te::AudioClipBase&, double);
         std::pair<double, double> getLoopWarpRange (te::AudioClipBase&);
         void setLoopWarpRange (te::AudioClipBase&, double start, double end);
+        /** Bucle (como Logic): el contenido que se ve ahora del clip pasa a repetirse. */
+        bool makeLoop (te::Clip&);
 
         /** Desplaza el contenido del clip (Nudge de Ableton). */
         void nudgeContent (te::AudioClipBase&, double warpSeconds);

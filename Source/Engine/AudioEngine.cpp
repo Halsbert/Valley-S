@@ -636,6 +636,34 @@ namespace ClipHelpers
         }
     }
 
+    bool makeLoop (te::Clip& c)
+    {
+        if (c.isLooping())
+            return true;
+
+        if (! c.canLoop())
+            return false;
+
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
+        {
+            const double offsetBeats = c.getStartBeat().inBeats() - c.getContentStartBeat().inBeats();
+            const double lengthBeats = c.getLengthInBeats().inBeats();
+            mc->setLoopRangeBeats ({ te::BeatPosition::fromBeats (juce::jmax (0.0, offsetBeats)), te::BeatDuration::fromBeats (lengthBeats) });
+            mc->setOffset ({});
+            return mc->isLooping();
+        }
+
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
+        {
+            const double a = getStartWarpSeconds (*ac), b = getEndWarpSeconds (*ac);
+            setLoopWarpRange (*ac, a, b);
+            ac->setOffset ({});
+            return ac->isLooping();
+        }
+
+        return false;
+    }
+
     void nudgeContent (te::AudioClipBase& c, double warpSecs)
     {
         setStartWarpSeconds (c, getStartWarpSeconds (c) + warpSecs);
@@ -1888,6 +1916,37 @@ void AudioEngine::moveEffect (te::Plugin& p, int delta)
     const int target = plugins.indexOf (te::Plugin::Ptr (effects[j]));
     te::Plugin::Ptr keep (&p);
     p.removeFromParent();
+    list->insertPlugin (keep, target, nullptr);
+
+    if (onEffectsChanged)
+        onEffectsChanged();
+}
+
+void AudioEngine::moveEffectTo (te::Plugin& p, int newIndex)
+{
+    auto* list = p.getOwnerList();
+
+    if (list == nullptr)
+        return;
+
+    auto effects = getEffects (*list);
+    const int i = effects.indexOf (&p);
+    newIndex = juce::jlimit (0, effects.size() - 1, newIndex);
+
+    if (i < 0 || i == newIndex)
+        return;
+
+    // Se inserta en el sitio del efecto que ocupa esa posición (los demás plugins no se mueven)
+    edit->getUndoManager().beginNewTransaction (txt ("Mover efecto"));
+    te::Plugin::Ptr keep (&p);
+    te::Plugin::Ptr anchor (effects[newIndex]);
+    p.removeFromParent();
+    auto plugins = list->getPlugins();
+    int target = plugins.indexOf (anchor);
+
+    if (newIndex > i)
+        ++target;   // bajando: detrás del que estaba en esa posición
+
     list->insertPlugin (keep, target, nullptr);
 
     if (onEffectsChanged)

@@ -2264,6 +2264,61 @@ namespace
                         }
                     }
 
+                    // Bucle de clip MIDI, desactivar clips (0), unir audio (Ctrl+J) y mover efectos
+                    {
+                        auto* inst = audio->addInstrumentTrack();
+                        te::MidiClip* mc = nullptr;
+
+                        if (inst != nullptr)
+                            if (auto clip = inst->insertMIDIClip ("bucle", audio->getEdit().tempoSequence.toTime (
+                                                                      te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+                            {
+                                clip->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+                                mc = clip.get();
+                            }
+
+                        if (mc != nullptr)
+                        {
+                            const bool looped = ClipHelpers::makeLoop (*mc);
+                            mc->setEnd (audio->getEdit().tempoSequence.toTime (te::BeatPosition::fromBeats (16.0)), true);
+                            check (looped && mc->isLooping() && std::abs (mc->getLoopLengthBeats().inBeats() - 4.0) < 1.0e-6
+                                     && std::abs (mc->getLengthInBeats().inBeats() - 16.0) < 1.0e-6,
+                                   "bucle de clip: un clip MIDI de 1 compás se repite 4 veces al alargarlo desde arriba");
+
+                            mc->setMuted (true);
+                            check (mc->isMuted(), "desactivar un clip (tecla 0)");
+                        }
+
+                        if (auto* j = addToneTrack ("J", folder.getChildFile ("tono_enrutado.wav")))
+                        {
+                            audio->importAudio (folder.getChildFile ("tono_enrutado.wav"), *j, te::BeatPosition::fromBeats (8.0));
+                            auto clips = j->getClips();
+                            AudioEngine::BounceOptions o;
+                            o.newTrack = false;
+                            o.includeEffects = o.includeVolumePan = false;
+                            o.tailSeconds = 0.0;
+                            o.joinInPlace = true;
+                            juce::String err;
+                            auto* r = audio->bounceInPlace (*j, clips, o, &err);
+                            check (clips.size() == 2 && r == j && j->getClips().size() == 1,
+                                   "unir clips de audio (Ctrl+J): quedan en un solo clip en su pista  " + err);
+
+                            auto* f1 = audio->addEffect (j->pluginList, "valleyUtility");
+                            auto* f2 = audio->addEffect (j->pluginList, "valleyOverdrive");
+                            auto* f3 = audio->addEffect (j->pluginList, "valleyGate");
+
+                            if (f1 != nullptr && f2 != nullptr && f3 != nullptr)
+                            {
+                                audio->moveEffectTo (*f3, 0);
+                                auto fx = AudioEngine::getEffects (j->pluginList);
+                                check (fx.size() == 3 && fx[0] == f3 && fx[1] == f1 && fx[2] == f2, "mover un efecto arrastrando (al principio)");
+                                audio->moveEffectTo (*f3, 2);
+                                fx = AudioEngine::getEffects (j->pluginList);
+                                check (fx.size() == 3 && fx[2] == f3 && fx[0] == f1, "mover un efecto arrastrando (al final)");
+                            }
+                        }
+                    }
+
                     // Pista Máster: tempo de la canción en rampa, volumen y parámetros
                     {
                         audio->setMasterTrackShown (true);

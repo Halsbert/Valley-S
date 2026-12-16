@@ -226,6 +226,16 @@ Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia 
 - **Favoritos**: en el navegador, la estrella de cada instrumento, efecto o plugin lo pone arriba, en «Favoritos».
 - **Plugins**: la ventana se ajusta a lo que ocupa de verdad la interfaz del plugin (p. ej. con la pantalla escalada en Windows) y, si el plugin lo permite, se puede estirar.
 
+## Clips y efectos
+
+- **Bucle de clip (como Logic)**: en el borde derecho de un clip, **arriba** se hace bucle (el contenido se repite, con una muesca en cada vuelta) y **abajo** se cambia la duración. Clic derecho → «Quitar el bucle».
+- **Varios clips**: Ctrl o Mayús + clic, o arrastra en vacío para hacer un recuadro.
+- **Unir (Ctrl+J)**: los clips MIDI seleccionados de una pista pasan a ser uno; los de audio, un solo archivo en su pista.
+- **Tecla 0**: activa o desactiva los clips seleccionados (como en Ableton). Un clip desactivado se ve gris y no suena.
+- **Efectos plegables**: doble clic en la cabecera de un efecto (abajo) para plegarlo en una franja, y otra vez para desplegarlo.
+- **Orden de los efectos**: arrastra un efecto en el inspector a su nuevo sitio.
+- La pista Máster solo enseña sus carriles (tempo, volumen…) con la automatización activada.
+
 ## Estructura
 
 ```

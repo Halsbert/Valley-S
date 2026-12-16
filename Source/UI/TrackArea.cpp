@@ -1,6 +1,7 @@
 #include "TrackArea.h"
 #include "Widgets.h"
 #include "AutomationCurves.h"
+#include "Icons.h"
 
 namespace valley
 {
@@ -8,6 +9,31 @@ namespace valley
 namespace
 {
     juce::Colour colourForTrack (int index)    { return Colours::forTrack (index); }
+
+    /** Cursor de bucle (arriba a la derecha de un clip, como en Logic). */
+    juce::MouseCursor getLoopCursor()
+    {
+        static juce::MouseCursor cursor = []
+        {
+            juce::Image img (juce::Image::ARGB, 22, 22, true);
+            juce::Graphics g (img);
+            juce::Path p;
+            p.addCentredArc (11.0f, 11.0f, 6.5f, 6.5f, 0.0f, 0.6f, 5.6f, true);
+            g.setColour (juce::Colours::black);
+            g.strokePath (p, juce::PathStrokeType (3.6f));
+            g.setColour (juce::Colours::white);
+            g.strokePath (p, juce::PathStrokeType (1.6f));
+            juce::Path head;
+            head.addTriangle (14.5f, 2.0f, 20.0f, 6.0f, 14.0f, 9.0f);
+            g.setColour (juce::Colours::black);
+            g.strokePath (head, juce::PathStrokeType (2.0f));
+            g.setColour (juce::Colours::white);
+            g.fillPath (head);
+            return juce::MouseCursor (img, 11, 11);
+        }();
+
+        return cursor;
+    }
 
     te::MidiClip* asMidi (te::Clip* c)          { return dynamic_cast<te::MidiClip*> (c); }
 }
@@ -789,7 +815,7 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
              && juce::Rectangle<int> (b.getX() + 3, b.getY() + 3, 40, 16).contains (p))
             h.type = Hit::takeBadge;
         else if (p.x >= b.getRight() - 6)
-            h.type = Hit::clipEdge;
+            h.type = (p.y < b.getY() + b.getHeight() / 2 && c->canLoop()) ? Hit::clipLoop : Hit::clipEdge;   // arriba: bucle; abajo: duración
         else
             h.type = Hit::clipBody;
 
@@ -1326,6 +1352,14 @@ void TrackArea::paint (juce::Graphics& g)
             g.drawRect (autoRubber, 1);
         }
 
+        if (drag == Drag::clipRubber && ! clipRubber.isEmpty())
+        {
+            g.setColour (Colours::accent.withAlpha (0.10f));
+            g.fillRect (clipRubber);
+            g.setColour (Colours::accent.withAlpha (0.8f));
+            g.drawRect (clipRubber, 1);
+        }
+
         // Zona que se está grabando (los clips aparecen al parar)
         if (recordStartBeat >= 0.0)
         {
@@ -1547,6 +1581,9 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     bool selected = isSelected (c);
     auto bf = b.toFloat();
 
+    if (c.isMuted())   // desactivado (tecla 0): gris
+        colour = juce::Colour (0xff6a7078);
+
     // Como en la maqueta «Precisión»: fondo tenue del color de la pista, borde fino y cabecera
     g.setColour (colour.withAlpha (selected ? 0.22f : 0.13f));
     g.fillRoundedRectangle (bf, 4.0f);
@@ -1598,6 +1635,37 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
         paintNotes (g, *mc, mc->getSequence(), b.reduced (2, 3), colour);
     else if (auto* wc = dynamic_cast<te::WaveAudioClip*> (&c))
         paintWaveform (g, *wc, b.reduced (1, 2), colour);
+
+    // Bucle: una muesca en cada vuelta (como en Logic)
+    if (c.isLooping())
+    {
+        const double len = c.getLoopLengthBeats().inBeats();
+
+        if (len > 1.0e-3)
+        {
+            const double clipStart = c.getStartBeat().inBeats(), clipEnd = c.getEndBeat().inBeats();
+            const double offset = clipStart - c.getContentStartBeat().inBeats();
+            const auto top = (float) b.getY() - 15.0f, bottom = (float) b.getBottom();
+
+            for (double k = clipStart - offset + len; k < clipEnd - 1.0e-6; k += len)
+            {
+                if (k <= clipStart + 1.0e-6)
+                    continue;
+
+                const float x = beatToX (k);
+                g.setColour (Colours::background.withAlpha (0.55f));
+                g.fillRect (x - 0.5f, top, 1.5f, bottom - top);
+                juce::Path notch;
+                notch.addTriangle (x - 4.0f, top, x + 4.0f, top, x, top + 5.0f);
+                notch.addTriangle (x - 4.0f, bottom, x + 4.0f, bottom, x, bottom - 5.0f);
+                g.fillPath (notch);
+            }
+
+            // Asa de bucle (arriba a la derecha)
+            g.setColour (colour.withAlpha (0.9f));
+            Icons::draw (g, "loop", juce::Rectangle<float> ((float) b.getRight() - 14.0f, top + 2.0f, 11.0f, 11.0f), Colours::text.withAlpha (0.8f));
+        }
+    }
 }
 
 void TrackArea::paintNotes (juce::Graphics& g, te::MidiClip& clip, te::MidiList& list,
@@ -1628,6 +1696,32 @@ void TrackArea::paintNotes (juce::Graphics& g, te::MidiClip& clip, te::MidiList&
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (area);
     g.setColour (colour);
+
+    // En bucle: se dibuja cada vuelta con las notas que caen dentro del bucle
+    if (clip.isLooping() && &list == &clip.getSequence() && clip.getLoopLengthBeats().inBeats() > 1.0e-3)
+    {
+        const double ls = clip.getLoopStartBeats().inBeats(), len = clip.getLoopLengthBeats().inBeats();
+
+        for (double rep = contentStart; rep < clipEnd; rep += len)
+            for (auto* n : notes)
+            {
+                const double a = n->getStartBeat().inBeats(), b = juce::jmin (n->getEndBeat().inBeats(), ls + len);
+
+                if (a < ls || a >= ls + len)
+                    continue;
+
+                auto s1 = rep + (a - ls), s2 = rep + (b - ls);
+
+                if (s2 <= clipStart || s1 >= clipEnd)
+                    continue;
+
+                auto x1 = beatToX (s1), x2 = beatToX (s2);
+                auto y = area.getBottom() - (n->getNoteNumber() - lo + 1) * (area.getHeight() / range);
+                g.fillRect (juce::Rectangle<float> (x1, y, juce::jmax (1.5f, x2 - x1 - 0.5f), noteH));
+            }
+
+        return;
+    }
 
     for (auto* n : notes)
     {
@@ -1819,8 +1913,9 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
 
         case Hit::clipBody:
         case Hit::clipEdge:
+        case Hit::clipLoop:
         {
-            if (e.mods.isShiftDown())
+            if (e.mods.isShiftDown() || e.mods.isCtrlDown())
             {
                 if (isSelected (*hit.clip))  selectedClips.removeFirstMatchingValue (hit.clip->itemID);
                 else                         selectedClips.add (hit.clip->itemID);
@@ -1836,7 +1931,8 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                 break;
             }
 
-            drag = (hit.type == Hit::clipEdge) ? Drag::resizeClips : Drag::moveClips;
+            drag = hit.type == Hit::clipEdge ? Drag::resizeClips : hit.type == Hit::clipLoop ? Drag::loopClips : Drag::moveClips;
+            loopStarted = false;
             dragStartBeat = xToBeat ((float) e.x);
             dragStartTrack = hit.trackIndex;
             dragOriginals.clear();
@@ -1846,13 +1942,22 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                                      tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) });
 
             audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips ? txt ("Cambiar duración")
+                                                                  : drag == Drag::loopClips ? txt ("Bucle del clip")
                                                                                             : txt ("Mover clips"));
             break;
         }
 
         case Hit::emptyTrack:
-            if (! e.mods.isShiftDown())
+            if (! e.mods.isShiftDown() && ! e.mods.isCtrlDown())
                 selectOnly (nullptr);
+
+            // Arrastrar en vacío: recuadro para seleccionar varios clips
+            if (! e.mods.isPopupMenu())
+            {
+                drag = Drag::clipRubber;
+                clipRubber = { e.x, e.y, 0, 0 };
+                rubberStartSelection = selectedClips;
+            }
             break;
 
         case Hit::nothing:
@@ -2086,6 +2191,41 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::loopClips:
+        {
+            // La primera vez, los clips pasan a repetirse (su contenido de ahora es el bucle)
+            if (! loopStarted)
+            {
+                loopStarted = true;
+
+                for (auto& o : dragOriginals)
+                    if (auto* c = findClip (o.id))
+                        makeClipLoop (*c);
+            }
+
+            auto delta = snapBeat (beat - dragStartBeat + 10000.0, allowSnap) - 10000.0;
+            auto minLength = allowSnap ? getSnapSize() : 0.1;
+
+            for (auto& o : dragOriginals)
+                if (auto* c = findClip (o.id))
+                    c->setEnd (tempo.toTime (te::BeatPosition::fromBeats (juce::jmax (o.startBeat + minLength, o.endBeat + delta))), true);
+            break;
+        }
+
+        case Drag::clipRubber:
+        {
+            clipRubber = juce::Rectangle<int> (e.getMouseDownPosition(), e.getPosition());
+            selectedClips = rubberStartSelection;
+            auto all = audio.getTracks();
+
+            for (int ti = 0; ti < all.size(); ++ti)
+                if (! audio.isHiddenInArrange (*all[ti]))
+                    for (auto* c : all[ti]->getClips())
+                        if (getClipBounds (*c, ti).intersects (clipRubber) && ! selectedClips.contains (c->itemID))
+                            selectedClips.add (c->itemID);
+            break;
+        }
+
         case Drag::resizeClips:
         {
             auto delta = snapBeat (beat - dragStartBeat + 10000.0, allowSnap) - 10000.0;
@@ -2132,6 +2272,14 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
         handleCompMouseUp (e);
         drag = Drag::none;
         resized();
+        repaint();
+        return;
+    }
+
+    if (drag == Drag::clipRubber)
+    {
+        drag = Drag::none;
+        clipRubber = {};
         repaint();
         return;
     }
@@ -2232,6 +2380,7 @@ void TrackArea::mouseMove (const juce::MouseEvent& e)
     if (hit.type == Hit::ruler && cycleEdgeAt (e.getPosition()) != 0)
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else if (hit.type == Hit::clipEdge)                                  setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (hit.type == Hit::clipLoop)                                  setMouseCursor (getLoopCursor());
     else if (hit.type == Hit::takeLane || hit.type == Hit::compBar)
     {
         auto hint = compCursorHint (hit, e.getPosition());
@@ -2314,9 +2463,9 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
     else if (hit.type == Hit::clipBody && hit.clip != nullptr
               && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 18)
         showRenameEditor (*hit.clip, getClipBounds (*hit.clip, hit.trackIndex).removeFromTop (18));   // doble clic en el nombre: renombrar
-    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
         onClipDoubleClicked (*asMidi (hit.clip));
-    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge) && onAudioClipDoubleClicked)
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && onAudioClipDoubleClicked)
         if (auto* wc = dynamic_cast<te::WaveAudioClip*> (hit.clip))
             onAudioClipDoubleClicked (*wc);
 }
@@ -2717,6 +2866,11 @@ void TrackArea::showClipMenu (te::Clip& clip)
     m.addSeparator();
     m.addItem (6, getSelectedClips().size() > 1 ? txt ("Bounce in situ de los clips seleccionados…")
                                                 : txt ("Bounce in situ del clip…"));
+    m.addItem (7, txt ("Unir los clips seleccionados\tCtrl+J"), getSelectedClips().size() > 1);
+    m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
+
+    if (clip.isLooping())
+        m.addItem (9, txt ("Quitar el bucle"));
 
     if (hasTakes)
     {
@@ -2751,6 +2905,17 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 6:
                 if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
                     showBounceDialog (*t);
+                break;
+            case 7: joinSelectedClips(); break;
+            case 8: toggleSelectedClipsActive(); break;
+            case 9:
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Quitar el bucle"));
+
+                for (auto* sc : getSelectedClips())
+                    if (sc->isLooping())
+                        sc->disableLooping();
+
+                repaint();
                 break;
             case 5:
                 {
@@ -2791,6 +2956,19 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     if (key == juce::KeyPress::escapeKey)                                          { selectOnly (nullptr); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
     if (cmd && code == 'V')   { paste(); return true; }
+    // 0: activar o desactivar los clips seleccionados (como en Ableton); Ctrl+J: unirlos
+    if (! cmd && key.getKeyCode() == '0' && ! selectedClips.isEmpty())
+    {
+        toggleSelectedClipsActive();
+        return true;
+    }
+
+    if (cmd && code == 'J' && getSelectedClips().size() > 1)
+    {
+        joinSelectedClips();
+        return true;
+    }
+
     if (cmd && key.getModifiers().isShiftDown() && code == 'D')
     {
         if (auto* t = audio.getSelectedTrack())

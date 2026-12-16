@@ -96,6 +96,8 @@ namespace valley
         void toggleFullScreen();
         bool isFullScreen() const;
     private:
+        bool fullScreen = false, wasMaximised = false;
+        juce::Rectangle<int> windowedBounds;
 
         enum class ActiveArea { tracks, pianoRoll };
         ActiveArea activeArea = ActiveArea::tracks;

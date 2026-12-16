@@ -444,4 +444,171 @@ void TrackArea::showBounceDialog (te::AudioTrack& t)
     o.resizable = false;
     o.launchAsync();
 }
+
+//==============================================================================
+// Bucle, desactivar y unir clips
+bool TrackArea::makeClipLoop (te::Clip& c)
+{
+    return ClipHelpers::makeLoop (c);
+}
+
+void TrackArea::toggleSelectedClipsActive()
+{
+    auto clips = getSelectedClips();
+
+    if (clips.isEmpty())
+        return;
+
+    // Si alguno está activo, se desactivan todos; si no, se activan
+    bool anyActive = false;
+
+    for (auto* c : clips)
+        anyActive = anyActive || ! c->isMuted();
+
+    audio.getEdit().getUndoManager().beginNewTransaction (anyActive ? txt ("Desactivar clips") : txt ("Activar clips"));
+
+    for (auto* c : clips)
+        c->setMuted (anyActive);
+
+    repaint();
+}
+
+void TrackArea::joinSelectedClips()
+{
+    // Por pistas: cada pista une sus clips seleccionados (hacen falta al menos dos)
+    std::map<te::AudioTrack*, juce::Array<te::Clip*>> byTrack;
+
+    for (auto* c : getSelectedClips())
+        if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+            byTrack[t].add (c);
+
+    auto& um = audio.getEdit().getUndoManager();
+    auto& tempo = audio.getEdit().tempoSequence;
+    juce::Array<te::EditItemID> result;
+    juce::String problems;
+
+    for (auto& [track, clips] : byTrack)
+    {
+        if (clips.size() < 2)
+        {
+            for (auto* c : clips)
+                result.add (c->itemID);
+
+            continue;
+        }
+
+        bool allMidi = true;
+
+        for (auto* c : clips)
+            allMidi = allMidi && dynamic_cast<te::MidiClip*> (c) != nullptr;
+
+        double start = 1.0e12, end = -1.0e12;
+
+        for (auto* c : clips)
+        {
+            start = juce::jmin (start, c->getStartBeat().inBeats());
+            end = juce::jmax (end, c->getEndBeat().inBeats());
+        }
+
+        if (allMidi)
+        {
+            // MIDI: un solo clip con todas las notas tal y como suenan (con sus bucles)
+            um.beginNewTransaction (txt ("Unir clips MIDI"));
+            auto range = tempo.toTime (te::BeatRange (te::BeatPosition::fromBeats (start), te::BeatPosition::fromBeats (end)));
+            auto joined = track->insertMIDIClip (clips.getFirst()->getName(), range, nullptr);
+
+            if (joined == nullptr)
+                continue;
+
+            auto& seq = joined->getSequence();
+
+            for (auto* c : clips)
+            {
+                auto* mc = dynamic_cast<te::MidiClip*> (c);
+
+                if (c->isMuted())
+                    continue;
+
+                const double cs = mc->getStartBeat().inBeats(), ce = mc->getEndBeat().inBeats();
+                const double contentStart = mc->getContentStartBeat().inBeats();
+                const bool looping = mc->isLooping() && mc->getLoopLengthBeats().inBeats() > 1.0e-3;
+                const double ls = looping ? mc->getLoopStartBeats().inBeats() : 0.0;
+                const double len = looping ? mc->getLoopLengthBeats().inBeats() : 1.0e12;
+
+                for (double rep = contentStart; rep < ce; rep += len)
+                {
+                    for (auto* n : mc->getSequence().getNotes())
+                    {
+                        const double a = n->getStartBeat().inBeats();
+                        double b = n->getEndBeat().inBeats();
+
+                        if (looping)
+                        {
+                            if (a < ls || a >= ls + len)
+                                continue;
+
+                            b = juce::jmin (b, ls + len);
+                        }
+
+                        double s1 = rep + (a - ls), s2 = rep + (b - ls);
+
+                        if (s2 <= cs || s1 >= ce)
+                            continue;
+
+                        s1 = juce::jmax (s1, cs);
+                        s2 = juce::jmin (s2, ce);
+                        seq.addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (s1 - start), te::BeatDuration::fromBeats (s2 - s1),
+                                     n->getVelocity(), n->getColour(), &um);
+                    }
+
+                    if (! looping)
+                        break;
+                }
+
+                // Controladores (sin bucles)
+                if (! looping)
+                    for (auto* cc : mc->getSequence().getControllerEvents())
+                    {
+                        const double at = contentStart + cc->getBeatPosition().inBeats();
+
+                        if (at >= cs && at < ce)
+                            seq.addControllerEvent (te::BeatPosition::fromBeats (at - start), cc->getType(), cc->getControllerValue(), &um);
+                    }
+            }
+
+            for (auto* c : clips)
+                c->removeFromParent();
+
+            result.add (joined->itemID);
+        }
+        else
+        {
+            // Audio: se pasa a un solo archivo «en seco» (sin efectos ni fader) en la misma pista
+            AudioEngine::BounceOptions o;
+            o.newTrack = false;
+            o.includeEffects = false;
+            o.includeVolumePan = false;
+            o.tailSeconds = 0.0;
+            o.joinInPlace = true;
+            juce::String err;
+
+            if (auto* t = audio.bounceInPlace (*track, clips, o, &err))
+            {
+                for (auto* c : t->getClips())
+                    if (std::abs (c->getStartBeat().inBeats() - start) < 1.0e-3)
+                        result.add (c->itemID);
+            }
+            else
+            {
+                problems << err << "\n";
+            }
+        }
+    }
+
+    selectedClips = result;
+    repaint();
+
+    if (problems.isNotEmpty())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Unir clips"), problems.trim());
+}
 }

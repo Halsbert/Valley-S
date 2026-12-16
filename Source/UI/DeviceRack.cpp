@@ -341,8 +341,22 @@ struct DeviceRack::Box  : public juce::Component
         }
     }
 
+    // Plegado (como en Ableton): doble clic en la cabecera deja la caja en una franja estrecha
+    bool isFolded() const   { return (bool) plugin->state.getProperty ("valleyFolded", false); }
+
+    void setFolded (bool f)
+    {
+        plugin->state.setProperty ("valleyFolded", f, nullptr);
+        resized();
+        repaint();
+        owner.layoutBoxes();
+    }
+
     int getPreferredWidth() const
     {
+        if (isFolded())
+            return 30;
+
         if (external != nullptr)
             return 300;
 
@@ -387,10 +401,46 @@ struct DeviceRack::Box  : public juce::Component
             g.setColour (Colours::background.withAlpha (0.45f));
             g.fillRoundedRectangle (r.withTrimmedTop (31.0f), 4.0f);
         }
+
+        // Plegada: el nombre en vertical
+        if (isFolded())
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            const float cx = r.getCentreX(), top = 38.0f;
+            g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi, cx, top));
+            g.setColour (on ? Colours::text : Colours::textDim);
+            g.setFont (juce::Font (Fonts::ui (11.5f, true)));
+            g.drawText (title.getText(), juce::Rectangle<float> (cx, top - 8.0f, r.getHeight() - 46.0f, 16.0f),
+                        juce::Justification::centredLeft, true);
+        }
     }
 
     void resized() override
     {
+        const bool folded = isFolded();
+
+        for (juce::Component* c : { (juce::Component*) &title, (juce::Component*) &left, (juce::Component*) &right,
+                                    (juce::Component*) &remove, (juce::Component*) &info })
+            c->setVisible (! folded && (c != &left && c != &right && c != &remove ? true : effect)
+                            && (c != &info || external != nullptr));
+
+        open.setVisible (! folded && external != nullptr);
+        change.setVisible (! folded && ! effect);
+
+        for (auto* c : controls)
+            c->setVisible (! folded);
+
+        if (tuner != nullptr)
+            tuner->setVisible (! folded);
+
+        if (folded)
+        {
+            if (effect)
+                power.setBounds (6, 6, 18, 18);
+
+            return;
+        }
+
         auto r = getLocalBounds().reduced (8, 0);
         auto bar = r.removeFromTop (30).reduced (0, 6);
 
@@ -447,8 +497,12 @@ struct DeviceRack::Box  : public juce::Component
             tuner->refresh();
     }
 
-    void mouseDoubleClick (const juce::MouseEvent&) override
+    void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        // En la cabecera (o plegada): plegar / desplegar. En el cuerpo de un plugin: abrir su ventana
+        if (e.y < 30 || isFolded())
+            return setFolded (! isFolded());
+
         if (open.isEnabled() && external != nullptr)
             plugin->showWindowExplicitly();
     }
