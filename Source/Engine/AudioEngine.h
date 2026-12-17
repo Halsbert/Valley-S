@@ -158,6 +158,17 @@ namespace valley
         void removeTempoPoint (int index);
         double getBpmAtBeat (double beat) const;
 
+        // Grabar en varias pistas (R) y tocar instrumentos no seleccionados (I)
+        static bool isTrackArmed (te::AudioTrack&);
+        void setTrackArmed (te::AudioTrack&, bool);
+        static bool isTrackMonitoring (te::AudioTrack&);
+        void setTrackMonitoring (te::AudioTrack&, bool);
+        /** Pistas que grabarán: las armadas o, si no hay ninguna, la seleccionada. */
+        juce::Array<te::AudioTrack*> getRecordTargets() const;
+        void clearAllSolo();
+        void clearAllMute();
+        void clearAllArmed();
+
         // Más acciones de pista
         /** Duplica la pista (con sus clips o vacía) justo debajo. */
         te::AudioTrack* duplicateTrack (te::AudioTrack&, bool withContent);
@@ -359,7 +370,9 @@ namespace valley
 
         // Seguimiento de la grabación para montar las carpetas de tomas
         bool wasRecording = false;
-        te::EditItemID recordingTrackID;
+        juce::Array<te::EditItemID> recordingTrackIDs;
+        void finishTrackRecording (te::AudioTrack&);
+        bool syncTargets (te::InputDeviceInstance&, const juce::Array<te::EditItemID>& wanted, const juce::Array<te::EditItemID>& recording);
         juce::Array<te::EditItemID> clipsBeforeRecording;
         int timerTicks = 0;
         bool automationMode = false;

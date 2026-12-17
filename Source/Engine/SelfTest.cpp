@@ -2326,6 +2326,59 @@ namespace
                         }
                     }
 
+                    // Grabar varias pistas y tocar un instrumento mientras una pista de audio graba su salida
+                    {
+                        auto* inst = audio->addInstrumentTrack();
+                        auto* rec1 = audio->addAudioTrack();
+                        auto* rec2 = audio->addAudioTrack();
+
+                        if (inst != nullptr && rec1 != nullptr && rec2 != nullptr)
+                        {
+                            audio->setTrackInputSource (*rec1, inst);
+                            audio->selectTrack (rec1);
+                            audio->setTrackMonitoring (*inst, true);
+                            audio->setTrackArmed (*rec1, true);
+                            audio->setTrackArmed (*rec2, true);
+
+                            auto targets = audio->getRecordTargets();
+                            bool instGetsMidi = false, instRecordsMidi = false, rec1RecordsInst = false, rec2RecordsInput = false;
+
+                            for (auto* in : audio->getEdit().getAllInputDevices())
+                            {
+                                auto& dev = in->getInputDevice();
+
+                                if (dev.getDeviceType() == te::InputDevice::physicalMidiDevice || dev.getDeviceType() == te::InputDevice::virtualMidiDevice)
+                                {
+                                    instGetsMidi = instGetsMidi || in->getTargets().contains (inst->itemID);
+                                    instRecordsMidi = instRecordsMidi || (in->getTargets().contains (inst->itemID) && in->isRecordingEnabled (inst->itemID));
+                                }
+
+                                if (&dev == &inst->getWaveInputDevice())
+                                    rec1RecordsInst = in->getTargets().contains (rec1->itemID) && in->isRecordingEnabled (rec1->itemID);
+
+                                if (dev.getDeviceType() == te::InputDevice::waveDevice && in->getTargets().contains (rec2->itemID))
+                                    rec2RecordsInput = in->isRecordingEnabled (rec2->itemID);
+                            }
+
+                            check (targets.size() == 2 && targets.contains (rec1) && targets.contains (rec2),
+                                   "grabar: se pueden armar varias pistas a la vez");
+                            check (instGetsMidi && ! instRecordsMidi,
+                                   "grabar: el instrumento con I suena con el teclado sin estar seleccionado (y no graba MIDI)");
+                            check (rec1RecordsInst, "grabar: la pista de audio graba la salida del instrumento mientras se toca");
+
+                            if (! audio->getEdit().engine.getDeviceManager().getWaveInputDevices().empty())
+                                check (rec2RecordsInput, "grabar: la otra pista armada graba la entrada de audio");
+
+                            audio->setTrackSolo (*rec1, true);
+                            audio->setTrackSolo (*rec2, true);
+                            audio->clearAllSolo();
+                            audio->clearAllArmed();
+                            check (! rec1->isSolo (false) && ! rec2->isSolo (false) && ! AudioEngine::isTrackArmed (*rec1),
+                                   "quitar todos los solos y desarmar todo de golpe");
+                            audio->setTrackMonitoring (*inst, false);
+                        }
+                    }
+
                     // Pista Máster: tempo de la canción en rampa, volumen y parámetros
                     {
                         audio->setMasterTrackShown (true);

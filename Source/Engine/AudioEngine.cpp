@@ -2124,6 +2124,107 @@ te::Plugin* AudioEngine::getInstrument()
 }
 
 //==============================================================================
+bool AudioEngine::syncTargets (te::InputDeviceInstance& instance, const juce::Array<te::EditItemID>& wanted,
+                               const juce::Array<te::EditItemID>& recording)
+{
+    bool changed = false;
+    auto targets = instance.getTargets();
+
+    for (auto t : targets)
+        if (! wanted.contains (t))
+        {
+            [[maybe_unused]] auto r = instance.removeTarget (t, nullptr);
+            changed = true;
+        }
+
+    for (auto id : wanted)
+    {
+        if (! targets.contains (id))
+        {
+            [[maybe_unused]] auto res = instance.setTarget (id, false, nullptr);
+            changed = true;
+        }
+
+        const bool rec = recording.contains (id);
+
+        if (instance.isRecordingEnabled (id) != rec)
+            instance.setRecordingEnabled (id, rec);
+    }
+
+    return changed;
+}
+
+//==============================================================================
+// Armar varias pistas (R) y escuchar el teclado en pistas no seleccionadas (I)
+bool AudioEngine::isTrackArmed (te::AudioTrack& t)
+{
+    return (bool) t.state.getProperty ("valleyArmed", false);
+}
+
+void AudioEngine::setTrackArmed (te::AudioTrack& t, bool armed)
+{
+    if (isRecording())
+        return;
+
+    // (Sin onTracksChanged: se llama desde el botón R de la propia cabecera, que no debe rehacerse)
+    t.state.setProperty ("valleyArmed", armed, nullptr);
+    connectMidiInputs();
+}
+
+bool AudioEngine::isTrackMonitoring (te::AudioTrack& t)
+{
+    return (bool) t.state.getProperty ("valleyMonitor", false);
+}
+
+void AudioEngine::setTrackMonitoring (te::AudioTrack& t, bool on)
+{
+    t.state.setProperty ("valleyMonitor", on, nullptr);
+    connectMidiInputs();
+}
+
+juce::Array<te::AudioTrack*> AudioEngine::getRecordTargets() const
+{
+    juce::Array<te::AudioTrack*> armed;
+
+    for (auto* t : getTracks())
+        if (isTrackArmed (*t) && getTrackKind (*t) != TrackKind::aux && getTrackKind (*t) != TrackKind::stack)
+            armed.add (t);
+
+    // Sin ninguna armada, graba la seleccionada (como hasta ahora)
+    if (armed.isEmpty())
+        if (auto* s = getSelectedTrack())
+            if (getTrackKind (*s) == TrackKind::audio || getTrackKind (*s) == TrackKind::instrument)
+                armed.add (s);
+
+    return armed;
+}
+
+void AudioEngine::clearAllSolo()
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Quitar los solos"));
+
+    for (auto* t : getTracks())
+        if (t->isSolo (false))
+            t->setSolo (false);
+}
+
+void AudioEngine::clearAllMute()
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Quitar los mutes"));
+
+    for (auto* t : getTracks())
+        if (t->isMuted (false))
+            t->setMute (false);
+}
+
+void AudioEngine::clearAllArmed()
+{
+    for (auto* t : getTracks())
+        t->state.setProperty ("valleyArmed", false, nullptr);
+
+    connectMidiInputs();
+}
+
 void AudioEngine::connectMidiInputs()
 {
     if (edit == nullptr || isRecording())
@@ -2157,12 +2258,10 @@ void AudioEngine::connectMidiInputs()
     }
 
     bool changed = false;
-    const bool audioTrack = getTrackKind (*track) == TrackKind::audio;
-    const bool takesMidi = getTrackKind (*track) == TrackKind::instrument;
     const auto chosenInput = getChosenAudioInput();
-    auto* inputSource = audioTrack ? getTrackInputSource (*track) : nullptr;   // grabar desde otra pista o bus
+    const auto recordTargets = getRecordTargets();
 
-    // Entradas de audio: solo la elegida, y solo hacia una pista de audio seleccionada
+    // Entradas de audio: monitor y modo de grabación
     for (auto* d : engine.getDeviceManager().getWaveInputDevices())
     {
         const auto monitor = recordSettings.monitorInput ? te::InputDevice::MonitorMode::automatic : te::InputDevice::MonitorMode::off;
@@ -2177,6 +2276,8 @@ void AudioEngine::connectMidiInputs()
             d->setMergeMode (mode);
     }
 
+    // Cada entrada de audio graba en todas las pistas de audio armadas que la usan:
+    // la entrada elegida o la salida de otra pista o bus
     for (auto* instance : edit->getAllInputDevices())
     {
         auto& dev = instance->getInputDevice();
@@ -2200,63 +2301,49 @@ void AudioEngine::connectMidiInputs()
             }
         }
 
-        const bool wanted = audioTrack && (inputSource != nullptr ? &dev == &inputSource->getWaveInputDevice()
-                                                                  : (! isTrackDevice && dev.getName() == chosenInput));
-        auto targets = instance->getTargets();
+        juce::Array<te::EditItemID> wantedTargets;
 
-        if (wanted)
+        for (auto* t : recordTargets)
         {
-            if (targets.size() != 1 || targets.getFirst() != track->itemID)
-            {
-                for (auto t : targets)
-                    [[maybe_unused]] auto r = instance->removeTarget (t, nullptr);
+            if (getTrackKind (*t) != TrackKind::audio)
+                continue;
 
-                [[maybe_unused]] auto res = instance->setTarget (track->itemID, true, nullptr);
-                changed = true;
-            }
+            auto* src = getTrackInputSource (*t);
+            const bool uses = src != nullptr ? &dev == &src->getWaveInputDevice()
+                                             : (! isTrackDevice && dev.getName() == chosenInput);
 
-            if (! instance->isRecordingEnabled (track->itemID))
-                instance->setRecordingEnabled (track->itemID, true);
+            if (uses)
+                wantedTargets.add (t->itemID);
         }
-        else if (! targets.isEmpty())
-        {
-            for (auto t : targets)
-                [[maybe_unused]] auto r = instance->removeTarget (t, nullptr);
 
-            changed = true;
-        }
+        // La salida de una pista solo se puede grabar en una pista a la vez (límite de Tracktion)
+        if (isTrackDevice && wantedTargets.size() > 1)
+            wantedTargets.resize (1);
+
+        changed = syncTargets (*instance, wantedTargets, wantedTargets) || changed;
     }
 
-    // Y las MIDI se conectan (armadas para grabar) a la pista seleccionada si es de instrumento
-    for (auto* instance : edit->getAllInputDevices())
+    // MIDI: suena en la pista seleccionada y en las que tienen I (escuchar) o R (armadas);
+    // solo graba en las armadas (o en la seleccionada si no hay ninguna armada)
+    juce::Array<te::EditItemID> midiTargets, midiRecord;
+
+    for (auto* t : getTracks())
     {
-        if (! isMidiInstance (*instance))
+        if (getTrackKind (*t) != TrackKind::instrument)
             continue;
 
-        if (! takesMidi)
-        {
-            auto targets = instance->getTargets();
+        const bool rec = recordTargets.contains (t);
 
-            if (targets.contains (track->itemID))
-            {
-                [[maybe_unused]] auto r = instance->removeTarget (track->itemID, nullptr);
-                changed = true;
-            }
+        if (t == track || rec || isTrackMonitoring (*t))
+            midiTargets.add (t->itemID);
 
-            continue;
-        }
-
-        auto targets = instance->getTargets();
-
-        if (targets.size() != 1 || targets.getFirst() != track->itemID)
-        {
-            [[maybe_unused]] auto res = instance->setTarget (track->itemID, true, nullptr);
-            changed = true;
-        }
-
-        if (! instance->isRecordingEnabled (track->itemID))
-            instance->setRecordingEnabled (track->itemID, true);
+        if (rec)
+            midiRecord.add (t->itemID);
     }
+
+    for (auto* instance : edit->getAllInputDevices())
+        if (isMidiInstance (*instance))
+            changed = syncTargets (*instance, midiTargets, midiRecord) || changed;
 
     if (changed)
         edit->restartPlayback();
@@ -2363,11 +2450,11 @@ juce::File AudioEngine::getRecordingsFolder() const
 void AudioEngine::recordingStarted()
 {
     clipsBeforeRecording.clear();
-    recordingTrackID = {};
+    recordingTrackIDs.clear();
 
-    if (auto* track = getSelectedTrack())
+    for (auto* track : getRecordTargets())
     {
-        recordingTrackID = track->itemID;
+        recordingTrackIDs.add (track->itemID);
 
         for (auto* c : track->getClips())
             clipsBeforeRecording.add (c->itemID);
@@ -2453,15 +2540,14 @@ void AudioEngine::finishAudioRecording (te::AudioTrack& track)
 
 void AudioEngine::recordingFinished()
 {
-    te::AudioTrack* track = nullptr;
-
     for (auto* t : getTracks())
-        if (t->itemID == recordingTrackID)
-            track = t;
+        if (recordingTrackIDs.contains (t->itemID))
+            finishTrackRecording (*t);
+}
 
-    if (track == nullptr)
-        return;
-
+void AudioEngine::finishTrackRecording (te::AudioTrack& trackRef)
+{
+    auto* track = &trackRef;
     finishAudioRecording (*track);
 
     // Separa los clips nuevos de los que ya estaban

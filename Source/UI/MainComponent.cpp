@@ -85,6 +85,26 @@ MainComponent::MainComponent (AudioEngine& a)
 
     devicePanel.getAudioClipEditor().onActivated = [this] { activeArea = ActiveArea::tracks; };
 
+    trackArea.onClipClicked = [this] (te::Clip& clip)
+    {
+        if (auto* wc = dynamic_cast<te::WaveAudioClip*> (&clip))
+        {
+            if (devicePanel.getAudioClipEditor().getClip() != wc)
+            {
+                devicePanel.getAudioClipEditor().setClip (wc);
+                trackArea.setEditedClip (wc->itemID);
+            }
+        }
+        else if (auto* mc = dynamic_cast<te::MidiClip*> (&clip))
+        {
+            if (devicePanel.getPianoRoll().getClip() != mc)
+            {
+                devicePanel.getPianoRoll().setClip (mc);
+                trackArea.setEditedClip (mc->itemID);
+            }
+        }
+    };
+
     audio.onAutomationModeChanged = [this] { trackArea.automationModeChanged(); };
 
     // El último parámetro tocado pasa a ser el que se ve en su pista (como Ableton)

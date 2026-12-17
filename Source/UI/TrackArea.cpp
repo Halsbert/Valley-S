@@ -129,12 +129,30 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         if (kind == AudioEngine::TrackKind::audio || kind == AudioEngine::TrackKind::instrument)
         {
-            recButton.setTooltip (txt ("Armar para grabar: grabará esta pista (también al seleccionarla)"));
+            recButton.setTooltip (txt ("Armar para grabar (puedes armar varias). Sin ninguna armada, graba la pista seleccionada"));
             recButton.setColour (juce::TextButton::buttonOnColourId, Colours::record);
             recButton.setColour (juce::TextButton::textColourOnId, Colours::text);
-            recButton.onClick = [this] { audio.selectTrack (&track); owner.repaintHeaders(); };
+            recButton.onClick = [this]
+            {
+                audio.setTrackArmed (track, ! AudioEngine::isTrackArmed (track));
+                owner.repaintHeaders();
+            };
             recButton.setWantsKeyboardFocus (false);
             addAndMakeVisible (recButton);
+        }
+
+        if (kind == AudioEngine::TrackKind::instrument)
+        {
+            monitorButton.setTooltip (txt ("Tocar este instrumento con el teclado aunque no esté seleccionado "
+                                           "(p. ej. para grabar su sonido en una pista de audio)"));
+            monitorButton.setColour (juce::TextButton::buttonOnColourId, Colours::monitor);
+            monitorButton.onClick = [this]
+            {
+                audio.setTrackMonitoring (track, ! AudioEngine::isTrackMonitoring (track));
+                owner.repaintHeaders();
+            };
+            monitorButton.setWantsKeyboardFocus (false);
+            addAndMakeVisible (monitorButton);
         }
 
         if (kind == AudioEngine::TrackKind::audio)
@@ -143,7 +161,6 @@ struct TrackArea::TrackHeader  : public juce::Component
             monitorButton.setColour (juce::TextButton::buttonOnColourId, Colours::monitor);
             monitorButton.onClick = [this]
             {
-                audio.selectTrack (&track);
                 auto s = audio.getRecordSettings();
                 s.monitorInput = ! s.monitorInput;
                 audio.setRecordSettings (s);
@@ -173,8 +190,16 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         g.fillAll (selected ? Colours::panelHi : Colours::panel);
 
-        recButton.setToggleState (selected, juce::dontSendNotification);
-        monitorButton.setToggleState (selected && audio.getRecordSettings().monitorInput, juce::dontSendNotification);
+        {
+            const bool armed = AudioEngine::isTrackArmed (track);
+            const bool implicit = ! armed && selected && audio.getRecordTargets().contains (&track);   // grabará por estar seleccionada
+            recButton.setToggleState (armed, juce::dontSendNotification);
+            recButton.setColour (juce::TextButton::textColourOffId, implicit ? Colours::record : Colours::textDim);
+
+            const bool instrument = AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::instrument;
+            monitorButton.setToggleState (instrument ? AudioEngine::isTrackMonitoring (track)
+                                                     : audio.getRecordSettings().monitorInput, juce::dontSendNotification);
+        }
 
         // Número de pista y dB
         g.setColour (Colours::textFaint);
@@ -533,6 +558,24 @@ TrackArea::TrackArea (AudioEngine& a)  : audio (a)
     addTrackButton.setWantsKeyboardFocus (false);
     addTrackButton.setMouseClickGrabsKeyboardFocus (false);
     addTrackButton.onClick = [this] { showNewTrackMenu (&addTrackButton); };
+
+    // Quitar de golpe todos los solos, mutes o armados (se encienden si hay alguno)
+    clearSoloButton.setTooltip (txt ("Quitar todos los solos"));
+    clearMuteButton.setTooltip (txt ("Quitar todos los mutes"));
+    clearArmButton.setTooltip (txt ("Desarmar todas las pistas"));
+    clearSoloButton.setColour (juce::TextButton::buttonOnColourId, Colours::solo);
+    clearMuteButton.setColour (juce::TextButton::buttonOnColourId, Colours::textDim);
+    clearArmButton.setColour (juce::TextButton::buttonOnColourId, Colours::record);
+    clearSoloButton.onClick = [this] { audio.clearAllSolo(); repaintHeaders(); };
+    clearMuteButton.onClick = [this] { audio.clearAllMute(); repaintHeaders(); };
+    clearArmButton.onClick  = [this] { audio.clearAllArmed(); repaintHeaders(); };
+
+    for (auto* b : { &clearSoloButton, &clearMuteButton, &clearArmButton })
+    {
+        b->setWantsKeyboardFocus (false);
+        b->setClickingTogglesState (false);
+        addAndMakeVisible (*b);
+    }
     addAndMakeVisible (addTrackButton);
 
     for (auto* s : { &hScroll, &vScroll })
@@ -1186,6 +1229,16 @@ void TrackArea::resized()
     auto tl = getTimelineBounds();
 
     addTrackButton.setBounds (juce::Rectangle<int> (10, 4, 64, overviewHeight - 9));
+
+    {
+        auto row = juce::Rectangle<int> (0, overviewHeight, headerWidth - 8, rulerHeight - overviewHeight).withSizeKeepingCentre (headerWidth - 16, 17);
+
+        for (auto* b : { &clearArmButton, &clearSoloButton, &clearMuteButton })
+        {
+            b->setBounds (row.removeFromRight (19));
+            row.removeFromRight (3);
+        }
+    }
 
     auto tracks = audio.getTracks();
 
@@ -1924,6 +1977,10 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             {
                 selectOnly (hit.clip);
             }
+
+            // El editor de abajo sigue al clip pulsado (sin cambiar de pestaña)
+            if (! e.mods.isShiftDown() && ! e.mods.isCtrlDown() && onClipClicked)
+                onClipClicked (*hit.clip);
 
             if (e.mods.isPopupMenu())
             {
@@ -3027,6 +3084,21 @@ void TrackArea::timerCallback()
         h->syncFromModel();
 
     syncMasterHeader();
+
+    {
+        bool anySolo = false, anyMute = false, anyArm = false;
+
+        for (auto* t : audio.getTracks())
+        {
+            anySolo = anySolo || t->isSolo (false);
+            anyMute = anyMute || t->isMuted (false);
+            anyArm  = anyArm  || AudioEngine::isTrackArmed (*t);
+        }
+
+        clearSoloButton.setToggleState (anySolo, juce::dontSendNotification);
+        clearMuteButton.setToggleState (anyMute, juce::dontSendNotification);
+        clearArmButton.setToggleState (anyArm, juce::dontSendNotification);
+    }
 
     // Mientras se graba automatización, la curva cambia sola
     if (audio.isAutomationMode() && audio.getTransport().isPlaying())

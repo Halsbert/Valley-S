@@ -479,7 +479,20 @@ void AudioClipEditor::refreshControls()
     if (c == nullptr)
     {
         title.setText ({}, juce::dontSendNotification);
+
+        if (! noClip)
+        {
+            noClip = true;
+            repaint();
+        }
+
         return;
+    }
+
+    if (noClip)
+    {
+        noClip = false;
+        repaint();
     }
 
     title.setText (c->getName(), juce::dontSendNotification);
@@ -654,6 +667,20 @@ int AudioClipEditor::markerAt (juce::Point<int> p) const
 }
 
 //==============================================================================
+void AudioClipEditor::paintOverChildren (juce::Graphics& g)
+{
+    // Sin clip: no se dejan a la vista los valores de otro clip
+    if (! noClip)
+        return;
+
+    g.setColour (Colours::panel);
+    g.fillRect (getLocalBounds().withWidth (panelWidth));
+    g.setColour (Colours::textDim);
+    g.setFont (juce::Font (Fonts::ui (12.0f)));
+    g.drawFittedText (txt ("Haz clic en un clip de audio para ver aquí su warp, su modo y sus ajustes."),
+                      getLocalBounds().withWidth (panelWidth).reduced (20), juce::Justification::centred, 4);
+}
+
 void AudioClipEditor::resized()
 {
     auto r = getLocalBounds().withWidth (panelWidth).reduced (10, 6);

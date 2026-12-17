@@ -29,6 +29,7 @@ namespace valley
         std::function<void (te::MidiClip&)> onClipDoubleClicked;
         /** Doble clic en un clip de audio: abrir su editor (warp, tono...). */
         std::function<void (te::WaveAudioClip&)> onAudioClipDoubleClicked;
+        std::function<void (te::Clip&)> onClipClicked;
 
         // Arrastrar archivos de audio desde el explorador
         bool isInterestedInFileDrag (const juce::StringArray&) override;
@@ -160,6 +161,7 @@ namespace valley
         struct TrackHeader;
         juce::OwnedArray<TrackHeader> headers;
         juce::TextButton addTrackButton { valley::txt ("+ Pista") };
+        juce::TextButton clearSoloButton { "S" }, clearMuteButton { "M" }, clearArmButton { "R" };   // quitar todos
         juce::ScrollBar hScroll { false }, vScroll { true };
 
         // Selección y carpetas de tomas desplegadas

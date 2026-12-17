@@ -3,6 +3,7 @@
 namespace valley
 {
 bool getNativeChildExtent (void* parentHandle, int& width, int& height);
+bool setNativeOwner (void* child, void* owner);
 
 #if JUCE_LINUX
  constexpr bool addPluginWindowToDesktop = false;
@@ -76,6 +77,30 @@ void PluginWindow::setEditor (std::unique_ptr<te::Plugin::EditorComponent> newEd
 
 void PluginWindow::timerCallback()
 {
+    // Siempre por delante de la ventana de Valley S. (como en Ableton): se hace «hija» suya
+    // (se repite si cambia alguna de las dos ventanas nativas, p. ej. al entrar en pantalla completa)
+    if (auto* peer = getPeer())
+    {
+        void* mainHandle = nullptr;
+
+        for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+        {
+            auto* c = juce::Desktop::getInstance().getComponent (i);
+
+            if (dynamic_cast<PluginWindow*> (c) == nullptr && dynamic_cast<juce::DocumentWindow*> (c) != nullptr
+                 && c->isVisible() && c->getName().startsWith ("Valley S"))
+                if (auto* mainPeer = c->getPeer())
+                    mainHandle = mainPeer->getNativeHandle();
+        }
+
+        if (mainHandle != nullptr && (peer->getNativeHandle() != ownedPeerHandle || mainHandle != ownerHandle))
+            if (setNativeOwner (peer->getNativeHandle(), mainHandle))
+            {
+                ownedPeerHandle = peer->getNativeHandle();
+                ownerHandle = mainHandle;
+            }
+    }
+
     // Al abrir, muchos plugins cambian de tamaño durante el primer segundo: se vigila más a menudo
     if (++fitChecks == 24)
         startTimer (1000);

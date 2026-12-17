@@ -38,6 +38,10 @@ namespace valley
     private:
         AudioEngine& audio;
         te::EditItemID clipID;
+        bool noClip = true;
+    public:
+        void paintOverChildren (juce::Graphics&) override;
+    private:
         std::unique_ptr<te::SmartThumbnail> thumbnail;
 
         static constexpr int panelWidth = 310;

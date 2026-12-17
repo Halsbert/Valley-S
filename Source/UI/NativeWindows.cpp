@@ -40,6 +40,17 @@ namespace
 
 namespace valley
 {
+    /** La ventana 'child' pasa a ser «propiedad» de 'owner': siempre por delante de ella (salvo minimizada)
+        y se minimiza con ella, pero no por encima de otros programas. */
+    bool setNativeOwner (void* child, void* owner)
+    {
+        if (child == nullptr || owner == nullptr || child == owner)
+            return false;
+
+        SetWindowLongPtr (static_cast<HWND> (child), GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR> (owner));
+        return true;
+    }
+
     /** Tamaño (en píxeles físicos) que ocupan de verdad las ventanas hijas, p. ej. la interfaz de un plugin. */
     bool getNativeChildExtent (void* parentHandle, int& width, int& height)
     {
@@ -67,6 +78,7 @@ namespace valley
 namespace valley
 {
     bool getNativeChildExtent (void*, int&, int&)   { return false; }
+    bool setNativeOwner (void*, void*)              { return false; }
 }
 
 #endif

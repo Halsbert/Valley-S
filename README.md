@@ -236,6 +236,14 @@ Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia 
 - **Orden de los efectos**: arrastra un efecto en el inspector a su nuevo sitio.
 - La pista Máster solo enseña sus carriles (tempo, volumen…) con la automatización activada.
 
+## Grabar varias pistas
+
+- **R** arma la pista para grabar; puedes armar varias. Sin ninguna armada, graba la pista seleccionada.
+- **I** en una pista de instrumento: suena con el teclado aunque no esté seleccionada. Así puedes tocar un instrumento y grabar su sonido en una pista de audio cuya entrada sea la salida de ese instrumento (arma la pista de audio).
+- Arriba de las pistas, **M S R** quitan de golpe todos los mutes, los solos o los armados (se encienden si hay alguno).
+- Las ventanas de los plugins quedan siempre delante de Valley S. (salvo minimizadas), pero no delante de otros programas.
+- El editor de clip de audio sigue al clip en el que haces clic.
+
 ## Estructura
 
 ```

@@ -29,6 +29,7 @@ namespace valley
         void timerCallback() override;
         void fitToNativeEditor();
         int fitChecks = 0, fitAttempts = 0;
+        void* ownedPeerHandle = nullptr, * ownerHandle = nullptr;
 
         te::Plugin& plugin;
         std::unique_ptr<te::Plugin::EditorComponent> editor;
