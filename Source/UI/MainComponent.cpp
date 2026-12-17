@@ -287,6 +287,21 @@ void MainComponent::toggleFullScreen()
     {
         if (safe != nullptr)
         {
+            // En pantalla completa se dibuja con el procesador: con la tarjeta (Direct2D), Windows y
+            // el driver de NVIDIA tratan la ventana como un juego y a veces la dejan en blanco
+            if (auto* peer = safe->getPeer())
+            {
+                auto engines = peer->getAvailableRenderingEngines();
+                int wanted = -1;
+
+                for (int i = 0; i < engines.size(); ++i)
+                    if (engines[i].containsIgnoreCase ("Software") == safe->fullScreen)
+                        wanted = i;
+
+                if (wanted >= 0 && wanted != peer->getCurrentRenderingEngine())
+                    peer->setCurrentRenderingEngine (wanted);
+            }
+
             safe->resized();
             safe->repaint();
             safe->grabKeyboardFocus();
