@@ -71,7 +71,8 @@ namespace valley
         static constexpr int autoMainHeight = 100;   // alto de la pista en modo automatización
         static constexpr int autoLaneHeight = 56;    // carriles extra de automatización
 
-        int getMainHeight() const    { return audio.isAutomationMode() ? autoMainHeight : trackHeight; }
+        int getMainHeight() const    { return audio.isAutomationMode() ? juce::jmax (autoMainHeight, rowHeight) : rowHeight; }
+        int rowHeight = trackHeight;   // alto de las pistas (zoom vertical)
 
         //==============================================================================
         // Automatización en las pistas (como el Arrangement de Ableton)
@@ -230,6 +231,17 @@ namespace valley
         std::unique_ptr<juce::TextEditor> renameEditor;
         te::AudioTrack* findTrack (te::EditItemID) const;
         void zoomAround (float x, double factor);
+    public:
+        // Zoom como en Logic: Z ajusta a la selección o a toda la canción (y otra Z vuelve atrás);
+        // Ctrl+flechas: horizontal y vertical
+        void zoomToFit();
+        void zoomVertical (double factor);
+        void zoomHorizontal (double factor);
+    private:
+        struct ZoomState { double pixelsPerBeat, scrollBeats; int rowHeight, scrollY; };
+        std::optional<ZoomState> zoomBeforeFit;
+        void nudgeSelected (int direction);
+        void renameClip (te::Clip&);
         void updateScrollBars();
 
         // Dibujo

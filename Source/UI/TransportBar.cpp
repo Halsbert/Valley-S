@@ -324,7 +324,19 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
                                        [this] (int r) { handleRecordMenu (r); });
     };
     cycleButton.onClick     = [this] { audio.setCycleOn (! audio.isCycleOn()); };
-    metronomeButton.onClick = [this] { audio.setMetronomeOn (! audio.isMetronomeOn()); };
+    metronomeButton.onClick = [this]
+    {
+        // Clic derecho: volumen y opciones del metrónomo
+        if (juce::ModifierKeys::getCurrentModifiers().isPopupMenu())
+        {
+            getMetronomeMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (metronomeButton),
+                                              [this] (int r) { handleRecordMenu (r); });
+            return;
+        }
+
+        audio.setMetronomeOn (! audio.isMetronomeOn());
+    };
+    metronomeButton.setTooltip (txt ("Metrónomo (K). Clic derecho: volumen y opciones"));
     automationButton.onClick = [this] { audio.setAutomationMode (! audio.isAutomationMode()); };
     countInButton.onClick   = [this]
     {
@@ -405,6 +417,28 @@ juce::PopupMenu TransportBar::getRecordMenu()
         m.addItem (100 + i, inputs[i], true, inputs[i] == chosen);
 
     m.addItem (11, txt ("Escuchar la entrada al grabar"), ! inputs.isEmpty(), s.monitorInput);
+
+    m.addSeparator();
+    m.addSubMenu (txt ("Metrónomo"), getMetronomeMenu());
+    return m;
+}
+
+juce::PopupMenu TransportBar::getMetronomeMenu()
+{
+    auto& edit = audio.getEdit();
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Volumen del metrónomo"));
+    const float gain = edit.getClickTrackVolume();
+
+    for (int i = 0; i < 5; ++i)
+    {
+        const float v = 0.2f + 0.2f * (float) i;
+        m.addItem (300 + i, juce::String (juce::roundToInt (v * 100.0f)) + " %", true, std::abs (gain - v) < 0.1f);
+    }
+
+    m.addSeparator();
+    m.addItem (310, txt ("Acentuar el primer tiempo del compás"), true, edit.clickTrackEmphasiseBars.get());
+    m.addItem (311, txt ("Solo al grabar"), true, edit.clickTrackRecordingOnly.get());
     return m;
 }
 
@@ -413,6 +447,12 @@ void TransportBar::handleRecordMenu (int r)
     static const char* quantiseIds[] = { "(none)", "1 beat", "1/2 beat", "1/3 beat", "1/4 beat", "1/8 beat" };
     auto settings = audio.getRecordSettings();
     auto inputs = audio.getAudioInputNames();
+
+    auto& edit = audio.getEdit();
+
+    if (r >= 300 && r <= 304)  { edit.clickTrackGain = 0.2f + 0.2f * (float) (r - 300); return; }
+    if (r == 310)              { edit.clickTrackEmphasiseBars = ! edit.clickTrackEmphasiseBars.get(); return; }
+    if (r == 311)              { edit.clickTrackRecordingOnly = ! edit.clickTrackRecordingOnly.get(); return; }
 
     if (r == 1)        settings.mode = RecordMode::takes;
     else if (r == 2)   settings.mode = RecordMode::merge;

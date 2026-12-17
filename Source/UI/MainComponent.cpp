@@ -251,6 +251,74 @@ void MainComponent::resized()
     trackArea.setBounds (r);
 }
 
+void MainComponent::showShortcuts()
+{
+    static const char* text =
+        "TRANSPORTE\n"
+        "  Espacio            Reproducir / parar\n"
+        "  Intro              Al principio\n"
+        "  R                  Grabar\n"
+        "  C                  Ciclo\n"
+        "  K                  Metrónomo\n"
+        "\n"
+        "VISTA\n"
+        "  Z                  Zoom a la selección o a toda la canción (otra Z: vuelve)\n"
+        "  Ctrl + ← / →       Zoom horizontal\n"
+        "  Ctrl + ↑ / ↓       Alto de las pistas\n"
+        "  Ctrl + rueda       Zoom horizontal\n"
+        "  Alt + rueda        Alto de las pistas\n"
+        "  Mayús + rueda      Desplazar a los lados\n"
+        "  Mayús + A          Modo automatización\n"
+        "  F11                Pantalla completa (Esc para salir)\n"
+        "\n"
+        "CLIPS\n"
+        "  Ctrl + C / V       Copiar / pegar\n"
+        "  Ctrl + D           Duplicar\n"
+        "  Ctrl + J           Unir los clips seleccionados\n"
+        "  0                  Activar / desactivar clips\n"
+        "  Alt + ← / →        Mover los clips un paso de la rejilla\n"
+        "  Supr               Borrar\n"
+        "  Ctrl + A           Seleccionar todo\n"
+        "  Ctrl / Mayús + clic  Añadir a la selección (o arrastrar un recuadro)\n"
+        "  Doble clic en el nombre del clip   Renombrar\n"
+        "  Borde derecho: arriba bucle, abajo duración\n"
+        "\n"
+        "PISTAS\n"
+        "  Ctrl + Mayús + D   Duplicar la pista\n"
+        "\n"
+        "TECLADO (para tocar)\n"
+        "  A W S E D F T G Y H U J K   Notas\n"
+        "  Mayús + Z / X      Bajar / subir una octava\n"
+        "\n"
+        "PIANO ROLL\n"
+        "  ↑ / ↓              Subir / bajar notas (Mayús: una octava)\n"
+        "  ← / →              Mover notas un paso de la rejilla\n"
+        "  Q                  Cuantizar\n"
+        "\n"
+        "ARCHIVO Y EDICIÓN\n"
+        "  Ctrl + N / O / S   Nuevo / abrir / guardar\n"
+        "  Ctrl + E           Exportar\n"
+        "  Ctrl + I           Importar audio\n"
+        "  Ctrl + Z           Deshacer (Ctrl + Mayús + Z: rehacer)\n";
+
+    auto* editor = new juce::TextEditor();
+    editor->setMultiLine (true);
+    editor->setReadOnly (true);
+    editor->setCaretVisible (false);
+    editor->setFont (juce::Font (Fonts::mono (12.5f)));
+    editor->setText (txt (text), false);
+    editor->setSize (620, 640);
+
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (editor);
+    o.dialogTitle = txt ("Atajos de teclado");
+    o.dialogBackgroundColour = Colours::panel;
+    o.escapeKeyTriggersCloseButton = true;
+    o.useNativeTitleBar = true;
+    o.resizable = true;
+    o.launchAsync();
+}
+
 void MainComponent::saveLayout()
 {
     auto& st = audio.getSettings();
@@ -427,6 +495,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
 
         case 8:
+            m.addItem (2, txt ("Atajos de teclado"));
+            m.addSeparator();
             m.addItem (1, txt ("Acerca de Valley S."));
             break;
 
@@ -533,6 +603,12 @@ void MainComponent::menuItemSelected (int id, int menu)
             break;
 
         case 8:
+            if (id == 2)
+            {
+                showShortcuts();
+                break;
+            }
+
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::NoIcon)
                                               .withTitle ("Valley S.")
@@ -590,8 +666,10 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (! cmd)
     {
         // Atajos de Logic
-        if (code == 'Z' || code == 'z')   { devicePanel.shiftOctave (-1); return true; }
-        if (code == 'X' || code == 'x')   { devicePanel.shiftOctave (+1); return true; }
+        // Z: zoom como en Logic. Las octavas del teclado pasan a Mayús+Z / Mayús+X (X sola también sube)
+        if (code == 'Z' && key.getModifiers().isShiftDown())   { devicePanel.shiftOctave (-1); return true; }
+        if (code == 'X')                                        { devicePanel.shiftOctave (+1); return true; }
+        if (code == 'Z')                                        { trackArea.zoomToFit(); return true; }
         if (code == 'R' || code == 'r')   { audio.toggleRecord(); return true; }
         if (code == 'C' || code == 'c')   { audio.setCycleOn (! audio.isCycleOn()); trackArea.repaint(); return true; }
         if (code == 'K' || code == 'k')   { audio.setMetronomeOn (! audio.isMetronomeOn()); return true; }

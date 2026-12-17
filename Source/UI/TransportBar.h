@@ -25,6 +25,7 @@ namespace valley
 
         /** Menú de opciones de grabación (también va en el menú «Grabar»). */
         juce::PopupMenu getRecordMenu();
+        juce::PopupMenu getMetronomeMenu();
         void handleRecordMenu (int result);
 
         /** Paneles: qué se ve (MainComponent los muestra u oculta). */

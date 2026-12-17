@@ -90,6 +90,7 @@ namespace valley
         Divider divider, inspectorDivider { true }, browserDivider { true };
         int bottomHeight = 300, inspectorWidth = 236, browserWidth = 252;
         void saveLayout();
+        void showShortcuts();
 
     public:
         /** Pantalla completa (F11). */

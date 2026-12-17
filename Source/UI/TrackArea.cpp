@@ -1287,8 +1287,146 @@ void TrackArea::scrollBarMoved (juce::ScrollBar* s, double start)
     repaint();
 }
 
+void TrackArea::nudgeSelected (int direction)
+{
+    // Un paso de la rejilla (con la rejilla apagada, una semicorchea)
+    const double step = getSnapSize() > 0.0 ? getSnapSize() : 0.25;
+    auto& tempo = audio.getEdit().tempoSequence;
+    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mover clips"));
+
+    for (auto* c : getSelectedClips())
+    {
+        const double b = juce::jmax (0.0, c->getStartBeat().inBeats() + direction * step);
+        c->setStart (tempo.toTime (te::BeatPosition::fromBeats (b)), false, true);
+    }
+
+    repaint();
+}
+
+void TrackArea::renameClip (te::Clip& clip)
+{
+    auto* w = new juce::AlertWindow (txt ("Renombrar clip"), {}, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", clip.getName());
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    juce::Component::SafePointer<TrackArea> safe (this);
+    const auto id = clip.itemID;
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, id] (int r)
+    {
+        if (r != 1 || safe == nullptr)
+            return;
+
+        if (auto* c = safe->findClip (id))
+        {
+            const auto name = w->getTextEditorContents ("name").trim();
+
+            if (name.isNotEmpty())
+            {
+                safe->audio.getEdit().getUndoManager().beginNewTransaction (txt ("Renombrar clip"));
+                c->setName (name);
+                safe->repaint();
+            }
+        }
+    }), true);
+}
+
+void TrackArea::zoomHorizontal (double factor)
+{
+    auto tl = getTimelineBounds();
+    zoomAround ((float) tl.getCentreX(), factor);
+}
+
+void TrackArea::zoomVertical (double factor)
+{
+    zoomBeforeFit.reset();
+    rowHeight = juce::jlimit (46, 220, juce::roundToInt (rowHeight * factor));
+    rebuild();
+}
+
+void TrackArea::zoomToFit()
+{
+    // Otra Z: vuelve al zoom de antes
+    if (zoomBeforeFit.has_value())
+    {
+        pixelsPerBeat = zoomBeforeFit->pixelsPerBeat;
+        scrollBeats = zoomBeforeFit->scrollBeats;
+        rowHeight = zoomBeforeFit->rowHeight;
+        scrollY = zoomBeforeFit->scrollY;
+        zoomBeforeFit.reset();
+        rebuild();
+        return;
+    }
+
+    const ZoomState before { pixelsPerBeat, scrollBeats, rowHeight, scrollY };
+
+    // Qué se ajusta: los clips seleccionados o, si no hay, toda la canción
+    auto clips = getSelectedClips();
+    auto tracks = audio.getTracks();
+    juce::Array<te::AudioTrack*> rows;
+
+    if (clips.isEmpty())
+    {
+        for (auto* t : tracks)
+        {
+            if (! audio.isHiddenInArrange (*t))
+                rows.add (t);
+
+            for (auto* c : t->getClips())
+                clips.add (c);
+        }
+    }
+    else
+    {
+        for (auto* c : clips)
+            if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                rows.addIfNotAlreadyThere (t);
+    }
+
+    double start = 0.0, end = 16.0 * getBeatsPerBar();
+
+    if (! clips.isEmpty())
+    {
+        start = 1.0e12;
+        end = -1.0e12;
+
+        for (auto* c : clips)
+        {
+            start = juce::jmin (start, c->getStartBeat().inBeats());
+            end = juce::jmax (end, c->getEndBeat().inBeats());
+        }
+    }
+
+    auto tl = getTimelineBounds();
+    const double len = juce::jmax (1.0, end - start);
+    pixelsPerBeat = juce::jlimit (3.0, 400.0, tl.getWidth() / (len * 1.06));
+    scrollBeats = juce::jmax (0.0, start - len * 0.02);
+
+    // En vertical: que quepan esas pistas
+    if (! rows.isEmpty())
+    {
+        int extra = 0;   // carriles abiertos (automatización, tomas) que no cambian de alto
+
+        for (auto* t : rows)
+            extra += getRowHeight (*t) - getMainHeight();
+
+        rowHeight = juce::jlimit (46, 220, (tl.getHeight() - getMasterHeight() - extra) / rows.size());
+    }
+
+    zoomBeforeFit = before;
+    rebuild();
+
+    if (! rows.isEmpty())
+        scrollY = juce::jmax (0, getRowTop (tracks.indexOf (rows.getFirst())) - rulerHeight);
+
+    resized();
+    repaint();
+}
+
 void TrackArea::zoomAround (float x, double factor)
 {
+    zoomBeforeFit.reset();
     auto beatAtMouse = xToBeat (x);
     pixelsPerBeat = juce::jlimit (3.0, 400.0, pixelsPerBeat * factor);
     scrollBeats = juce::jmax (0.0, beatAtMouse - (x - headerWidth) / pixelsPerBeat);
@@ -1633,6 +1771,9 @@ void TrackArea::paintClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<int> 
     auto colour = c.getTrack() != nullptr ? AudioEngine::getTrackColour (*c.getTrack(), juce::jmax (0, trackIndex)) : colourForTrack (0);
     bool selected = isSelected (c);
     auto bf = b.toFloat();
+
+    if (const int ci = (int) c.state.getProperty ("valleyColour", -1); ci >= 0)   // color propio del clip
+        colour = Colours::forTrack (ci);
 
     if (c.isMuted())   // desactivado (tecla 0): gris
         colour = juce::Colour (0xff6a7078);
@@ -2476,6 +2617,14 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
         if (hit.type == Hit::compBar)
             return;
+
+        // Doble clic en el nombre del clip (su franja de arriba): renombrar
+        if ((hit.type == Hit::clipBody || hit.type == Hit::clipLoop) && hit.clip != nullptr
+             && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 15)
+        {
+            renameClip (*hit.clip);
+            return;
+        }
     }
 
     if (audio.isAutomationMode() || isInMasterArea (e.getPosition()))
@@ -2534,6 +2683,13 @@ void TrackArea::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {
         zoomAround ((float) juce::jlimit (tl.getX(), tl.getRight(), e.x), w.deltaY > 0 ? 1.15 : 1.0 / 1.15);
+        return;
+    }
+
+    // Alt + rueda: alto de las pistas
+    if (e.mods.isAltDown())
+    {
+        zoomVertical (w.deltaY > 0 ? 1.12 : 1.0 / 1.12);
         return;
     }
 
@@ -2925,6 +3081,20 @@ void TrackArea::showClipMenu (te::Clip& clip)
                                                 : txt ("Bounce in situ del clip…"));
     m.addItem (7, txt ("Unir los clips seleccionados\tCtrl+J"), getSelectedClips().size() > 1);
     m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
+    m.addItem (10, txt ("Renombrar…"));
+
+    {
+        juce::PopupMenu colours;
+        static const char* names[] = { "Pizarra", "Musgo", "Arcilla", "Ámbar", "Cielo", "Roca" };
+        const int current = (int) clip.state.getProperty ("valleyColour", -1);
+
+        for (int ci = 0; ci < 6; ++ci)
+            colours.addColouredItem (40 + ci, txt (names[ci]), Colours::forTrack (ci), true, current == ci);
+
+        colours.addSeparator();
+        colours.addItem (46, txt ("El de la pista"), true, current < 0);
+        m.addSubMenu (txt ("Color"), colours);
+    }
 
     if (clip.isLooping())
         m.addItem (9, txt ("Quitar el bucle"));
@@ -2964,6 +3134,18 @@ void TrackArea::showClipMenu (te::Clip& clip)
                     showBounceDialog (*t);
                 break;
             case 7: joinSelectedClips(); break;
+            case 10: renameClip (*c); break;
+            case 40: case 41: case 42: case 43: case 44: case 45: case 46:
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Color del clip"));
+
+                for (auto* sc : getSelectedClips())
+                {
+                    if (r == 46)  sc->state.removeProperty ("valleyColour", &audio.getEdit().getUndoManager());
+                    else          sc->state.setProperty ("valleyColour", r - 40, &audio.getEdit().getUndoManager());
+                }
+
+                repaint();
+                break;
             case 8: toggleSelectedClipsActive(); break;
             case 9:
                 audio.getEdit().getUndoManager().beginNewTransaction (txt ("Quitar el bucle"));
@@ -3017,6 +3199,19 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     if (! cmd && key.getKeyCode() == '0' && ! selectedClips.isEmpty())
     {
         toggleSelectedClipsActive();
+        return true;
+    }
+
+    // Zoom (como en Logic) y nudge (Alt + flechas)
+    if (cmd && key.isKeyCode (juce::KeyPress::rightKey))  { zoomHorizontal (1.25); return true; }
+    if (cmd && key.isKeyCode (juce::KeyPress::leftKey))   { zoomHorizontal (1.0 / 1.25); return true; }
+    if (cmd && key.isKeyCode (juce::KeyPress::downKey))   { zoomVertical (1.2); return true; }
+    if (cmd && key.isKeyCode (juce::KeyPress::upKey))     { zoomVertical (1.0 / 1.2); return true; }
+
+    if (key.getModifiers().isAltDown() && ! selectedClips.isEmpty()
+         && (key.isKeyCode (juce::KeyPress::leftKey) || key.isKeyCode (juce::KeyPress::rightKey)))
+    {
+        nudgeSelected (key.isKeyCode (juce::KeyPress::rightKey) ? 1 : -1);
         return true;
     }
 
