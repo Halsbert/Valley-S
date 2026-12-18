@@ -251,6 +251,87 @@ void MainComponent::resized()
     trackArea.setBounds (r);
 }
 
+void MainComponent::runBenchmark()
+{
+    if (benchmark != nullptr)
+        return;
+
+    if (audio.hasUnsavedChanges())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Prueba de rendimiento"),
+            txt ("Guarda antes el proyecto: la prueba monta sus propios proyectos y luego vuelve a abrir el tuyo."));
+        return;
+    }
+
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Prueba de rendimiento"),
+        txt ("Se reproducirán proyectos de 10, 20, 40 y 60 pistas con efectos (unos 2 minutos) y se medirá la carga, "
+             "los cortes y los núcleos usados. Puede sonar: baja el volumen. ¿Empezar?"),
+        txt ("Empezar"), txt ("Cancelar"), nullptr,
+        juce::ModalCallbackFunction::create ([safe] (int r)
+    {
+        if (r != 1 || safe == nullptr)
+            return;
+
+        auto& self = *safe;
+        self.benchmarkReturnFile = self.audio.isUntitled() ? juce::File() : self.audio.getEdit().editFileRetriever();
+        self.benchmark = std::make_unique<Benchmark> (self.audio);
+
+        auto* progress = new juce::AlertWindow (txt ("Prueba de rendimiento"), txt ("Preparando…"), juce::MessageBoxIconType::NoIcon);
+        progress->enterModalState (true, nullptr, true);
+        juce::Component::SafePointer<juce::AlertWindow> win (progress);
+
+        self.benchmark->onProgress = [win] (const juce::String& line)
+        {
+            if (win != nullptr)
+                win->setMessage (line);
+        };
+
+        self.benchmark->onFinished = [safe, win] (const juce::String& report)
+        {
+            if (win != nullptr)
+                win->exitModalState (0), delete win.getComponent();
+
+            if (safe == nullptr)
+                return;
+
+            auto file = safe->audio.getProjectsFolder().getChildFile ("Prueba de rendimiento.txt");
+            file.replaceWithText (report);
+
+            // Vuelve al proyecto de antes
+            if (safe->benchmarkReturnFile.existsAsFile())
+                safe->audio.openProject (safe->benchmarkReturnFile);
+            else
+                safe->audio.newProject();
+
+            juce::MessageManager::callAsync ([safe, report, file]
+            {
+                if (safe == nullptr)
+                    return;
+
+                safe->benchmark.reset();
+                auto* editor = new juce::TextEditor();
+                editor->setMultiLine (true);
+                editor->setReadOnly (true);
+                editor->setFont (juce::Font (Fonts::mono (12.0f)));
+                editor->setText (report + "\n" + txt ("Guardado en: ") + file.getFullPathName(), false);
+                editor->setSize (900, 420);
+
+                juce::DialogWindow::LaunchOptions o;
+                o.content.setOwned (editor);
+                o.dialogTitle = txt ("Resultado de la prueba de rendimiento");
+                o.dialogBackgroundColour = Colours::panel;
+                o.escapeKeyTriggersCloseButton = true;
+                o.useNativeTitleBar = true;
+                o.resizable = true;
+                o.launchAsync();
+            });
+        };
+
+        self.benchmark->start();
+    }));
+}
+
 void MainComponent::showShortcuts()
 {
     static const char* text =
@@ -496,6 +577,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
         case 8:
             m.addItem (2, txt ("Atajos de teclado"));
+            m.addItem (3, txt ("Prueba de rendimiento…"));
             m.addSeparator();
             m.addItem (1, txt ("Acerca de Valley S."));
             break;
@@ -606,6 +688,12 @@ void MainComponent::menuItemSelected (int id, int menu)
             if (id == 2)
             {
                 showShortcuts();
+                break;
+            }
+
+            if (id == 3)
+            {
+                runBenchmark();
                 break;
             }
 

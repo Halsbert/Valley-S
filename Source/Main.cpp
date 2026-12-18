@@ -1,4 +1,5 @@
 #include "Engine/AudioEngine.h"
+#include "Engine/Benchmark.h"
 #include "UI/MainComponent.h"
 
 namespace valley::stretch { void runBench(); }
@@ -46,6 +47,28 @@ namespace valley
             // Proceso hijo que examina un plugin: si se cuelga, solo cae este proceso
             if (te::PluginManager::startChildProcessPluginScan (commandLine))
                 return;
+
+            // Prueba de rendimiento: Valley S.exe --benchmark [informe.txt] [segundos por etapa]
+            if (commandLine.contains ("--benchmark"))
+            {
+                auto args = juce::StringArray::fromTokens (commandLine.fromFirstOccurrenceOf ("--benchmark", false, false), true);
+                args.removeEmptyStrings();
+                audio = std::make_unique<AudioEngine>();
+                benchmark = std::make_unique<Benchmark> (*audio);
+                const juce::File out = args.size() > 0 ? juce::File::getCurrentWorkingDirectory().getChildFile (args[0].unquoted()) : juce::File();
+                benchmark->onProgress = [] (const juce::String& l) { std::cout << l << std::endl; };
+                benchmark->onFinished = [this, out] (const juce::String& report)
+                {
+                    std::cout << report << std::endl;
+
+                    if (out != juce::File())
+                        out.replaceWithText (report);
+
+                    quit();
+                };
+                benchmark->start ({ 10, 20, 40, 60 }, args.size() > 1 ? args[1].getDoubleValue() : 6.0);
+                return;
+            }
 
             // Rendimiento de los modos de warp: Valley S.exe --bench-stretch
             if (commandLine.contains ("--bench-stretch"))
@@ -134,6 +157,7 @@ namespace valley
 
     private:
         std::unique_ptr<AudioEngine> audio;
+        std::unique_ptr<Benchmark> benchmark;
         std::unique_ptr<MainWindow> window;
     };
 }

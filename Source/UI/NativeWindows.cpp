@@ -40,6 +40,17 @@ namespace
 
 namespace valley
 {
+    double nativeProcessCpuSeconds()
+    {
+        FILETIME created, exited, kernel, user;
+
+        if (! GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user))
+            return 0.0;
+
+        auto toSec = [] (const FILETIME& f) { return (double) ((((unsigned long long) f.dwHighDateTime) << 32) | f.dwLowDateTime) * 1.0e-7; };
+        return toSec (kernel) + toSec (user);
+    }
+
     /** La ventana 'child' pasa a ser «propiedad» de 'owner': siempre por delante de ella (salvo minimizada)
         y se minimiza con ella, pero no por encima de otros programas. */
     bool setNativeOwner (void* child, void* owner)
@@ -75,8 +86,17 @@ namespace valley
 
 #else
 
+#include <ctime>
+
 namespace valley
 {
+    double nativeProcessCpuSeconds()
+    {
+        timespec ts {};
+        clock_gettime (CLOCK_PROCESS_CPUTIME_ID, &ts);
+        return (double) ts.tv_sec + (double) ts.tv_nsec * 1.0e-9;
+    }
+
     bool getNativeChildExtent (void*, int&, int&)   { return false; }
     bool setNativeOwner (void*, void*)              { return false; }
 }

@@ -54,6 +54,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Effects/Effects.cpp
     Source/Engine/Comping.cpp
     Source/Engine/Routing.cpp
+    Source/Engine/Benchmark.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp

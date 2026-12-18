@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "Engine/Benchmark.h"
 #include "UI/ValleyLookAndFeel.h"
 #include "UI/TransportBar.h"
 #include "UI/TrackArea.h"
@@ -91,6 +92,9 @@ namespace valley
         int bottomHeight = 300, inspectorWidth = 236, browserWidth = 252;
         void saveLayout();
         void showShortcuts();
+        void runBenchmark();
+        std::unique_ptr<Benchmark> benchmark;
+        juce::File benchmarkReturnFile;
 
     public:
         /** Pantalla completa (F11). */

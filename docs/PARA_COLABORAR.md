@@ -113,3 +113,9 @@ Preguntas abiertas para revisar:
 - ¿Mejor doble búfer propio o apoyarse en lo que ofrezca Tracktion?
 - ¿Merece la pena mezclar en 64 bits o basta con 32 bits en coma flotante?
 - ¿Qué FFT usar en Windows para Complex Pro (la de JUCE sin IPP es lenta)?
+
+## Prueba de rendimiento
+- App: **Ayuda → Prueba de rendimiento…** (pide guardar antes; vuelve a abrir tu proyecto al acabar; informe en la carpeta de proyectos, «Prueba de rendimiento.txt»).
+- Línea de órdenes: `"Valley S.exe" --benchmark informe.txt [segundos por etapa]`.
+- Mide con 10/20/40/60 pistas (EQ Eight + Compressor + Saturator, Delay 1 de cada 4): carga media y máxima del hilo de audio, cortes del dispositivo, bloques >98 %, núcleos usados y velocidad de render offline.
+- Versión de Tracktion y parches: ver `docs/TRACKTION.md`.

@@ -18,7 +18,34 @@ function(valley_replace var old new what)
     set(${var} "${result}" PARENT_SCOPE)
 endfunction()
 
+# Versión de Tracktion fijada (commit del submódulo libs/tracktion_engine). Los parches de abajo
+# están probados SOLO con esta versión. Para actualizar Tracktion: ver docs/TRACKTION.md.
+set(VALLEY_TRACKTION_COMMIT "a0d03c5d7f2c6c24c7c25f6e8ead39e7cccf2d99")
+option(VALLEY_ALLOW_OTHER_TRACKTION "Permitir compilar con otra versión de Tracktion (bajo tu responsabilidad)" OFF)
+
+function(valley_check_tracktion_version te_dir)
+    execute_process(COMMAND git rev-parse HEAD
+                    WORKING_DIRECTORY "${te_dir}"
+                    OUTPUT_VARIABLE head OUTPUT_STRIP_TRAILING_WHITESPACE
+                    RESULT_VARIABLE r ERROR_QUIET)
+
+    if (NOT r EQUAL 0)
+        message(WARNING "Valley S.: no puedo leer la versión de Tracktion (¿sin git?). Se espera ${VALLEY_TRACKTION_COMMIT}.")
+    elseif (NOT head STREQUAL VALLEY_TRACKTION_COMMIT)
+        if (VALLEY_ALLOW_OTHER_TRACKTION)
+            message(WARNING "Valley S.: Tracktion está en ${head}, no en la versión fijada ${VALLEY_TRACKTION_COMMIT}.")
+        else()
+            message(FATAL_ERROR "Valley S.: Tracktion está en ${head}, pero la versión fijada es ${VALLEY_TRACKTION_COMMIT}.\n"
+                                "Ejecuta «git submodule update --init --recursive» o, si actualizas Tracktion a propósito, "
+                                "sigue docs/TRACKTION.md (o configura con -DVALLEY_ALLOW_OTHER_TRACKTION=ON).")
+        endif()
+    else()
+        message(STATUS "Valley S.: Tracktion en la versión fijada ${head}")
+    endif()
+endfunction()
+
 function(valley_patch_tracktion te_dir)
+    valley_check_tracktion_version("${te_dir}")
     #==========================================================================
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)
