@@ -3,6 +3,7 @@ name: Compilar Valley S (Windows)
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ 'README.md', 'extras/**', '**/*.md' ]   # cambios de textos: sin compilar
   workflow_dispatch:
 
 jobs:
@@ -50,3 +51,4 @@ jobs:
           name: ValleyS-Windows
           path: build/ValleyS_artefacts/Release/*.exe
           if-no-files-found: error
+          retention-days: 3   # solo los .exe de los últimos días: el espacio gratuito es pequeño
