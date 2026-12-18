@@ -36,13 +36,16 @@ jobs:
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
         timeout-minutes: 8
-        continue-on-error: true
         run: |
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
           # Plugin VST3 de prueba: la autoprueba lo busca, lo carga y comprueba su latencia
           $env:VALLEY_TEST_VST3 = (Resolve-Path "build/ValleyTestPlugin_artefacts/Release/VST3/Valley Test Gain.vst3").Path
-          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow
+          $log = "$env:RUNNER_TEMP\selftest.log"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log
+          Get-Content $log
+          # Si la autoprueba falla (o no llega al final), la compilación falla: nada de dar por bueno un cambio roto
           if ($p.ExitCode -ne 0) { Write-Error "La autoprueba ha fallado (codigo $($p.ExitCode))"; exit 1 }
+          if (-not (Select-String -Path $log -SimpleMatch "== TODO BIEN ==" -Quiet)) { Write-Error "La autoprueba no ha terminado con TODO BIEN"; exit 1 }
           Get-ChildItem "$env:RUNNER_TEMP\selftest" | Format-Table Name, Length
 
       - name: Subir el programa
