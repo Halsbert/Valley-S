@@ -66,7 +66,7 @@ namespace valley
 
                     quit();
                 };
-                benchmark->start ({ 10, 20, 40, 60 }, args.size() > 1 ? args[1].getDoubleValue() : 6.0);
+                benchmark->start ({ 10, 20, 40, 60, 100, 150 }, args.size() > 1 ? args[1].getDoubleValue() : 6.0);
                 return;
             }
 

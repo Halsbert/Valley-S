@@ -8,7 +8,7 @@ namespace valley
         (instrumentos y audio con EQ Eight, Compressor, Saturator y Delay), los reproduce en tiempo real
         y mide la carga de audio (media y máxima), los cortes, el uso de núcleos y el tiempo de render offline.
 
-        Se usa desde Ayuda → Prueba de rendimiento o con «Valley S --benchmark [informe.txt]».
+        Si una etapa va mal (carga media > 90 %, cortes) para ahí. Se usa desde Ayuda → Prueba de rendimiento o con «Valley S --benchmark [informe.txt]».
         Sustituye el proyecto abierto: quien lo llama debe guardarlo antes. */
     class Benchmark  : private juce::Timer
     {
@@ -16,7 +16,7 @@ namespace valley
         explicit Benchmark (AudioEngine&);
         ~Benchmark() override;
 
-        void start (std::vector<int> trackCounts = { 10, 20, 40, 60 }, double secondsPerStage = 6.0);
+        void start (std::vector<int> trackCounts = { 10, 20, 40, 60, 100, 150 }, double secondsPerStage = 6.0);
 
         std::function<void (const juce::String& line)> onProgress;
         std::function<void (const juce::String& report)> onFinished;
@@ -47,7 +47,7 @@ namespace valley
         int xrunStart = -1, samples = 0;
         double loadSum = 0, loadMax = 0;
         int overloads = 0;
-        bool measuring = false;
+        bool measuring = false, stoppedEarly = false;
         juce::File toneFile;
     };
 

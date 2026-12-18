@@ -117,5 +117,10 @@ Preguntas abiertas para revisar:
 ## Prueba de rendimiento
 - App: **Ayuda → Prueba de rendimiento…** (pide guardar antes; vuelve a abrir tu proyecto al acabar; informe en la carpeta de proyectos, «Prueba de rendimiento.txt»).
 - Línea de órdenes: `"Valley S.exe" --benchmark informe.txt [segundos por etapa]`.
-- Mide con 10/20/40/60 pistas (EQ Eight + Compressor + Saturator, Delay 1 de cada 4): carga media y máxima del hilo de audio, cortes del dispositivo, bloques >98 %, núcleos usados y velocidad de render offline.
+- Mide con 10/20/40/60/100/150 pistas (para sola si una etapa va mal) (EQ Eight + Compressor + Saturator, Delay 1 de cada 4): carga media y máxima del hilo de audio, cortes del dispositivo, bloques >98 %, núcleos usados y velocidad de render offline.
 - Versión de Tracktion y parches: ver `docs/TRACKTION.md`.
+
+## Rendimiento del motor (sesión 1)
+- Efectos propios en reposo cuando entrada y salida llevan en silencio más que su cola (`Effect::canSleep`, `tailSeconds`). Tuner y crossfaders no duermen; el Delay calcula su cola por la realimentación.
+- Al reproducir, el proceso pasa a prioridad alta en Windows (`ValleyEngineBehaviour::setProcessPriority`).
+- Memoria de nodos en bloque y compartida (`enablePooledMemory`, `enableNodeMemorySharing`). `VALLEY_ENGINE_LEGACY=1` lo desactiva; `VALLEY_THREAD_STRATEGY=0..5` cambia la estrategia de hilos (para comparar con `--benchmark`).

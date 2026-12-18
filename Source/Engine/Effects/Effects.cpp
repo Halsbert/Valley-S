@@ -827,6 +827,7 @@ namespace
     class Tuner final  : public Effect
     {
     public:
+        bool canSleep() const override   { return false; }
         VALLEY_EFFECT_NAMES ("Tuner", "valleyTuner")
 
         explicit Tuner (te::PluginCreationInfo info)
@@ -941,6 +942,7 @@ namespace
     class Crossfader final  : public Effect
     {
     public:
+        bool canSleep() const override   { return false; }
         VALLEY_EFFECT_NAMES ("Crossfader", "valleyCrossfader")
 
         explicit Crossfader (te::PluginCreationInfo info)
@@ -953,6 +955,7 @@ namespace
     class XfadeGain final  : public Effect
     {
     public:
+        bool canSleep() const override   { return false; }
         VALLEY_EFFECT_NAMES ("Crossfade A/B", "valleyXfadeGain")
 
         explicit XfadeGain (te::PluginCreationInfo info)
@@ -1075,6 +1078,44 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         scR = b.getReadPointer (3, start);
     }
 
+    // Reposo en silencio (-100 dB): entrada (y sidechain) en silencio y salida ya apagada durante toda la cola
+    if (canSleep())
+    {
+        constexpr float threshold = 1.0e-5f;
+        auto peak = [n] (const float* p)
+        {
+            float m = 0.0f;
+            for (int i = 0; i < n; ++i)
+                m = std::max (m, std::abs (p[i]));
+            return m;
+        };
+
+        float in = 0.0f;
+        for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
+            in = std::max (in, peak (b.getReadPointer (c, start)));
+        if (scL != nullptr)
+            in = std::max ({ in, peak (scL), peak (scR) });
+
+        if (in < threshold && silentSeconds >= tailSeconds())
+        {
+            if (! sleeping.load (std::memory_order_relaxed))
+            {
+                sleeping.store (true, std::memory_order_relaxed);
+                setReduction (0.0f);
+            }
+
+            b.clear (0, start, n);
+            if (b.getNumChannels() >= 2)
+                b.clear (1, start, n);
+            return;
+        }
+
+        sleeping.store (false, std::memory_order_relaxed);
+
+        if (in >= threshold)
+            silentSeconds = 0.0;
+    }
+
     if (b.getNumChannels() >= 2)
     {
         process (b.getWritePointer (0, start), b.getWritePointer (1, start), n, bi);
@@ -1098,6 +1139,18 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
     }
 
     te::sanitiseValues (b, start, n, 4.0f);
+
+    if (canSleep())
+    {
+        float out = 0.0f;
+        for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
+            out = std::max (out, b.getMagnitude (c, start, n));
+
+        if (out < 1.0e-5f)
+            silentSeconds += n / rate;
+        else
+            silentSeconds = 0.0;
+    }
 }
 
 void Effect::getChannelNames (juce::StringArray* ins, juce::StringArray* outs)

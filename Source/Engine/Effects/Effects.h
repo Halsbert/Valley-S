@@ -59,6 +59,12 @@ namespace valley::fx
         virtual bool wantsSidechain() const      { return false; }
         /** Efectos que enseñan cuánto están reduciendo (compresores). */
         virtual bool hasReductionMeter() const   { return false; }
+
+        /** Reposo en silencio: si la entrada y la salida llevan en silencio más que la cola del efecto,
+            no se procesa (como Ableton). Cada efecto dice cuánto dura su cola; los que no pueden dormir devuelven false. */
+        virtual bool canSleep() const            { return true; }
+        virtual double tailSeconds() const       { return 0.5; }
+        bool isSleeping() const                  { return sleeping.load (std::memory_order_relaxed); }
         float getReductionDb() const             { return reductionDb.load(); }
 
     protected:
@@ -77,6 +83,8 @@ namespace valley::fx
 
     private:
         std::atomic<float> reductionDb { 0.0f };
+        std::atomic<bool> sleeping { false };
+        double silentSeconds = 0.0;
         std::vector<ParamSpec> specs;
         std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
         std::vector<te::AutomatableParameter::Ptr> params;

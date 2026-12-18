@@ -7,6 +7,8 @@
 
 namespace valley
 {
+    void nativeSetProcessPriority (int level);   // UI/NativeWindows.cpp
+
     /** Cómo se graba encima de lo que ya hay (como en Logic). */
     enum class RecordMode
     {
@@ -350,6 +352,8 @@ namespace valley
         struct ValleyEngineBehaviour  : public te::EngineBehaviour
         {
             bool canScanPluginsOutOfProcess() override   { return true; }
+            // Al reproducir, el proceso sube a prioridad alta (Windows)
+            void setProcessPriority (int level) override  { nativeSetProcessPriority (level); }
         };
 
         te::Engine engine { "Valley S", std::make_unique<ValleyUIBehaviour>(), std::make_unique<ValleyEngineBehaviour>() };

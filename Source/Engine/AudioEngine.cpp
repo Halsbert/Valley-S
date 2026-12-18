@@ -862,6 +862,19 @@ struct AudioEngine::UndoWatcher  : public juce::ChangeListener
 //==============================================================================
 AudioEngine::AudioEngine()
 {
+    // Rendimiento con muchas pistas: memoria de los nodos compartida y en un bloque (menos caché perdida),
+    // y en macOS el grupo de trabajo de audio. VALLEY_ENGINE_LEGACY=1 lo desactiva (para comparar).
+    {
+        const bool legacy = juce::SystemStats::getEnvironmentVariable ("VALLEY_ENGINE_LEGACY", {}) == "1";
+        te::EditPlaybackContext::enablePooledMemory (! legacy);
+        te::EditPlaybackContext::enableNodeMemorySharing (! legacy);
+        te::EditPlaybackContext::enableAudioWorkgroup (! legacy);
+
+        const auto strategy = juce::SystemStats::getEnvironmentVariable ("VALLEY_THREAD_STRATEGY", {});
+        if (strategy.isNotEmpty())
+            te::EditPlaybackContext::setThreadPoolStrategy (strategy.getIntValue());
+    }
+
     auto& dm = engine.getDeviceManager();
 
     loadSettings();

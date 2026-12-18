@@ -759,8 +759,70 @@ namespace
         bool inEffectTests = false;
         double refRms = 0.0;
 
+        /** Reposo en silencio: el Delay no corta sus repeticiones, se duerme tras la cola y despierta con sonido. */
+        void checkSleepOnSilence()
+        {
+            auto* t = audio->addAudioTrack();
+            auto* fxp = t != nullptr ? dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleyDelay")) : nullptr;
+            check (fxp != nullptr, "reposo: crear Delay");
+
+            if (fxp == nullptr)
+                return;
+
+            auto& d = *fxp;
+            auto set = [&d] (int i, float v) { d.getParam (i).setParameter (v, juce::dontSendNotification); };
+            set (0, 0.0f); set (3, 500.0f); set (4, 500.0f); set (5, 0.0f); set (7, 0.0f); set (11, 100.0f);
+
+            const double sr = 48000.0;
+            const int bs = 512;
+            d.baseClassInitialise ({ te::TimePosition(), sr, bs });
+            juce::AudioBuffer<float> b (2, bs);
+            double tPos = 0.0;
+
+            auto block = [&] (bool tone)
+            {
+                for (int i = 0; i < bs; ++i)
+                {
+                    const float v = tone ? 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * (tPos + i / sr)) : 0.0f;
+                    b.setSample (0, i, v);
+                    b.setSample (1, i, v);
+                }
+
+                te::PluginRenderContext rc (&b, 0, bs, nullptr, 0.0,
+                                            { te::TimePosition::fromSeconds (tPos), te::TimePosition::fromSeconds (tPos + bs / sr) },
+                                            true, false, false, false);
+                d.applyToBuffer (rc);
+                tPos += bs / sr;
+                return std::max (b.getMagnitude (0, 0, bs), b.getMagnitude (1, 0, bs));
+            };
+
+            for (int k = 0; k < 10; ++k)
+                block (true);
+
+            float echo = 0.0f;
+            for (int k = 0; k < 75; ++k)   // ~0,8 s de silencio: llega la repetición de 500 ms
+                echo = std::max (echo, block (false));
+
+            check (echo > 0.1f && ! d.isSleeping(), juce::String::formatted ("reposo: la repetición del Delay no se corta (%.3f)", echo));
+
+            for (int k = 0; k < 500; ++k)  // ~5,3 s más: pasa la cola y se duerme
+                block (false);
+
+            check (d.isSleeping(), "reposo: el Delay se duerme tras su cola");
+
+            float wake = 0.0f;
+            for (int k = 0; k < 60; ++k)   // vuelve el sonido: despierta y suena la repetición
+                wake = std::max (wake, block (k < 5));
+
+            check (! d.isSleeping() && wake > 0.1f, juce::String::formatted ("reposo: despierta con sonido (%.3f)", wake));
+
+            d.baseClassDeinitialise();
+            audio->deleteTrack (t);
+        }
+
         void startEffectTests()
         {
+            checkSleepOnSilence();
             inStretchTests = false;
             inEffectTests = true;
             effectIndex = 0;

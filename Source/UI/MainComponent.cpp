@@ -265,7 +265,7 @@ void MainComponent::runBenchmark()
 
     juce::Component::SafePointer<MainComponent> safe (this);
     juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Prueba de rendimiento"),
-        txt ("Se reproducirán proyectos de 10, 20, 40 y 60 pistas con efectos (unos 2 minutos) y se medirá la carga, "
+        txt ("Se reproducirán proyectos de 10 a 150 pistas con efectos (unos 3 minutos; para antes si tu equipo no llega) y se medirá la carga, "
              "los cortes y los núcleos usados. Puede sonar: baja el volumen. ¿Empezar?"),
         txt ("Empezar"), txt ("Cancelar"), nullptr,
         juce::ModalCallbackFunction::create ([safe] (int r)

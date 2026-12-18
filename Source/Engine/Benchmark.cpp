@@ -53,6 +53,7 @@ void Benchmark::start (std::vector<int> trackCounts, double secondsPerStage)
     stageSeconds = secondsPerStage;
     results.clear();
     stage = 0;
+    stoppedEarly = false;
     measuring = false;
     startTimer (50);
 }
@@ -221,6 +222,13 @@ void Benchmark::finishStage()
 
     ++stage;
     measuring = false;
+
+    // Si esta etapa ya no va bien, las siguientes (más pistas) solo darían audio roto: se para aquí
+    if (r.avgLoad > 0.9 || r.overloads > 0 || r.xruns > 20)
+    {
+        stoppedEarly = stage < counts.size();
+        stage = counts.size();
+    }
 }
 
 juce::String Benchmark::makeReport() const
@@ -248,6 +256,9 @@ juce::String Benchmark::makeReport() const
           << juce::String (r.overloads).paddedLeft (' ', 13) << " | "
           << juce::String (r.coresUsed, 2).paddedLeft (' ', 14) << " | "
           << juce::String (r.offlineRealtimeFactor, 1) << "x tiempo real\n";
+
+    if (stoppedEarly)
+        s << "(Se paró antes de llegar al final: la última etapa ya no iba bien.)\n";
 
     s << "\nCarga: parte del tiempo de cada búfer que tarda el audio (100 % = corte). "
          "Núcleos usados: tiempo de CPU del proceso entre tiempo real (1,0 = un núcleo entero).\n";

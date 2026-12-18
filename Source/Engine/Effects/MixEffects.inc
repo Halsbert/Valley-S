@@ -443,6 +443,15 @@
     class StereoDelay final  : public Effect
     {
     public:
+        // Cola: repeticiones hasta -100 dB × el retardo máximo (4,2 s); con realimentación casi total no duerme
+        double tailSeconds() const override
+        {
+            const double fb = value (5) / 100.0;
+            if (fb >= 0.99) return 1.0e9;
+            if (fb <= 0.001) return 4.3;
+            return std::min (120.0, 4.2 * (1.0 + 5.0 / -std::log10 (fb)));
+        }
+
         VALLEY_EFFECT_NAMES ("Delay", "valleyDelay")
 
         explicit StereoDelay (te::PluginCreationInfo info)

@@ -40,6 +40,12 @@ namespace
 
 namespace valley
 {
+    void nativeSetProcessPriority (int level)
+    {
+        // 0 normal · 1 y 2 alta (nunca «tiempo real» del sistema: puede congelar Windows)
+        SetPriorityClass (GetCurrentProcess(), level > 0 ? HIGH_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
+    }
+
     double nativeProcessCpuSeconds()
     {
         FILETIME created, exited, kernel, user;
@@ -90,6 +96,8 @@ namespace valley
 
 namespace valley
 {
+    void nativeSetProcessPriority (int) {}
+
     double nativeProcessCpuSeconds()
     {
         timespec ts {};
