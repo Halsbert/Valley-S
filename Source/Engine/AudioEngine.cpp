@@ -1929,6 +1929,25 @@ void AudioEngine::moveEffect (te::Plugin& p, int delta)
         onEffectsChanged();
 }
 
+void AudioEngine::setEffectSidechain (te::Plugin& p, te::EditItemID source)
+{
+    edit->getUndoManager().beginNewTransaction (txt ("Sidechain"));
+
+    if (source.isValid())
+    {
+        p.setSidechainSourceID (source);
+
+        if (p.getNumWires() == 0)
+            p.guessSidechainRouting();
+    }
+    else
+    {
+        p.setSidechainSourceID ({});
+    }
+
+    edit->restartPlayback();
+}
+
 void AudioEngine::moveEffectTo (te::Plugin& p, int newIndex)
 {
     auto* list = p.getOwnerList();

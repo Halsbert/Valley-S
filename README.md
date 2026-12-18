@@ -244,6 +244,15 @@ Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia 
 - Las ventanas de los plugins quedan siempre delante de Valley S. (salvo minimizadas), pero no delante de otros programas.
 - El editor de clip de audio sigue al clip en el que haces clic.
 
+## Efectos de mezcla
+
+- **EQ Eight**: 8 bandas (cortes de 12 y 48 dB/oct, estantes, campana, notch) con curva y analizador. Arrastra los puntos (frecuencia y ganancia), rueda para la Q, doble clic para encender o apagar una banda; abajo, los mandos de la banda elegida.
+- **Compressor**: umbral, ratio, ataque, liberación, codo, ganancia, detector pico/RMS, filtro del sidechain y mezcla. **Sidechain** desde otra pista (arriba en la caja) y medidor de reducción.
+- **Glue Compressor**: compresor de bus con ratios 2/4/10, ataques y liberaciones por pasos (con «Auto»), rango, soft clip y sidechain.
+- **Delay**: estéreo, sincronizado al tempo o en ms, ping-pong, filtro en la realimentación y modulación.
+- **Saturator**: seis curvas (analógica, seno, media, dura, pliegue, digital) con sobremuestreo, color, soft clip y mezcla.
+- **Transient**: realza o suaviza el ataque y la cola.
+
 ## Estructura
 
 ```

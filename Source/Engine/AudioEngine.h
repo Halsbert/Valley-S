@@ -315,6 +315,8 @@ namespace valley
         void moveEffect (te::Plugin&, int delta);
         /** Coloca el efecto en esa posición entre los efectos de su cadena (arrastrando). */
         void moveEffectTo (te::Plugin&, int newIndex);
+        /** Sidechain de un efecto (compresores): la pista que controla su detector (vacío: ninguna). */
+        void setEffectSidechain (te::Plugin&, te::EditItemID sourceTrack);
         te::PluginList& getMasterPlugins();
         te::VolumeAndPanPlugin* getMasterVolume();
         /** Medidor de la salida general (null si aún no hay reproducción preparada). */

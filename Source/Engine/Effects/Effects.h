@@ -53,6 +53,13 @@ namespace valley::fx
         void reset() override;
         void applyToBuffer (const te::PluginRenderContext&) override;
         void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+        void getChannelNames (juce::StringArray* ins, juce::StringArray* outs) override;
+
+        /** Efectos con entrada de sidechain (compresores): otra pista controla el detector. */
+        virtual bool wantsSidechain() const      { return false; }
+        /** Efectos que enseñan cuánto están reduciendo (compresores). */
+        virtual bool hasReductionMeter() const   { return false; }
+        float getReductionDb() const             { return reductionDb.load(); }
 
     protected:
         float value (int i) const       { return params[(size_t) i]->getCurrentValue(); }
@@ -64,8 +71,12 @@ namespace valley::fx
         virtual void process (float* left, float* right, int numSamples, const BlockInfo&) = 0;
 
         double rate = 44100.0;
+        const float* scL = nullptr;   // sidechain del bloque (nulo si no hay)
+        const float* scR = nullptr;
+        void setReduction (float db)  { reductionDb.store (db); }
 
     private:
+        std::atomic<float> reductionDb { 0.0f };
         std::vector<ParamSpec> specs;
         std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
         std::vector<te::AutomatableParameter::Ptr> params;
@@ -105,5 +116,11 @@ namespace valley::fx
     const char* crossfaderType();
     const char* xfadeGainType();
     bool isInternal (te::Plugin&);
+
+    /** EQ Eight: respuesta (dB) para la gráfica y últimas muestras para el analizador. */
+    bool isEqEight (te::Plugin&);
+    double eqResponseDb (te::Plugin&, double hz, int onlyBand = -1);
+    int eqReadSpectrum (te::Plugin&, float* dest, int numSamples);
+    double eqSampleRate (te::Plugin&);
     juce::String noteName (int midiNote);
 }

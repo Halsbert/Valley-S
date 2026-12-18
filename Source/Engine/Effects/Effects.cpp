@@ -1,4 +1,6 @@
 #include "Effects.h"
+#include <complex>
+#include <array>
 
 namespace valley::fx
 {
@@ -977,6 +979,8 @@ namespace
         juce::SmoothedValue<float> gain { 1.0f };
     };
 
+#include "MixEffects.inc"
+
     template <typename T>
     void registerOne (te::Engine& e)   { e.getPluginManager().createBuiltInType<T>(); }
 }
@@ -1062,6 +1066,15 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
     bi.beat = edit.tempoSequence.toBeats (t).inBeats();
     bi.bpm = edit.tempoSequence.getBpmAt (t);
 
+    // Sidechain: los canales 3 y 4 traen la pista que controla el detector
+    scL = scR = nullptr;
+
+    if (wantsSidechain() && getSidechainSourceID().isValid() && b.getNumChannels() >= 4)
+    {
+        scL = b.getReadPointer (2, start);
+        scR = b.getReadPointer (3, start);
+    }
+
     if (b.getNumChannels() >= 2)
     {
         process (b.getWritePointer (0, start), b.getWritePointer (1, start), n, bi);
@@ -1087,6 +1100,20 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
     te::sanitiseValues (b, start, n, 4.0f);
 }
 
+void Effect::getChannelNames (juce::StringArray* ins, juce::StringArray* outs)
+{
+    te::Plugin::getChannelNames (ins, outs);
+
+    if (ins != nullptr && wantsSidechain())
+    {
+        while (ins->size() < 2)
+            ins->add (ins->isEmpty() ? "L" : "R");
+
+        ins->add ("Sidechain L");
+        ins->add ("Sidechain R");
+    }
+}
+
 void Effect::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     for (size_t i = 0; i < specs.size(); ++i)
@@ -1110,6 +1137,12 @@ const std::vector<EffectType>& getEffectTypes()
         { Redux::xmlTypeName,          "Redux",           txt ("Reductor de bits y de muestreo") },
         { Gate::xmlTypeName,           "Gate",            txt ("Puerta de ruido") },
         { Limiter::xmlTypeName,        "Limiter",         txt ("Limitador (para el máster)") },
+        { EqEight::xmlTypeName,        "EQ Eight",        txt ("Ecualizador de 8 bandas con analizador") },
+        { Compressor::xmlTypeName,     "Compressor",      txt ("Compresor con sidechain") },
+        { GlueCompressor::xmlTypeName, "Glue Compressor", txt ("Compresor de bus para «pegar» la mezcla") },
+        { StereoDelay::xmlTypeName,    "Delay",           txt ("Delay estéreo sincronizado al tempo, con ping-pong") },
+        { Saturator::xmlTypeName,      "Saturator",       txt ("Saturación y distorsión con varias curvas") },
+        { Transient::xmlTypeName,      "Transient",       txt ("Realza o suaviza el ataque y la cola") },
         { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador") },
     };
 
@@ -1128,12 +1161,33 @@ void registerEffects (te::Engine& e)
     registerOne<AutoPan> (e);
     registerOne<Gate> (e);
     registerOne<Tuner> (e);
+    registerOne<EqEight> (e);
+    registerOne<Compressor> (e);
+    registerOne<GlueCompressor> (e);
+    registerOne<StereoDelay> (e);
+    registerOne<Saturator> (e);
+    registerOne<Transient> (e);
     registerOne<Crossfader> (e);
     registerOne<XfadeGain> (e);
 }
 
 const char* crossfaderType()    { return Crossfader::xmlTypeName; }
 const char* xfadeGainType()     { return XfadeGain::xmlTypeName; }
+
+bool isEqEight (te::Plugin& p)                    { return dynamic_cast<EqEight*> (&p) != nullptr; }
+double eqSampleRate (te::Plugin& p)               { auto* e = dynamic_cast<EqEight*> (&p); return e != nullptr ? e->sampleRateForDisplay() : 48000.0; }
+
+double eqResponseDb (te::Plugin& p, double hz, int onlyBand)
+{
+    auto* e = dynamic_cast<EqEight*> (&p);
+    return e != nullptr ? e->responseDb (hz, onlyBand) : 0.0;
+}
+
+int eqReadSpectrum (te::Plugin& p, float* dest, int n)
+{
+    auto* e = dynamic_cast<EqEight*> (&p);
+    return e != nullptr ? e->tap.read (dest, n) : 0;
+}
 
 bool isInternal (te::Plugin& p)
 {

@@ -165,6 +165,266 @@ namespace
 
     //==============================================================================
     /** Pantalla del afinador: nota, desviación en cents y aguja. */
+    //==============================================================================
+    /** EQ Eight: curva de respuesta, analizador y bandas que se arrastran (como en Ableton). */
+    struct EqDisplay  : public juce::Component
+    {
+        EqDisplay (AudioEngine& a, fx::Effect& e)  : audio (a), eq (e), fft (12)
+        {
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+            spectrum.assign (fftSize / 2, -120.0f);
+        }
+
+        std::function<void (int)> onBandSelected;
+        int selectedBand = 2;
+
+        static constexpr int fftSize = 4096;
+
+        float freqToX (double hz) const
+        {
+            return (float) (std::log (hz / 20.0) / std::log (1000.0) * getWidth());
+        }
+
+        double xToFreq (float x) const    { return 20.0 * std::pow (1000.0, juce::jlimit (0.0, 1.0, (double) x / juce::jmax (1, getWidth()))); }
+        float dbToY (double db) const      { return (float) (getHeight() * 0.5 - db / 18.0 * getHeight() * 0.5); }
+        double yToDb (float y) const       { return (getHeight() * 0.5 - y) / (getHeight() * 0.5) * 18.0; }
+
+        float bandValue (int band, int k) const   { return eq.getParam (band * 5 + k).getCurrentValue(); }
+
+        juce::Point<float> bandPoint (int b) const
+        {
+            const int type = juce::roundToInt (bandValue (b, 1));
+            const bool hasGain = type == 2 || type == 3 || type == 5;   // estantes y campana
+            return { freqToX (bandValue (b, 2)), hasGain ? dbToY (bandValue (b, 3)) : dbToY (0.0) };
+        }
+
+        void refresh()
+        {
+            // Analizador: FFT con ventana de Hann y caída suave
+            std::vector<float> data ((size_t) fftSize * 2, 0.0f);
+
+            if (fx::eqReadSpectrum (eq, data.data(), fftSize) == fftSize)
+            {
+                for (int i = 0; i < fftSize; ++i)
+                    data[(size_t) i] *= 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) (fftSize - 1));
+
+                fft.performFrequencyOnlyForwardTransform (data.data());
+
+                for (int i = 0; i < fftSize / 2; ++i)
+                {
+                    const float db = 20.0f * std::log10 (std::max (1.0e-7f, data[(size_t) i] / (float) fftSize * 4.0f));
+                    spectrum[(size_t) i] = db > spectrum[(size_t) i] ? db : spectrum[(size_t) i] - 2.5f;
+                }
+            }
+
+            repaint();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat();
+            g.setColour (Colours::background);
+            g.fillRoundedRectangle (r, 3.0f);
+
+            // Rejilla: 100 Hz, 1 kHz, 10 kHz y ±6, ±12 dB
+            g.setColour (Colours::line);
+
+            for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
+                g.drawVerticalLine ((int) freqToX (f), 0.0f, r.getBottom());
+
+            for (double db : { -12.0, -6.0, 6.0, 12.0 })
+                g.drawHorizontalLine ((int) dbToY (db), 0.0f, r.getRight());
+
+            g.setColour (Colours::outline);
+            g.drawHorizontalLine ((int) dbToY (0.0), 0.0f, r.getRight());
+
+            g.setColour (Colours::textFaint);
+            g.setFont (juce::Font (Fonts::mono (8.5f)));
+
+            for (auto [f, t] : { std::pair<double, const char*> { 100.0, "100" }, { 1000.0, "1k" }, { 10000.0, "10k" } })
+                g.drawText (t, (int) freqToX (f) + 2, (int) r.getBottom() - 11, 30, 10, juce::Justification::left);
+
+            // Analizador
+            const double sr = fx::eqSampleRate (eq);
+            juce::Path spec;
+            bool started = false;
+
+            for (int x = 0; x < getWidth(); x += 2)
+            {
+                const double f = xToFreq ((float) x);
+                const int bin = juce::jlimit (1, fftSize / 2 - 1, (int) (f / sr * fftSize));
+                const float db = spectrum[(size_t) bin];
+                const float y = juce::jmap (juce::jlimit (-90.0f, 0.0f, db), -90.0f, 0.0f, r.getBottom(), r.getY() + 4.0f);
+
+                if (! started)  { spec.startNewSubPath ((float) x, r.getBottom()); started = true; }
+                spec.lineTo ((float) x, y);
+            }
+
+            spec.lineTo (r.getRight(), r.getBottom());
+            spec.closeSubPath();
+            g.setColour (Colours::textDim.withAlpha (0.13f));
+            g.fillPath (spec);
+
+            // Banda elegida (sombreada) y curva total
+            auto curve = [&] (int band)
+            {
+                juce::Path p;
+
+                for (int x = 0; x <= getWidth(); x += 2)
+                {
+                    const float y = dbToY (fx::eqResponseDb (eq, xToFreq ((float) x), band));
+
+                    if (x == 0)  p.startNewSubPath ((float) x, y);
+                    else         p.lineTo ((float) x, y);
+                }
+
+                return p;
+            };
+
+            if (juce::isPositiveAndBelow (selectedBand, 8) && bandValue (selectedBand, 0) >= 0.5f)
+            {
+                auto p = curve (selectedBand);
+                auto fill = p;
+                fill.lineTo (r.getRight(), dbToY (0.0));
+                fill.lineTo (0.0f, dbToY (0.0));
+                fill.closeSubPath();
+                g.setColour (Colours::accent.withAlpha (0.12f));
+                g.fillPath (fill);
+            }
+
+            g.setColour (Colours::accent);
+            g.strokePath (curve (-1), juce::PathStrokeType (1.6f));
+
+            // Bandas
+            for (int b = 0; b < 8; ++b)
+            {
+                auto pt = bandPoint (b);
+                const bool on = bandValue (b, 0) >= 0.5f, sel = b == selectedBand;
+                auto dot = juce::Rectangle<float> (13.0f, 13.0f).withCentre (pt);
+                g.setColour (on ? (sel ? Colours::accent : Colours::panelHi) : Colours::background);
+                g.fillEllipse (dot);
+                g.setColour (on ? (sel ? Colours::accent : Colours::textDim) : Colours::outline);
+                g.drawEllipse (dot, 1.0f);
+                g.setColour (sel && on ? Colours::background : (on ? Colours::text : Colours::textFaint));
+                g.setFont (juce::Font (Fonts::mono (8.5f)));
+                g.drawText (juce::String (b + 1), dot, juce::Justification::centred);
+            }
+        }
+
+        int bandAt (juce::Point<float> p) const
+        {
+            for (int b = 7; b >= 0; --b)
+                if (bandPoint (b).getDistanceFrom (p) < 9.0f)
+                    return b;
+
+            return -1;
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            dragBand = bandAt (e.position);
+
+            if (dragBand < 0)
+                return;
+
+            selectBand (dragBand);
+            eq.edit.getUndoManager().beginNewTransaction (txt ("Mover banda del EQ"));
+            audio.beginParameterGesture (eq.getParam (dragBand * 5 + 2));
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (dragBand < 0)
+                return;
+
+            if (bandValue (dragBand, 0) < 0.5f)
+                eq.getParam (dragBand * 5).setParameter (1.0f, juce::sendNotificationSync);   // arrastrar la enciende
+
+            eq.getParam (dragBand * 5 + 2).setParameter ((float) juce::jlimit (20.0, 20000.0, xToFreq (e.position.x)), juce::sendNotificationSync);
+            eq.getParam (dragBand * 5 + 3).setParameter ((float) juce::jlimit (-15.0, 15.0, yToDb (e.position.y)), juce::sendNotificationSync);
+            repaint();
+        }
+
+        void mouseUp (const juce::MouseEvent&) override
+        {
+            if (dragBand >= 0)
+                audio.endParameterGesture (eq.getParam (dragBand * 5 + 2));
+
+            dragBand = -1;
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            // Doble clic en una banda: encenderla o apagarla
+            const int b = bandAt (e.position);
+
+            if (b >= 0)
+            {
+                eq.edit.getUndoManager().beginNewTransaction (txt ("Banda del EQ"));
+                eq.getParam (b * 5).setParameter (bandValue (b, 0) >= 0.5f ? 0.0f : 1.0f, juce::sendNotificationSync);
+                repaint();
+            }
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+        {
+            // Rueda sobre una banda: su Q
+            const int b = bandAt (e.position) >= 0 ? bandAt (e.position) : selectedBand;
+            auto& q = eq.getParam (b * 5 + 4);
+            const float v = juce::jlimit (0.1f, 18.0f, q.getCurrentValue() * (w.deltaY > 0 ? 1.12f : 1.0f / 1.12f));
+            q.setParameter (v, juce::sendNotificationSync);
+            selectBand (b);
+            repaint();
+        }
+
+        void selectBand (int b)
+        {
+            if (b != selectedBand)
+            {
+                selectedBand = b;
+
+                if (onBandSelected)
+                    onBandSelected (b);
+            }
+        }
+
+        AudioEngine& audio;
+        fx::Effect& eq;
+        juce::dsp::FFT fft;
+        std::vector<float> spectrum;
+        int dragBand = -1;
+    };
+
+    /** Cuánto reduce un compresor (barra roja que baja desde arriba). */
+    struct ReductionMeter  : public juce::Component
+    {
+        explicit ReductionMeter (fx::Effect& e)  : effect (e) {}
+
+        void refresh()
+        {
+            const float db = effect.getReductionDb();
+            shown = db < shown ? db : shown + (db - shown) * 0.3f;
+            repaint();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.0f, 2.0f);
+            auto bar = r.removeFromTop (r.getHeight() - 14.0f).withSizeKeepingCentre (8.0f, r.getHeight() - 14.0f);
+            g.setColour (Colours::background);
+            g.fillRoundedRectangle (bar, 2.0f);
+            const float frac = juce::jlimit (0.0f, 1.0f, -shown / 24.0f);
+            g.setColour (Colours::record.withAlpha (0.85f));
+            g.fillRoundedRectangle (bar.withHeight (bar.getHeight() * frac), 2.0f);
+            g.setColour (Colours::textDim);
+            g.setFont (juce::Font (Fonts::mono (9.0f)));
+            g.drawText (juce::String (shown, 1).replaceCharacter ('.', ','), r, juce::Justification::centred);
+        }
+
+        fx::Effect& effect;
+        float shown = 0.0f;
+    };
+
     struct TunerDisplay  : public juce::Component
     {
         explicit TunerDisplay (te::Plugin& p)  : plugin (&p) {}
@@ -328,6 +588,36 @@ struct DeviceRack::Box  : public juce::Component
                 for (int i = 0; i < e->getNumParams(); ++i)
                     addAndMakeVisible (controls.add (new ParamControl (owner.audio, &e->getParam (i), e->getSpecs()[(size_t) i].name,
                                                                        &e->getSpecs()[(size_t) i])));
+
+                if (fx::isEqEight (p))
+                {
+                    eqDisplay = std::make_unique<EqDisplay> (owner.audio, *e);
+                    eqDisplay->onBandSelected = [this] (int) { resized(); owner.layoutBoxes(); };
+                    addAndMakeVisible (*eqDisplay);
+                }
+
+                if (e->hasReductionMeter())
+                {
+                    reduction = std::make_unique<ReductionMeter> (*e);
+                    addAndMakeVisible (*reduction);
+                }
+
+                if (e->wantsSidechain())
+                {
+                    sidechainBox = std::make_unique<juce::ComboBox>();
+                    sidechainBox->setTooltip (txt ("Sidechain: otra pista controla cuánto comprime (p. ej. el bombo baja el bajo)"));
+                    sidechainBox->onChange = [this]
+                    {
+                        const int id = sidechainBox->getSelectedId();
+                        auto tracks = owner.audio.getTracks();
+                        te::Plugin::Ptr keep (plugin);
+                        auto& a = owner.audio;
+                        te::EditItemID src = (id >= 2 && id - 2 < tracks.size()) ? tracks[id - 2]->itemID : te::EditItemID();
+                        juce::MessageManager::callAsync ([&a, keep, src] { a.setEffectSidechain (*keep, src); });
+                    };
+                    fillSidechainBox();
+                    addAndMakeVisible (*sidechainBox);
+                }
             }
         }
         else
@@ -352,6 +642,40 @@ struct DeviceRack::Box  : public juce::Component
         owner.layoutBoxes();
     }
 
+    /** EQ Eight: solo se ven los mandos de la banda elegida (y la salida). */
+    bool isControlShown (int i) const
+    {
+        if (eqDisplay == nullptr)
+            return true;
+
+        return i == 40 || i / 5 == eqDisplay->selectedBand;
+    }
+
+    void fillSidechainBox()
+    {
+        if (sidechainBox == nullptr)
+            return;
+
+        sidechainBox->clear (juce::dontSendNotification);
+        sidechainBox->addItem (txt ("Sidechain: no"), 1);
+        auto tracks = owner.audio.getTracks();
+        const auto current = plugin->getSidechainSourceID();
+        int selected = 1;
+
+        for (int i = 0; i < tracks.size(); ++i)
+        {
+            if (tracks[i] == plugin->getOwnerTrack())
+                continue;
+
+            sidechainBox->addItem (txt ("SC: ") + tracks[i]->getName(), i + 2);
+
+            if (tracks[i]->itemID == current)
+                selected = i + 2;
+        }
+
+        sidechainBox->setSelectedId (selected, juce::dontSendNotification);
+    }
+
     int getPreferredWidth() const
     {
         if (isFolded())
@@ -360,10 +684,12 @@ struct DeviceRack::Box  : public juce::Component
         if (external != nullptr)
             return 300;
 
-        int w = 16 + (tuner != nullptr ? 220 : 0);
+        int w = 16 + (tuner != nullptr ? 220 : 0) + (eqDisplay != nullptr ? 340 : 0)
+                   + (reduction != nullptr ? 40 : 0) + (sidechainBox != nullptr ? 0 : 0);
 
-        for (auto* c : controls)
-            w += c->getPreferredWidth();
+        for (int i = 0; i < controls.size(); ++i)
+            if (isControlShown (i))
+                w += controls[i]->getPreferredWidth();
 
         return juce::jmax (effect ? 200 : 160, w);
     }
@@ -427,8 +753,12 @@ struct DeviceRack::Box  : public juce::Component
         open.setVisible (! folded && external != nullptr);
         change.setVisible (! folded && ! effect);
 
-        for (auto* c : controls)
-            c->setVisible (! folded);
+        for (int i = 0; i < controls.size(); ++i)
+            controls[i]->setVisible (! folded && isControlShown (i));
+
+        for (juce::Component* c : { (juce::Component*) eqDisplay.get(), (juce::Component*) reduction.get(), (juce::Component*) sidechainBox.get() })
+            if (c != nullptr)
+                c->setVisible (! folded);
 
         if (tuner != nullptr)
             tuner->setVisible (! folded);
@@ -454,6 +784,12 @@ struct DeviceRack::Box  : public juce::Component
             bar.removeFromRight (2);
             left.setBounds (bar.removeFromRight (18));
             bar.removeFromRight (4);
+
+            if (sidechainBox != nullptr)
+            {
+                sidechainBox->setBounds (bar.removeFromRight (140));
+                bar.removeFromRight (6);
+            }
         }
         else
         {
@@ -475,11 +811,21 @@ struct DeviceRack::Box  : public juce::Component
         if (tuner != nullptr)
             tuner->setBounds (row.removeFromLeft (220));
 
+        if (eqDisplay != nullptr)
+        {
+            eqDisplay->setBounds (row.removeFromLeft (330).reduced (0, 2));
+            row.removeFromLeft (10);
+        }
+
         if (external != nullptr)
             info.setBounds (r);
 
-        for (auto* c : controls)
-            c->setBounds (row.removeFromLeft (c->getPreferredWidth()));
+        if (reduction != nullptr)
+            reduction->setBounds (row.removeFromRight (36));
+
+        for (int i = 0; i < controls.size(); ++i)
+            if (isControlShown (i))
+                controls[i]->setBounds (row.removeFromLeft (controls[i]->getPreferredWidth()));
     }
 
     void sync()
@@ -495,6 +841,12 @@ struct DeviceRack::Box  : public juce::Component
 
         if (tuner != nullptr)
             tuner->refresh();
+
+        if (eqDisplay != nullptr && eqDisplay->isVisible())
+            eqDisplay->refresh();
+
+        if (reduction != nullptr && reduction->isVisible())
+            reduction->refresh();
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -516,6 +868,9 @@ struct DeviceRack::Box  : public juce::Component
     juce::TextButton open { "Abrir" }, change { "Cambiar" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
+    std::unique_ptr<EqDisplay> eqDisplay;
+    std::unique_ptr<ReductionMeter> reduction;
+    std::unique_ptr<juce::ComboBox> sidechainBox;
 };
 
 //==============================================================================

@@ -794,6 +794,22 @@ namespace
                     { return s.modulation > 4.0 ? juce::String() : juce::String::formatted ("modulación %.1f", s.modulation); } },
                 { "Tuner deja pasar el sonido", "valleyTuner", {}, [this] (EffectStats& s)
                     { return std::abs (s.rmsL / refRms - 1.0) < 0.01 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "EQ Eight sin tocar no cambia el sonido", "valleyEqEight", {}, [this] (EffectStats& s)
+                    { return std::abs (s.rmsL / refRms - 1.0) < 0.03 ? juce::String() : juce::String::formatted ("relación %.3f", s.rmsL / refRms); } },
+                { "EQ Eight campana +6 dB en 220 Hz", "valleyEqEight", { { "b3freq", 220.0f }, { "b3gain", 6.0f }, { "b3q", 1.0f } }, [this] (EffectStats& s)
+                    { const double r = s.rmsL / refRms; return r > 1.85 && r < 2.15 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                { "EQ Eight corte de graves a 1 kHz", "valleyEqEight", { { "b1on", 1.0f }, { "b1freq", 1000.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.03 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Compressor comprime", "valleyCompressor", { { "threshold", -30.0f }, { "ratio", 10.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.5 * refRms && s.rmsL > 0.02 * refRms && s.finite ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Glue Compressor comprime", "valleyGlue", { { "threshold", -30.0f }, { "ratio", 2.0f } }, [this] (EffectStats& s)
+                    { return s.rmsL < 0.6 * refRms && s.rmsL > 0.02 * refRms && s.finite ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
+                { "Delay repite el sonido", "valleyDelay", { { "mix", 100.0f }, { "feedback", 0.0f }, { "filter", 0.0f } }, [this] (EffectStats& s)
+                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.2 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                { "Saturator satura", "valleySaturator", { { "drive", 24.0f } }, [] (EffectStats& s)
+                    { return s.h3 > -30.0 && s.rmsL > 0.05 && s.finite ? juce::String() : juce::String::formatted ("h3 %.1f dB RMS %.3f", s.h3, s.rmsL); } },
+                { "Transient no cambia un tono continuo", "valleyTransient", { { "attack", 100.0f }, { "sustain", 50.0f } }, [this] (EffectStats& s)
+                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.3 && s.finite ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
                 { "groove", "", {}, {} },   // último: groove en un clip de audio (proyecto propio)
             };
 
@@ -2368,6 +2384,13 @@ namespace
 
                             if (! audio->getEdit().engine.getDeviceManager().getWaveInputDevices().empty())
                                 check (rec2RecordsInput, "grabar: la otra pista armada graba la entrada de audio");
+
+                            if (auto* comp = audio->addEffect (rec2->pluginList, "valleyCompressor"))
+                            {
+                                audio->setEffectSidechain (*comp, rec1->itemID);
+                                check (comp->canSidechain() && comp->getSidechainSourceID() == rec1->itemID && comp->getNumWires() == 4,
+                                       "sidechain: un compresor escucha a otra pista");
+                            }
 
                             audio->setTrackSolo (*rec1, true);
                             audio->setTrackSolo (*rec2, true);
