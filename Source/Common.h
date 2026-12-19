@@ -12,13 +12,13 @@ namespace valley
     /** Colores de la interfaz: Naturaleza digital (mineral, petróleo y turquesa). */
     namespace Colours
     {
-        const juce::Colour background   { 0xffedf1f3 };   // fondo del timeline y huecos
-        const juce::Colour panel        { 0xfff9fbfc };   // paneles
+        const juce::Colour background   { 0xfff0f0ec };   // fondo del timeline y huecos
+        const juce::Colour panel        { 0xfffafaf7 };   // paneles
         const juce::Colour panelLight   { 0xffffffff };   // controles
-        const juce::Colour panelHi      { 0xffdce5e9 };   // seleccionado / encima
-        const juce::Colour chrome       { 0xffe4edf1 };   // barra de menús y de estado
-        const juce::Colour line         { 0xffc8d7de };   // líneas finas
-        const juce::Colour outline      { 0xffa5bec9 };   // bordes de controles
+        const juce::Colour panelHi      { 0xffe5e8e3 };   // seleccionado / encima
+        const juce::Colour chrome       { 0xffedeee9 };   // barra de menús y de estado
+        const juce::Colour line         { 0xffd2d6d1 };   // líneas finas
+        const juce::Colour outline      { 0xffabb9b6 };   // bordes de controles
         const juce::Colour text         { 0xff26343d };
         const juce::Colour textDim      { 0xff465e69 };
         const juce::Colour textFaint    { 0xff526975 };

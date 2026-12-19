@@ -8,42 +8,103 @@ namespace valley
 namespace
 {
     //==============================================================================
-    // Relieve vectorial independiente de la señal. La curva y el espectro se pintan encima.
-    void drawRidges (juce::Graphics& g, juce::Rectangle<float> area, int seed)
+    enum class Terrain { peaks, dunes, grove, tide, hills, cliffs };
+    struct Skin
+    {
+        Terrain terrain;
+        juce::Colour ink, sky;
+        int seed;
+    };
+
+    Skin skinFor (const juce::String& name)
+    {
+        using T = Terrain;
+        auto make = [&] (T terrain, juce::uint32 ink, juce::uint32 sky)
+        {
+            return Skin { terrain, juce::Colour (ink), juce::Colour (sky), name.hashCode() & 1023 };
+        };
+        if (name == "EQ Eight")        return make (T::peaks,  0xff236965, 0xffdfebe3);
+        if (name == "Auto Filter")     return make (T::grove,  0xff42633c, 0xffedecc9);
+        if (name == "Utility")         return make (T::hills,  0xff506257, 0xffe6e9db);
+        if (name == "Tuner")           return make (T::grove,  0xff346654, 0xffe1ecd9);
+        if (name == "Saturator")       return make (T::dunes,  0xff984716, 0xffffdfab);
+        if (name == "Redux")           return make (T::cliffs, 0xff774035, 0xffe9cfbb);
+        if (name == "Overdrive")       return make (T::cliffs, 0xffa04128, 0xffffd1ac);
+        if (name == "Limiter")         return make (T::peaks,  0xff654b45, 0xffe8dacf);
+        if (name == "Glue Compressor") return make (T::hills,  0xff745128, 0xfff0dbb7);
+        if (name == "Compressor")      return make (T::cliffs, 0xff675447, 0xffe9dfcd);
+        if (name == "Gate")            return make (T::grove,  0xff3d5947, 0xffd7e2d0);
+        if (name == "Transient")       return make (T::peaks,  0xff854e1a, 0xfff6dfbd);
+        if (name == "Delay")           return make (T::tide,   0xff22626b, 0xffc7e2dd);
+        if (name == "Chorus-Ensemble") return make (T::tide,   0xff69527f, 0xffe6dcf0);
+        if (name == "Phaser-Flanger")  return make (T::dunes,  0xff82455b, 0xfff5d6cd);
+        if (name == "Auto Pan")        return make (T::tide,   0xff316255, 0xffd1e6d7);
+        return make (T::hills, 0xff79542b, 0xfff4ddb6);
+    }
+
+    // Ilustración de fondo, sin datos de audio. El analizador se dibuja por encima.
+    void drawRidges (juce::Graphics& g, juce::Rectangle<float> area, const Skin& skin)
     {
         if (area.isEmpty()) return;
+        using T = Terrain;
+        const auto kind = skin.terrain;
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (area.toNearestInt());
-        auto sky = juce::ColourGradient (juce::Colour (0xffe5f3f8), 0.0f, area.getY(),
-                                        juce::Colour (0xfffcfefe), 0.0f, area.getBottom(), false);
-        g.setGradientFill (sky);
+        const float h = area.getHeight(), w = area.getWidth(), top = area.getY(), left = area.getX();
+        const juce::Colour paper (0xfffffaf0);
+        g.setGradientFill (juce::ColourGradient (skin.sky, left, top, paper, left, top + h * 0.78f, false));
         g.fillRect (area);
-        for (int layer = 0; layer < 4; ++layer)
+        juce::Random rng (skin.seed + 11);
+        const float sun = left + w * (0.18f + 0.64f * rng.nextFloat());
+        g.setColour (paper.withAlpha (0.89f));
+        g.fillEllipse (sun - h * 0.14f, top + h * 0.12f, h * 0.28f, h * 0.28f);
+        for (int layer = 0; layer < 5; ++layer)
         {
             juce::Path ridge;
-            ridge.startNewSubPath (area.getX(), area.getBottom());
-            juce::Random random (177 + layer * 31 + seed % 997);
-            float prev = 0.0f;
-            for (int i = 0; i <= 160; ++i)
+            ridge.startNewSubPath (left, area.getBottom());
+            const float phase = rng.nextFloat() * 6.28f;
+            float drift = 0;
+            for (int i = 0; i <= 192; ++i)
             {
-                const float t = (float) i / 160.0f;
-                const float x = t * 10.0f + layer * 1.75f + (float) (seed % 11);
-                prev = prev * 0.72f + (random.nextFloat() - 0.5f) * 0.061f;
-                const float y = 0.49f + 0.135f * layer - std::abs (t - 0.5f) * 0.52f
-                              + 0.105f * std::sin (x) + 0.052f * std::sin (3.4f * x) + prev;
-                ridge.lineTo (area.getX() + t * area.getWidth(), area.getY() + y * area.getHeight());
+                const float t = (float) i / 192.0f;
+                const float x = t * 9.0f + phase;
+                drift = drift * 0.73f + (rng.nextFloat() - 0.5f) * 0.06f;
+                float y = 0.41f + 0.115f * layer + 0.095f * std::sin (x);
+                if (kind == T::peaks)
+                    y += drift + 0.071f * std::sin (3.4f * x) - 0.26f * std::abs (t - 0.5f);
+                if (kind == T::cliffs)
+                    y = std::floor ((y + 0.07f * std::sin (2.1f * x)) * 13.0f) / 13.0f + drift * 0.25f;
+                if (kind == T::dunes)
+                    y += 0.08f * std::cos (0.48f * x) + 0.028f * std::cos (2.0f * x);
+                if (kind == T::tide && layer >= 2)
+                    y = 0.57f + 0.11f * (layer - 2) + 0.018f * std::sin (x * 1.6f);
+                const float px = left + t * w, py = top + y * h;
+                ridge.lineTo (px, py);
+                if (kind == T::grove && i % 2 == 0)
+                {
+                    ridge.lineTo (px + w / 192, py - h * (0.025f + rng.nextFloat() * 0.13f));
+                    ridge.lineTo (px + w / 96, py);
+                }
             }
             ridge.lineTo (area.getRight(), area.getBottom());
             ridge.closeSubPath();
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff477d91).withAlpha (0.18f + layer * 0.085f),
-                0.0f, area.getY() + area.getHeight() * layer * 0.14f,
-                juce::Colour (0xfff6fbfc), 0.0f, area.getBottom(), false));
+            const auto tone = paper.interpolatedWith (skin.ink, 0.18f + layer * 0.117f);
+            g.setGradientFill (juce::ColourGradient (tone, left, top + h * (0.23f + layer * 0.11f),
+                                                    tone.interpolatedWith (paper, 0.68f), left, area.getBottom(), false));
             g.fillPath (ridge);
+        }
+        if (kind == T::tide)
+        {
+            g.setColour (paper.withAlpha (0.56f));
+            for (int i = 0; i < 38; ++i)
+                g.fillRect (sun + (rng.nextFloat() - 0.5f) * w * 0.21f,
+                            top + h * (0.59f + rng.nextFloat() * 0.4f), w * 0.04f, 0.85f);
         }
     }
 
     struct MineralDial final : ValleySlider
     {
+        juce::Colour ink = Colours::accentAlt;
         void paint (juce::Graphics& g) override
         {
             const auto c = getLocalBounds().toFloat().getCentre();
@@ -66,13 +127,13 @@ namespace
                 g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             };
             arc (end, Colours::line);
-            arc (angle, isMouseOverOrDragging() ? Colours::turquoise : Colours::accentAlt);
+            arc (angle, isMouseOverOrDragging() ? ink.brighter (0.32f) : ink);
             const float d = radius * 0.69f;
             const auto disc = juce::Rectangle<float> (d * 2, d * 2).withCentre (c);
             g.setColour (Colours::accent.withAlpha (0.16f));
             g.fillEllipse (disc.translated (0, 2));
             g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x, c.y - d,
-                                                     juce::Colour (0xffbfd3dc), c.x, c.y + d, false));
+                                                     juce::Colour (0xffd9d6cb).interpolatedWith (ink, 0.13f), c.x, c.y + d, false));
             g.fillEllipse (disc);
             g.setColour (Colours::outline);
             g.drawEllipse (disc, 1.0f);
@@ -299,7 +360,10 @@ namespace
             auto r = getLocalBounds().toFloat();
             g.setColour (Colours::background);
             g.fillRoundedRectangle (r, 3.0f);
-            drawRidges (g, r, 12);
+            static const auto eqSkin = skinFor ("EQ Eight");
+            drawRidges (g, r, eqSkin);
+            g.setColour (juce::Colours::white.withAlpha (0.43f));
+            g.fillRect (r);
 
             // Rejilla: 100 Hz, 1 kHz, 10 kHz y ±6, ±12 dB
             g.setColour (Colours::line);
@@ -594,7 +658,7 @@ struct DeviceRack::Box  : public juce::Component
         title.setMinimumHorizontalScale (0.6f);
         title.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (title);
-        landscape = p.getName().hashCode();
+        landscape = skinFor (p.getName());
         if (external == nullptr)
         {
             detail.setWantsKeyboardFocus (false);
@@ -719,6 +783,16 @@ struct DeviceRack::Box  : public juce::Component
                     if (param->paramID == id)
                         addAndMakeVisible (controls.add (new ParamControl (owner.audio, param, txt (name), nullptr)));
         }
+        if (external == nullptr)
+        {
+            title.setColour (juce::Label::textColourId, landscape.ink);
+            for (auto* control : controls)
+            {
+                control->slider.ink = landscape.ink;
+                control->value.setColour (juce::Label::textColourId, landscape.ink);
+                control->toggle.setColour (juce::TextButton::buttonOnColourId, landscape.ink);
+            }
+        }
     }
 
     // Plegado (como en Ableton): doble clic en la cabecera deja la caja en una franja estrecha
@@ -798,22 +872,22 @@ struct DeviceRack::Box  : public juce::Component
             juce::Path shape;
             shape.addRoundedRectangle (r, 4.0f);
             g.reduceClipRegion (shape);
-            g.setColour (Colours::panelHi);
+            g.setColour (external != nullptr ? Colours::panelHi : Colours::panelLight.interpolatedWith (landscape.sky, 0.62f));
             g.fillRect (r.withHeight (30.0f));
             g.setColour (Colours::line);
             g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
         }
 
-        if (external == nullptr && ! isFolded() && eqDisplay == nullptr && getHeight() > 152)
+        if (external == nullptr && ! isFolded() && eqDisplay == nullptr && getHeight() > 162)
             drawRidges (g, r.reduced (1.0f).withTrimmedTop (30.0f).withHeight ((float) getHeight() - 150.0f), landscape);
 
         const bool on = ! effect || plugin->isEnabled();
         g.setColour (on ? Colours::outline : Colours::line);
         g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
 
-        if (! effect)
+        if (external == nullptr)
         {
-            g.setColour (Colours::accentAlt);
+            g.setColour (landscape.ink);
             g.fillRect (1.0f, 9.0f, 2.0f, 12.0f);
         }
 
@@ -994,7 +1068,7 @@ struct DeviceRack::Box  : public juce::Component
     te::Plugin::Ptr plugin;
     bool effect;
     te::ExternalPlugin* external = nullptr;
-    int landscape = 0;
+    Skin landscape {};
     juce::TextButton detail { "Detalle" };
     juce::Label title, info;
     Icons::IconButton power { "power", {}, Colours::accent }, left { "left", {} }, right { "right", {} }, remove { "close", {} };
