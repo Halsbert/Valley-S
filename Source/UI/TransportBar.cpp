@@ -68,7 +68,7 @@ struct TransportBar::Lcd  : public juce::Component,
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (juce::Colour (0xff08090b));
+        g.setColour (Colours::panelLight);
         g.fillRoundedRectangle (r, 5.0f);
         g.setColour (Colours::outline);
         g.drawRoundedRectangle (r, 5.0f, 1.0f);

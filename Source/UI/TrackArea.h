@@ -23,6 +23,16 @@ namespace valley
         ~TrackArea() override;
 
         void rebuild();
+        juce::String selectionSummary() const
+        {
+            if (selectedClips.size() > 1)
+                return juce::String (selectedClips.size()) + txt (" clips seleccionados");
+            if (! selectedClips.isEmpty())
+                if (auto* clip = findClip (selectedClips[0]))
+                    return txt (dynamic_cast<te::MidiClip*> (clip) ? "MIDI · " : "Audio · ") + clip->getName();
+            return {};
+        }
+
         void clearThumbnails()    { thumbnails.clear(); thumbnailsEdit = nullptr; }
 
         /** Doble clic en un clip MIDI: abrir el piano roll. */

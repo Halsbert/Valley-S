@@ -43,8 +43,8 @@ namespace valley::Icons
             { "right",     R"svg(<path d="M5.5 3.5 9 7l-3.5 3.5" fill="none" stroke="#FF00FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>)svg" },
             { "open",      R"svg(<path d="M8 2.5h3.5V6M11.5 2.5 6.5 7.5M10 8.5v3H2.5V4h3" fill="none" stroke="#FF00FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>)svg" },
             { "midi",      R"svg(<circle cx="7" cy="7" r="5" fill="none" stroke="#FF00FF" stroke-width="1.4"/><circle cx="4.6" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="7" cy="4.6" r=".9" fill="#FF00FF"/><circle cx="9.4" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="5.5" cy="9" r=".9" fill="#FF00FF"/><circle cx="8.5" cy="9" r=".9" fill="#FF00FF"/>)svg" },
-            // El logo: la V son las laderas del valle; la S, el río (en ámbar)
-            { "logo",      R"svg(<g transform="scale(0.4375)"><path d="M3 6 L16 27 L29 6" fill="none" stroke="#FF00FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M19.5 9 C13 9 12.5 15 16 16 C19.5 17 19 23 12.5 23" fill="none" stroke="#FF9D3D" stroke-width="2.8" stroke-linecap="round"/></g>)svg" },
+            // El logo: la V son las laderas del valle; la S, el río (en turquesa)
+            { "logo",      R"svg(<g transform="scale(0.4375)"><path d="M3 6 L16 27 L29 6" fill="none" stroke="#FF00FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M19.5 9 C13 9 12.5 15 16 16 C19.5 17 19 23 12.5 23" fill="none" stroke="#36B9B2" stroke-width="2.8" stroke-linecap="round"/></g>)svg" },
         };
 
         auto it = icons.find (name);

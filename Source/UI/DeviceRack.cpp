@@ -646,7 +646,7 @@ struct DeviceRack::Box  : public juce::Component
     bool isControlShown (int i) const
     {
         if (eqDisplay == nullptr)
-            return true;
+            return ! owner.compactButton.getToggleState() || i < 3;
 
         return i == 40 || i / 5 == eqDisplay->selectedBand;
     }
@@ -691,7 +691,7 @@ struct DeviceRack::Box  : public juce::Component
             if (isControlShown (i))
                 w += controls[i]->getPreferredWidth();
 
-        return juce::jmax (effect ? 200 : 160, w);
+        return juce::jmax (sidechainBox != nullptr ? 356 : (effect ? 220 : 180), w);
     }
 
     void paint (juce::Graphics& g) override
@@ -884,6 +884,17 @@ DeviceRack::DeviceRack (AudioEngine& a)  : audio (a)
     addButton.setWantsKeyboardFocus (false);
     addButton.onClick = [this] { showAddMenu(); };
     addAndMakeVisible (addButton);
+
+    compactButton.setClickingTogglesState (true);
+    compactButton.setWantsKeyboardFocus (false);
+    compactButton.setTooltip (txt ("Mostrar solo los tres primeros controles. El ecualizador conserva su banda activa."));
+    compactButton.onClick = [this]
+    {
+        layoutBoxes();
+        for (auto* box : boxes)
+            box->resized();
+    };
+    addAndMakeVisible (compactButton);
 
     backButton.setButtonText (txt ("Ver la pista"));
     backButton.setTooltip (txt ("Volver a los dispositivos de la pista seleccionada"));
@@ -1127,6 +1138,9 @@ void DeviceRack::resized()
     auto r = getLocalBounds().reduced (10, 0);
     auto top = r.removeFromTop (28).reduced (0, 3);
     addButton.setBounds (top.removeFromRight (90));
+    top.removeFromRight (6);
+    compactButton.setBounds (top.removeFromRight (100));
+    top.removeFromRight (6);
 
     if (master)
     {

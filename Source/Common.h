@@ -9,28 +9,30 @@ namespace valley
     /** Convierte texto UTF-8 (con acentos y ñ) en juce::String. */
     inline juce::String txt (const char* utf8)    { return juce::String::fromUTF8 (utf8); }
 
-    /** Colores de la interfaz: «Precisión» (gris pizarra, líneas de 1 px, ámbar para lo activo). */
+    /** Colores de la interfaz: Naturaleza digital (mineral, petróleo y turquesa). */
     namespace Colours
     {
-        const juce::Colour background   { 0xff0d0f12 };   // fondo del timeline y huecos
-        const juce::Colour panel        { 0xff121519 };   // paneles
-        const juce::Colour panelLight   { 0xff171b20 };   // controles
-        const juce::Colour panelHi      { 0xff1e232a };   // seleccionado / encima
-        const juce::Colour chrome       { 0xff0a0b0d };   // barra de menús y de estado
-        const juce::Colour line         { 0xff22282f };   // líneas finas
-        const juce::Colour outline      { 0xff2d343c };   // bordes de controles
-        const juce::Colour text         { 0xffe6e9ed };
-        const juce::Colour textDim      { 0xffa7b0ba };
-        const juce::Colour textFaint    { 0xff737d88 };
-        const juce::Colour accent       { 0xffff9d3d };   // última luz: activo, selección
-        const juce::Colour accentAlt    { 0xff6fc3a8 };   // valle: reproducir, encendido
-        const juce::Colour play         { 0xff6fc3a8 };
-        const juce::Colour record       { 0xffef4b4f };
-        const juce::Colour solo         { 0xffe9c54a };
-        const juce::Colour monitor      { 0xff5aa9e6 };
-        const juce::Colour gridBar      { 0xff2d343c };
-        const juce::Colour gridBeat     { 0xff171b20 };
-        const juce::Colour meterDark    { 0xff07080a };
+        const juce::Colour background   { 0xffedf1f3 };   // fondo del timeline y huecos
+        const juce::Colour panel        { 0xfff9fbfc };   // paneles
+        const juce::Colour panelLight   { 0xffffffff };   // controles
+        const juce::Colour panelHi      { 0xffdce5e9 };   // seleccionado / encima
+        const juce::Colour chrome       { 0xffe4edf1 };   // barra de menús y de estado
+        const juce::Colour line         { 0xffc8d7de };   // líneas finas
+        const juce::Colour outline      { 0xffa5bec9 };   // bordes de controles
+        const juce::Colour text         { 0xff26343d };
+        const juce::Colour textDim      { 0xff465e69 };
+        const juce::Colour textFaint    { 0xff526975 };
+        const juce::Colour accent       { 0xff183d49 };   // petróleo: activo, selección
+        const juce::Colour accentAlt    { 0xff006e70 };   // valle: reproducir, encendido
+        const juce::Colour play         { 0xff00736a };
+        const juce::Colour record       { 0xffbd3045 };
+        const juce::Colour solo         { 0xff966000 };
+        const juce::Colour monitor      { 0xff1766a0 };
+        const juce::Colour gridBar      { 0xffa5bec9 };
+        const juce::Colour gridBeat     { 0xffdce5e9 };
+        const juce::Colour meterDark    { 0xff183d49 };
+
+        const juce::Colour turquoise    { 0xff36b9b2 };
 
         /** Colores de pista: pizarra, musgo, arcilla, ámbar, cielo y roca. */
         inline juce::Colour forTrack (int index)

@@ -51,7 +51,7 @@ void MenuStrip::paint (juce::Graphics& g)
     auto bar = cpuArea.removeFromLeft (48).withSizeKeepingCentre (44, 4).toFloat();
     g.setColour (Colours::outline);
     g.fillRoundedRectangle (bar, 2.0f);
-    g.setColour (pct > 80 ? Colours::record : pct > 60 ? Colours::accent : Colours::play);
+    g.setColour (pct > 80 ? Colours::record : pct > 60 ? Colours::solo : Colours::play);
     g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, cpu)), 2.0f);
     g.setColour (Colours::textDim);
     g.setFont (juce::Font (Fonts::mono (10.0f)));
@@ -90,10 +90,12 @@ void StatusBar::timerCallback()
 {
     juce::String l, r;
     bool on = false;
+    int count = -1;
 
     if (auto* dev = audio.getDeviceManager().getCurrentAudioDevice())
     {
         on = dev->isPlaying();
+        count = dev->getXRunCount();
         const double sr = dev->getCurrentSampleRate();
         const int buf = dev->getCurrentBufferSizeSamples();
         const int bits = dev->getCurrentBitDepth();
@@ -118,8 +120,9 @@ void StatusBar::timerCallback()
     r = audio.isUntitled() ? txt ("Proyecto sin guardar")
                            : audio.hasUnsavedChanges() ? txt ("Cambios sin guardar (se autoguarda)") : txt ("Guardado");
 
-    if (l != left || r != right || on != running)
+    if (l != left || r != right || on != running || count != xruns)
     {
+        xruns = count;
         left = l;
         right = r;
         running = on;
@@ -143,12 +146,20 @@ void StatusBar::paint (juce::Graphics& g)
     const auto state = running ? txt ("Motor en marcha") : txt ("Motor parado");
     g.drawText (state, r.removeFromLeft (110), juce::Justification::centredLeft);
 
+    const auto saveArea = r.removeFromRight (juce::jmin (240, r.getWidth() / 3));
+    if (xruns >= 0)
+    {
+        g.setColour (xruns > 0 ? Colours::record : Colours::play);
+        g.drawText (txt ("Cortes ") + juce::String (xruns), r.removeFromLeft (100), juce::Justification::centredLeft);
+        g.setColour (Colours::textFaint);
+    }
+
     for (auto& part : juce::StringArray::fromTokens (left, "|", ""))
     {
         g.drawText (part, r.removeFromLeft (juce::jmin (r.getWidth(), (int) (part.length() * 6.2f) + 20)), juce::Justification::centredLeft, true);
     }
 
-    g.drawText (right, getLocalBounds().reduced (12, 0), juce::Justification::centredRight, true);
+    g.drawText (right, saveArea, juce::Justification::centredRight, true);
 }
 
 //==============================================================================
@@ -484,6 +495,9 @@ void InspectorPanel::timerCallback()
     if (! isShowing())
         return;
 
+    if (! rows.isEmpty())
+        rows[0]->repaint();
+
     const auto sig = computeSignature();
 
     if (sig != signature)
@@ -569,12 +583,18 @@ void InspectorPanel::rebuild()
     };
 
     // Cabecera
-    add (18).painter = [this, colour, index] (juce::Graphics& g, juce::Rectangle<int> r, bool)
+    add (36).painter = [this, colour, index] (juce::Graphics& g, juce::Rectangle<int> r, bool)
     {
         auto* tr = getTrack();
 
         if (tr == nullptr)
             return;
+
+        auto context = r.removeFromBottom (18).withTrimmedLeft (18);
+        const auto summary = selectionSummary ? selectionSummary() : juce::String();
+        g.setColour (summary.isEmpty() ? Colours::textDim : Colours::accentAlt);
+        g.setFont (juce::Font (Fonts::ui (11.0f)));
+        g.drawText (summary.isEmpty() ? txt ("Canal de pista") : summary, context, juce::Justification::centredLeft, true);
 
         g.setColour (colour);
         g.fillRoundedRectangle (r.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 2.0f);

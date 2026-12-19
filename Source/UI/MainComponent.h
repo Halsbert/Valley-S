@@ -54,6 +54,8 @@ namespace valley
         StatusBar statusBar;
         std::unique_ptr<MenuStrip> menuStrip;
         bool showInspector = true, showBrowser = true, showEditor = true;
+        bool preferBrowser = false;
+        void applyWorkspace (bool mixing);
         void updatePanels();
 
         std::unique_ptr<juce::FileChooser> chooser;

@@ -23,10 +23,11 @@ MainComponent::MainComponent (AudioEngine& a)
     addAndMakeVisible (statusBar);
 
     // Paneles: inspector, navegador y panel inferior (se muestran u ocultan)
-    transportBar.onToggleInspector = [this] { showInspector = ! showInspector; updatePanels(); };
-    transportBar.onToggleBrowser   = [this] { showBrowser = ! showBrowser; updatePanels(); };
+    transportBar.onToggleInspector = [this] { showInspector = ! inspector.isVisible(); preferBrowser = false; updatePanels(); };
+    transportBar.onToggleBrowser   = [this] { showBrowser = ! browser.isVisible(); preferBrowser = true; updatePanels(); };
     transportBar.onToggleEditor    = [this] { showEditor = ! showEditor; updatePanels(); };
     transportBar.onShowMixer       = [this] { showEditor = true; updatePanels(); devicePanel.showMixer(); };
+    inspector.selectionSummary = [this] { return trackArea.selectionSummary(); };
     inspector.onShowDevices        = [this] { showEditor = true; updatePanels(); devicePanel.showDevices (false); };
     inspector.onAddEffect          = [this] (juce::Component& c) { devicePanel.getDeviceRack().showAddMenuAt (c); };
     inspector.onChangeInstrument   = [this] (juce::Component& c) { devicePanel.getDeviceRack().showInstrumentMenu (c); };
@@ -230,21 +231,26 @@ void MainComponent::resized()
     }
 
     // Con la ventana estrecha, los paneles laterales se apartan para dejar sitio a las pistas
-    const bool roomForBoth = r.getWidth() >= inspectorWidth + browserWidth + 690;
-    inspector.setVisible (showInspector);
-    browser.setVisible (showBrowser && (roomForBoth || ! showInspector));
+    // Conserva las anchuras preferidas al reducir y volver a ampliar la ventana.
+    const int budget = juce::jmax (0, r.getWidth() - 600);
+    const bool both = budget >= 410;
+    inspector.setVisible (showInspector && (! showBrowser || both || ! preferBrowser));
+    browser.setVisible (showBrowser && (! showInspector || both || preferBrowser));
+    transportBar.setPanelStates (inspector.isVisible(), browser.isVisible(), showEditor);
+    const int first = juce::jmin (inspectorWidth, juce::jmax (200, budget - (browser.isVisible() ? 210 : 5)));
+    const int last = juce::jmin (browserWidth, juce::jmax (200, budget - (inspector.isVisible() ? first + 10 : 5)));
     inspectorDivider.setVisible (inspector.isVisible());
     browserDivider.setVisible (browser.isVisible());
 
     if (inspector.isVisible())
     {
-        inspector.setBounds (r.removeFromLeft (inspectorWidth));
+        inspector.setBounds (r.removeFromLeft (first));
         inspectorDivider.setBounds (r.removeFromLeft (5));
     }
 
     if (browser.isVisible())
     {
-        browser.setBounds (r.removeFromRight (browserWidth));
+        browser.setBounds (r.removeFromRight (last));
         browserDivider.setBounds (r.removeFromRight (5));
     }
 
@@ -479,11 +485,25 @@ void MainComponent::toggleFullScreen()
     });
 }
 
+void MainComponent::applyWorkspace (bool mixing)
+{
+    showEditor = true;
+    showInspector = ! mixing;
+    showBrowser = ! mixing;
+    preferBrowser = false;
+    if (mixing)
+        devicePanel.showMixer();
+    else
+        devicePanel.showDevices (false);
+
+    bottomHeight = mixing ? juce::jmax (300, getHeight() / 2) : 260;
+    updatePanels();
+}
+
 void MainComponent::updatePanels()
 {
     devicePanel.setVisible (showEditor);
     divider.setVisible (showEditor);
-    transportBar.setPanelStates (showInspector, showBrowser, showEditor);
     resized();
 }
 
@@ -563,8 +583,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
 
         case 6:
-            m.addItem (1, txt ("Inspector"), true, showInspector);
-            m.addItem (2, txt ("Navegador"), true, showBrowser);
+            m.addItem (6, txt ("Crear · pistas y dispositivos"));
+            m.addItem (7, txt ("Mezclar · consola ampliada"));
+            m.addSeparator();
+            m.addItem (1, txt ("Inspector"), true, inspector.isVisible());
+            m.addItem (2, txt ("Navegador"), true, browser.isVisible());
             m.addItem (3, txt ("Panel inferior (dispositivos y editores)"), true, showEditor);
             m.addSeparator();
             m.addItem (4, txt ("Pantalla completa\tF11"), true, isFullScreen());
@@ -672,8 +695,9 @@ void MainComponent::menuItemSelected (int id, int menu)
             break;
 
         case 6:
-            if (id == 1)  showInspector = ! showInspector;
-            if (id == 2)  showBrowser = ! showBrowser;
+            if (id == 6 || id == 7) { applyWorkspace (id == 7); break; }
+            if (id == 1)  { showInspector = ! inspector.isVisible(); preferBrowser = false; }
+            if (id == 2)  { showBrowser = ! browser.isVisible(); preferBrowser = true; }
             if (id == 3)  showEditor = ! showEditor;
             if (id == 4)  { toggleFullScreen(); break; }
             if (id == 5)  { bottomHeight = 300; inspectorWidth = 236; browserWidth = 252; saveLayout(); }

@@ -37,6 +37,7 @@ namespace valley
         AudioEngine& audio;
         juce::String left, right;
         bool running = false;
+        int xruns = -1;
         void timerCallback() override;
     };
 
@@ -57,6 +58,7 @@ namespace valley
         void clear();
 
         /** Abrir los dispositivos de la pista (al pulsar el instrumento o un efecto). */
+        std::function<juce::String()> selectionSummary;
         std::function<void()> onShowDevices;
         /** «+ Efecto»: el menú de efectos del panel de dispositivos. */
         std::function<void (juce::Component&)> onAddEffect;
