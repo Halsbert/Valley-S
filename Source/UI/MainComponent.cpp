@@ -276,6 +276,7 @@ void MainComponent::runBenchmark()
         auto& self = *safe;
         self.benchmarkReturnFile = self.audio.isUntitled() ? juce::File() : self.audio.getEdit().editFileRetriever();
         self.benchmark = std::make_unique<Benchmark> (self.audio);
+        self.benchmark->measureOfflineRender = false;
 
         auto* progress = new juce::AlertWindow (txt ("Prueba de rendimiento"), txt ("Preparando…"), juce::MessageBoxIconType::NoIcon);
         progress->enterModalState (true, nullptr, true);

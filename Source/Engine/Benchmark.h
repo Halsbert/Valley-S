@@ -18,6 +18,13 @@ namespace valley
 
         void start (std::vector<int> trackCounts = { 10, 20, 40, 60, 100, 150 }, double secondsPerStage = 6.0);
 
+        /** Render offline al final de cada etapa (bloquea unos segundos: solo en línea de órdenes). */
+        bool measureOfflineRender = true;
+
+        /** Registro en vivo de la prueba (en el escritorio): si Valley S. se cierra, dice en qué paso iba. */
+        static juce::File getLogFile();
+        static void log (const juce::String&);
+
         std::function<void (const juce::String& line)> onProgress;
         std::function<void (const juce::String& report)> onFinished;
 

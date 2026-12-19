@@ -42,11 +42,30 @@ namespace valley
             return getCommandLineParameters().contains ("PluginScan");
         }
 
+        /** Si Valley S. se cierra de golpe, deja en el escritorio qué pasó (pila de llamadas y último paso de la prueba). */
+        static void writeCrashReport (void*)
+        {
+            juce::String s;
+            s << "Valley S. se ha cerrado por un fallo\n"
+              << juce::Time::getCurrentTime().toString (true, true, true, true) << "\n"
+              << juce::SystemStats::getOperatingSystemName() << " · " << juce::SystemStats::getCpuModel() << "\n\n"
+              << "Pila de llamadas:\n" << juce::SystemStats::getStackBacktrace() << "\n";
+
+            auto logFile = Benchmark::getLogFile();
+            if (logFile.existsAsFile())
+                s << "Prueba de rendimiento (últimos pasos):\n" << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
+
+            juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
+                .getChildFile ("Valley S - fallo.txt").replaceWithText (s);
+        }
+
         void initialise (const juce::String& commandLine) override
         {
             // Proceso hijo que examina un plugin: si se cuelga, solo cae este proceso
             if (te::PluginManager::startChildProcessPluginScan (commandLine))
                 return;
+
+            juce::SystemStats::setApplicationCrashHandler (writeCrashReport);
 
             // Prueba de rendimiento: Valley S.exe --benchmark [informe.txt] [segundos por etapa]
             if (commandLine.contains ("--benchmark"))

@@ -7,6 +7,16 @@ double getProcessCpuSeconds()
     return nativeProcessCpuSeconds();   // NativeWindows.cpp (sin cabeceras de JUCE)
 }
 
+juce::File Benchmark::getLogFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("Valley S - prueba.log");
+}
+
+void Benchmark::log (const juce::String& line)
+{
+    getLogFile().appendText (juce::Time::getCurrentTime().toString (false, true, true, true) + "  " + line + "\n");
+}
+
 Benchmark::Benchmark (AudioEngine& a)  : audio (a)
 {
     // Sonido de prueba fijo (siempre el mismo, para que las medidas se puedan comparar)
@@ -49,6 +59,8 @@ Benchmark::~Benchmark()
 
 void Benchmark::start (std::vector<int> trackCounts, double secondsPerStage)
 {
+    getLogFile().replaceWithText ({});
+    log ("Inicio de la prueba");
     counts = std::move (trackCounts);
     stageSeconds = secondsPerStage;
     results.clear();
@@ -135,6 +147,7 @@ void Benchmark::timerCallback()
     if (stage >= counts.size())
     {
         stopTimer();
+        log ("Fin de la prueba");
 
         if (onFinished)
             onFinished (makeReport());
@@ -152,7 +165,9 @@ void Benchmark::timerCallback()
         if (onProgress)
             onProgress (txt ("Montando ") + juce::String (tracks) + txt (" pistas…"));
 
+        log ("Montando " + juce::String (tracks) + " pistas");
         buildProject (tracks);
+        log ("Montado; empieza a sonar");
         audio.getTransport().setPosition (te::TimePosition());
         audio.getTransport().play (false);
 
@@ -179,6 +194,8 @@ void Benchmark::timerCallback()
 
         if (onProgress)
             onProgress (txt ("Midiendo ") + juce::String (counts[stage]) + txt (" pistas…"));
+
+        log ("Midiendo " + juce::String (counts[stage]) + " pistas");
 
         return;
     }
@@ -210,11 +227,18 @@ void Benchmark::finishStage()
             r.xruns = d->getXRunCount() - xrunStart;
 
     audio.getTransport().stop (false, false);
+    log ("Parado. Carga media " + juce::String (r.avgLoad * 100.0, 1) + " %, max " + juce::String (r.maxLoad * 100.0, 1)
+         + " %, cortes " + juce::String (r.xruns) + ", nucleos " + juce::String (r.coresUsed, 2));
 
-    if (onProgress)
-        onProgress (txt ("Render offline de ") + juce::String (r.tracks) + txt (" pistas…"));
+    if (measureOfflineRender)
+    {
+        if (onProgress)
+            onProgress (txt ("Render offline de ") + juce::String (r.tracks) + txt (" pistas…"));
 
-    r.offlineRealtimeFactor = renderOffline (8.0);
+        log ("Render offline");
+        r.offlineRealtimeFactor = renderOffline (8.0);
+        log ("Render offline hecho");
+    }
     results.push_back (r);
 
     if (onProgress)
@@ -255,7 +279,7 @@ juce::String Benchmark::makeReport() const
           << (r.xruns < 0 ? juce::String ("n/d") : juce::String (r.xruns)).paddedLeft (' ', 14) << " | "
           << juce::String (r.overloads).paddedLeft (' ', 13) << " | "
           << juce::String (r.coresUsed, 2).paddedLeft (' ', 14) << " | "
-          << juce::String (r.offlineRealtimeFactor, 1) << "x tiempo real\n";
+          << (r.offlineRealtimeFactor > 0.0 ? juce::String (r.offlineRealtimeFactor, 1) + "x tiempo real" : juce::String ("-")) << "\n";
 
     if (stoppedEarly)
         s << "(Se paró antes de llegar al final: la última etapa ya no iba bien.)\n";
