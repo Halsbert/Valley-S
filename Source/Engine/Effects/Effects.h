@@ -67,6 +67,15 @@ namespace valley::fx
         bool isSleeping() const                  { return sleeping.load (std::memory_order_relaxed); }
         float getReductionDb() const             { return reductionDb.load(); }
 
+        // Sólo visualización. El audio publica el último bloque sin esperar a la interfaz.
+        struct DisplayState
+        {
+            static_assert (std::atomic<float>::is_always_lock_free);
+            std::atomic<float> peak { 0 }, sampleRate { 48000 }, gLeft { 0 }, gRight { 0 };
+            std::atomic<unsigned> frame { 0 };
+        };
+        const DisplayState& displayState() const noexcept { return display; }
+
     protected:
         float value (int i) const       { return params[(size_t) i]->getCurrentValue(); }
         bool isOn (int i) const         { return value (i) >= 0.5f; }
@@ -89,6 +98,9 @@ namespace valley::fx
         std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
         std::vector<te::AutomatableParameter::Ptr> params;
         juce::AudioBuffer<float> monoScratch;
+    protected:
+        DisplayState display;
+    private:
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Effect)
     };

@@ -11,7 +11,7 @@ namespace
     inline float dbToGain (float db, float floorDb = -59.9f)   { return db <= floorDb ? 0.0f : std::pow (10.0f, db * 0.05f); }
 
     // Divisiones para los LFO sincronizados (en tiempos de negra)
-    const juce::StringArray divisionNames { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", "1 compás", "2 compases", "4 compases" };
+    const juce::StringArray divisionNames { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", txt ("1 compás"), "2 compases", "4 compases" };
     const double divisionBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0, 4.0, 8.0, 16.0 };
 
     juce::StringArray shapeNames()   { return { txt ("Seno"), txt ("Triángulo"), txt ("Sierra"), txt ("Cuadrada"), txt ("Aleatoria") }; }
@@ -263,6 +263,8 @@ namespace
                 R[i] += (yr - R[i]) * wet;
             }
 
+            display.gLeft.store (filters[0].g, std::memory_order_relaxed);
+            display.gRight.store (filters[1].g, std::memory_order_relaxed);
             if (! sy)
                 lfo.advanceFree (value (lfoRate), n, rate);
         }
@@ -1146,6 +1148,9 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
             out = std::max (out, b.getMagnitude (c, start, n));
 
+        display.peak.store (out, std::memory_order_relaxed);
+        display.sampleRate.store ((float) rate, std::memory_order_relaxed);
+        display.frame.fetch_add (1, std::memory_order_release);
         if (out < 1.0e-5f)
             silentSeconds += n / rate;
         else

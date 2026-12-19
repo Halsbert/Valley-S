@@ -565,7 +565,7 @@
 
         explicit Saturator (te::PluginCreationInfo info)
             : Effect (info, { p ("drive", "Drive", -36.0f, 36.0f, 0.0f, Unit::dB),
-                              choice ("type", "Curva", { "Analógica", "Seno suave", "Curva media", "Curva dura", "Pliegue", "Digital" }, 0),
+                              choice ("type", "Curva", { txt ("Analógica"), "Seno suave", "Curva media", "Curva dura", "Pliegue", "Digital" }, 0),
                               p ("output", "Salida", -36.0f, 12.0f, 0.0f, Unit::dB),
                               p ("color", "Color", 0.0f, 100.0f, 0.0f, Unit::percent),
                               p ("softclip", "Soft clip", 0.0f, 1.0f, 0.0f, Unit::toggle),

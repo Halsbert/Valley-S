@@ -132,7 +132,7 @@ MainComponent::MainComponent (AudioEngine& a)
         if (devicePanel.isEditorVisible())
             bottomHeight = juce::jmax (bottomHeight, (int) (getHeight() * 0.55));
         else
-            bottomHeight = 300;
+            bottomHeight = juce::jmax (bottomHeight, juce::jmin (478, getHeight() / 2));
 
         resized();
     };
@@ -496,12 +496,14 @@ void MainComponent::applyWorkspace (bool mixing)
     else
         devicePanel.showDevices (false);
 
-    bottomHeight = mixing ? juce::jmax (300, getHeight() / 2) : 260;
+    bottomHeight = mixing ? juce::jmax (300, getHeight() / 2) : juce::jmin (478, getHeight() / 2);
     updatePanels();
 }
 
 void MainComponent::updatePanels()
 {
+    if (showEditor && ! devicePanel.isVisible())
+        bottomHeight = juce::jmax (bottomHeight, juce::jmin (458, getHeight() / 2));
     devicePanel.setVisible (showEditor);
     divider.setVisible (showEditor);
     resized();
