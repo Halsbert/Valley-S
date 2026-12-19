@@ -8,6 +8,28 @@ namespace valley
 namespace
 {
     //==============================================================================
+    const juce::Colour pearl { 0xfff2f1eb }, graphite { 0xff303d42 };
+
+    struct PearlPower final : Icons::IconButton
+    {
+        PearlPower() : Icons::IconButton ("power", {}, graphite) {}
+        void paintButton (juce::Graphics& g, bool hover, bool down) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.6f);
+            const bool lit = getToggleState();
+            g.setColour (lit ? graphite : Colours::panelLight);
+            g.fillEllipse (r);
+            g.setColour (hover || down ? graphite : Colours::outline);
+            g.drawEllipse (r, 1.0f);
+            if (lit)
+            {
+                g.setColour (pearl.withAlpha (0.18f));
+                g.fillEllipse (r.reduced (1.6f));
+            }
+            Icons::draw (g, "power", r.reduced (2.1f), lit ? pearl : Colours::textDim);
+        }
+    };
+
     enum class Terrain { peaks, dunes, grove, tide, hills, cliffs };
     struct Skin
     {
@@ -27,17 +49,17 @@ namespace
         if (name == "Auto Filter")     return make (T::grove,  0xff42633c, 0xffedecc9);
         if (name == "Utility")         return make (T::hills,  0xff506257, 0xffe6e9db);
         if (name == "Tuner")           return make (T::grove,  0xff346654, 0xffe1ecd9);
-        if (name == "Saturator")       return make (T::dunes,  0xff984716, 0xffffdfab);
+        if (name == "Saturator")       return make (T::dunes,  0xff876348, 0xffefe3d2);
         if (name == "Redux")           return make (T::cliffs, 0xff774035, 0xffe9cfbb);
-        if (name == "Overdrive")       return make (T::cliffs, 0xffa04128, 0xffffd1ac);
+        if (name == "Overdrive")       return make (T::cliffs, 0xff805d49, 0xffeddfce);
         if (name == "Limiter")         return make (T::peaks,  0xff654b45, 0xffe8dacf);
         if (name == "Glue Compressor") return make (T::hills,  0xff745128, 0xfff0dbb7);
         if (name == "Compressor")      return make (T::cliffs, 0xff675447, 0xffe9dfcd);
         if (name == "Gate")            return make (T::grove,  0xff3d5947, 0xffd7e2d0);
         if (name == "Transient")       return make (T::peaks,  0xff854e1a, 0xfff6dfbd);
         if (name == "Delay")           return make (T::tide,   0xff22626b, 0xffc7e2dd);
-        if (name == "Chorus-Ensemble") return make (T::tide,   0xff69527f, 0xffe6dcf0);
-        if (name == "Phaser-Flanger")  return make (T::dunes,  0xff82455b, 0xfff5d6cd);
+        if (name == "Chorus-Ensemble") return make (T::tide,   0xff556866, 0xffdce6e1);
+        if (name == "Phaser-Flanger")  return make (T::dunes,  0xff77665f, 0xffe9e2d9);
         if (name == "Auto Pan")        return make (T::tide,   0xff316255, 0xffd1e6d7);
         return make (T::hills, 0xff79542b, 0xfff4ddb6);
     }
@@ -104,7 +126,7 @@ namespace
 
     struct MineralDial final : ValleySlider
     {
-        juce::Colour ink = Colours::accentAlt;
+        juce::Colour ink = graphite;
         void paint (juce::Graphics& g) override
         {
             const auto c = getLocalBounds().toFloat().getCentre();
@@ -119,25 +141,32 @@ namespace
                 g.setColour (i % 5 == 0 ? Colours::textDim : Colours::outline);
                 g.drawLine (juce::Line<float> (point (a, radius - 1), point (a, radius + (i % 5 == 0 ? 2 : 0))), 1.0f);
             }
-            auto arc = [&] (float stop, juce::Colour colour)
+            auto arc = [&] (float stop, juce::Colour colour, float thickness)
             {
                 juce::Path p;
                 p.addCentredArc (c.x, c.y, radius - 4, radius - 4, 0, begin, stop, true);
                 g.setColour (colour);
-                g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.strokePath (p, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             };
-            arc (end, Colours::line);
-            arc (angle, isMouseOverOrDragging() ? ink.brighter (0.32f) : ink);
+            arc (end, graphite, 4.5f);
+            arc (angle, pearl.withAlpha (0.26f), 5.3f);
+            arc (angle, isMouseOverOrDragging() ? juce::Colours::white : pearl, 2.8f);
             const float d = radius * 0.69f;
             const auto disc = juce::Rectangle<float> (d * 2, d * 2).withCentre (c);
             g.setColour (Colours::accent.withAlpha (0.16f));
             g.fillEllipse (disc.translated (0, 2));
-            g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x, c.y - d,
-                                                     juce::Colour (0xffd9d6cb).interpolatedWith (ink, 0.13f), c.x, c.y + d, false));
+            juce::ColourGradient metal (juce::Colour (0xfffafaf9), c.x - d, c.y - d,
+                                        juce::Colour (0xff9ca4a7), c.x + d, c.y + d, false);
+            metal.addColour (0.28, juce::Colour (0xffd1d5d5));
+            metal.addColour (0.52, juce::Colour (0xfffafaf8));
+            metal.addColour (0.79, juce::Colour (0xffb4bbbe));
+            g.setGradientFill (metal);
             g.fillEllipse (disc);
-            g.setColour (Colours::outline);
+            g.setColour (graphite.withAlpha (0.55f));
             g.drawEllipse (disc, 1.0f);
-            g.setColour (Colours::accent);
+            g.setColour (pearl);
+            g.drawEllipse (disc.reduced (1.2f), 0.9f);
+            g.setColour (ink);
             g.drawLine (juce::Line<float> (point (angle, d * 0.38f), point (angle, d * 0.9f)), 2.3f);
         }
     };
@@ -401,8 +430,10 @@ namespace
 
             spec.lineTo (r.getRight(), r.getBottom());
             spec.closeSubPath();
-            g.setColour (Colours::accent.withAlpha (0.22f));
+            g.setColour (graphite.withAlpha (0.24f));
             g.fillPath (spec);
+            g.setColour (pearl);
+            g.strokePath (spec, juce::PathStrokeType (1.2f));
 
             // Banda elegida (sombreada) y curva total
             auto curve = [&] (int band)
@@ -427,7 +458,7 @@ namespace
                 fill.lineTo (r.getRight(), dbToY (0.0));
                 fill.lineTo (0.0f, dbToY (0.0));
                 fill.closeSubPath();
-                g.setColour (Colours::turquoise.withAlpha (0.33f));
+                g.setColour (pearl.withAlpha (0.50f));
                 g.fillPath (fill);
             }
 
@@ -440,11 +471,16 @@ namespace
                 auto pt = bandPoint (b);
                 const bool on = bandValue (b, 0) >= 0.5f, sel = b == selectedBand;
                 auto dot = juce::Rectangle<float> (13.0f, 13.0f).withCentre (pt);
-                g.setColour (on ? (sel ? Colours::accent : Colours::panelHi) : Colours::background);
+                if (sel && on)
+                {
+                    g.setColour (pearl.withAlpha (0.58f));
+                    g.fillEllipse (pt.x - 10.0f, pt.y - 10.0f, 20.0f, 20.0f);
+                }
+                g.setColour (on ? (sel ? pearl : Colours::panelHi) : Colours::background);
                 g.fillEllipse (dot);
                 g.setColour (on ? (sel ? Colours::accent : Colours::textDim) : Colours::outline);
                 g.drawEllipse (dot, 1.0f);
-                g.setColour (sel && on ? Colours::background : (on ? Colours::text : Colours::textFaint));
+                g.setColour (sel && on ? graphite : (on ? Colours::text : Colours::textFaint));
                 g.setFont (juce::Font (Fonts::mono (8.5f)));
                 g.drawText (juce::String (b + 1), dot, juce::Justification::centred);
             }
@@ -725,7 +761,7 @@ struct DeviceRack::Box  : public juce::Component
             right.onClick  = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.moveEffect (*p, 1); }); };
             remove.onClick = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.removeEffect (*p); }); };
 
-            for (auto* b : { &power, &left, &right, &remove })
+            for (auto* b : { static_cast<Icons::IconButton*> (&power), &left, &right, &remove })
             {
                 b->setWantsKeyboardFocus (false);
                 addAndMakeVisible (b);
@@ -788,9 +824,10 @@ struct DeviceRack::Box  : public juce::Component
             title.setColour (juce::Label::textColourId, landscape.ink);
             for (auto* control : controls)
             {
-                control->slider.ink = landscape.ink;
-                control->value.setColour (juce::Label::textColourId, landscape.ink);
-                control->toggle.setColour (juce::TextButton::buttonOnColourId, landscape.ink);
+                control->slider.ink = graphite;
+                control->value.setColour (juce::Label::textColourId, graphite);
+                control->toggle.setColour (juce::TextButton::buttonOnColourId, graphite);
+                control->toggle.setColour (juce::TextButton::textColourOnId, pearl);
             }
         }
     }
@@ -872,7 +909,7 @@ struct DeviceRack::Box  : public juce::Component
             juce::Path shape;
             shape.addRoundedRectangle (r, 4.0f);
             g.reduceClipRegion (shape);
-            g.setColour (external != nullptr ? Colours::panelHi : Colours::panelLight.interpolatedWith (landscape.sky, 0.62f));
+            g.setColour (external != nullptr ? Colours::panelHi : Colours::panelLight.interpolatedWith (Colours::panelHi, 0.60f));
             g.fillRect (r.withHeight (30.0f));
             g.setColour (Colours::line);
             g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
@@ -1071,7 +1108,8 @@ struct DeviceRack::Box  : public juce::Component
     Skin landscape {};
     juce::TextButton detail { "Detalle" };
     juce::Label title, info;
-    Icons::IconButton power { "power", {}, Colours::accent }, left { "left", {} }, right { "right", {} }, remove { "close", {} };
+    PearlPower power;
+    Icons::IconButton left { "left", {} }, right { "right", {} }, remove { "close", {} };
     juce::TextButton open { "Abrir" }, change { "Cambiar" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
