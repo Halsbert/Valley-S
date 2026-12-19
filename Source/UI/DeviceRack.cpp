@@ -1,5 +1,5 @@
 #include "DeviceRack.h"
-#include "BinaryData.h"
+#include <array>
 #include "PluginWindow.h"
 #include "Icons.h"
 #include "Engine/Effects/Effects.h"
@@ -66,17 +66,28 @@ namespace
     }
 
     // Ilustración de fondo, sin datos de audio. El analizador se dibuja por encima.
-    void drawRidges (juce::Graphics& g, juce::Rectangle<float> area, const Skin& skin)
+    void plotSurface (juce::Graphics& g, juce::Rectangle<float> area, const Skin& skin)
     {
-        static const auto atlas = juce::ImageFileFormat::loadFrom (BinaryData::ValleyScenes_jpg, BinaryData::ValleyScenes_jpgSize);
-        const int row = skin.terrain == Terrain::peaks ? 0 : skin.terrain == Terrain::tide ? 1 :
-                        (skin.terrain == Terrain::cliffs || skin.terrain == Terrain::dunes) ? 2 : 3;
-        const int h = atlas.getHeight()/4;
-        if (h > 4)
-            g.drawImage (atlas.getClippedImage ({ 0, row*h+2, atlas.getWidth(), h-4 }), area,
-                         juce::RectanglePlacement::stretchToFit);
-        g.setColour (pearl.withAlpha (0.25f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffafaf8), 0.f, area.getY(),
+            pearl.interpolatedWith (skin.sky, 0.62f), 0.f, area.getBottom(), false));
         g.fillRect (area);
+    }
+
+    // Isolíneas derivadas de la misma curva que se edita. Sin texturas ni FFT adicionales.
+    void relief (juce::Graphics& g, const juce::Path& path, juce::Rectangle<float> area,
+                 juce::Colour ink, float depth = 1.f)
+    {
+        if (area.isEmpty() || path.isEmpty()) return;
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area.toNearestInt());
+        for (int i = 1; i <= 8; ++i)
+        {
+            const float u = (float) i / 9;
+            const float scale = 1.f - u * depth;
+            g.setColour (ink.withAlpha (0.25f * (1.f - u)));
+            g.strokePath (path, juce::PathStrokeType (1.f),
+                juce::AffineTransform::scale (1.f, scale, area.getX(), area.getBottom()));
+        }
     }
 
     struct MineralDial final : ValleySlider
@@ -285,6 +296,240 @@ namespace
     //==============================================================================
     // Panel de edición en coordenadas normalizadas. La curva es una guía estática;
     // los cortes modulados y el nivel proceden del último bloque procesado.
+    // Editor del 4OSC. Usa los parámetros de Tracktion para conservar automatización
+    // y deshacer. Las formas discretas se guardan en los CachedValue del instrumento.
+    struct SynthView final : juce::Component
+    {
+        using Param = te::AutomatableParameter::Ptr;
+        using Rect = juce::Rectangle<float>;
+        AudioEngine& audio;
+        te::FourOscPlugin& synth;
+        int page = 0, selected = 0, handle = -1;
+        juce::TextButton tabs[4];
+        juce::ComboBox mode;
+        Param px, py;
+        juce::Point<float> start;
+        juce::StringArray links;
+        int firstLink = 0;
+
+        SynthView (AudioEngine& a, te::FourOscPlugin& p) : audio (a), synth (p)
+        {
+            const char* names[] = { "Osciladores", "Filtro", "ADSR", "Rutas" };
+            for (int i=0; i<4; ++i)
+            {
+                auto& b = tabs[i];
+                b.setButtonText (names[i]);
+                b.setWantsKeyboardFocus (false);
+                b.onClick = [this,i] { finish(); page = i; configure(); };
+                addAndMakeVisible (b);
+            }
+            mode.setWantsKeyboardFocus (false);
+            mode.onChange = [this]
+            {
+                const int value = mode.getSelectedId()-1;
+                if (value < 0) return;
+                synth.getUndoManager()->beginNewTransaction (txt ("Forma de 4OSC"));
+                if (page == 0) synth.oscParams[selected]->waveShapeValue = value;
+                else if (page == 1) synth.filterTypeValue = value;
+                repaint();
+            };
+            addAndMakeVisible (mode);
+            configure();
+        }
+        ~SynthView() override { finish(); }
+        Rect plot() const { return getLocalBounds().toFloat().reduced (5,0).withTrimmedTop (25).withTrimmedBottom (17); }
+        static float norm (Param p) { return p->getCurrentNormalisedValue(); }
+        static float val (Param p) { return p->getCurrentValue(); }
+        static float clamp (float f) { return juce::jlimit (0.f,1.f,f); }
+        int shape() const { return synth.oscParams[selected]->waveShapeValue.get(); }
+        void configure()
+        {
+            for (int i=0; i<4; ++i) tabs[i].setToggleState (page == i, juce::dontSendNotification);
+            mode.clear (juce::dontSendNotification);
+            mode.setVisible (page < 2);
+            if (page == 0) mode.addItemList ({ "Off", "Seno", "Cuadrada", "Sierra", "Triangular", "Ruido" },1);
+            if (page == 1) mode.addItemList ({ "Off", "Paso bajo", "Paso alto", "Paso banda", "Notch" },1);
+            tick();
+        }
+        void resized() override
+        {
+            auto bar = getLocalBounds().removeFromTop (22);
+            mode.setBounds (bar.removeFromRight (122));
+            int width = juce::jmin (100, bar.getWidth()/4);
+            for (auto& b : tabs) b.setBounds (bar.removeFromLeft (width).reduced (1,0));
+        }
+        void tick()
+        {
+            if (page < 2)
+                mode.setSelectedId (1 + (page == 0 ? shape() : synth.filterTypeValue.get()), juce::dontSendNotification);
+            if (page == 3)
+            {
+                links.clear();
+                auto collect = [&] (Param p)
+                {
+                    for (auto source : synth.getModulationSources (p))
+                        links.add (synth.modulationSourceToName (source) + txt ("   →   ") + p->getParameterName()
+                                   + "    " + juce::String (100.f*synth.getModulationDepth (source,p),1) + " %");
+                };
+                for (auto* osc : synth.oscParams)
+                    for (auto p : {osc->level,osc->tune,osc->fineTune,osc->pulseWidth,osc->detune,osc->spread,osc->pan}) collect (p);
+                for (auto p : {synth.filterFreq,synth.filterResonance,synth.ampAttack,synth.ampDecay,synth.ampSustain,synth.ampRelease}) collect (p);
+                if (std::abs (val (synth.filterAmount)) > 0.0001f)
+                    links.add (txt ("Envolvente de filtro   →   Corte    ") + juce::String (100*val (synth.filterAmount),1)+" %");
+                firstLink = juce::jlimit (0,juce::jmax (0,links.size()-1),firstLink);
+            }
+            repaint();
+        }
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+        {
+            if (page != 3) { juce::Component::mouseWheelMove (e,w); return; }
+            firstLink = juce::jlimit (0,juce::jmax (0,links.size()-1),firstLink + (w.deltaY < 0 ? 1 : -1));
+            repaint();
+        }
+        juce::Point<float> node (int i) const
+        {
+            const float a = 0.04f + 0.27f*norm (synth.ampAttack);
+            const float d = a + 0.04f + 0.25f*norm (synth.ampDecay);
+            const float s = 0.9f - 0.8f*norm (synth.ampSustain);
+            if (i == 0) return plot().getRelativePoint (a,0.1f);
+            if (i == 1) return plot().getRelativePoint (d,s);
+            return plot().getRelativePoint (0.68f+0.29f*norm (synth.ampRelease),0.9f);
+        }
+        void finish()
+        {
+            if (py != nullptr) audio.endParameterGesture (*py);
+            if (px != nullptr) audio.endParameterGesture (*px);
+            px = nullptr; py = nullptr; handle = -1;
+        }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            auto r = plot();
+            if (! r.contains (e.position) || page == 3 || ! e.mods.isLeftButtonDown()) return;
+            finish();
+            if (page == 0)
+            {
+                selected = juce::jlimit (0,3,(int)(4*(e.position.x-r.getX())/r.getWidth()));
+                auto* osc = synth.oscParams[selected];
+                px = osc->tune; py = osc->level;
+                tick();
+            }
+            else if (page == 1) { px = synth.filterFreq; py = synth.filterResonance; }
+            else
+            {
+                for (int i=0; i<3; ++i)
+                    if (node (i).getDistanceFrom (e.position) <= 13.f) { handle = i; break; }
+                if (handle < 0) return;
+                px = handle == 0 ? synth.ampAttack : handle == 1 ? synth.ampDecay : synth.ampRelease;
+                if (handle == 1) py = synth.ampSustain;
+            }
+            start = {norm (px),py != nullptr ? norm (py) : 0.f};
+            synth.getUndoManager()->beginNewTransaction ("4OSC");
+            audio.beginParameterGesture (*px);
+            if (py != nullptr) audio.beginParameterGesture (*py);
+        }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (px == nullptr) return;
+            const float factor = e.mods.isShiftDown() ? 0.15f : 1.f;
+            const float width = page == 0 ? 0.25f : page == 1 ? 1.f : handle == 0 ? 0.27f : handle == 1 ? 0.25f : 0.29f;
+            float ax = clamp (start.x + factor * e.getDistanceFromDragStartX() / (plot().getWidth()*width));
+            if (page == 0) ax = std::round (72*ax)/72;
+            px->setNormalisedParameter (ax,juce::sendNotificationSync);
+            if (py != nullptr)
+                py->setNormalisedParameter (clamp (start.y - factor * e.getDistanceFromDragStartY() /
+                    (plot().getHeight()*(page == 2 ? 0.8f : 1.f))),juce::sendNotificationSync);
+            repaint();
+        }
+        void mouseUp (const juce::MouseEvent&) override { finish(); }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto r = plot();
+            if (r.isEmpty()) return;
+            static const auto skin = skinFor ("4OSC");
+            plotSurface (g,getLocalBounds().toFloat(),skin);
+            g.setFont (juce::Font (Fonts::ui (11,true)));
+            auto path = [&] (const juce::Path& p, Rect bounds)
+            {
+                relief (g,p,bounds,skin.ink);
+                g.setColour (graphite);
+                g.strokePath (p,juce::PathStrokeType (1.8f));
+            };
+            auto dot = [&] (juce::Point<float> pt)
+            {
+                g.setColour (graphite); g.fillEllipse (pt.x-5,pt.y-5,10,10);
+                g.setColour (pearl); g.fillEllipse (pt.x-3,pt.y-3,6,6);
+            };
+            juce::String status;
+            if (page == 0)
+            {
+                for (int i=0; i<4; ++i)
+                {
+                    auto* o = synth.oscParams[i];
+                    int wave = o->waveShapeValue.get();
+                    auto cell = r.withWidth (r.getWidth()/4).translated (i*r.getWidth()/4,0).reduced (2,1);
+                    g.setColour (i == selected ? graphite : Colours::outline);
+                    g.drawRoundedRectangle (cell,4,1);
+                    auto area = cell.reduced (5,0);
+                    g.setColour (graphite);
+                    g.drawText ("OSC "+juce::String (i+1)+"   "+(wave == 0 ? juce::String ("Off") : juce::String (val (o->level),1)+" dB"),area.removeFromTop (16),juce::Justification::centred);
+                    juce::Path p;
+                    juce::Random rng (i+91);
+                    const float amp = wave == 0 ? 0 : 0.43f*std::pow (10.f,val (o->level)/40.f);
+                    for (int j=0; j<=180; ++j)
+                    {
+                        const float t = j/180.f;
+                        const float phase = std::fmod (t*2*std::exp2 (val (o->tune)/12.f),1.f);
+                        const float z = wave == 1 ? std::sin (phase*6.283185f) : wave == 2 ? (phase < val (o->pulseWidth) ? 1.f : -1.f)
+                            : wave == 3 ? 2*phase-1 : wave == 4 ? 1-4*std::abs (phase-0.5f) : 2*rng.nextFloat()-1;
+                        auto pt = area.getRelativePoint (t,0.5f-amp*z);
+                        if (! j) p.startNewSubPath (pt); else p.lineTo (pt);
+                    }
+                    path (p,area);
+                }
+                status = "OSC "+juce::String (selected+1)+txt ("    ↔ Afinación  ")+synth.oscParams[selected]->tune->getCurrentValueAsStringWithLabel()+txt ("     ↕ Nivel     ·     Selecciona una voz y elige su forma");
+            }
+            if (page == 1)
+            {
+                const int type = synth.filterTypeValue.get();
+                const float f = norm (synth.filterFreq), q = norm (synth.filterResonance);
+                juce::Path p;
+                for (int i=0; i<=320; ++i)
+                {
+                    const float t = i/320.f, u = std::exp2 ((t-f)*135.076232f/12.f);
+                    const float k = (1-0.99f*q)/0.707107f, a = 1-u*u;
+                    float num = type == 1 ? 1 : type == 2 ? u*u : type == 3 ? k*u : std::abs (a);
+                    const float m = type == 0 ? 1 : num / std::sqrt (a*a+k*k*u*u);
+                    auto pt = r.getRelativePoint (t,1-clamp ((juce::Decibels::gainToDecibels (m,-48.f)+48)/84));
+                    if (! i) p.startNewSubPath (pt); else p.lineTo (pt);
+                }
+                path (p,r); dot (r.getRelativePoint (f,1-q));
+                status = txt ("Filtro · guía     ↔ Corte  ")+synth.filterFreq->getCurrentValueAsStringWithLabel()+txt ("     ↕ Resonancia  ")+synth.filterResonance->getCurrentValueAsStringWithLabel();
+            }
+            if (page == 2)
+            {
+                juce::Path p;
+                p.startNewSubPath (r.getRelativePoint (0,0.9f));
+                p.lineTo (node (0)); p.lineTo (node (1)); p.lineTo (r.getRelativePoint (0.64f,0).x,node (1).y); p.lineTo (node (2));
+                path (p,r);
+                for (int i=0; i<3; ++i) dot (node (i));
+                status = txt ("Ataque    ·    Caída y sostén    ·    Liberación     /     Arrastra los tres puntos");
+            }
+            if (page == 3)
+            {
+                g.setColour (graphite);
+                if (links.isEmpty()) g.drawText (txt ("Sin rutas activas en las voces, la amplitud o el filtro"),r,juce::Justification::centred);
+                auto rows = r.reduced (10,2);
+                for (int i=firstLink; i<links.size() && rows.getHeight()>=16; ++i)
+                    g.drawText (links[i],rows.removeFromTop (16),juce::Justification::centredLeft);
+                status = txt ("Modulación    ·    Fuente → destino    ·    Profundidad    /    Rueda para desplazarte");
+            }
+            auto footer = getLocalBounds().removeFromBottom (16);
+            g.setColour (graphite); g.fillRect (footer); g.setColour (pearl);
+            g.drawFittedText (status,footer.reduced (4,0),juce::Justification::centred,1);
+        }
+    };
+
     struct LivePlot final : juce::Component
     {
         AudioEngine& audio;
@@ -293,7 +538,10 @@ namespace
         juce::String id;
         Skin skin;
         int x = 0, y = 1;
-        bool dragging = false, fresh = false;
+        bool dragging = false, fresh = false, animated = true;
+        float motion = 0, second = 0, input = 0, lPeak = 0, rPeak = 0, reduction = 0;
+        std::array<float, 96> history {}, dryHistory {};
+        int cursor = 0;
         unsigned frame = 0;
         std::vector<float> previous;
         bool wasFresh = false;
@@ -323,11 +571,12 @@ namespace
             {
                 x = a; y = b; caption = txt (text);
             };
-            if (filter()) pair (1, 2, "Respuesta · Hz / dB");
+            if (filter())       pair (1, 2, "Respuesta · Hz / dB");
             else if (comp()) pair (0, 1, "Compresión · entrada / salida (dB)");
             else if (id == "Delay") pair (v (0) > 0.5f ? 1 : 3, 5, "Ecos L / R · guía");
             else if (id == "Auto Pan") pair (v (2) > 0.5f ? 3 : 1, 0, "Panorama · ciclo");
-            else if (id == "Phaser-Flanger" || id == "Chorus-Ensemble") pair (1, 2, "Modulación · guía");
+            else if (id == "Phaser-Flanger") pair (juce::roundToInt (v (0)) == 2 ? 1 : 4, 2, "Muescas · guía en Hz");
+            else if (id == "Chorus-Ensemble") pair (1, 2, "Voces · retardo relativo");
             else if (id == "Saturator") pair (0, 3, "Curva de saturación");
             else if (id == "Overdrive") pair (0, 1, "Etapa de distorsión");
             else if (id == "Redux") pair (1, 0, "Resolución · guía");
@@ -363,6 +612,16 @@ namespace
                 if (stamp != frame)
                 {
                     dirty = dirty || peak != d.peak.load() || gl != d.gLeft.load() || gr != d.gRight.load() || rate != d.sampleRate.load();
+                    if (animated)
+                    {
+                        motion = d.motion.load(); second = d.secondary.load();
+                        input = d.input.load(); lPeak = d.left.load(); rPeak = d.right.load();
+                        reduction = fxp->getReductionDb();
+                        history[(size_t) cursor] = d.peak.load();
+                        dryHistory[(size_t) cursor] = input;
+                        cursor = (cursor+1) % (int) history.size();
+                        dirty = true;
+                    }
                     frame = stamp; last = now;
                     rate = juce::jmax (8000.0f, d.sampleRate.load());
                     gl = d.gLeft.load(); gr = d.gRight.load();
@@ -370,6 +629,7 @@ namespace
                 }
                 fresh = frame != 0 && now - last < 240 && ! fxp->isSleeping() && fxp->isEnabled();
             }
+            if (! fresh || ! animated) { motion = second = reduction = 0; }
             if (dirty || wasFresh != fresh) repaint();
             wasFresh = fresh;
         }
@@ -382,7 +642,7 @@ namespace
         static float unit (float u) { return juce::jlimit (0.0f, 1.0f, u); }
         float posX() const
         {
-            if (filter()) return logX (v (x));
+            if (filter() || (id == "Phaser-Flanger" && x == 4)) return logX (v (x));
             if (comp()) return (v (x) + 60) / 60;
             return n (x);
         }
@@ -424,9 +684,9 @@ namespace
                 p.setParameter (value, juce::sendNotificationSync);
                 knobs[i]->sync (true);
             };
-            if (filter() || comp())
+            if (filter() || comp() || (id == "Phaser-Flanger" && x == 4))
             {
-                const float f = filter() ? hz (unit (a)) : -60 + 60 * unit (a);
+                const float f = ! comp() ? hz (unit (a)) : -60 + 60 * unit (a);
                 assign (x, param (x).valueRange.convertTo0to1 (f));
             }
             else assign (x, a);
@@ -448,6 +708,28 @@ namespace
         }
         float transfer (float t) const
         {
+            if (id == "Phaser-Flanger")
+            {
+                const int mode = juce::roundToInt (v (0));
+                const double lfo = std::sin (6.283185307 * motion);
+                const double omega = 6.283185307 * std::min (0.49f, hz (t)/rate);
+                double phase;
+                if (mode == 0)
+                {
+                    constexpr int stages[] = {2,4,6,8,12};
+                    const double fc = juce::jlimit (20., rate * 0.45, v (4) * std::exp2 (n (2)*2.5*lfo));
+                    phase = 2 * stages[juce::jlimit (0,4,juce::roundToInt (v (5)))] *
+                        std::atan (std::tan (omega/2) / std::tan (3.141592654 * fc / rate));
+                }
+                else
+                {
+                    const double ms = mode == 1 ? juce::jlimit (0.2,10.,1000./std::max (1.f,v (4))) * (1 + n (2)*0.9*lfo)
+                                                : 20 + 10*n (2)*lfo;
+                    phase = omega * ms * rate / 1000;
+                }
+                const double wet = n (7);
+                return (float) (0.08 + 0.78 * std::sqrt (std::max (0., 1 - 2*wet*(1-wet)*(1-std::cos (phase)))));
+            }
             if (comp())
             {
                 const bool glue = id == "Glue Compressor";
@@ -519,7 +801,7 @@ namespace
         {
             auto r = plot();
             if (r.isEmpty()) return;
-            drawRidges (g, getLocalBounds().toFloat(), skin);
+            plotSurface (g, getLocalBounds().toFloat(), skin);
             g.setColour (graphite.withAlpha (0.82f));
             g.fillRect (0, 0, getWidth(), 21);
             g.setColour (pearl);
@@ -556,22 +838,26 @@ namespace
                     float t = (float) i / steps, py = Y (function (t));
                     if (i == 0) path.startNewSubPath (X (t), py); else path.lineTo (X (t), py);
                 }
+                relief (g, path, r, skin.ink, 0.95f);
                 g.setColour (pearl.withAlpha (0.84f));
                 g.strokePath (path, juce::PathStrokeType (width + 1.8f));
                 g.setColour (ink);
                 g.strokePath (path, juce::PathStrokeType (width));
             };
-            if (filter())
+            if (filter() || id == "Phaser-Flanger")
             {
                 for (int f : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
                     tickAt (logX ((float) f), f < 1000 ? juce::String (f) : juce::String (f/1000)+"k");
+            }
+            if (filter())
+            {
                 auto trace = [&] (float coeff, juce::Colour ink, float w)
                 {
                     if (coeff > 0) line ([&] (float t) { return (response (hz (t), coeff)+48)/72; }, ink, w);
                 };
                 const auto base = std::tan (juce::MathConstants<float>::pi * std::min (0.45f, v (1)/rate));
                 trace (base, graphite, 2.3f);
-                if (fresh && (v (3) > 0 || v (9) != 0))
+                if (animated && fresh && (v (3) > 0 || v (9) != 0))
                 {
                     trace (gl, juce::Colour (0xff96521c), 1.6f);
                     if (std::abs (gr-gl) > 0.0001f) trace (gr, juce::Colour (0xff36597c), 1.6f);
@@ -583,7 +869,8 @@ namespace
             }
             else
             {
-                if (comp() || id == "Limiter" || id == "Gate")
+                if (id == "Phaser-Flanger") {} // escala logarítmica superior
+                else if (comp() || id == "Limiter" || id == "Gate")
                 {
                     for (int j = 0; j <= 4; ++j)
                         tickAt (j/4.f, juce::String ((j-4)*(id == "Gate" ? 20 : 15)));
@@ -614,9 +901,80 @@ namespace
                     g.drawText ("L  " + juce::String (timeMs (0),1) + " ms    R  " + juce::String (timeMs (1),1) + " ms",
                                 18, 26, 245, 17, juce::Justification::centredLeft);
                 }
-                else line ([&] (float t) { return transfer (t); }, graphite, 2.15f);
+                else if (id == "Chorus-Ensemble")
+                {
+                    const int voices = v (0) < 0.5f ? 2 : v (0) < 1.5f ? 3 : 1;
+                    for (int i = 0; i < voices; ++i)
+                        for (int side = 0; side < 2; ++side)
+                            line ([&] (float t) {
+                                const float angle = t*(0.6f+3*n (1)) + motion + (float)i/voices + 0.25f*side;
+                                return 0.5f + 0.34f*n (2)*std::sin (6.283185f*angle) + (side-0.5f)*0.18f*n (4);
+                            }, side == 0 ? graphite : skin.ink, 1.35f);
+                }
+                else
+                {
+                    line ([&] (float t) { return transfer (t); }, graphite, 2.15f);
+                    if (id == "Gate")
+                    {
+                        const float close = unit (1+(v (0)-v (1))/80);
+                        g.setColour (skin.ink);
+                        g.drawVerticalLine ((int) X (close), Y (1), Y (0));
+                        g.drawText (txt ("Cierre ") + juce::String (v (0)-v (1),1) + " dB", 15,25,156,15,juce::Justification::centredLeft);
+                    }
+                }
             }
-            const float cx = X (unit (posX())), cy = Y (n (y));
+
+            if (animated && fresh)
+            {
+                auto dbY = [&] (float a) { return Y (1 + juce::Decibels::gainToDecibels (a,-60.f)/60); };
+                if (id == "Transient" || id == "Limiter" || id == "Gate" || comp())
+                {
+                    for (int i = 0; i < (int) history.size(); ++i)
+                    {
+                        const auto j = ((size_t)cursor + (size_t)i) % history.size();
+                        float xx = X ((float)i / (float)history.size());
+                        g.setColour (juce::Colour (0xffa76739).withAlpha (0.32f));
+                        g.drawVerticalLine ((int) xx, dbY (dryHistory[j]), Y (0));
+                        g.setColour (graphite.withAlpha (0.40f));
+                        g.drawVerticalLine ((int) xx+1, dbY (history[j]), Y (0));
+                    }
+                }
+                if (comp() || id == "Limiter" || id == "Gate")
+                {
+                    const float gain = comp() ? juce::Decibels::decibelsToGain (reduction) : unit (motion);
+                    const float inDb = juce::Decibels::gainToDecibels (input, -60.f);
+                    const float px = X (unit (1 + inDb/60));
+                    g.setColour (skin.ink.withAlpha (0.15f));
+                    g.fillRect (r.withHeight (r.getHeight()*(1-unit (gain))));
+                    g.setColour (graphite);
+                    g.fillEllipse (px-4,dbY (peak)-4,8,8);
+                    const auto reading = id == "Gate" ? juce::String (gain*100,1)+" %" :
+                        "GR "+juce::String (juce::Decibels::gainToDecibels (gain,-90.f),1)+" dB";
+                    g.drawText (reading, 16, getHeight()-35,130,16,juce::Justification::centredLeft);
+                    if (id == "Glue Compressor")
+                    {
+                        auto pivot = juce::Point<float> (r.getRight()-52,r.getBottom()-5);
+                        const float angle = juce::jmap (unit (-reduction/24),-0.95f,0.95f);
+                        for (int i=0; i<=12; ++i)
+                        {
+                            const float a = -0.95f + i*1.9f/12;
+                            g.drawLine (juce::Line<float> (pivot.getPointOnCircumference (32,a),pivot.getPointOnCircumference (36,a)));
+                        }
+                        g.drawLine (juce::Line<float> (pivot,pivot.getPointOnCircumference (32,angle)),2);
+                    }
+                }
+                if (id == "Auto Pan" || id == "Utility")
+                {
+                    const float a = id == "Auto Pan" ? motion : lPeak;
+                    const float b = id == "Auto Pan" ? second : rPeak;
+                    g.setColour (skin.ink);
+                    g.fillRoundedRectangle (X (0.5f)-unit (a)*r.getWidth()*0.46f, Y (0)-8,unit (a)*r.getWidth()*0.46f,5,2);
+                    g.fillRoundedRectangle (X (0.5f),Y (0)-8,unit (b)*r.getWidth()*0.46f,5,2);
+                    g.setColour (graphite);
+                    g.fillEllipse (X ((b+0.001f)/(a+b+0.002f))-5,Y (0)-11,10,10);
+                }
+            }
+            const float  cx = X (unit (posX())), cy = Y (n (y));
             g.setColour (graphite.withAlpha (0.52f));
             g.drawVerticalLine ((int) cx, r.getY(), r.getBottom());
             g.drawHorizontalLine ((int) cy, r.getX(), r.getRight());
@@ -624,7 +982,7 @@ namespace
             g.fillEllipse (cx-7, cy-7, 14, 14);
             g.setColour (pearl);
             g.fillEllipse (cx-5, cy-5, 10, 10);
-            if (fresh)
+            if (fresh && animated)
             {
                 const float db = juce::Decibels::gainToDecibels (peak, -60.0f);
                 g.setColour (graphite);
@@ -684,8 +1042,14 @@ namespace
             return { freqToX (bandValue (b, 2)), hasGain ? dbToY (bandValue (b, 3)) : dbToY (0.0) };
         }
 
-        void refresh()
+        void refresh (bool animate)
         {
+            if (! animate)
+            {
+                std::fill (spectrum.begin(), spectrum.end(), -120.f);
+                repaint();
+                return;
+            }
             // Analizador: FFT con ventana de Hann y caída suave
             std::fill (data.begin(), data.end(), 0.0f);
 
@@ -712,7 +1076,7 @@ namespace
             g.setColour (Colours::background);
             g.fillRoundedRectangle (r, 3.0f);
             static const auto eqSkin = skinFor ("EQ Eight");
-            drawRidges (g, r, eqSkin);
+            plotSurface (g, r, eqSkin);
             g.setColour (juce::Colours::white.withAlpha (0.08f));
             g.fillRect (r);
 
@@ -779,6 +1143,7 @@ namespace
             }
 
             const auto response = curve (-1);
+            relief (g, response, r, eqSkin.ink);
             g.setColour (pearl.withAlpha (0.8f));
             g.strokePath (response, juce::PathStrokeType (4.0f));
             g.setColour (graphite);
@@ -1022,8 +1387,8 @@ namespace
         void paint (juce::Graphics& g) override
         {
             auto r = getLocalBounds().toFloat().reduced (4.0f);
-            static const auto tunerSkin = skinFor ("Tuner");
-            drawRidges (g, r, tunerSkin);
+            static const   auto tunerSkin = skinFor ("Tuner");
+            plotSurface (g, r, tunerSkin);
             g.setColour (graphite.withAlpha (0.85f));
             auto strip = r.removeFromBottom (26);
             g.fillRect (strip);
@@ -1032,8 +1397,11 @@ namespace
             g.drawText (txt ("↔  Referencia   ") + reference.param->getCurrentValueAsStringWithLabel() +
                         txt ("     ·     Doble clic  440 Hz"), strip, juce::Justification::centred);
             g.fillRect (14.f + (getWidth()-28.f)*reference.param->getCurrentNormalisedValue()-1, strip.getY(), 2.f, 5.f);
-            g.setColour (pearl.withAlpha (0.70f));
-            g.fillRoundedRectangle (r.reduced (6), 4);
+            const float centre = r.getX() + r.getWidth() * (0.5f + 0.009f * (float) juce::jlimit (-50., 50., shownCents));
+            juce::Path pitch;
+            pitch.startNewSubPath (r.getX(), r.getBottom());
+            pitch.quadraticTo (centre, r.getY() - r.getHeight()*0.32f, r.getRight(), r.getBottom());
+            if (reading.valid) relief (g, pitch, r, tunerSkin.ink);
 
             const bool inTune = reading.valid && lastValid > 0 && std::abs (shownCents) < 3.0;
             auto top = r.removeFromTop (r.getHeight() * 0.55f);
@@ -1223,7 +1591,12 @@ struct DeviceRack::Box  : public juce::Component
         }
         if (external == nullptr)
         {
-            if (! eqDisplay && ! tuner && controls.size() >= 2)
+            if (auto* osc = dynamic_cast<te::FourOscPlugin*> (&p))
+            {
+                synthView = std::make_unique<SynthView> (owner.audio,*osc);
+                addAndMakeVisible (*synthView);
+            }
+            else if (! eqDisplay && ! tuner && controls.size() >= 2)
             {
                 live = std::make_unique<LivePlot> (owner.audio, controls, p, landscape);
                 addAndMakeVisible (*live);
@@ -1299,6 +1672,7 @@ struct DeviceRack::Box  : public juce::Component
             if (isControlShown (i))
                 w += controls[i]->getPreferredWidth();
 
+        if (synthView) w = juce::jmax (w, 574);
         if (detail.getToggleState())
             return juce::jmax (w + 96, juce::jlimit (700, 1120, owner.viewport.getWidth() - 24));
         return juce::jmax (w, eqDisplay ? 610 : (owner.compactButton.getToggleState() ? 425 : 510));
@@ -1372,6 +1746,7 @@ struct DeviceRack::Box  : public juce::Component
             if (c != nullptr)
                 c->setVisible (! folded);
 
+        if (synthView) synthView->setVisible (! folded);
         if (live) live->setVisible (! folded);
         if (tuner != nullptr)
             tuner->setVisible (! folded);
@@ -1430,6 +1805,7 @@ struct DeviceRack::Box  : public juce::Component
         if (tuner) tuner->setBounds (r.removeFromLeft (r.getWidth() - 100));
         auto row = r.removeFromBottom (juce::jlimit (74, 106, r.getHeight()/2));
         if (eqDisplay) eqDisplay->setBounds (r.withTrimmedBottom (4));
+        if (synthView) synthView->setBounds (r.withTrimmedBottom (4));
         if (live) live->setBounds (r.withTrimmedBottom (4));
         int spare = row.getWidth(), count = 0;
         for (int i = 0; i < controls.size(); ++i)
@@ -1454,12 +1830,18 @@ struct DeviceRack::Box  : public juce::Component
             repaint();
         }
 
-        if (live && live->isShowing()) live->tick();
+        if (synthView && synthView->isShowing()) synthView->tick();
+        const bool moving = owner.motionButton.getToggleState();
+        if (live && live->isShowing())
+        {
+            if (live->animated != moving) { live->animated = moving; live->repaint(); }
+            live->tick();
+        }
         if (tuner != nullptr)
             tuner->refresh();
 
         if (eqDisplay != nullptr && eqDisplay->isVisible())
-            eqDisplay->refresh();
+            eqDisplay->refresh (moving);
 
         if (reduction != nullptr && reduction->isVisible())
             reduction->refresh();
@@ -1489,6 +1871,7 @@ struct DeviceRack::Box  : public juce::Component
     std::unique_ptr<TunerDisplay> tuner;
     std::unique_ptr<EqDisplay> eqDisplay;
     std::unique_ptr<LivePlot> live;
+    std::unique_ptr<SynthView> synthView;
     std::unique_ptr<ReductionMeter> reduction;
     std::unique_ptr<juce::ComboBox> sidechainBox;
 };
@@ -1505,6 +1888,16 @@ DeviceRack::DeviceRack (AudioEngine& a)  : audio (a)
     addButton.onClick = [this] { showAddMenu(); };
     addAndMakeVisible (addButton);
 
+    motionButton.setClickingTogglesState (true);
+    motionButton.setToggleState (true, juce::dontSendNotification);
+    motionButton.setWantsKeyboardFocus (false);
+    motionButton.setTooltip (txt ("Animar el relieve con la señal. Los parámetros siguen siendo editables al pausar."));
+    motionButton.onClick = [this]
+    {
+        for (auto* box : boxes) box->sync();
+        repaint();
+    };
+    addAndMakeVisible (motionButton);
     compactButton.setClickingTogglesState (true);
     compactButton.setWantsKeyboardFocus (false);
     compactButton.setTooltip (txt ("Mostrar solo los tres primeros controles. El ecualizador conserva su banda activa."));
@@ -1760,6 +2153,8 @@ void DeviceRack::resized()
     addButton.setBounds (top.removeFromRight (90));
     top.removeFromRight (6);
     compactButton.setBounds (top.removeFromRight (100));
+    top.removeFromRight (6);
+    motionButton.setBounds (top.removeFromRight (108));
     top.removeFromRight (6);
 
     if (master)

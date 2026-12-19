@@ -72,6 +72,7 @@ namespace valley::fx
         {
             static_assert (std::atomic<float>::is_always_lock_free);
             std::atomic<float> peak { 0 }, sampleRate { 48000 }, gLeft { 0 }, gRight { 0 };
+            std::atomic<float> motion { 0 }, secondary { 0 }, input { 0 }, left { 0 }, right { 0 };
             std::atomic<unsigned> frame { 0 };
         };
         const DisplayState& displayState() const noexcept { return display; }

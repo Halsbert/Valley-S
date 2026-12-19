@@ -411,6 +411,7 @@ namespace
                 R[i] = juce::jlimit (-ceil, ceil, dr * env);
                 ++count;
             }
+            display.motion.store (env, std::memory_order_relaxed);
         }
 
     private:
@@ -492,6 +493,7 @@ namespace
                 R[i] += (m - s - R[i]) * wet;
                 phase = std::fmod (phase + hz / rate, 1.0);
             }
+            display.motion.store ((float) phase, std::memory_order_relaxed);
         }
 
     private:
@@ -590,6 +592,7 @@ namespace
 
                 phase = std::fmod (phase + hz / rate, 1.0);
             }
+            display.motion.store ((float) phase, std::memory_order_relaxed);
         }
 
     private:
@@ -756,6 +759,8 @@ namespace
                 }
             }
 
+            display.motion.store (gs[0], std::memory_order_relaxed);
+            display.secondary.store (gs[1], std::memory_order_relaxed);
             if (! sy)
                 lfo.advanceFree (value (1), n, rate);
         }
@@ -816,6 +821,8 @@ namespace
                 L[i] *= gain;
                 R[i] *= gain;
             }
+            display.motion.store (gain, std::memory_order_relaxed);
+            display.secondary.store (level, std::memory_order_relaxed);
         }
 
     private:
@@ -1095,6 +1102,7 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         float in = 0.0f;
         for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
             in = std::max (in, peak (b.getReadPointer (c, start)));
+        display.input.store (in, std::memory_order_relaxed);
         if (scL != nullptr)
             in = std::max ({ in, peak (scL), peak (scR) });
 
@@ -1144,9 +1152,11 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
 
     if (canSleep())
     {
-        float out = 0.0f;
-        for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
-            out = std::max (out, b.getMagnitude (c, start, n));
+        const float leftPeak = b.getMagnitude (0, start, n);
+        const float rightPeak = b.getNumChannels() > 1 ? b.getMagnitude (1, start, n) : leftPeak;
+        const float out = std::max (leftPeak, rightPeak);
+        display.left.store (leftPeak, std::memory_order_relaxed);
+        display.right.store (rightPeak, std::memory_order_relaxed);
 
         display.peak.store (out, std::memory_order_relaxed);
         display.sampleRate.store ((float) rate, std::memory_order_relaxed);

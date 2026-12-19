@@ -94,8 +94,7 @@ target_compile_definitions(ValleyS PRIVATE
 juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
-    Resources/Fonts/JetBrainsMono-Regular.ttf
-    Resources/ValleyScenes.jpg)
+    Resources/Fonts/JetBrainsMono-Regular.ttf)
 
 target_link_libraries(ValleyS PRIVATE
     ValleySData

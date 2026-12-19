@@ -41,6 +41,7 @@ namespace valley
         juce::Label header;
         juce::TextButton addButton { valley::txt ("+ Efecto") }, backButton;
         juce::TextButton compactButton { valley::txt ("Compacto") };
+        juce::TextButton motionButton { valley::txt ("Movimiento") };
         juce::Viewport viewport;
         juce::Component content;
         juce::OwnedArray<Box> boxes;
