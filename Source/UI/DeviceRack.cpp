@@ -8,6 +8,79 @@ namespace valley
 namespace
 {
     //==============================================================================
+    // Relieve vectorial independiente de la señal. La curva y el espectro se pintan encima.
+    void drawRidges (juce::Graphics& g, juce::Rectangle<float> area, int seed)
+    {
+        if (area.isEmpty()) return;
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area.toNearestInt());
+        auto sky = juce::ColourGradient (juce::Colour (0xffe5f3f8), 0.0f, area.getY(),
+                                        juce::Colour (0xfffcfefe), 0.0f, area.getBottom(), false);
+        g.setGradientFill (sky);
+        g.fillRect (area);
+        for (int layer = 0; layer < 4; ++layer)
+        {
+            juce::Path ridge;
+            ridge.startNewSubPath (area.getX(), area.getBottom());
+            juce::Random random (177 + layer * 31 + seed % 997);
+            float prev = 0.0f;
+            for (int i = 0; i <= 160; ++i)
+            {
+                const float t = (float) i / 160.0f;
+                const float x = t * 10.0f + layer * 1.75f + (float) (seed % 11);
+                prev = prev * 0.72f + (random.nextFloat() - 0.5f) * 0.061f;
+                const float y = 0.49f + 0.135f * layer - std::abs (t - 0.5f) * 0.52f
+                              + 0.105f * std::sin (x) + 0.052f * std::sin (3.4f * x) + prev;
+                ridge.lineTo (area.getX() + t * area.getWidth(), area.getY() + y * area.getHeight());
+            }
+            ridge.lineTo (area.getRight(), area.getBottom());
+            ridge.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff477d91).withAlpha (0.18f + layer * 0.085f),
+                0.0f, area.getY() + area.getHeight() * layer * 0.14f,
+                juce::Colour (0xfff6fbfc), 0.0f, area.getBottom(), false));
+            g.fillPath (ridge);
+        }
+    }
+
+    struct MineralDial final : ValleySlider
+    {
+        void paint (juce::Graphics& g) override
+        {
+            const auto c = getLocalBounds().toFloat().getCentre();
+            const float radius = juce::jmin (35.0f, 0.5f * (float) juce::jmin (getWidth(), getHeight()) - 3.0f);
+            if (radius < 5.0f) return;
+            const float begin = -2.37f, end = 2.37f;
+            const float angle = begin + (end - begin) * (float) valueToProportionOfLength (getValue());
+            auto point = [c] (float a, float d) { return c.getPointOnCircumference (d, a); };
+            for (int i = 0; i <= 20; ++i)
+            {
+                const float a = begin + (end - begin) * (float) i / 20.0f;
+                g.setColour (i % 5 == 0 ? Colours::textDim : Colours::outline);
+                g.drawLine (juce::Line<float> (point (a, radius - 1), point (a, radius + (i % 5 == 0 ? 2 : 0))), 1.0f);
+            }
+            auto arc = [&] (float stop, juce::Colour colour)
+            {
+                juce::Path p;
+                p.addCentredArc (c.x, c.y, radius - 4, radius - 4, 0, begin, stop, true);
+                g.setColour (colour);
+                g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            };
+            arc (end, Colours::line);
+            arc (angle, isMouseOverOrDragging() ? Colours::turquoise : Colours::accentAlt);
+            const float d = radius * 0.69f;
+            const auto disc = juce::Rectangle<float> (d * 2, d * 2).withCentre (c);
+            g.setColour (Colours::accent.withAlpha (0.16f));
+            g.fillEllipse (disc.translated (0, 2));
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x, c.y - d,
+                                                     juce::Colour (0xffbfd3dc), c.x, c.y + d, false));
+            g.fillEllipse (disc);
+            g.setColour (Colours::outline);
+            g.drawEllipse (disc, 1.0f);
+            g.setColour (Colours::accent);
+            g.drawLine (juce::Line<float> (point (angle, d * 0.38f), point (angle, d * 0.9f)), 2.3f);
+        }
+    };
+
     /** Control de un parámetro: mando giratorio, desplegable o interruptor. */
     struct ParamControl  : public juce::Component
     {
@@ -61,7 +134,8 @@ namespace
 
                 addAndMakeVisible (slider);
                 value.setJustificationType (juce::Justification::centred);
-                value.setFont (juce::FontOptions (12.0f));
+                value.setFont (juce::Font (Fonts::mono (11.5f)));
+                value.setColour (juce::Label::textColourId, Colours::accentAlt);
                 addAndMakeVisible (value);
             }
             else if (kind == Kind::choice)
@@ -157,7 +231,7 @@ namespace
         Kind kind = Kind::knob;
         AudioEngine& audio;
         te::AutomatableParameter::Ptr param;
-        ValleySlider slider;
+        MineralDial slider;
         juce::ComboBox box;
         juce::TextButton toggle;
         juce::Label name, value;
@@ -225,6 +299,7 @@ namespace
             auto r = getLocalBounds().toFloat();
             g.setColour (Colours::background);
             g.fillRoundedRectangle (r, 3.0f);
+            drawRidges (g, r, 12);
 
             // Rejilla: 100 Hz, 1 kHz, 10 kHz y ±6, ±12 dB
             g.setColour (Colours::line);
@@ -262,7 +337,7 @@ namespace
 
             spec.lineTo (r.getRight(), r.getBottom());
             spec.closeSubPath();
-            g.setColour (Colours::textDim.withAlpha (0.13f));
+            g.setColour (Colours::accent.withAlpha (0.22f));
             g.fillPath (spec);
 
             // Banda elegida (sombreada) y curva total
@@ -288,12 +363,12 @@ namespace
                 fill.lineTo (r.getRight(), dbToY (0.0));
                 fill.lineTo (0.0f, dbToY (0.0));
                 fill.closeSubPath();
-                g.setColour (Colours::accent.withAlpha (0.12f));
+                g.setColour (Colours::turquoise.withAlpha (0.33f));
                 g.fillPath (fill);
             }
 
             g.setColour (Colours::accent);
-            g.strokePath (curve (-1), juce::PathStrokeType (1.6f));
+            g.strokePath (curve (-1), juce::PathStrokeType (2.1f));
 
             // Bandas
             for (int b = 0; b < 8; ++b)
@@ -519,6 +594,21 @@ struct DeviceRack::Box  : public juce::Component
         title.setMinimumHorizontalScale (0.6f);
         title.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (title);
+        landscape = p.getName().hashCode();
+        if (external == nullptr)
+        {
+            detail.setWantsKeyboardFocus (false);
+            detail.setClickingTogglesState (true);
+            detail.setTooltip (txt ("Ampliar este dispositivo y mostrar todos sus parámetros disponibles"));
+            detail.onClick = [this]
+            {
+                owner.layoutBoxes();
+                resized();
+                owner.viewport.setViewPosition (getX(), 0);
+                repaint();
+            };
+            addAndMakeVisible (detail);
+        }
 
         if (external != nullptr)
         {
@@ -646,7 +736,7 @@ struct DeviceRack::Box  : public juce::Component
     bool isControlShown (int i) const
     {
         if (eqDisplay == nullptr)
-            return ! owner.compactButton.getToggleState() || i < 3;
+            return detail.getToggleState() || ! owner.compactButton.getToggleState() || i < 3;
 
         return i == 40 || i / 5 == eqDisplay->selectedBand;
     }
@@ -691,7 +781,9 @@ struct DeviceRack::Box  : public juce::Component
             if (isControlShown (i))
                 w += controls[i]->getPreferredWidth();
 
-        return juce::jmax (sidechainBox != nullptr ? 356 : (effect ? 220 : 180), w);
+        if (detail.getToggleState())
+            return juce::jmax (660, w + (eqDisplay != nullptr ? 195 : 0));
+        return juce::jmax (sidechainBox != nullptr ? 422 : (effect ? 282 : 252), w);
     }
 
     void paint (juce::Graphics& g) override
@@ -711,6 +803,9 @@ struct DeviceRack::Box  : public juce::Component
             g.setColour (Colours::line);
             g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
         }
+
+        if (external == nullptr && ! isFolded() && eqDisplay == nullptr && getHeight() > 152)
+            drawRidges (g, r.reduced (1.0f).withTrimmedTop (30.0f).withHeight ((float) getHeight() - 150.0f), landscape);
 
         const bool on = ! effect || plugin->isEnabled();
         g.setColour (on ? Colours::outline : Colours::line);
@@ -750,6 +845,7 @@ struct DeviceRack::Box  : public juce::Component
             c->setVisible (! folded && (c != &left && c != &right && c != &remove ? true : effect)
                             && (c != &info || external != nullptr));
 
+        detail.setVisible (! folded && external == nullptr);
         open.setVisible (! folded && external != nullptr);
         change.setVisible (! folded && ! effect);
 
@@ -804,17 +900,41 @@ struct DeviceRack::Box  : public juce::Component
             bar.removeFromRight (4);
         }
 
+        if (external == nullptr)
+        {
+            detail.setBounds (bar.removeFromRight (62));
+            bar.removeFromRight (4);
+        }
         title.setBounds (bar);
         r.removeFromTop (8);
         auto row = r.withHeight (juce::jmin (r.getHeight(), 96));
+        if (external == nullptr)
+        {
+            r.removeFromBottom (6);
+            const auto h = juce::jmin (r.getHeight(), 106);
+            row = eqDisplay != nullptr ? r.withSizeKeepingCentre (r.getWidth(), h)
+                                       : r.withTrimmedTop (r.getHeight() - h);
+        }
 
         if (tuner != nullptr)
             tuner->setBounds (row.removeFromLeft (220));
 
         if (eqDisplay != nullptr)
         {
-            eqDisplay->setBounds (row.removeFromLeft (330).reduced (0, 2));
-            row.removeFromLeft (10);
+            const int graphWidth = detail.getToggleState() ? 525 : 330;
+            const bool stacked = detail.getToggleState() && r.getHeight() >= 168;
+            if (stacked)
+            {
+                eqDisplay->setBounds (r.removeFromTop (r.getHeight() - 108));
+                row = r.withTrimmedTop (4).withSizeKeepingCentre (getPreferredWidth() - 535 - 16, 104);
+            }
+            else
+            {
+                eqDisplay->setBounds (r.removeFromLeft (graphWidth).reduced (0, 2));
+                row.removeFromLeft (graphWidth);
+            }
+            if (! stacked)
+                row.removeFromLeft (10);
         }
 
         if (external != nullptr)
@@ -823,9 +943,20 @@ struct DeviceRack::Box  : public juce::Component
         if (reduction != nullptr)
             reduction->setBounds (row.removeFromRight (36));
 
+        int spare = 0, visible = 0;
+        if (detail.getToggleState() && eqDisplay == nullptr)
+        {
+            spare = row.getWidth();
+            for (auto* control : controls)
+            {
+                spare -= control->getPreferredWidth();
+                ++visible;
+            }
+        }
+        const int extra = juce::jmax (0, spare) / juce::jmax (1, visible);
         for (int i = 0; i < controls.size(); ++i)
             if (isControlShown (i))
-                controls[i]->setBounds (row.removeFromLeft (controls[i]->getPreferredWidth()));
+                controls[i]->setBounds (row.removeFromLeft (controls[i]->getPreferredWidth() + extra));
     }
 
     void sync()
@@ -863,6 +994,8 @@ struct DeviceRack::Box  : public juce::Component
     te::Plugin::Ptr plugin;
     bool effect;
     te::ExternalPlugin* external = nullptr;
+    int landscape = 0;
+    juce::TextButton detail { "Detalle" };
     juce::Label title, info;
     Icons::IconButton power { "power", {}, Colours::accent }, left { "left", {} }, right { "right", {} }, remove { "close", {} };
     juce::TextButton open { "Abrir" }, change { "Cambiar" };
