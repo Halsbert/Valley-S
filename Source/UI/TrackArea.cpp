@@ -251,11 +251,16 @@ struct TrackArea::TrackHeader  : public juce::Component
             const bool frozen = AudioEngine::isFrozen (track);
 
             if (frozen)
-                info = txt ("CONGELADA · ") + info;
+            {
+                g.setColour (Colours::monitor.withAlpha (0.13f));
+                g.fillRoundedRectangle (infoBounds.toFloat(), 4.f);
+                g.setColour (Colours::monitor);
+                g.fillRect (infoBounds.withWidth (3));
+            }
 
             g.setColour (frozen ? Colours::monitor : Colours::textFaint);
             g.setFont (juce::Font (Fonts::ui (9.5f)));
-            g.drawText (info, infoBounds, juce::Justification::centredLeft, true);
+            g.drawText (info, infoBounds.withTrimmedLeft (frozen ? 6 : 0), juce::Justification::centredLeft, true);
         }
 
         // Selección múltiple (para crear un Track Stack)
@@ -1529,6 +1534,7 @@ void TrackArea::paint (juce::Graphics& g)
                 continue;
 
             paintBusRow (g, *tracks[i], i);
+            const bool frozenRow = AudioEngine::isFrozen (*tracks[i]);
 
             for (auto* c : tracks[i]->getClips())
             {
@@ -1538,6 +1544,21 @@ void TrackArea::paint (juce::Graphics& g)
                     continue;
 
                 paintClip (g, *c, b);
+                if (frozenRow)
+                {
+                    juce::Graphics::ScopedSaveState save (g);
+                    const auto area = b.reduced (2).getIntersection (g.getClipBounds());
+                    if (g.reduceClipRegion (area))
+                    {
+                        g.setColour (Colours::panel.withAlpha (0.24f));
+                        g.fillRect (area);
+                        g.setColour (Colours::monitor.withAlpha (0.13f));
+                        for (int x = area.getX() - area.getHeight() - (area.getX() - b.getX()) % 10;
+                             x < area.getRight(); x += 10)
+                            g.drawLine ((float) x, (float) area.getBottom(),
+                                        (float) (x + area.getHeight()), (float) area.getY());
+                    }
+                }
             }
 
             if (auto* mc = getExpandedClipOn (*tracks[i]))
