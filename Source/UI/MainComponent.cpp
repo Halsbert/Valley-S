@@ -319,7 +319,8 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
     if (askFirst && audio.hasUnsavedChanges())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Prueba de rendimiento"),
-            txt ("Guarda antes el proyecto: la prueba monta sus propios proyectos y luego vuelve a abrir el tuyo."));
+            txt ("Guarda antes el proyecto: la prueba monta sus propios proyectos y luego vuelve a abrir el tuyo."),
+                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
         return;
     }
 
