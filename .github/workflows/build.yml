@@ -2,7 +2,7 @@ name: Compilar Valley S (Windows)
 
 on:
   push:
-    branches: [ main, 'propuesta/naturaleza-digital' ]
+    branches: [ main, 'propuesta/**' ]
     paths-ignore: [ 'README.md', 'extras/**', '**/*.md' ]   # cambios de textos: sin compilar
   workflow_dispatch:
 
