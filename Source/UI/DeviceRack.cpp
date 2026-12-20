@@ -509,8 +509,8 @@ namespace
             if (page == 2)
             {
                 juce::Path p;
-                p.startNewSubPath (r.getRelativePoint (0,0.9f));
-                p.lineTo (node (0)); p.lineTo (node (1)); p.lineTo (r.getRelativePoint (0.64f,0).x,node (1).y); p.lineTo (node (2));
+                p.startNewSubPath (r.getRelativePoint (0.0f, 0.9f));
+                p.lineTo (node (0)); p.lineTo (node (1)); p.lineTo (r.getRelativePoint (0.64f, 0.0f).x,node (1).y); p.lineTo (node (2));
                 path (p,r);
                 for (int i=0; i<3; ++i) dot (node (i));
                 status = txt ("Ataque    ·    Caída y sostén    ·    Liberación     /     Arrastra los tres puntos");
