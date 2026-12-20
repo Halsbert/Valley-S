@@ -42,6 +42,7 @@ namespace valley
         void menuItemSelected (int itemID, int topLevelMenuIndex) override;
 
     private:
+        bool unfrozenNoticeOpen = false;   // aviso «Pista descongelada» abierto
         AudioEngine& audio;
         ValleyLookAndFeel lookAndFeel;
         juce::TooltipWindow tooltips { this, 600 };

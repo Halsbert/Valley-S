@@ -2684,8 +2684,14 @@ private:
 
     void handleAsyncUpdate() override
     {
+        // Sin anidar (una ventana modal de la interfaz podría volver a llamar aquí)
+        if (handling || owner.edit == nullptr)
+            return;
+
+        const juce::ScopedValueSetter<bool> svs (handling, true);
         auto ids = toUnfreeze;
         toUnfreeze.clear();
+        juce::StringArray names;
 
         for (auto id : ids)
         {
@@ -2694,13 +2700,17 @@ private:
                 if (isFrozen (*t))
                 {
                     owner.setFrozen (*t, false);
-
-                    if (owner.onTrackAutoUnfrozen)
-                        owner.onTrackAutoUnfrozen (t->getName());
+                    names.add (t->getName());
                 }
             }
         }
+
+        // El aviso, ya fuera de aquí: la interfaz no debe bloquear (ni borrar este vigilante) mientras se descongela
+        if (! names.isEmpty() && owner.onTrackAutoUnfrozen)
+            owner.onTrackAutoUnfrozen (names.joinIntoString (txt ("», «")));
     }
+
+    bool handling = false;
 };
 
 void AudioEngine::flushPendingUnfreezes()

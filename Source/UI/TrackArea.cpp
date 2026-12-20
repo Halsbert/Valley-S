@@ -3341,7 +3341,8 @@ void TrackArea::toggleFreeze (AudioEngine& audio, te::Track& track)
 
     if (error.isNotEmpty())
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                freeze ? txt ("Congelar pista") : txt ("Descongelar pista"), error);
+                                                freeze ? txt ("Congelar pista") : txt ("Descongelar pista"), error,
+                                                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
 
     if (audio.onTracksChanged)
         audio.onTracksChanged();

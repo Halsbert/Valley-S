@@ -149,20 +149,37 @@ MainComponent::MainComponent (AudioEngine& a)
     // Un plugin externo ha fallado: Valley S. lo ha desactivado y sigue sonando
     audio.onPluginCrashed = [this] (const juce::String& pluginName, const juce::String& trackName)
     {
+        // Con función de vuelta: la ventana no es modal (sin ella, en Windows se queda en un bucle modal)
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Un plugin ha fallado"),
             txt ("El plugin «") + pluginName + txt ("»") + (trackName.isNotEmpty() ? txt (" de la pista «") + trackName + txt ("»") : juce::String())
               + txt (" ha fallado y Valley S. lo ha desactivado para seguir sonando.\n\n"
                      "Guarda el proyecto (sus ajustes se guardan como estaban antes del fallo) y, cuando puedas, "
-                     "reinicia Valley S. para volver a cargarlo."));
+                     "reinicia Valley S. para volver a cargarlo."),
+            {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
     };
 
     // Una pista congelada se ha editado: Valley S. la ha descongelado para que no suene la versión vieja
     audio.onTrackAutoUnfrozen = [this] (const juce::String& trackName)
     {
-        trackArea.rebuild();
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Pista descongelada"),
-            txt ("«") + trackName + txt ("» estaba congelada y se ha editado: ahora vuelve a sonar en directo con los cambios.\n\n"
-                                         "Cuando acabes, puedes volver a congelarla (clic derecho en la pista → Congelar pista)."));
+        juce::Component::SafePointer<MainComponent> safe (this);
+
+        // Después, y sin ventana modal: no se debe parar el programa (ni volver a entrar en el motor) desde aquí
+        juce::MessageManager::callAsync ([safe, trackName]
+        {
+            if (safe == nullptr)
+                return;
+
+            safe->trackArea.rebuild();
+
+            if (safe->unfrozenNoticeOpen)
+                return;   // un aviso cada vez, aunque se descongelen varias pistas seguidas
+
+            safe->unfrozenNoticeOpen = true;
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Pista descongelada"),
+                txt ("«") + trackName + txt ("» estaba congelada y se ha editado: ahora vuelve a sonar en directo con los cambios.\n\n"
+                                             "Cuando acabes, puedes volver a congelarla (clic derecho en la pista → Congelar pista)."),
+                {}, nullptr, juce::ModalCallbackFunction::create ([safe] (int) { if (safe != nullptr) safe->unfrozenNoticeOpen = false; }));
+        });
     };
 
     setWantsKeyboardFocus (true);
