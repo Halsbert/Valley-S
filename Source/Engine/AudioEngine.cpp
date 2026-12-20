@@ -2879,7 +2879,7 @@ void AudioEngine::checkCrashedPlugins()
                 const auto name = ext->getName();
                 crashedPlugins.add (name + (trackName.isNotEmpty() ? " (" + trackName + ")" : juce::String()));
                 std::cout << "Plugin desactivado por un fallo: " << name << " en " << trackName
-                          << juce::String::formatted (" (código 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
+                          << fmt (" (código 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
 
                 if (onPluginCrashed)
                     onPluginCrashed (name, trackName);

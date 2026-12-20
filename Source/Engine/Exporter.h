@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "Loudness.h"
 
 namespace valley
 {
@@ -15,6 +16,11 @@ namespace valley
         int bitDepth = 24;              // WAV: 16 o 24
         double sampleRate = 48000.0;    // 44100 o 48000
         int mp3Kbps = 320;              // 128, 192 o 320
+
+        /** Volumen: 0 = tal cual; si no, normaliza a esos LUFS (p. ej. -14 para plataformas de streaming)
+            sin que el pico real pase del techo (dBTP). Sin limitador: si el pico manda, se queda más bajo. */
+        double normaliseLufs = 0.0;
+        double ceilingDbtp = -1.0;
     };
 
     /**
@@ -45,13 +51,20 @@ namespace valley
         float getProgress() const;
         juce::String getStage() const;
 
+        /** Volumen y pico real del archivo exportado (tras normalizar), y la ganancia aplicada. */
+        LoudnessInfo getLoudness() const        { return loudness; }
+        double getAppliedGainDb() const         { return appliedGainDb; }
+
     private:
         te::Edit& edit;
         std::shared_ptr<te::EditRenderer::Handle> renderHandle;
         std::unique_ptr<juce::Thread> encoder;
-        std::atomic<float> encodeProgress { 0.0f };
+        std::atomic<float> encodeProgress { 0.0f }, postProgress { 0.0f };
+        std::atomic<int> postStage { 0 };   // 0 render, 1 midiendo, 2 guardando, 3 MP3
         std::atomic<bool> running { false }, encoding { false }, cancelled { false };
-        juce::File tempWav;
+        juce::File tempWav, tempGain;
+        LoudnessInfo loudness;
+        double appliedGainDb = 0.0;
         juce::WavAudioFormat wavFormat;
         std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 

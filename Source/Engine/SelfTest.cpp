@@ -9,6 +9,7 @@
 #include "AudioEngine.h"
 #include "Comping.h"
 #include "Exporter.h"
+#include "Loudness.h"
 #include "Effects/Effects.h"
 #include <iostream>
 
@@ -644,7 +645,7 @@ namespace
                     std::sort (sorted.begin(), sorted.end());
                     const double median = std::max (1.0e-9, sorted[sorted.size() / 2]);
                     const double worst = 20.0 * std::log10 (std::max (1.0e-9, sorted.front()) / median);
-                    check (worst > -2.0, sc.name + juce::String::formatted (": sin bajón al dar la vuelta (peor %.1f dB)", worst));
+                    check (worst > -2.0, sc.name + fmt (": sin bajón al dar la vuelta (peor %.1f dB)", worst));
                 }
 
                 return;
@@ -700,7 +701,7 @@ namespace
                     ++good;
             }
 
-            check (good == expected, sc.name + juce::String::formatted (": golpes a tiempo a 75 BPM (peor desvío %.1f ms)", worst * 1000.0));
+            check (good == expected, sc.name + fmt (": golpes a tiempo a 75 BPM (peor desvío %.1f ms)", worst * 1000.0));
 
             // Con +12 semitonos el tono de 110 Hz tiene que pasar a 220 Hz
             if (sc.semitones != 0.0f)
@@ -803,7 +804,7 @@ namespace
             for (int k = 0; k < 75; ++k)   // ~0,8 s de silencio: llega la repetición de 500 ms
                 echo = std::max (echo, block (false));
 
-            check (echo > 0.1f && ! d.isSleeping(), juce::String::formatted ("reposo: la repetición del Delay no se corta (%.3f)", echo));
+            check (echo > 0.1f && ! d.isSleeping(), fmt ("reposo: la repetición del Delay no se corta (%.3f)", echo));
 
             for (int k = 0; k < 500; ++k)  // ~5,3 s más: pasa la cola y se duerme
                 block (false);
@@ -830,7 +831,7 @@ namespace
             effectCases = {
                 { "referencia", {}, {}, [] (EffectStats& s) { return s.rmsL > 0.2 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL); } },
                 { "Utility -6 dB", "valleyUtility", { { "gain", -6.0f } }, [this] (EffectStats& s)
-                    { const double r = s.rmsL / refRms; return std::abs (r - 0.501) < 0.03 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                    { const double r = s.rmsL / refRms; return std::abs (r - 0.501) < 0.03 ? juce::String() : fmt ("relación %.3f", r); } },
                 { "Utility panorama a la derecha", "valleyUtility", { { "pan", 100.0f } }, [this] (EffectStats& s)
                     { return s.rmsL < 0.01 * refRms && std::abs (s.rmsR / refRms - 1.0) < 0.05 ? juce::String()
                                  : juce::String::formatted ("I %.3f D %.3f", s.rmsL / refRms, s.rmsR / refRms); } },
@@ -853,13 +854,13 @@ namespace
                 { "Flanger", "valleyPhaser", { { "mode", 1.0f }, { "feedback", 60.0f } }, [this] (EffectStats& s)
                     { return s.rmsL > 0.1 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
                 { "Auto Pan modula", "valleyAutoPan", { { "sync", 0.0f }, { "rate", 4.0f } }, [] (EffectStats& s)
-                    { return s.modulation > 4.0 ? juce::String() : juce::String::formatted ("modulación %.1f", s.modulation); } },
+                    { return s.modulation > 4.0 ? juce::String() : fmt ("modulación %.1f", s.modulation); } },
                 { "Tuner deja pasar el sonido", "valleyTuner", {}, [this] (EffectStats& s)
                     { return std::abs (s.rmsL / refRms - 1.0) < 0.01 ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
                 { "EQ Eight sin tocar no cambia el sonido", "valleyEqEight", {}, [this] (EffectStats& s)
-                    { return std::abs (s.rmsL / refRms - 1.0) < 0.03 ? juce::String() : juce::String::formatted ("relación %.3f", s.rmsL / refRms); } },
+                    { return std::abs (s.rmsL / refRms - 1.0) < 0.03 ? juce::String() : fmt ("relación %.3f", s.rmsL / refRms); } },
                 { "EQ Eight campana +6 dB en 220 Hz", "valleyEqEight", { { "b3freq", 220.0f }, { "b3gain", 6.0f }, { "b3q", 1.0f } }, [this] (EffectStats& s)
-                    { const double r = s.rmsL / refRms; return r > 1.85 && r < 2.15 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                    { const double r = s.rmsL / refRms; return r > 1.85 && r < 2.15 ? juce::String() : fmt ("relación %.3f", r); } },
                 { "EQ Eight corte de graves a 1 kHz", "valleyEqEight", { { "b1on", 1.0f }, { "b1freq", 1000.0f } }, [this] (EffectStats& s)
                     { return s.rmsL < 0.03 * refRms ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
                 { "Compressor comprime", "valleyCompressor", { { "threshold", -30.0f }, { "ratio", 10.0f } }, [this] (EffectStats& s)
@@ -867,11 +868,11 @@ namespace
                 { "Glue Compressor comprime", "valleyGlue", { { "threshold", -30.0f }, { "ratio", 2.0f } }, [this] (EffectStats& s)
                     { return s.rmsL < 0.6 * refRms && s.rmsL > 0.02 * refRms && s.finite ? juce::String() : juce::String::formatted ("RMS %.3f", s.rmsL / refRms); } },
                 { "Delay repite el sonido", "valleyDelay", { { "mix", 100.0f }, { "feedback", 0.0f }, { "filter", 0.0f } }, [this] (EffectStats& s)
-                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.2 ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.2 ? juce::String() : fmt ("relación %.3f", r); } },
                 { "Saturator satura", "valleySaturator", { { "drive", 24.0f } }, [] (EffectStats& s)
                     { return s.h3 > -30.0 && s.rmsL > 0.05 && s.finite ? juce::String() : juce::String::formatted ("h3 %.1f dB RMS %.3f", s.h3, s.rmsL); } },
                 { "Transient no cambia un tono continuo", "valleyTransient", { { "attack", 100.0f }, { "sustain", 50.0f } }, [this] (EffectStats& s)
-                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.3 && s.finite ? juce::String() : juce::String::formatted ("relación %.3f", r); } },
+                    { const double r = s.rmsL / refRms; return r > 0.8 && r < 1.3 && s.finite ? juce::String() : fmt ("relación %.3f", r); } },
                 { "groove", "", {}, {} },   // último: groove en un clip de audio (proyecto propio)
             };
 
@@ -926,7 +927,7 @@ namespace
                     same = same && std::abs (curve.getValueAt (timeAt (bs + k + f), 0.0f) - curve.getValueAt (timeAt (bs + f), 0.0f)) < 0.01f;
 
             check (same, "envolvente desligada: el patrón se repite");
-            check (points == 2 + 7 * 3, juce::String::formatted ("envolvente desligada: sin puntos de más (%d)", points));
+            check (points == 2 + 7 * 3, fmt ("envolvente desligada: sin puntos de más (%d)", points));
 
             // Volver a ligarla deja la envolvente como está; luego se limpia para las pruebas de efectos
             ClipHelpers::setEnvelopeLoopBeats (clip, 0.0);
@@ -1479,7 +1480,7 @@ namespace
                     auto current = audio->getTracks();
                     auto* ext = current.size() >= 1 ? findTestPlugin (*current[0]) : nullptr;
                     check (ext != nullptr && ext->hasCrashed() && ext->getAudioPluginInstance() == nullptr,
-                           juce::String::formatted ("plugins externos: el plugin que falla queda desactivado (código 0x%08X)",
+                           fmt ("plugins externos: el plugin que falla queda desactivado (código 0x%08X)",
                                                     ext != nullptr ? (unsigned int) ext->getCrashCode() : 0u));
                     check (exportDone && exportError.isEmpty(), "plugins externos: tras el fallo, la exportación termina igual");
 
@@ -2140,7 +2141,7 @@ namespace
 
                 case 1:
                 {
-                    check (ratio (21) < 0.02, juce::String::formatted ("envíos: post-fader sigue al fader de la pista (%.3f)", ratio (21)));
+                    check (ratio (21) < 0.02, fmt ("envíos: post-fader sigue al fader de la pista (%.3f)", ratio (21)));
 
                     if (auto sends = AudioEngine::getSends (*a); ! sends.isEmpty())
                         audio->setSendPreFader (*sends[0], true);
@@ -2152,7 +2153,7 @@ namespace
                 case 2:
                 {
                     check (std::abs (ratio (22) - 1.0) < 0.05,
-                           juce::String::formatted ("envíos: pre-fader suena aunque el fader esté al mínimo (%.3f, esperado 1)", ratio (22)));
+                           fmt ("envíos: pre-fader suena aunque el fader esté al mínimo (%.3f, esperado 1)", ratio (22)));
 
                     // Un efecto en el Aux afecta a lo que llega por el envío
                     if (auto* aux = audio->getAuxTrack (0))
@@ -2715,11 +2716,11 @@ namespace
                 {
                     auto clips = waveClips();
                     const bool ok = clips.size() == 1 && clips[0]->getSourceFileReference().getFile().existsAsFile();
-                    check (ok, juce::String::formatted ("grabación de audio: clip nuevo con su archivo (%d clips)", clips.size()));
+                    check (ok, fmt ("grabación de audio: clip nuevo con su archivo (%d clips)", clips.size()));
 
                     if (ok)
                         check (std::abs (clips[0]->getPosition().getLength().inSeconds() - 2.0) < 0.5,
-                               juce::String::formatted ("grabación de audio: dura lo grabado (%.2f s)", clips[0]->getPosition().getLength().inSeconds()));
+                               fmt ("grabación de audio: dura lo grabado (%.2f s)", clips[0]->getPosition().getLength().inSeconds()));
 
                     transport.setPosition (te::TimePosition());
                     audio->toggleRecord();
@@ -2737,7 +2738,7 @@ namespace
                     auto clips = waveClips();
                     const int takes = clips.size() == 1 ? ClipHelpers::getNumTakes (*clips[0]) : -1;
                     check (clips.size() == 1 && takes == 2 && ClipHelpers::getCurrentTake (*clips[0]) == 1,
-                           juce::String::formatted ("grabación de audio: segunda pasada como toma (%d clips, %d tomas)", clips.size(), takes));
+                           fmt ("grabación de audio: segunda pasada como toma (%d clips, %d tomas)", clips.size(), takes));
 
                     if (clips.size() == 1 && takes == 2)
                     {
@@ -2769,7 +2770,7 @@ namespace
                     auto clips = waveClips();
                     const int takes = clips.size() == 1 ? ClipHelpers::getNumTakes (*clips[0]) : -1;
                     check (clips.size() == 1 && takes >= 2,
-                           juce::String::formatted ("grabación en ciclo: una toma por vuelta (%d clips, %d tomas)", clips.size(), takes));
+                           fmt ("grabación en ciclo: una toma por vuelta (%d clips, %d tomas)", clips.size(), takes));
 
                     audio->setCycleOn (false);
                     audio->getDeviceManager().setAudioDeviceSetup (setupBeforeRecording, true);
@@ -2936,7 +2937,7 @@ namespace
                     const int lat = fxPlugin != nullptr ? juce::roundToInt (fxPlugin->getLatencySeconds() * 44100.0) : -1;
 
                     check (ia >= 0 && ib >= 0 && std::abs (ia - ib) <= 1,
-                           juce::String::formatted ("calidad: %s alineado con las demás pistas (desfase %d muestras, retardo compensado %d)",
+                           fmt ("calidad: %s alineado con las demás pistas (desfase %d muestras, retardo compensado %d)",
                                                     type, ia - ib, lat));
 
                     audio->deleteTrack (a);
@@ -2968,12 +2969,56 @@ namespace
 
                     const auto r = renderTracks ({ t }, 48000.0, 3.5, "calidad_src");
                     const double spur = worstSpurDb (spectrum (r), 48000.0, { 1000.0, 15000.0 });
-                    check (spur < -90.0, juce::String::formatted ("calidad: 44,1 → 48 kHz al exportar sin artefactos (peor componente %.1f dB)", spur));
+                    check (spur < -90.0, fmt ("calidad: 44,1 → 48 kHz al exportar sin artefactos (peor componente %.1f dB)", spur));
                     audio->deleteTrack (t);
                 }
             }
 
-            // 3. Saturator con mucho drive a un agudo: sin aliasing audible (solo armónicos del tono)
+            // 3. Volumen (LUFS) y pico real, con los casos de prueba de la EBU (Tech 3341)
+            {
+                const double sr = 48000.0;
+                juce::AudioBuffer<float> sine (2, (int) (sr * 10.0));
+
+                for (int i = 0; i < sine.getNumSamples(); ++i)
+                {
+                    const float v = (float) (std::pow (10.0, -23.0 / 20.0) * std::sin (2 * juce::MathConstants<double>::pi * 1000.0 * i / sr));
+                    sine.setSample (0, i, v);
+                    sine.setSample (1, i, v);
+                }
+
+                auto f = folder.getChildFile ("ebu_1k_-23.wav");
+                writeWav (f, sine, sr);
+                const auto li = measureLoudness (f);
+                check (li.valid && std::abs (li.integratedLufs + 23.0) < 0.1,
+                       juce::String::formatted ("calidad: medida de volumen (EBU: seno de 1 kHz a -23 dBFS = -23 LUFS; medido %.2f)", li.integratedLufs));
+
+                // Pico entre muestras: un seno a fs/4 desfasado 45° tiene las muestras 3 dB por debajo de su pico real
+                juce::AudioBuffer<float> isp (2, (int) sr * 2);
+
+                for (int i = 0; i < isp.getNumSamples(); ++i)
+                {
+                    const float v = (float) (0.5 * std::sin (juce::MathConstants<double>::halfPi * i + juce::MathConstants<double>::pi / 4.0));
+                    isp.setSample (0, i, v);
+                    isp.setSample (1, i, v);
+                }
+
+                auto f2 = folder.getChildFile ("pico_real.wav");
+                writeWav (f2, isp, sr);
+                const auto tp = measureLoudness (f2);
+                check (tp.valid && std::abs (tp.truePeakDb + 6.02) < 0.3 && tp.samplePeakDb < -8.5,
+                       juce::String::formatted ("calidad: pico real entre muestras (esperado -6,0 dBTP; medido %.2f, muestras %.2f dB)",
+                                                tp.truePeakDb, tp.samplePeakDb));
+
+                // Normalizar a -14 LUFS al guardar (24 bits con dither) y volver a medir
+                auto f3 = folder.getChildFile ("normalizado.wav");
+                const float gain = (float) juce::Decibels::decibelsToGain (-14.0 - li.integratedLufs);
+                const auto err = writeWithGain (f, f3, 24, gain);
+                const auto ln = measureLoudness (f3);
+                check (err.isEmpty() && ln.valid && std::abs (ln.integratedLufs + 14.0) < 0.1,
+                       juce::String::formatted ("calidad: normalizar a -14 LUFS (medido %.2f)", ln.integratedLufs));
+            }
+
+            // 4. Saturator con mucho drive a un agudo: sin aliasing audible (solo armónicos del tono)
             {
                 const double sr = 48000.0;
                 const double f0 = 7000.0;

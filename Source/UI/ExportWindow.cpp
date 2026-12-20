@@ -20,6 +20,7 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     setupLabel (qualityLabel, "Calidad");
     setupLabel (rateLabel, "Frecuencia");
     setupLabel (rangeLabel, "Qué exportar");
+    setupLabel (loudnessLabel, "Volumen");
 
     formatBox.addItem ("WAV", 1);
     formatBox.addItem ("MP3", 2);
@@ -41,6 +42,15 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
 
     addAndMakeVisible (qualityBox);
     updateQualityOptions();
+
+    // Volumen final: tal cual o normalizado a LUFS (sin que el pico real pase de -1 dBTP)
+    loudnessBox.addItem (txt ("Tal cual"), 1);
+    loudnessBox.addItem (txt ("-14 LUFS (streaming: Spotify, YouTube…)"), 2);
+    loudnessBox.addItem (txt ("-9 LUFS (muy fuerte, club)"), 3);
+    loudnessBox.setSelectedId (1, juce::dontSendNotification);
+    loudnessBox.setTooltip (txt ("Normaliza el volumen percibido (LUFS) sin limitar: si el pico real llegaría a -1 dBTP, "
+                                 "se queda un poco más bajo. Al terminar se muestran los LUFS y el pico real del archivo."));
+    addAndMakeVisible (loudnessBox);
 
     info.setColour (juce::Label::textColourId, Colours::textDim);
     info.setFont (juce::FontOptions (12.0f));
@@ -66,7 +76,7 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     addChildComponent (showButton);   // aparece al terminar
 
     updateInfo();
-    setSize (440, 330);
+    setSize (480, 364);
 }
 
 ExportPanel::~ExportPanel()
@@ -89,6 +99,7 @@ void ExportPanel::updateQualityOptions()
     {
         qualityBox.addItem ("16 bits (CD)", 16);
         qualityBox.addItem (txt ("24 bits (estudio)"), 24);
+        qualityBox.addItem (txt ("32 bits coma flotante (sin recortes)"), 32);
         qualityBox.setSelectedId (24, juce::dontSendNotification);
     }
 }
@@ -102,6 +113,9 @@ ExportSettings ExportPanel::getSettings() const
 
     if (s.format == ExportSettings::Format::mp3)  s.mp3Kbps = qualityBox.getSelectedId();
     else                                          s.bitDepth = qualityBox.getSelectedId();
+
+    s.normaliseLufs = loudnessBox.getSelectedId() == 2 ? -14.0 : loudnessBox.getSelectedId() == 3 ? -9.0 : 0.0;
+    s.ceilingDbtp = -1.0;
 
     return s;
 }
@@ -160,7 +174,9 @@ void ExportPanel::startExport()
                 lastExport = f;
                 showButton.setVisible (true);
                 status.setColour (juce::Label::textColourId, Colours::play);
-                status.setText (txt ("Exportado: ") + f.getFileName(), juce::dontSendNotification);
+                const auto loud = exporter.getLoudness().describe();
+                status.setText (txt ("Exportado: ") + f.getFileName() + (loud.isNotEmpty() ? txt (" · ") + loud : juce::String()),
+                                juce::dontSendNotification);
             }
             else
             {
@@ -206,6 +222,7 @@ void ExportPanel::resized()
     row (qualityLabel, qualityBox);
     row (rateLabel, rateBox);
     row (rangeLabel, rangeBox);
+    row (loudnessLabel, loudnessBox);
 
     info.setBounds (r.removeFromTop (20));
     r.removeFromTop (6);

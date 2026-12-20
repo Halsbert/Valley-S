@@ -26,8 +26,8 @@ namespace valley
         juce::File lastExport;
         double progressValue = 0.0;
 
-        juce::Label title, formatLabel, qualityLabel, rateLabel, rangeLabel, info, status;
-        juce::ComboBox formatBox, qualityBox, rateBox, rangeBox;
+        juce::Label title, formatLabel, qualityLabel, rateLabel, rangeLabel, loudnessLabel, info, status;
+        juce::ComboBox formatBox, qualityBox, rateBox, rangeBox, loudnessBox;
         juce::ProgressBar progressBar { progressValue };
         juce::TextButton exportButton { valley::txt ("Exportar…") }, cancelButton { valley::txt ("Cancelar") },
                          showButton { valley::txt ("Abrir carpeta") };

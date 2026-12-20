@@ -48,6 +48,23 @@ jobs:
           if (-not (Select-String -Path $log -SimpleMatch "== TODO BIEN ==" -Quiet)) { Write-Error "La autoprueba no ha terminado con TODO BIEN"; exit 1 }
           Get-ChildItem "$env:RUNNER_TEMP\selftest" | Format-Table Name, Length
 
+      - name: Preparar la descarga (programa y nombres de funciones para los informes de fallo)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/ValleyS_artefacts/Release/*.exe dist/
+          # Copia pequeña de los símbolos (solo nombres): junto al .exe, el informe de fallos dice en qué función fue
+          if (Test-Path build/ValleyS-public.pdb) { Copy-Item build/ValleyS-public.pdb "dist/Valley S.pdb" }
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Subir el programa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ValleyS-Windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3   # solo los de los últimos días: el espacio gratuito es pequeño
+
       - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
         shell: pwsh
         timeout-minutes: 8
@@ -74,20 +91,3 @@ jobs:
           Get-Content $err
           if (Test-Path $out) { Get-Content $out } else { Get-Content $log -Tail 40 }
           if ($p.ExitCode -ne 0 -or -not (Test-Path $out)) { Write-Error "La prueba de rendimiento se ha cerrado antes de acabar (codigo $($p.ExitCode))"; exit 1 }
-
-      - name: Preparar la descarga (programa y nombres de funciones para los informes de fallo)
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build/ValleyS_artefacts/Release/*.exe dist/
-          # Copia pequeña de los símbolos (solo nombres): junto al .exe, el informe de fallos dice en qué función fue
-          if (Test-Path build/ValleyS-public.pdb) { Copy-Item build/ValleyS-public.pdb "dist/Valley S.pdb" }
-          Get-ChildItem dist | Format-Table Name, Length
-
-      - name: Subir el programa
-        uses: actions/upload-artifact@v4
-        with:
-          name: ValleyS-Windows
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 3   # solo los de los últimos días: el espacio gratuito es pequeño

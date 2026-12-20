@@ -146,19 +146,30 @@ float Exporter::getProgress() const
     if (! running)
         return 0.0f;
 
-    // Con MP3, el render es el 80 % del trabajo y la codificación el 20 %
-    if (encoding)
-        return 0.8f + 0.2f * encodeProgress.load();
+    // Render 70 %, medir 10 %, guardar 10 % (o codificar el MP3)
+    switch (postStage.load())
+    {
+        case 1:  return 0.7f + 0.1f * postProgress.load();
+        case 2:  return 0.8f + 0.2f * postProgress.load();
+        case 3:  return 0.8f + 0.2f * encodeProgress.load();
+        default: break;
+    }
 
     auto p = renderHandle != nullptr ? renderHandle->getProgress() : 0.0f;
-    return encoder != nullptr || tempWav != juce::File() ? p * 0.8f : p;
+    return p * 0.7f;
 }
 
 juce::String Exporter::getStage() const
 {
     if (! running)  return {};
-    if (encoding)   return txt ("Codificando MP3…");
-    return txt ("Renderizando…");
+
+    switch (postStage.load())
+    {
+        case 1:  return txt ("Midiendo el volumen…");
+        case 2:  return txt ("Guardando…");
+        case 3:  return txt ("Codificando MP3…");
+        default: return txt ("Renderizando…");
+    }
 }
 
 void Exporter::cancel()
@@ -173,8 +184,11 @@ void Exporter::finish (juce::String error, std::function<void (juce::String)> on
 {
     running = false;
     encoding = false;
+    postStage = 0;
     tempWav.deleteFile();
     tempWav = juce::File();
+    tempGain.deleteFile();
+    tempGain = juce::File();
 
     if (onFinished)
         onFinished (error);
@@ -211,20 +225,20 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
     encodeProgress = 0.0f;
 
     bool isMp3 = s.format == ExportSettings::Format::mp3;
-    auto renderTarget = destination;
+    loudness = {};
+    appliedGainDb = 0.0;
+    postStage = 0;
 
-    if (isMp3)
-    {
-        tempWav = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("valleys_export", ".wav");
-        renderTarget = tempWav;
-    }
-
+    // Siempre se renderiza en coma flotante (32 bits, sin recortes) a un archivo temporal: después se mide
+    // el volumen y el pico real, se normaliza si se pide y se guarda el formato final con dither
+    tempWav = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("valleys_export", ".wav");
+    auto renderTarget = tempWav;
     renderTarget.deleteFile();
 
     te::Renderer::Parameters params (edit);
     params.destFile = renderTarget;
     params.audioFormat = &wavFormat;
-    params.bitDepth = isMp3 ? 24 : s.bitDepth;
+    params.bitDepth = 32;
     params.sampleRateForAudio = s.sampleRate;
     params.blockSizeForAudio = 512;
     params.time = range;
@@ -233,54 +247,110 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
     params.useMasterPlugins = true;
     params.canRenderInMono = false;              // siempre estéreo
     params.checkNodesForAudio = false;
-    params.ditheringEnabled = ! isMp3 && s.bitDepth == 16;
+    params.ditheringEnabled = false;   // el dither se pone al guardar el formato final (writeWithGain)
 
     auto kbps = s.mp3Kbps;
-
+    const int bitDepth = s.bitDepth;
+    const double targetLufs = s.normaliseLufs, ceiling = s.ceilingDbtp;
     auto aliveFlag = alive;
 
-    renderHandle = te::EditRenderer::render (params, [this, aliveFlag, isMp3, destination, kbps, onFinished] (tl::expected<juce::File, std::string> result)
+    renderHandle = te::EditRenderer::render (params, [this, aliveFlag, isMp3, destination, kbps, bitDepth, targetLufs, ceiling, onFinished]
+                                                     (tl::expected<juce::File, std::string> result)
     {
         juce::String error;
 
         if (! result.has_value())
             error = cancelled ? txt ("Exportación cancelada.") : juce::String (result.error());
 
-        juce::MessageManager::callAsync ([this, aliveFlag, error, isMp3, destination, kbps, onFinished]
+        juce::MessageManager::callAsync ([this, aliveFlag, error, isMp3, destination, kbps, bitDepth, targetLufs, ceiling, onFinished]
         {
             if (! *aliveFlag)
                 return;
 
-            if (error.isNotEmpty() || ! isMp3)
+            if (error.isNotEmpty())
             {
                 finish (error, onFinished);
                 return;
             }
 
-            // Segundo paso: WAV temporal -> MP3
+            // Segundo paso, en otro hilo: medir, normalizar y guardar (WAV con dither o MP3)
             encoding = true;
 
-            struct EncodeThread  : public juce::Thread
+            struct PostThread  : public juce::Thread
             {
-                EncodeThread (Exporter& o, juce::File src, juce::File dst, int k, std::function<void (juce::String)> done)
-                    : juce::Thread ("Valley S MP3"), owner (o), source (src), dest (dst), kbps (k), onDone (std::move (done)) {}
+                PostThread (Exporter& o, juce::File dst, bool mp3, int k, int bits, double target, double ceil,
+                            std::function<void (juce::String)> done)
+                    : juce::Thread ("Valley S exportar"), owner (o), dest (dst), isMp3 (mp3), kbps (k), bitDepth (bits),
+                      targetLufs (target), ceilingDbtp (ceil), onDone (std::move (done)) {}
 
                 void run() override
                 {
-                    auto err = encodeToMp3 (source, dest, kbps, owner.encodeProgress, owner.cancelled);
+                    auto err = process();
                     auto* o = &owner;
                     auto done = onDone;
                     auto flag = owner.alive;
                     juce::MessageManager::callAsync ([o, flag, err, done] { if (*flag) o->finish (err, done); });
                 }
 
+                juce::String process()
+                {
+                    // 1. Volumen (LUFS) y pico real del render
+                    owner.postStage = 1;
+                    auto measured = measureLoudness (owner.tempWav, &owner.cancelled, &owner.postProgress);
+
+                    if (owner.cancelled)
+                        return txt ("Exportación cancelada.");
+
+                    // 2. Ganancia para llegar al objetivo, sin que el pico real pase del techo
+                    double gainDb = 0.0;
+
+                    if (targetLufs < 0.0 && measured.valid && measured.integratedLufs > -69.0)
+                    {
+                        gainDb = targetLufs - measured.integratedLufs;
+                        gainDb = std::min (gainDb, ceilingDbtp - measured.truePeakDb);
+                    }
+
+                    owner.appliedGainDb = gainDb;
+                    auto after = measured;
+                    after.integratedLufs = measured.integratedLufs > -69.9 ? measured.integratedLufs + gainDb : measured.integratedLufs;
+                    after.truePeakDb += gainDb;
+                    after.samplePeakDb += gainDb;
+                    owner.loudness = after;
+                    const float gain = (float) juce::Decibels::decibelsToGain (gainDb, -300.0);
+
+                    // 3. Formato final
+                    owner.postStage = 2;
+                    owner.postProgress = 0.0f;
+
+                    if (! isMp3)
+                        return writeWithGain (owner.tempWav, dest, bitDepth, gain, &owner.cancelled, &owner.postProgress);
+
+                    auto source = owner.tempWav;
+
+                    if (std::abs (gainDb) > 0.001)
+                    {
+                        owner.tempGain = owner.tempWav.getSiblingFile (owner.tempWav.getFileNameWithoutExtension() + "_vol.wav");
+                        auto err = writeWithGain (owner.tempWav, owner.tempGain, 32, gain, &owner.cancelled, &owner.postProgress);
+
+                        if (err.isNotEmpty())
+                            return err;
+
+                        source = owner.tempGain;
+                    }
+
+                    owner.postStage = 3;
+                    return encodeToMp3 (source, dest, kbps, owner.encodeProgress, owner.cancelled);
+                }
+
                 Exporter& owner;
-                juce::File source, dest;
-                int kbps;
+                juce::File dest;
+                bool isMp3;
+                int kbps, bitDepth;
+                double targetLufs, ceilingDbtp;
                 std::function<void (juce::String)> onDone;
             };
 
-            encoder = std::make_unique<EncodeThread> (*this, tempWav, destination, kbps, onFinished);
+            encoder = std::make_unique<PostThread> (*this, destination, isMp3, kbps, bitDepth, targetLufs, ceiling, onFinished);
             encoder->startThread();
         });
     });

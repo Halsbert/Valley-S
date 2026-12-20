@@ -57,6 +57,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Benchmark.cpp
     Source/Engine/VirtualDevice.cpp
     Source/Engine/StressTest.cpp
+    Source/Engine/Loudness.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp

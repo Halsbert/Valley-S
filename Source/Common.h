@@ -9,6 +9,15 @@ namespace valley
     /** Convierte texto UTF-8 (con acentos y ñ) en juce::String. */
     inline juce::String txt (const char* utf8)    { return juce::String::fromUTF8 (utf8); }
 
+    /** Como printf, con el formato en UTF-8 (juce::String::formatted lo leería como Latin-1 y estropearía los acentos). */
+    template <typename... Args>
+    juce::String fmt (const char* utf8Format, Args... args)
+    {
+        char buffer[1024];
+        std::snprintf (buffer, sizeof (buffer), utf8Format, args...);
+        return juce::String::fromUTF8 (buffer);
+    }
+
     /** Colores de la interfaz: Naturaleza digital (mineral, petróleo y turquesa). */
     namespace Colours
     {
