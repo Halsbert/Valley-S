@@ -349,6 +349,31 @@ namespace valley
         void setEngineTuning (const EngineTuning&, bool save);
 
         //==============================================================================
+        // Congelar pistas: sus clips, con su instrumento y sus efectos, se renderizan a un archivo y suena el archivo
+        // (casi sin CPU). El fader, el panorama y los envíos siguen en directo. Al editar la pista se descongela sola.
+        // Los archivos van a «<proyecto> - Audio/Procesado», así que siguen congeladas al volver a abrir el proyecto.
+        static bool canFreeze (te::Track&);
+        static bool isFrozen (const te::Track&);
+        /** Congela o descongela (renderiza en el momento). Devuelve el error, en español, si no se puede. */
+        juce::String setFrozen (te::Track&, bool shouldBeFrozen);
+        /** Se llama (en el hilo de la interfaz) cuando una pista congelada se descongela sola porque se ha editado. */
+        std::function<void (const juce::String& trackName)> onTrackAutoUnfrozen;
+        /** Descongela ya las pistas editadas que estaban pendientes (para la autoprueba). */
+        void flushPendingUnfreezes();
+
+        //==============================================================================
+        // Monitor de CPU: lo que gasta cada pista (instrumento y efectos) y cada efecto, medido por Tracktion
+        struct CpuReport
+        {
+            struct Item  { juce::String name; double load = 0.0; };
+            struct Row   { juce::String name; double load = 0.0; bool frozen = false; std::vector<Item> plugins; };
+            std::vector<Row> rows;     // de más a menos
+            double deviceLoad = 0.0;   // la tarjeta: parte de cada búfer que tarda el audio (1,0 = corte)
+            double total = 0.0;        // suma de todo (en núcleos: 1,0 = un núcleo entero)
+        };
+        CpuReport getCpuReport() const;
+
+        //==============================================================================
         // Plugins externos que han fallado: Valley S. los desactiva y sigue (ver PatchTracktion.cmake)
         /** Se llama (en el hilo de la interfaz) cuando un plugin externo falla al procesar. */
         std::function<void (const juce::String& pluginName, const juce::String& trackName)> onPluginCrashed;
@@ -447,6 +472,12 @@ namespace valley
         void detachMasterLevels (bool measurerStillExists);
         void attachMasterLevels();
         std::set<juce::uint64> reportedCrashes;
+
+        // Pistas congeladas (ver setFrozen)
+        struct FreezeWatcher;
+        std::unique_ptr<FreezeWatcher> freezeWatcher;
+        juce::File getProcessedFolder() const;
+        void unfreezeMissingFiles();
         int lastCrashCount = 0;
         juce::uint64 trackListSignature = 0;
         juce::uint64 computeTrackListSignature() const;

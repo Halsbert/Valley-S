@@ -3119,6 +3119,75 @@ namespace
                 }
             }
 
+            // 6. Congelar una pista: el archivo congelado suena igual que la pista en directo, y al editarla se descongela
+            {
+                auto f = folder.getChildFile ("tono_1k.wav");
+
+                if (auto* empty = audio->addAudioTrack())
+                {
+                    const auto err = audio->setFrozen (*empty, true);
+                    check (err.isNotEmpty() && ! AudioEngine::isFrozen (*empty), txt ("congelar: una pista vacía no se congela (y lo explica)"));
+                    audio->deleteTrack (empty);
+                }
+
+                if (auto* t = audio->addAudioTrack())
+                {
+                    te::Clip* clip = audio->importAudio (f, *t, te::BeatPosition());
+
+                    if (clip != nullptr)
+                        if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip))
+                            ac->setAutoTempo (false);
+
+                    auto* sat = dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleySaturator"));
+
+                    if (sat != nullptr)
+                        sat->getParam (0).setParameter (12.0f, juce::sendNotificationSync);   // +12 dB de drive: que se note
+
+                    const auto err = audio->setFrozen (*t, true);
+                    const auto freezeFile = te::TemporaryFileManager::getFreezeFileForTrack (*t);
+                    check (err.isEmpty() && AudioEngine::isFrozen (*t) && freezeFile.existsAsFile(),
+                           txt ("congelar: la pista se congela y tiene su archivo ") + err);
+                    check (sat != nullptr && sat->isFrozen(), "congelar: el efecto deja de procesar (no gasta CPU)");
+
+                    // El archivo congelado, igual que la pista en directo (exportar siempre la calcula en directo)
+                    if (std::unique_ptr<juce::AudioFormatReader> reader (te::AudioFileUtils::createReaderFor (audio->getEngine(), freezeFile)); reader != nullptr)
+                    {
+                        const auto live = renderTracks ({ t }, reader->sampleRate, 2.0, "calidad_congelar");
+                        juce::AudioBuffer<float> frozen ((int) reader->numChannels, (int) reader->lengthInSamples);
+                        reader->read (&frozen, 0, frozen.getNumSamples(), 0, true, true);
+
+                        float worst = 1.0f;
+                        const int len = std::min (live.getNumSamples(), frozen.getNumSamples()) - 1;
+
+                        if (len > (int) reader->sampleRate)
+                        {
+                            worst = 0.0f;
+
+                            for (int i = 0; i < len; ++i)
+                                worst = std::max (worst, std::abs (live.getSample (0, i) - frozen.getSample (0, i)));
+                        }
+
+                        check (worst < 1.0e-4f, fmt ("congelar: suena igual que en directo (mayor diferencia %.6f, %d muestras)", worst, len));
+                    }
+                    else
+                    {
+                        check (false, "congelar: leer el archivo congelado");
+                    }
+
+                    // Editar la pista congelada (mover su clip) la descongela, para que nunca suene una versión vieja
+                    juce::Thread::sleep (1600);
+
+                    if (clip != nullptr)
+                        clip->setStart (te::TimePosition::fromSeconds (0.25), true, false);
+
+                    audio->flushPendingUnfreezes();
+                    check (! AudioEngine::isFrozen (*t) && (sat == nullptr || ! sat->isFrozen()),
+                           "congelar: al editar la pista se descongela sola");
+
+                    audio->deleteTrack (t);
+                }
+            }
+
             // 4. Saturator con mucho drive a un agudo: sin aliasing audible (solo armónicos del tono)
             {
                 const double sr = 48000.0;

@@ -248,7 +248,12 @@ struct TrackArea::TrackHeader  : public juce::Component
             if (info.isEmpty())
                 info = txt ("INSTRUMENTO");
 
-            g.setColour (Colours::textFaint);
+            const bool frozen = AudioEngine::isFrozen (track);
+
+            if (frozen)
+                info = txt ("CONGELADA · ") + info;
+
+            g.setColour (frozen ? Colours::monitor : Colours::textFaint);
             g.setFont (juce::Font (Fonts::ui (9.5f)));
             g.drawText (info, infoBounds, juce::Justification::centredLeft, true);
         }
@@ -443,6 +448,9 @@ struct TrackArea::TrackHeader  : public juce::Component
                 m.addSubMenu (txt ("Color"), colours);
             }
 
+            if (AudioEngine::canFreeze (track))
+                m.addItem (40, txt ("Congelar pista (ahorra CPU)"), true, AudioEngine::isFrozen (track));
+
             m.addItem (7, txt ("Subir pista"));
             m.addItem (8, txt ("Bajar pista"));
             m.addItem (9, txt ("Ocultar en el arreglo (sigue en el mezclador)"));
@@ -474,7 +482,7 @@ struct TrackArea::TrackHeader  : public juce::Component
 
                 if (r == 1)  name.showEditor();
                 // Acciones que rehacen las cabeceras (esta incluida): se hacen después, fuera de la cabecera
-                if ((r >= 5 && r <= 9) || (r >= 11 && r <= 13) || (r >= 20 && r <= 26) || (r >= 30 && r <= 32))
+                if ((r >= 5 && r <= 9) || (r >= 11 && r <= 13) || (r >= 20 && r <= 26) || (r >= 30 && r <= 32) || r == 40)
                 {
                     juce::Component::SafePointer<TrackArea> area (&owner);
                     const auto id = track.itemID;
@@ -499,6 +507,7 @@ struct TrackArea::TrackHeader  : public juce::Component
                         if (r == 8)  a.moveTrackBy (*t, 1);
                         if (r == 9)  { a.getEdit().getUndoManager().beginNewTransaction (txt ("Ocultar pista")); a.setTrackHidden (*t, true); }
                         if (r >= 30 && r <= 32)  a.setCrossfadeSide (*t, r - 30);
+                        if (r == 40)  TrackArea::toggleFreeze (a, *t);
                     });
                     return;
                 }
@@ -3318,6 +3327,24 @@ void TrackArea::timerCallback()
 
     if (std::abs (x - lastPlayheadX) > 0.5f || audio.isRecording())
         repaint();
+}
+
+//==============================================================================
+void TrackArea::toggleFreeze (AudioEngine& audio, te::Track& track)
+{
+    const bool freeze = ! AudioEngine::isFrozen (track);
+    const auto name = track.getName();
+
+    juce::MouseCursor::showWaitCursor();
+    const auto error = audio.setFrozen (track, freeze);
+    juce::MouseCursor::hideWaitCursor();
+
+    if (error.isNotEmpty())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                freeze ? txt ("Congelar pista") : txt ("Descongelar pista"), error);
+
+    if (audio.onTracksChanged)
+        audio.onTracksChanged();
 }
 
 }

@@ -2,6 +2,7 @@
 #include "Engine/VirtualDevice.h"
 #include "UI/AudioSettingsWindow.h"
 #include "UI/ExportWindow.h"
+#include "UI/CpuMonitor.h"
 #include "UI/PluginWindow.h"
 
 namespace valley
@@ -155,6 +156,15 @@ MainComponent::MainComponent (AudioEngine& a)
                      "reinicia Valley S. para volver a cargarlo."));
     };
 
+    // Una pista congelada se ha editado: Valley S. la ha descongelado para que no suene la versión vieja
+    audio.onTrackAutoUnfrozen = [this] (const juce::String& trackName)
+    {
+        trackArea.rebuild();
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Pista descongelada"),
+            txt ("«") + trackName + txt ("» estaba congelada y se ha editado: ahora vuelve a sonar en directo con los cambios.\n\n"
+                                         "Cuando acabes, puedes volver a congelarla (clic derecho en la pista → Congelar pista)."));
+    };
+
     setWantsKeyboardFocus (true);
     updatePanels();
     setSize (1440, 900);
@@ -232,6 +242,7 @@ MainComponent::~MainComponent()
     audio.onParameterTouched = nullptr;
     audio.onProjectAboutToChange = nullptr;
     audio.onPluginCrashed = nullptr;
+    audio.onTrackAutoUnfrozen = nullptr;
     menuStrip.reset();
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
@@ -619,6 +630,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             m.addItem (5, txt ("Duplicar la pista seleccionada\tCtrl+Mayús+D"), audio.getSelectedTrack() != nullptr);
             m.addItem (4, txt ("Eliminar la pista seleccionada"), audio.getTracks().size() > 1);
+            m.addSeparator();
+            {
+                auto* sel = audio.getSelectedTrack();
+                m.addItem (7, txt ("Congelar la pista seleccionada (ahorra CPU)"),
+                           sel != nullptr && AudioEngine::canFreeze (*sel), sel != nullptr && AudioEngine::isFrozen (*sel));
+            }
             break;
 
         case 3:
@@ -655,6 +672,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 7:
             m.addItem (1, txt ("Ajustes de audio y MIDI…"));
             m.addItem (2, txt ("Plugins externos (VST3)…"));
+            m.addSeparator();
+            m.addItem (3, txt ("Monitor de CPU…"));
             break;
 
         case 8:
@@ -729,6 +748,10 @@ void MainComponent::menuItemSelected (int id, int menu)
                     audio.duplicateTrack (*t, true);
 
             if (id == 4)  audio.deleteTrack (audio.getSelectedTrack());
+
+            if (id == 7)
+                if (auto* t = audio.getSelectedTrack())
+                    TrackArea::toggleFreeze (audio, *t);
             break;
 
         case 3:
@@ -765,6 +788,7 @@ void MainComponent::menuItemSelected (int id, int menu)
         case 7:
             if (id == 1)  AudioSettingsPanel::show (audio);
             if (id == 2)  PluginScanWindow::show (audio);
+            if (id == 3)  CpuMonitorPanel::show (audio);
             break;
 
         case 8:

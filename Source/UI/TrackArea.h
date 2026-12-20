@@ -19,6 +19,9 @@ namespace valley
                        private juce::ScrollBar::Listener
     {
     public:
+        /** Congela o descongela la pista (con el cursor de espera); si no se puede, lo explica. */
+        static void toggleFreeze (AudioEngine&, te::Track&);
+
         explicit TrackArea (AudioEngine&);
         ~TrackArea() override;
 

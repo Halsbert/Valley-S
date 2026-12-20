@@ -335,7 +335,7 @@ void StressTest::step()
         { "punto de tempo", 1 }, { "compás", 1 }, { "reproducir o parar", 4 }, { "saltar", 4 }, { "ciclo", 2 },
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
-        { "grabar", 1 }, { "rebotar", 1 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 } };
+        { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 } };
 
     int total = 0;
 
@@ -673,6 +673,12 @@ void StressTest::step()
         bo.newTrack = true;
         bo.tailSeconds = 0.5;
         audio.bounceInPlace (*t, {}, bo);
+    }
+    else if (op == "congelar" && t != nullptr && AudioEngine::canFreeze (*t) && ! audio.isRecording())
+    {
+        const bool freeze = ! AudioEngine::isFrozen (*t);
+        note (op + (freeze ? ": " : txt (" (descongelar): ")) + t->getName());
+        (void) audio.setFrozen (*t, freeze);   // si no se puede (pista vacía, sale a un bus...), lo dice y no pasa nada
     }
     else if (op == "ajuste del motor")
     {

@@ -66,6 +66,7 @@ target_sources(ValleyS PRIVATE
     Source/UI/DevicePanel.cpp
     Source/UI/PianoRoll.cpp
     Source/UI/ExportWindow.cpp
+    Source/UI/CpuMonitor.cpp
     Source/UI/AudioClipEditor.cpp
     Source/UI/AudioSettingsWindow.cpp
     Source/UI/DeviceRack.cpp

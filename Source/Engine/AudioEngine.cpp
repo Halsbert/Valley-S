@@ -941,6 +941,7 @@ AudioEngine::~AudioEngine()
 
     detachMasterLevels (true);
     playbackWatcher.reset();
+    freezeWatcher.reset();
     edit.reset();
     engine.getTemporaryFileManager().getTempDirectory().deleteRecursively();
 }
@@ -1058,9 +1059,21 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
         return;
 
     auto file = target.withFileExtension (projectExtension);
+    const auto oldProcessed = edit->getTempDirectory (false);
     edit->editFileRetriever = [file] { return file; };
     untitled = false;
     addToRecent (file);
+
+    // Las pistas congeladas se llevan su archivo a la carpeta del proyecto nuevo
+    if (auto processed = getProcessedFolder(); processed != juce::File() && processed != oldProcessed)
+    {
+        processed.createDirectory();
+
+        for (auto& f : oldProcessed.findChildFiles (juce::File::findFiles, false, "*.freeze"))
+            f.copyFileTo (processed.getChildFile (f.getFileName()));
+
+        edit->setTempDirectory (processed);
+    }
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
@@ -1186,6 +1199,7 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     // Los medidores del máster se sueltan del proyecto que se va (su medidor aún existe)
     detachMasterLevels (true);
     playbackWatcher.reset();
+    freezeWatcher.reset();
 
     edit = std::move (newEdit);
     trackListSignature = 0;
@@ -1198,6 +1212,13 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
 
     auto file = edit->editFileRetriever ? edit->editFileRetriever() : juce::File();
     edit->editFileRetriever = [file] { return file; };
+
+    // Archivos de pistas congeladas (y cachés de Tracktion) junto al proyecto: siguen ahí al volver a abrirlo
+    if (auto processed = getProcessedFolder(); processed != juce::File())
+        edit->setTempDirectory (processed);
+
+    unfreezeMissingFiles();
+    freezeWatcher = std::make_unique<FreezeWatcher> (*this);
 
     prepareEdit();
 
@@ -2554,6 +2575,272 @@ void AudioEngine::toggleRecord()
     }
 
     t.record (false);
+}
+
+//==============================================================================
+/** Vigila las pistas congeladas: si se edita lo que suena desde el archivo (sus clips o sus efectos congelados),
+    la pista se descongela sola, para que nunca suene una versión vieja. */
+struct AudioEngine::FreezeWatcher  : private juce::ValueTree::Listener,
+                                     private juce::AsyncUpdater
+{
+    explicit FreezeWatcher (AudioEngine& o)  : owner (o), state (o.edit->state)   { state.addListener (this); }
+    ~FreezeWatcher() override                                                    { state.removeListener (this); cancelPendingUpdate(); }
+
+    /** Mientras Valley congela o descongela (y un momento después), sus propios cambios no cuentan. */
+    void ignoreForAWhile()      { ignoreUntil = juce::Time::getMillisecondCounter() + 1500; }
+    void flush()                { handleUpdateNowIfNeeded(); }
+
+    AudioEngine& owner;
+    juce::ValueTree state;
+    juce::uint32 ignoreUntil = 0;
+    int busy = 0;
+    juce::Array<te::EditItemID> toUnfreeze;
+
+private:
+    void check (juce::ValueTree v)
+    {
+        if (busy > 0 || juce::Time::getMillisecondCounter() < ignoreUntil)
+            return;
+
+        bool inClip = false;
+        juce::ValueTree plugin;
+
+        for (auto n = v; n.isValid(); n = n.getParent())
+        {
+            if (te::Clip::isClipState (n))
+                inClip = true;
+            else if (n.hasType (te::IDs::PLUGIN) && ! plugin.isValid())
+                plugin = n;
+
+            if (n.hasType (te::IDs::TRACK))
+            {
+                const auto id = te::EditItemID::fromID (n);
+                auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*owner.edit, id));
+
+                if (t == nullptr || ! t->isFrozen (te::Track::individualFreeze))
+                    return;
+
+                bool affects = inClip;
+
+                if (! affects && plugin.isValid())
+                    if (auto p = owner.edit->getPluginCache().getPluginFor (plugin))
+                        affects = p->isFrozen();
+
+                if (affects)
+                {
+                    toUnfreeze.addIfNotAlreadyThere (id);
+                    triggerAsyncUpdate();
+                }
+
+                return;
+            }
+        }
+    }
+
+    void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier&) override   { check (v); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree& child) override
+    {
+        // Un clip nuevo en la pista, o un efecto que entra antes del punto de congelación
+        if (te::Clip::isClipState (child) || child.hasType (te::IDs::PLUGIN))
+            checkAddedOrRemoved (parent, child);
+        else
+            check (parent);
+    }
+
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree& child, int) override
+    {
+        if (te::Clip::isClipState (child) || child.hasType (te::IDs::PLUGIN))
+            checkAddedOrRemoved (parent, child);
+        else
+            check (parent);
+    }
+
+    void checkAddedOrRemoved (juce::ValueTree& parent, juce::ValueTree& child)
+    {
+        if (busy > 0 || juce::Time::getMillisecondCounter() < ignoreUntil)
+            return;
+
+        if (child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == te::FreezePointPlugin::xmlTypeName)
+            return;
+
+        if (parent.hasType (te::IDs::TRACK))
+        {
+            const auto id = te::EditItemID::fromID (parent);
+
+            if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*owner.edit, id)))
+            {
+                if (t->isFrozen (te::Track::individualFreeze))
+                {
+                    toUnfreeze.addIfNotAlreadyThere (id);
+                    triggerAsyncUpdate();
+                }
+            }
+
+            return;
+        }
+
+        check (parent);
+    }
+
+    void handleAsyncUpdate() override
+    {
+        auto ids = toUnfreeze;
+        toUnfreeze.clear();
+
+        for (auto id : ids)
+        {
+            if (auto* t = te::findTrackForID (*owner.edit, id))
+            {
+                if (isFrozen (*t))
+                {
+                    owner.setFrozen (*t, false);
+
+                    if (owner.onTrackAutoUnfrozen)
+                        owner.onTrackAutoUnfrozen (t->getName());
+                }
+            }
+        }
+    }
+};
+
+void AudioEngine::flushPendingUnfreezes()
+{
+    if (freezeWatcher != nullptr)
+        freezeWatcher->flush();
+}
+
+bool AudioEngine::canFreeze (te::Track& t)
+{
+    const auto kind = getTrackKind (t);
+    return dynamic_cast<te::AudioTrack*> (&t) != nullptr && (kind == TrackKind::instrument || kind == TrackKind::audio);
+}
+
+bool AudioEngine::isFrozen (const te::Track& t)
+{
+    if (auto* at = dynamic_cast<const te::AudioTrack*> (&t))
+        return at->isFrozen (te::Track::individualFreeze);
+
+    return false;
+}
+
+juce::String AudioEngine::setFrozen (te::Track& track, bool shouldBeFrozen)
+{
+    auto* at = dynamic_cast<te::AudioTrack*> (&track);
+
+    if (at == nullptr || ! canFreeze (track))
+        return txt ("Solo se pueden congelar pistas de instrumento o de audio.");
+
+    if (isFrozen (track) == shouldBeFrozen)
+        return {};
+
+    if (shouldBeFrozen)
+    {
+        if (at->getClips().isEmpty())
+            return txt ("La pista no tiene nada que congelar: está vacía.");
+
+        if (at->getOutput().getDestinationTrack() != nullptr)
+            return txt ("Esta pista sale a otra pista (un Aux o un Track Stack): congela esa en su lugar.");
+
+        if (edit->getTransport().isRecording())
+            return txt ("No se puede congelar mientras se graba.");
+    }
+
+    // Se renderiza con el transporte parado; si sonaba, vuelve a sonar después
+    auto& transport = edit->getTransport();
+    const bool wasPlaying = transport.isPlaying();
+    const auto position = transport.getPosition();
+
+    if (wasPlaying)
+        transport.stop (false, false);
+
+    if (freezeWatcher != nullptr)
+    {
+        ++freezeWatcher->busy;
+        freezeWatcher->ignoreForAWhile();
+    }
+
+    const auto result = at->setFrozen (shouldBeFrozen, te::Track::individualFreeze);
+
+    if (freezeWatcher != nullptr)
+    {
+        --freezeWatcher->busy;
+        freezeWatcher->ignoreForAWhile();
+    }
+
+    if (wasPlaying)
+    {
+        transport.setPosition (position);
+        transport.play (false);
+    }
+
+    if (result.failed())
+        return txt ("No se ha podido congelar «") + track.getName() + txt ("»: ") + result.getErrorMessage();
+
+    if (shouldBeFrozen && ! isFrozen (track))
+        return txt ("No se ha podido congelar «") + track.getName() + txt ("»: el render no ha dado sonido.");
+
+    return {};
+}
+
+juce::File AudioEngine::getProcessedFolder() const
+{
+    if (edit == nullptr || untitled || ! edit->editFileRetriever)
+        return {};
+
+    auto project = edit->editFileRetriever();
+
+    if (project == juce::File())
+        return {};
+
+    return project.getParentDirectory().getChildFile (project.getFileNameWithoutExtension() + " - Audio").getChildFile ("Procesado");
+}
+
+void AudioEngine::unfreezeMissingFiles()
+{
+    // Proyecto movido sin su carpeta de audio (o archivo borrado): la pista vuelve a sonar en directo
+    for (auto* t : te::getAudioTracks (*edit))
+        if (t->isFrozen (te::Track::individualFreeze) && ! te::TemporaryFileManager::getFreezeFileForTrack (*t).existsAsFile())
+            (void) t->setFrozen (false, te::Track::individualFreeze);
+}
+
+AudioEngine::CpuReport AudioEngine::getCpuReport() const
+{
+    CpuReport r;
+
+    if (edit == nullptr)
+        return r;
+
+    r.deviceLoad = engine.getDeviceManager().getCpuUsage();
+
+    auto addRow = [&r] (const juce::String& name, te::PluginList& list, bool frozen)
+    {
+        CpuReport::Row row;
+        row.name = name;
+        row.frozen = frozen;
+
+        for (auto* p : list)
+        {
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr
+                 || dynamic_cast<te::FreezePointPlugin*> (p) != nullptr)
+                continue;
+
+            const double load = p->isEnabled() && ! p->isFrozen() ? p->getCpuUsage() : 0.0;
+            row.plugins.push_back ({ p->getName(), load });
+            row.load += load;
+        }
+
+        std::sort (row.plugins.begin(), row.plugins.end(), [] (auto& a, auto& b) { return a.load > b.load; });
+        r.total += row.load;
+        r.rows.push_back (std::move (row));
+    };
+
+    for (auto* t : getTracks())
+        addRow (t->getName(), t->pluginList, isFrozen (*t));
+
+    addRow (txt ("Máster"), edit->getMasterPluginList(), false);
+
+    std::stable_sort (r.rows.begin(), r.rows.end(), [] (auto& a, auto& b) { return a.load > b.load; });
+    return r;
 }
 
 juce::File AudioEngine::getRecordingsFolder() const
