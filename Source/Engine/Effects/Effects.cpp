@@ -1181,6 +1181,7 @@ void Effect::initialise (const te::PluginInitialisationInfo& info)
 {
     rate = info.sampleRate;
     monoScratch.setSize (1, std::max (64, info.blockSizeSamples));
+    preparedBlock = std::max (64, info.blockSizeSamples);
     snapSmoothing();
     prepare (rate, std::max (64, info.blockSizeSamples));
 }
@@ -1300,7 +1301,10 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
 
     if (! automated && ! parametersMoving())
     {
-        processRange (0, n);
+        // De una vez; si llega un bloque mayor que el previsto (al exportar con compensación de latencia, algunas
+        // tarjetas...), en partes: un efecto nunca recibe más muestras de las que preparó
+        for (int done = 0; done < n; done += preparedBlock)
+            processRange (done, std::min (preparedBlock, n - done));
     }
     else
     {

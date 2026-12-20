@@ -113,6 +113,7 @@ namespace valley::fx
         std::vector<juce::NormalisableRange<float>> ranges;
         std::vector<char> smoothable;
         std::vector<float> rampTarget, rampStep;   // solo en el hilo de audio
+        int preparedBlock = 64;                     // bloque máximo con el que se preparó el efecto
         bool parametersMoving() const;
         void stepSmoothing (int numSamples, bool automated);
         void snapSmoothing();

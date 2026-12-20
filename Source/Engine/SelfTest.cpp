@@ -2866,7 +2866,8 @@ namespace
         }
 
         /** Exporta (en float de 32 bits) solo esas pistas y lo devuelve leído. */
-        juce::AudioBuffer<float> renderTracks (juce::Array<te::Track*> tracks, double sr, double seconds, const juce::String& name = "calidad_render")
+        juce::AudioBuffer<float> renderTracks (juce::Array<te::Track*> tracks, double sr, double seconds, const juce::String& name = "calidad_render",
+                                               int blockSize = 512)
         {
             auto& edit = audio->getEdit();
             auto file = folder.getChildFile (name + ".wav");
@@ -2878,7 +2879,7 @@ namespace
             p.audioFormat = &wav;
             p.bitDepth = 32;
             p.sampleRateForAudio = sr;
-            p.blockSizeForAudio = 512;
+            p.blockSizeForAudio = blockSize;
             p.time = { te::TimePosition(), te::TimePosition::fromSeconds (seconds) };
             p.tracksToDo = te::toBitSet (tracks);
             p.usePlugins = true;
@@ -3138,11 +3139,49 @@ namespace
                         if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip))
                             ac->setAutoTempo (false);
 
+                    // El resultado no depende del tamaño de búfer (ni de la frecuencia de la tarjeta)
+                    auto checkBlockSizes = [&] (const juce::String& what, bool exactFromStart)
+                    {
+                        for (double rate : { 48000.0, 44100.0 })
+                        {
+                            const auto a = renderTracks ({ t }, rate, 2.0, "calidad_bufer_a", 512);
+                            const auto b = renderTracks ({ t }, rate, 2.0, "calidad_bufer_b", 256);
+                            const auto c = renderTracks ({ t }, rate, 2.0, "calidad_bufer_c", 441);
+                            const int len = std::min ({ a.getNumSamples(), b.getNumSamples(), c.getNumSamples() });
+                            float worst = len > 4096 ? 0.0f : 1.0f, worstLate = worst;
+                            int lastDiff = -1;
+
+                            for (int i = 0; i < len; ++i)
+                            {
+                                const float d = std::max (std::abs (a.getSample (0, i) - b.getSample (0, i)), std::abs (a.getSample (0, i) - c.getSample (0, i)));
+                                worst = std::max (worst, d);
+
+                                if (d > 1.0e-4f)
+                                    lastDiff = i;
+
+                                if (i >= 4096)
+                                    worstLate = std::max (worstLate, d);
+                            }
+
+                            check (worstLate < 1.0e-4f && (! exactFromStart || worst < 1.0e-4f),
+                                   what + fmt (": el sonido no depende del búfer (512/256/441 a %.0f Hz: mayor diferencia %.6f)", rate, exactFromStart ? worst : worstLate));
+
+                            // Conocido (docs/PARA_COLABORAR.md): con un efecto con latencia, el principio de un render sale
+                            // en silencio durante parte del primer bloque, y cuánto depende del tamaño de búfer
+                            if (! exactFromStart && worst >= 1.0e-4f)
+                                std::cout << "  --    " << what << fmt (": al empezar el render (%.0f Hz), hasta la muestra %d depende del búfer (conocido)", rate, lastDiff)
+                                          << std::endl;
+                        }
+                    };
+
+                    checkBlockSizes ("calidad: clip solo", true);
+
                     auto* sat = dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleySaturator"));
 
                     if (sat != nullptr)
                         sat->getParam (0).setParameter (12.0f, juce::sendNotificationSync);   // +12 dB de drive: que se note
 
+                    checkBlockSizes ("calidad: con Saturator", false);
                     const auto err = audio->setFrozen (*t, true);
                     const auto freezeFile = te::TemporaryFileManager::getFreezeFileForTrack (*t);
                     check (err.isEmpty() && AudioEngine::isFrozen (*t) && freezeFile.existsAsFile(),
@@ -3152,7 +3191,8 @@ namespace
                     // El archivo congelado, igual que la pista en directo (exportar siempre la calcula en directo)
                     if (std::unique_ptr<juce::AudioFormatReader> reader (te::AudioFileUtils::createReaderFor (audio->getEngine(), freezeFile)); reader != nullptr)
                     {
-                        const auto live = renderTracks ({ t }, reader->sampleRate, 2.0, "calidad_congelar");
+                        const auto live = renderTracks ({ t }, reader->sampleRate, 2.0, "calidad_congelar",
+                                                        audio->getEngine().getDeviceManager().getBlockSize());
                         juce::AudioBuffer<float> frozen ((int) reader->numChannels, (int) reader->lengthInSamples);
                         reader->read (&frozen, 0, frozen.getNumSamples(), 0, true, true);
 
