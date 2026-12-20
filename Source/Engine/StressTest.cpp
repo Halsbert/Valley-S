@@ -21,7 +21,7 @@ namespace
 class StressTest::Watchdog  : public juce::Thread
 {
 public:
-    Watchdog (VirtualAudioDriver* d)  : juce::Thread ("Valley S - vigilante"), driver (d)
+    Watchdog (VirtualAudioDriver* d, juce::int64 seedToReport)  : juce::Thread ("Valley S - vigilante"), driver (d), seed (seedToReport)
     {
         beat();
         startThread();
@@ -71,12 +71,24 @@ public:
 private:
     void bail (int code, const char* what)
     {
-        std::printf ("\n== ESTRÉS MAL ==  Cuelgue: %s\nÚltimo cambio: %s\n", what, getCurrent().toRawUTF8());
+        std::printf ("\n== ESTRÉS MAL ==  Cuelgue: %s\nÚltimo cambio: %s\nSemilla (para repetirlo): %lld\n",
+                     what, getCurrent().toRawUTF8(), (long long) seed);
         std::fflush (stdout);
+
+        // Dónde está cada hilo (Windows): con esto se ve quién espera a quién
+        const auto stacks = nativeDescribeAllThreads();
+
+        if (! stacks.empty())
+        {
+            std::printf ("Pilas de los hilos:%s\n", stacks.c_str());
+            std::fflush (stdout);
+        }
+
         std::_Exit (code);
     }
 
     VirtualAudioDriver* driver;
+    const juce::int64 seed;
     // Para depurar con un depurador enganchado: VALLEY_STRESS_HANG_SECONDS=300
     const bool stopOnSlowBlock = juce::SystemStats::getEnvironmentVariable ("VALLEY_STRESS_STOP_ON_SLOW_BLOCK", {}) == "1";
     const double hangSeconds = juce::jmax (5.0, juce::SystemStats::getEnvironmentVariable ("VALLEY_STRESS_HANG_SECONDS", "20").getDoubleValue());
@@ -133,7 +145,7 @@ void StressTest::start (const Options& o)
     if (driver != nullptr)
         driver->getStats (true);
 
-    watchdog = std::make_unique<Watchdog> (driver);
+    watchdog = std::make_unique<Watchdog> (driver, seed);
     startTime = nowSeconds();
     nextReopenAt = startTime + 20.0;
     startTimer (juce::jmax (1, o.intervalMs));

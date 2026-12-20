@@ -56,8 +56,8 @@ jobs:
           $log = "$env:RUNNER_TEMP\stress.log"
           $err = "$env:RUNNER_TEMP\stress.err"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--stress", "90", "--virtual" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
-          # Solo el final (cada cambio va en una línea) y cualquier fallo
-          Get-Content $log -Tail 80
+          # Solo el final (cada cambio va en una línea) y cualquier fallo; si falla, mucho más
+          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 600 } else { Get-Content $log -Tail 80 }
           Get-Content $err
           if ($p.ExitCode -ne 0) { Write-Error "La prueba de estrés ha fallado (codigo $($p.ExitCode))"; exit 1 }
           if (-not (Select-String -Path $log -SimpleMatch "STRESS OK" -Quiet)) { Write-Error "La prueba de estrés no ha terminado bien"; exit 1 }

@@ -16,6 +16,7 @@
  #include <windows.h>
  #include <psapi.h>
  #include <dbghelp.h>
+ #include <tlhelp32.h>
  #include <malloc.h>
  #include <float.h>
 
@@ -192,6 +193,120 @@ namespace valley
 
     void nativeMarkMainThread()     { mainThreadId = GetCurrentThreadId(); }
 
+    namespace
+    {
+       #if defined (_M_X64)
+        /** Recorre una pila a partir de un contexto y la escribe con nombres de funciones. */
+        void appendStack (std::string& s, HANDLE process, HANDLE thread, CONTEXT context, int maxFrames)
+        {
+            STACKFRAME64 frame {};
+            frame.AddrPC.Offset    = context.Rip;  frame.AddrPC.Mode    = AddrModeFlat;
+            frame.AddrFrame.Offset = context.Rbp;  frame.AddrFrame.Mode = AddrModeFlat;
+            frame.AddrStack.Offset = context.Rsp;  frame.AddrStack.Mode = AddrModeFlat;
+            char line[1200];
+
+            for (int i = 0; i < maxFrames; ++i)
+            {
+                if (! StackWalk64 (IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, &context,
+                                   nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr))
+                    break;
+
+                const DWORD64 address = frame.AddrPC.Offset;
+
+                if (address == 0)
+                    break;
+
+                alignas (SYMBOL_INFO) char symbolBuffer[sizeof (SYMBOL_INFO) + 512] {};
+                auto* symbol = reinterpret_cast<SYMBOL_INFO*> (symbolBuffer);
+                symbol->SizeOfStruct = sizeof (SYMBOL_INFO);
+                symbol->MaxNameLen = 511;
+                DWORD64 displacement = 0;
+                std::string function;
+
+                if (SymFromAddr (process, address, &displacement, symbol))
+                    function = std::string ("!") + symbol->Name;
+
+                IMAGEHLP_LINE64 lineInfo {};
+                lineInfo.SizeOfStruct = sizeof (lineInfo);
+                DWORD lineDisplacement = 0;
+                std::string where;
+
+                if (SymGetLineFromAddr64 (process, address, &lineDisplacement, &lineInfo))
+                    where = " (" + fileNameOnly (lineInfo.FileName) + ":" + std::to_string (lineInfo.LineNumber) + ")";
+
+                std::snprintf (line, sizeof (line), "%2d  %s%s%s\n", i,
+                               moduleOf ((const void*) address, function.empty()).c_str(), function.c_str(), where.c_str());
+                s += line;
+            }
+        }
+
+        void initSymbols (HANDLE process)
+        {
+            char exePath[MAX_PATH] {};
+            GetModuleFileNameA (nullptr, exePath, MAX_PATH);
+            std::string folder (exePath);
+            folder = folder.substr (0, folder.find_last_of ("\\/"));
+            SymSetOptions (SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS);
+            SymInitialize (process, folder.c_str(), TRUE);
+        }
+       #endif
+    }
+
+    std::string nativeDescribeAllThreads()
+    {
+        std::string s;
+
+       #if defined (_M_X64)
+        HANDLE process = GetCurrentProcess();
+        initSymbols (process);
+        const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
+        HANDLE snap = CreateToolhelp32Snapshot (TH32CS_SNAPTHREAD, 0);
+
+        if (snap == INVALID_HANDLE_VALUE)
+            return s;
+
+        THREADENTRY32 te {};
+        te.dwSize = sizeof (te);
+
+        for (BOOL ok = Thread32First (snap, &te); ok; ok = Thread32Next (snap, &te))
+        {
+            if (te.th32OwnerProcessID != pid || te.th32ThreadID == self)
+                continue;
+
+            HANDLE thread = OpenThread (THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+
+            if (thread == nullptr)
+                continue;
+
+            // Se para un instante solo para leer dónde está (sin pedir memoria mientras tanto)
+            CONTEXT context {};
+            context.ContextFlags = CONTEXT_FULL;
+            bool got = false;
+
+            if (SuspendThread (thread) != (DWORD) -1)
+            {
+                got = GetThreadContext (thread, &context) != 0;
+                ResumeThread (thread);
+            }
+
+            char header[160];
+            std::snprintf (header, sizeof (header), "\nHilo %lu%s:\n", (unsigned long) te.th32ThreadID,
+                           te.th32ThreadID == mainThreadId ? " (principal, interfaz)" : "");
+            s += header;
+
+            if (got)
+                appendStack (s, process, thread, context, 24);
+
+            CloseHandle (thread);
+        }
+
+        CloseHandle (snap);
+        SymCleanup (process);
+       #endif
+
+        return s;
+    }
+
     std::string nativeDescribeCrash (void* exceptionInfo)
     {
         auto* ep = static_cast<EXCEPTION_POINTERS*> (exceptionInfo);
@@ -354,6 +469,7 @@ namespace valley
     bool nativeCanGuard()                       { return false; }
     void nativeMarkMainThread()                 {}
     std::string nativeDescribeCrash (void*)     { return {}; }
+    std::string nativeDescribeAllThreads()      { return {}; }
 
     double nativeProcessCpuSeconds()
     {

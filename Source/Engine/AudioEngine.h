@@ -382,6 +382,15 @@ namespace valley
         {
             bool canScanPluginsOutOfProcess() override   { return true; }
 
+            // Audios con otra frecuencia de muestreo: conversión sinc (libsamplerate) en vez de Lagrange.
+            // Al exportar se usa la mejor (VALLEY_SRC en PatchTracktion.cmake).
+            ClipDefaults getClipDefaults() override
+            {
+                ClipDefaults d;
+                d.resamplingQuality = te::ResamplingQuality::sincFast;
+                return d;
+            }
+
             // Hilos para el audio (0: todos). Lo ajusta el autoajuste de la prueba de rendimiento.
             std::atomic<int> audioCpus { 0 };
             int getNumberOfCPUsToUseForAudio() override

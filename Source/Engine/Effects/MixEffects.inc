@@ -630,17 +630,23 @@
 
         void prepare (double, int maxBlock) override
         {
-            oversampler = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+            // Retardo entero (se compensa en las demás pistas) y la señal seca, con el mismo retardo
+            oversampler = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
             oversampler->initProcessing ((size_t) maxBlock);
+            latency = (int) std::lround (oversampler->getLatencyInSamples());
+            dryDelay.prepare (latency);
             dry.setSize (2, maxBlock);
             clear();
         }
+
+        int latencyInSamples() const override   { return latency; }
 
         void clear() override
         {
             if (oversampler != nullptr)
                 oversampler->reset();
 
+            dryDelay.clear();
             dc[0] = dc[1] = dcIn[0] = dcIn[1] = 0.0f;
         }
 
@@ -676,6 +682,7 @@
 
             dry.copyFrom (0, 0, L, n);
             dry.copyFrom (1, 0, R, n);
+            dryDelay.process (dry.getWritePointer (0), dry.getWritePointer (1), n);   // alineada con la procesada
 
             float* chans[2] = { L, R };
             juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
@@ -736,6 +743,8 @@
     private:
         std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
         juce::AudioBuffer<float> dry;
+        FixedDelay dryDelay;
+        int latency = 0;
         float dc[2] {}, dcIn[2] {};
     };
 

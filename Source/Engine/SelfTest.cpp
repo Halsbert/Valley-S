@@ -2783,8 +2783,232 @@ namespace
             }
         }
 
+        //==============================================================================
+        // Calidad de audio, medida (no a oído): alineación, conversión de frecuencia y aliasing
+        static void writeWav (const juce::File& f, const juce::AudioBuffer<float>& b, double sr)
+        {
+            f.deleteFile();
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, (unsigned int) b.getNumChannels(), 32, {}, 0));
+
+            if (w != nullptr)
+            {
+                os.release();
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+        }
+
+        /** Exporta (en float de 32 bits) solo esas pistas y lo devuelve leído. */
+        juce::AudioBuffer<float> renderTracks (juce::Array<te::Track*> tracks, double sr, double seconds, const juce::String& name = "calidad_render")
+        {
+            auto& edit = audio->getEdit();
+            auto file = folder.getChildFile (name + ".wav");
+            file.deleteFile();
+            juce::WavAudioFormat wav;
+
+            te::Renderer::Parameters p (edit);
+            p.destFile = file;
+            p.audioFormat = &wav;
+            p.bitDepth = 32;
+            p.sampleRateForAudio = sr;
+            p.blockSizeForAudio = 512;
+            p.time = { te::TimePosition(), te::TimePosition::fromSeconds (seconds) };
+            p.tracksToDo = te::toBitSet (tracks);
+            p.usePlugins = true;
+            p.useMasterPlugins = false;
+            p.canRenderInMono = false;
+            p.checkNodesForAudio = false;
+            p.ditheringEnabled = false;
+            te::Renderer::renderToFile ("calidad", p);
+
+            juce::AudioBuffer<float> b;
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+
+            if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file)); r != nullptr)
+            {
+                b.setSize ((int) r->numChannels, (int) r->lengthInSamples);
+                r->read (&b, 0, b.getNumSamples(), 0, true, true);
+            }
+
+            return b;
+        }
+
+        static int peakIndex (const juce::AudioBuffer<float>& b)
+        {
+            int idx = -1;
+            float peak = 0.0f;
+
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                if (std::abs (b.getSample (0, i)) > peak)
+                {
+                    peak = std::abs (b.getSample (0, i));
+                    idx = i;
+                }
+
+            return idx;
+        }
+
+        /** Espectro (ventana de Blackman-Harris de 4 términos, -92 dB de lóbulos) de 65536 muestras del centro. */
+        static std::vector<float> spectrum (const juce::AudioBuffer<float>& b)
+        {
+            constexpr int order = 16, n = 1 << order;
+            std::vector<float> data ((size_t) n * 2, 0.0f);
+
+            if (b.getNumSamples() < n + 1000)
+                return {};
+
+            const int start = (b.getNumSamples() - n) / 2;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const double t = (double) i / (n - 1);
+                const double w = 0.35875 - 0.48829 * std::cos (2 * juce::MathConstants<double>::pi * t)
+                               + 0.14128 * std::cos (4 * juce::MathConstants<double>::pi * t) - 0.01168 * std::cos (6 * juce::MathConstants<double>::pi * t);
+                data[(size_t) i] = (float) (b.getSample (0, start + i) * w);
+            }
+
+            juce::dsp::FFT fft (order);
+            fft.performFrequencyOnlyForwardTransform (data.data());
+            data.resize ((size_t) n / 2);
+            return data;
+        }
+
+        /** Componente más fuerte que no sea ninguna de las frecuencias esperadas, en dB respecto a la mayor. */
+        static double worstSpurDb (const std::vector<float>& mag, double sr, std::vector<double> expected, double guardHz = 120.0)
+        {
+            if (mag.empty())
+                return 0.0;
+
+            const double binHz = sr / (double) (mag.size() * 2);
+            float top = 0.0f, spur = 0.0f;
+
+            for (size_t i = 0; i < mag.size(); ++i)
+            {
+                const double f = (double) i * binHz;
+                top = std::max (top, mag[i]);
+                bool near = f < 30.0;
+
+                for (double e : expected)
+                    near = near || std::abs (f - e) < guardHz;
+
+                if (! near)
+                    spur = std::max (spur, mag[i]);
+            }
+
+            return 20.0 * std::log10 (std::max (1.0e-12, (double) spur / std::max (1.0e-12, (double) top)));
+        }
+
+        void runQualityTests()
+        {
+            std::cout << "  ..    calidad de audio (medida)" << std::endl;
+            audio->newProject();
+
+            for (auto* t : audio->getTracks())
+                audio->deleteTrack (t);
+
+            // 1. Compensación del retardo de los efectos: la pista con el efecto sigue alineada
+            {
+                auto impulse = makeImpulse();   // 44,1 kHz, golpe de 0,5 en 0,5 s
+
+                for (const char* type : { "valleyLimiter", "valleySaturator", "valleyOverdrive" })
+                {
+                    auto* a = audio->addAudioTrack();
+                    auto* b = audio->addAudioTrack();
+
+                    if (a == nullptr || b == nullptr)
+                        continue;
+
+                    for (auto* t : { a, b })
+                        if (auto* c = audio->importAudio (impulse, *t, te::BeatPosition()))
+                            c->setAutoTempo (false);
+
+                    auto* fxPlugin = audio->addEffect (a->pluginList, type);
+
+                    if (auto* od = dynamic_cast<fx::Effect*> (fxPlugin))
+                        if (juce::String (type) == "valleyOverdrive")
+                            od->getParam (0).setParameter (0.0f, juce::sendNotificationSync);   // sin apenas saturar
+
+                    const auto ra = renderTracks ({ a }, 44100.0, 1.0);
+                    const auto rb = renderTracks ({ b }, 44100.0, 1.0);
+                    const int ia = peakIndex (ra), ib = peakIndex (rb);
+                    const int lat = fxPlugin != nullptr ? juce::roundToInt (fxPlugin->getLatencySeconds() * 44100.0) : -1;
+
+                    check (ia >= 0 && ib >= 0 && std::abs (ia - ib) <= 1,
+                           juce::String::formatted ("calidad: %s alineado con las demás pistas (desfase %d muestras, retardo compensado %d)",
+                                                    type, ia - ib, lat));
+
+                    audio->deleteTrack (a);
+                    audio->deleteTrack (b);
+                }
+            }
+
+            // 2. Audio de 44,1 kHz exportado a 48 kHz: conversión limpia (lo que no sea el tono, muy por debajo)
+            {
+                const double srcRate = 44100.0;
+                juce::AudioBuffer<float> tone (2, (int) (srcRate * 4.0));
+
+                for (int i = 0; i < tone.getNumSamples(); ++i)
+                {
+                    const double t = i / srcRate;
+                    const float v = (float) (0.35 * std::sin (2 * juce::MathConstants<double>::pi * 1000.0 * t)
+                                           + 0.35 * std::sin (2 * juce::MathConstants<double>::pi * 15000.0 * t));
+                    tone.setSample (0, i, v);
+                    tone.setSample (1, i, v);
+                }
+
+                auto f = folder.getChildFile ("tonos_44k.wav");
+                writeWav (f, tone, srcRate);
+
+                if (auto* t = audio->addAudioTrack())
+                {
+                    if (auto* c = audio->importAudio (f, *t, te::BeatPosition()))
+                        c->setAutoTempo (false);
+
+                    const auto r = renderTracks ({ t }, 48000.0, 3.5, "calidad_src");
+                    const double spur = worstSpurDb (spectrum (r), 48000.0, { 1000.0, 15000.0 });
+                    check (spur < -90.0, juce::String::formatted ("calidad: 44,1 → 48 kHz al exportar sin artefactos (peor componente %.1f dB)", spur));
+                    audio->deleteTrack (t);
+                }
+            }
+
+            // 3. Saturator con mucho drive a un agudo: sin aliasing audible (solo armónicos del tono)
+            {
+                const double sr = 48000.0;
+                const double f0 = 7000.0;
+                juce::AudioBuffer<float> tone (2, (int) (sr * 4.0));
+
+                for (int i = 0; i < tone.getNumSamples(); ++i)
+                {
+                    const float v = (float) (0.5 * std::sin (2 * juce::MathConstants<double>::pi * f0 * i / sr));
+                    tone.setSample (0, i, v);
+                    tone.setSample (1, i, v);
+                }
+
+                auto f = folder.getChildFile ("tono_7k.wav");
+                writeWav (f, tone, sr);
+
+                if (auto* t = audio->addAudioTrack())
+                {
+                    if (auto* c = audio->importAudio (f, *t, te::BeatPosition()))
+                        c->setAutoTempo (false);
+
+                    if (auto* sat = dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleySaturator")))
+                        sat->getParam (0).setParameter (18.0f, juce::sendNotificationSync);   // +18 dB de drive
+
+                    const auto r = renderTracks ({ t }, sr, 3.5);
+                    // Armónicos impares legítimos por debajo de Nyquist: 7, 21 kHz (los demás caen fuera)
+                    const double spur = worstSpurDb (spectrum (r), sr, { f0, 3 * f0 });
+                    check (spur < -75.0, juce::String::formatted ("calidad: Saturator +18 dB a 7 kHz sin aliasing audible (peor componente %.1f dB)", spur));
+                    audio->deleteTrack (t);
+                }
+            }
+        }
+
         void finishAll()
         {
+            runQualityTests();
             stopTimer();
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
 

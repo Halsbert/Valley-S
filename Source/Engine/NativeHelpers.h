@@ -29,4 +29,8 @@ namespace valley
 
     /** Se apunta el hilo principal al arrancar (para decir en qué hilo fue el fallo). */
     void nativeMarkMainThread();
+
+    /** Pila de llamadas de todos los hilos del proceso (menos el que llama). Para diagnosticar cuelgues:
+        se usa cuando algo lleva segundos parado. Solo en Windows (en el resto, vacío). */
+    std::string nativeDescribeAllThreads();
 }

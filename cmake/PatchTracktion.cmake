@@ -19,6 +19,10 @@
 #   llamada en una lista global protegida por un único cerrojo de espera activa, también en los hilos de
 #   audio: con muchas pistas se pisaban entre ellos (bloques de hasta 1 s en la prueba de estrés). Valley S.
 #   tiene su propio informe de fallos (pila con nombres de funciones), así que se desactivan.
+# - tracktion_EditNodeBuilder.cpp (VALLEY_SRC): al exportar, los audios con otra frecuencia de muestreo
+#   (p. ej. 44,1 kHz en un proyecto a 48 kHz) se convierten con la mejor calidad (sinc de libsamplerate),
+#   aunque al reproducir se use una más ligera. Y un clip con un modo de warp propio pero sin warp ni
+#   cambio de tono se lee directo, sin pasar por el motor de estirado (más ligero y más limpio).
 
 function(valley_replace var old new what)
     string(FIND "${${var}}" "${old}" pos)
@@ -385,8 +389,47 @@ function(valley_patch_crash_tracer te_dir)
     endif()
 endfunction()
 
+function(valley_patch_src te_dir)
+    valley_restore_if_outdated("${te_dir}" "playback/graph/tracktion_EditNodeBuilder.cpp" "VALLEY_SRC" "2")
+    set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_SRC")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[clip.getResamplingQuality()]=] [=[(params.forRendering ? ResamplingQuality::sincBest : clip.getResamplingQuality()) /* VALLEY_SRC 2 */]=] "calidad de conversión al exportar")
+        # Un clip con modo de warp propio (Beats, Texture, Complex Pro: 100-102) pero sin warp ni cambio de
+        # tono no necesita estirarse: se lee directo (más ligero y con la conversión de frecuencia de calidad)
+        valley_replace(c [=[        const auto timeStretcherMode = clip.getActualTimeStretchMode();]=] [=[        auto timeStretcherMode = clip.getActualTimeStretchMode();
+
+        // VALLEY_SRC 2 · Valley S.: modo propio sin warp ni tono = lectura directa
+        if ((int) timeStretcherMode >= 100 && (int) timeStretcherMode <= 102
+             && ! clip.getAutoTempo() && ! clip.getAutoPitch() && clip.getPitchChange() == 0.0f)
+            timeStretcherMode = TimeStretcher::disabled;]=] "modo propio sin warp")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_EditNodeBuilder.cpp")
+    endif()
+endfunction()
+
+# Tras el parche del warp: el lector de audio sin cambio de frecuencia ni de velocidad copia tal cual
+function(valley_patch_src_passthrough te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_SRC_PASS")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    else if (resamplingQuality == ResamplingQuality::lagrange)
+        resamplerAudioReader    = std::make_unique<LagrangeResamplerReader> (std::move (loopReader), outputSampleRate);]=] [=[    else if (resamplingQuality == ResamplingQuality::lagrange
+             || (timestretchDisabled && syncTempo == SyncTempo::no && speedRatio == 1.0
+                 && loopReader->getSampleRate() == outputSampleRate))   // VALLEY_SRC_PASS 1: misma frecuencia, sin cambio de velocidad: copia exacta
+        resamplerAudioReader    = std::make_unique<LagrangeResamplerReader> (std::move (loopReader), outputSampleRate);]=] "lectura directa sin conversión")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_WaveNode.cpp (lectura directa)")
+    endif()
+endfunction()
+
 function(valley_patch_tracktion te_dir)
     valley_check_tracktion_version("${te_dir}")
+    valley_patch_src("${te_dir}")
     valley_patch_plugin_guard("${te_dir}")
     valley_patch_fourosc("${te_dir}")
     valley_patch_crash_tracer("${te_dir}")
@@ -519,4 +562,6 @@ class PitchAdjustReader final   : public SingleInputAudioReader]=] "lector propi
         file(WRITE "${f}" "${c}")
         message(STATUS "Valley S.: parche aplicado a tracktion_TimeStretch.cpp")
     endif()
+
+    valley_patch_src_passthrough("${te_dir}")
 endfunction()

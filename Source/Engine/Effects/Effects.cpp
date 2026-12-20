@@ -156,6 +156,53 @@ namespace
         }
     };
 
+    /** Retardo estéreo fijo (para alinear la señal seca con la procesada, que llega con retardo). */
+    struct FixedDelay
+    {
+        void prepare (int samples, int capacity = -1)
+        {
+            for (auto& b : buf)
+                b.assign ((size_t) juce::jmax (1, juce::jmax (samples, capacity)), 0.0f);
+
+            setLength (samples);
+        }
+
+        /** Cambia el retardo sin pedir memoria (hasta la capacidad de prepare). */
+        void setLength (int samples)
+        {
+            length = juce::jlimit (0, (int) buf[0].size(), samples);
+            clear();
+        }
+
+        void clear()
+        {
+            for (auto& b : buf)
+                std::fill (b.begin(), b.end(), 0.0f);
+            pos = 0;
+        }
+
+        void process (float* L, float* R, int n)
+        {
+            if (length <= 0)
+                return;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float l = buf[0][(size_t) pos], r = buf[1][(size_t) pos];
+                buf[0][(size_t) pos] = L[i];
+                buf[1][(size_t) pos] = R[i];
+                L[i] = l;
+                R[i] = r;
+
+                if (++pos >= length)
+                    pos = 0;
+            }
+        }
+
+        int length = 0, pos = 0;
+        std::vector<float> buf[2];
+    };
+
     inline float onePoleCoef (double ms, double sr)   { return ms <= 0.0 ? 1.0f : (float) (1.0 - std::exp (-1.0 / (ms * 0.001 * sr))); }
 
     #define VALLEY_EFFECT_NAMES(display, xml) \
@@ -341,8 +388,14 @@ namespace
             box.assign ((size_t) maxLook + 1, 1.0f);
             dqVal.assign ((size_t) maxLook + 2, 1.0f);
             dqIdx.assign ((size_t) maxLook + 2, 0);
+            // Retardo fijo (el de la anticipación más larga): así Tracktion lo compensa siempre igual,
+            // aunque se cambie la anticipación mientras suena (lo que falta se añade con un retardo extra)
+            totalLatency = maxLook;
+            extra.prepare (0, maxLook);
             clear();
         }
+
+        int latencyInSamples() const override   { return totalLatency; }
 
         void clear() override
         {
@@ -368,6 +421,7 @@ namespace
                 clear();
                 look = la;
                 boxSum = (double) look;
+                extra.setLength (totalLatency - (look + 1));   // el retardo interno es look + 1
             }
 
             const float gain = dbToGain (value (0), -100.0f);
@@ -412,10 +466,14 @@ namespace
                 R[i] = juce::jlimit (-ceil, ceil, dr * env);
                 ++count;
             }
+
+            extra.process (L, R, n);
             display.motion.store (env, std::memory_order_relaxed);
         }
 
     private:
+        FixedDelay extra;
+        int totalLatency = 0;
         std::vector<float> delay[2], box, dqVal;
         std::vector<int64_t> dqIdx;
         int maxLook = 300, look = -1, dqHead = 0, dqTail = 0;
@@ -619,16 +677,23 @@ namespace
 
         void prepare (double, int maxBlock) override
         {
-            oversampling = std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
+            // Retardo entero (se compensa en las demás pistas) y la señal seca, con el mismo retardo
+            oversampling = std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
             oversampling->initProcessing ((size_t) std::max (64, maxBlock));
+            latency = (int) std::lround (oversampling->getLatencyInSamples());
+            dryDelay.prepare (latency);
             dry.setSize (2, std::max (64, maxBlock));
             clear();
         }
+
+        int latencyInSamples() const override   { return latency; }
 
         void clear() override
         {
             if (oversampling != nullptr)
                 oversampling->reset();
+
+            dryDelay.clear();
 
             for (auto& v : hp) v = 0.0f;
             for (auto& v : hpx) v = 0.0f;
@@ -653,6 +718,8 @@ namespace
     private:
         std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
         juce::AudioBuffer<float> dry;
+        FixedDelay dryDelay;
+        int latency = 0;
         float hp[2] {}, hpx[2] {}, lp[2] {}, dc[2] {}, dcx[2] {};
 
         void processChunk (float* L, float* R, int n)
@@ -667,10 +734,12 @@ namespace
             const float wet = value (4) / 100.0f;
             float* ch[2] = { L, R };
 
+            dry.copyFrom (0, 0, ch[0], n);
+            dry.copyFrom (1, 0, ch[1], n);
+            dryDelay.process (dry.getWritePointer (0), dry.getWritePointer (1), n);   // alineada con la procesada
+
             for (int c = 0; c < 2; ++c)
             {
-                dry.copyFrom (c, 0, ch[c], n);
-
                 // Corte de graves antes de saturar (el bajo no se emborrona)
                 for (int i = 0; i < n; ++i)
                 {
@@ -1076,8 +1145,11 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
     BlockInfo bi;
     bi.playing = fc.isPlaying;
     const auto t = fc.editTime.getStart();
-    bi.beat = edit.tempoSequence.toBeats (t).inBeats();
-    bi.bpm = edit.tempoSequence.getBpmAt (t);
+    // OJO: en el hilo de audio, la secuencia interna (como hace Tracktion). edit.tempoSequence.toBeats() puede
+    // ponerse a rehacer el tempo aquí mismo y coger el cerrojo de la tarjeta: bloques de 1 s (o un cuelgue).
+    const auto& tempo = edit.tempoSequence.getInternalSequence();
+    bi.beat = tempo.toBeats (t).inBeats();
+    bi.bpm = tempo.getBpmAt (t);
 
     // Sidechain: los canales 3 y 4 traen la pista que controla el detector
     scL = scR = nullptr;
