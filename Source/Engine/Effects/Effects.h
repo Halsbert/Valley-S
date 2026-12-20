@@ -84,7 +84,9 @@ namespace valley::fx
         const DisplayState& displayState() const noexcept { return display; }
 
     protected:
-        float value (int i) const       { return params[(size_t) i]->getCurrentValue(); }
+        /** Valor que debe usar el sonido: sigue al parámetro sin escalones (cada cambio de un mando se reparte en
+            30 ms; la automatización, al momento y cada 32 muestras). Los selectores y botones cambian en seco. */
+        float value (int i) const       { return smoothed[(size_t) i].load (std::memory_order_relaxed); }
         bool isOn (int i) const         { return value (i) >= 0.5f; }
         int choiceOf (int i) const      { return juce::roundToInt (value (i)); }
 
@@ -105,6 +107,15 @@ namespace valley::fx
         std::vector<std::unique_ptr<juce::CachedValue<float>>> values;
         std::vector<te::AutomatableParameter::Ptr> params;
         juce::AudioBuffer<float> monoScratch;
+
+        // Suavizado de parámetros (sin "zipper") y automatización por trozos de 32 muestras
+        std::unique_ptr<std::atomic<float>[]> smoothed;
+        std::vector<juce::NormalisableRange<float>> ranges;
+        std::vector<char> smoothable;
+        std::vector<float> rampTarget, rampStep;   // solo en el hilo de audio
+        bool parametersMoving() const;
+        void stepSmoothing (int numSamples, bool automated);
+        void snapSmoothing();
     protected:
         DisplayState display;
     private:

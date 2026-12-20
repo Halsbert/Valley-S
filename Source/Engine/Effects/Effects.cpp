@@ -1093,6 +1093,61 @@ Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
         param->attachToCurrentValue (*cv);
         params.push_back (param);
         values.push_back (std::move (cv));
+        ranges.push_back (range);
+        smoothable.push_back (sp.unit == Unit::choice || sp.unit == Unit::toggle || sp.unit == Unit::bits ? 0 : 1);
+    }
+
+    smoothed = std::make_unique<std::atomic<float>[]> (std::max<size_t> (1, params.size()));
+    rampTarget.assign (params.size(), std::numeric_limits<float>::quiet_NaN());
+    rampStep.assign (params.size(), 0.0f);
+    snapSmoothing();
+}
+
+void Effect::snapSmoothing()
+{
+    for (size_t i = 0; i < params.size(); ++i)
+        smoothed[i].store (params[i]->getCurrentValue(), std::memory_order_relaxed);
+}
+
+bool Effect::parametersMoving() const
+{
+    for (size_t i = 0; i < params.size(); ++i)
+        if (params[i]->getCurrentValue() != smoothed[i].load (std::memory_order_relaxed))
+            return true;
+
+    return false;
+}
+
+void Effect::stepSmoothing (int numSamples, bool automated)
+{
+    for (size_t i = 0; i < params.size(); ++i)
+    {
+        const float target = params[i]->getCurrentValue();
+        const float cur = smoothed[i].load (std::memory_order_relaxed);
+
+        if (cur == target)
+            continue;
+
+        // Botones y selectores, en seco; lo automatizado ya llega en pasos de 32 muestras: tal cual, sin retraso
+        if (! smoothable[i] || (automated && params[i]->isAutomationActive()))
+        {
+            smoothed[i].store (target, std::memory_order_relaxed);
+            continue;
+        }
+
+        // Cada cambio se reparte en 30 ms en línea recta, en la escala del mando (no en Hz o dB): escalones diminutos
+        const auto& r = ranges[i];
+        const float a = r.convertTo0to1 (cur), b = r.convertTo0to1 (target);
+
+        if (target != rampTarget[i] || (b - a) * rampStep[i] <= 0.0f)
+        {
+            rampTarget[i] = target;
+            rampStep[i] = (b - a) / (float) (0.03 * rate);
+        }
+
+        const float next = a + rampStep[i] * (float) numSamples;
+        const bool arrived = rampStep[i] >= 0.0f ? next >= b : next <= b;
+        smoothed[i].store (arrived ? target : r.convertFrom0to1 (next), std::memory_order_relaxed);
     }
 }
 
@@ -1126,11 +1181,13 @@ void Effect::initialise (const te::PluginInitialisationInfo& info)
 {
     rate = info.sampleRate;
     monoScratch.setSize (1, std::max (64, info.blockSizeSamples));
+    snapSmoothing();
     prepare (rate, std::max (64, info.blockSizeSamples));
 }
 
 void Effect::reset()
 {
+    snapSmoothing();
     clear();
 }
 
@@ -1199,25 +1256,65 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
             silentSeconds = 0.0;
     }
 
-    if (b.getNumChannels() >= 2)
+    const bool hasSidechain = scL != nullptr;
+
+    auto processRange = [&] (int offset, int num)
     {
-        process (b.getWritePointer (0, start), b.getWritePointer (1, start), n, bi);
+        if (offset > 0)
+            bi.beat = tempo.toBeats (t + te::TimeDuration::fromSamples (offset, rate)).inBeats();
+
+        if (hasSidechain)
+        {
+            scL = b.getReadPointer (2, start + offset);
+            scR = b.getReadPointer (3, start + offset);
+        }
+
+        if (b.getNumChannels() >= 2)
+        {
+            process (b.getWritePointer (0, start + offset), b.getWritePointer (1, start + offset), num, bi);
+        }
+        else
+        {
+            // Mono: se procesa como estéreo y se vuelve a juntar
+            for (int done = 0; done < num;)
+            {
+                const int m = std::min (monoScratch.getNumSamples(), num - done);
+                float* l = b.getWritePointer (0, start + offset + done);
+                float* r = monoScratch.getWritePointer (0);
+                std::copy (l, l + m, r);
+                process (l, r, m, bi);
+
+                for (int i = 0; i < m; ++i)
+                    l[i] = 0.5f * (l[i] + r[i]);
+
+                done += m;
+            }
+        }
+    };
+
+    // Mientras algún parámetro se mueve (un mando o la automatización), el bloque se procesa en trozos de 32 muestras:
+    // los cambios llegan suaves (sin "zipper") y la automatización cae en su sitio, no solo al principio del bloque.
+    // Con todo quieto, de una vez (lo normal: no cuesta nada).
+    const bool automated = fc.isPlaying && ! fc.isScrubbing && isAutomationNeeded()
+                            && edit.getAutomationRecordManager().isReadingAutomation();
+
+    if (! automated && ! parametersMoving())
+    {
+        processRange (0, n);
     }
     else
     {
-        // Mono: se procesa como estéreo y se vuelve a juntar
-        for (int done = 0; done < n;)
+        constexpr int subBlock = 32;
+
+        for (int done = 0; done < n; done += subBlock)
         {
-            const int m = std::min (monoScratch.getNumSamples(), n - done);
-            float* l = b.getWritePointer (0, start + done);
-            float* r = monoScratch.getWritePointer (0);
-            std::copy (l, l + m, r);
-            process (l, r, m, bi);
+            const int m = std::min (subBlock, n - done);
 
-            for (int i = 0; i < m; ++i)
-                l[i] = 0.5f * (l[i] + r[i]);
+            if (automated && done > 0)
+                updateParameterStreams (t + te::TimeDuration::fromSamples (done, rate));
 
-            done += m;
+            stepSmoothing (m, automated);
+            processRange (done, m);
         }
     }
 

@@ -821,9 +821,74 @@ namespace
             audio->deleteTrack (t);
         }
 
+        /** Girar un mando de golpe no hace clic: el cambio se reparte en unos milisegundos (sin "zipper"). */
+        void checkParameterSmoothing()
+        {
+            auto* t = audio->addAudioTrack();
+            auto* fxp = t != nullptr ? dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleySaturator")) : nullptr;
+            check (fxp != nullptr, "suavizado: crear Saturator");
+
+            if (fxp == nullptr)
+                return;
+
+            auto& d = *fxp;
+            auto set = [&d] (int i, float v) { d.getParam (i).setParameter (v, juce::dontSendNotification); };
+            set (0, 0.0f); set (1, 5.0f); set (2, 0.0f); set (3, 0.0f); set (4, 0.0f); set (5, 100.0f);   // curva digital: ganancia limpia
+
+            const double sr = 48000.0;
+            const int bs = 512;
+            d.baseClassInitialise ({ te::TimePosition(), sr, bs });
+            juce::AudioBuffer<float> b (2, bs);
+            double tPos = 0.0;
+            float last = 0.0f, worstJump = 0.0f;
+
+            auto block = [&]
+            {
+                for (int i = 0; i < bs; ++i)
+                {
+                    const float v = 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * (tPos + i / sr));
+                    b.setSample (0, i, v);
+                    b.setSample (1, i, v);
+                }
+
+                te::PluginRenderContext rc (&b, 0, bs, nullptr, 0.0,
+                                            { te::TimePosition::fromSeconds (tPos), te::TimePosition::fromSeconds (tPos + bs / sr) },
+                                            false, false, false, false);
+                d.applyToBuffer (rc);
+                tPos += bs / sr;
+
+                for (int i = 0; i < bs; ++i)
+                {
+                    const float y = b.getSample (0, i);
+                    worstJump = std::max (worstJump, std::abs (y - last));
+                    last = y;
+                }
+
+                return b.getMagnitude (0, 0, bs);
+            };
+
+            for (int k = 0; k < 10; ++k)
+                block();
+
+            worstJump = 0.0f;
+            set (2, -24.0f);   // de 0 a -24 dB de golpe, a media onda
+
+            float settled = 0.0f;
+            for (int k = 0; k < 12; ++k)
+                settled = block();
+
+            // La onda sola cambia como mucho 0,5·2π·220/48000 = 0,014 por muestra; un salto seco serían ~0,45
+            check (worstJump < 0.06f, fmt ("suavizado: bajar 24 dB de golpe no hace clic (mayor salto %.3f; sin suavizar ~0,45)", worstJump));
+            check (std::abs (settled - 0.5f * 0.0631f) < 0.004f, fmt ("suavizado: llega al valor pedido (%.4f, esperado 0,0316)", settled));
+
+            d.baseClassDeinitialise();
+            audio->deleteTrack (t);
+        }
+
         void startEffectTests()
         {
             checkSleepOnSilence();
+            checkParameterSmoothing();
             inStretchTests = false;
             inEffectTests = true;
             effectIndex = 0;
@@ -3016,6 +3081,42 @@ namespace
                 const auto ln = measureLoudness (f3);
                 check (err.isEmpty() && ln.valid && std::abs (ln.integratedLufs + 14.0) < 0.1,
                        juce::String::formatted ("calidad: normalizar a -14 LUFS (medido %.2f)", ln.integratedLufs));
+            }
+
+            // 5. Automatización por trozos de 32 muestras: un fundido automatizado no deja escalones ("zipper")
+            {
+                const double sr = 48000.0;
+                juce::AudioBuffer<float> tone (2, (int) (sr * 4.5));
+
+                for (int i = 0; i < tone.getNumSamples(); ++i)
+                {
+                    const float v = (float) (0.25 * std::sin (2 * juce::MathConstants<double>::pi * 1000.0 * i / sr));
+                    tone.setSample (0, i, v);
+                    tone.setSample (1, i, v);
+                }
+
+                auto f = folder.getChildFile ("tono_1k.wav");
+                writeWav (f, tone, sr);
+
+                if (auto* t = audio->addAudioTrack())
+                {
+                    if (auto* c = audio->importAudio (f, *t, te::BeatPosition()))
+                        c->setAutoTempo (false);
+
+                    if (auto* sat = dynamic_cast<fx::Effect*> (audio->addEffect (t->pluginList, "valleySaturator")))
+                    {
+                        sat->getParam (1).setParameter (5.0f, juce::sendNotificationSync);   // curva digital: ganancia limpia
+                        auto& curve = sat->getParam (2).getCurve();                         // salida: de 0 a -30 dB en 3 s
+                        curve.addPoint (te::TimePosition::fromSeconds (0.5), 0.0f, 0.0f, nullptr);
+                        curve.addPoint (te::TimePosition::fromSeconds (3.5), -30.0f, 0.0f, nullptr);
+                    }
+
+                    const auto r = renderTracks ({ t }, sr, 4.0, "calidad_fundido");
+                    // Con la automatización una vez por bloque (512 muestras) salen bandas a ±94 Hz del tono hacia -54 dB
+                    const double spur = worstSpurDb (spectrum (r), sr, { 1000.0 }, 30.0);
+                    check (spur < -70.0, fmt ("calidad: fundido automatizado sin escalones (peor componente %.1f dB; por bloques de 512, -54)", spur));
+                    audio->deleteTrack (t);
+                }
             }
 
             // 4. Saturator con mucho drive a un agudo: sin aliasing audible (solo armónicos del tono)
