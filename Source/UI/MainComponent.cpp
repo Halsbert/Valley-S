@@ -386,10 +386,48 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
 
                 auto* editor = new juce::TextEditor();
                 editor->setMultiLine (true);
+                editor->setSize (980, 490);
+                editor->setIndents (16, 14);
+                editor->setColour (juce::TextEditor::backgroundColourId, Colours::panelLight);
+                editor->setFont (juce::Font (Fonts::mono (13.f)));
+                const auto lines = juce::StringArray::fromLines (report);
+                int lastStage = -1;
+                bool driverCuts = false, inTable = false;
+                for (int i = 0; i < lines.size(); ++i)
+                {
+                    if (lines[i].startsWith ("Pistas |")) { inTable = true; continue; }
+                    if (! inTable) continue;
+                    auto cells = juce::StringArray::fromTokens (lines[i], "|", "");
+                    if (cells.size() < 7) { inTable = false; continue; }
+                    lastStage = i;
+                    if (cells[3].trim().getIntValue() > 0 && cells[2].trim().replaceCharacter (',', '.').getDoubleValue() < 98.0)
+                        driverCuts = true;
+                }
+                auto append = [editor] (const juce::String& line, juce::Colour ink)
+                {
+                    editor->setColour (juce::TextEditor::textColourId, ink);
+                    editor->insertTextAtCaret (line + "\n");
+                };
+                for (int i = 0; i < lines.size(); ++i)
+                {
+                    const bool heading = lines[i].startsWith ("Pistas |");
+                    if (heading) inTable = true;
+                    auto cells = juce::StringArray::fromTokens (lines[i], "|", "");
+                    if (cells.size() < 7) inTable = false;
+                    if (! inTable) { append (lines[i], Colours::textDim); continue; }
+                    const int widths[] = { 6, 11, 11, 6, 13, 14, 10, 18 };
+                    if (heading) cells.set (5, txt ("Núcleos"));
+                    juce::String row;
+                    for (int col = 0; col < cells.size(); ++col)
+                        row << cells[col].trim().paddedLeft (' ', col < 8 ? widths[col] : 1) << "  ";
+                    const bool cuts = i == lastStage && cells[3].trim().getIntValue() > 0;
+                    append (row, cuts ? Colours::record : heading ? Colours::accent : Colours::text);
+                    if (i == lastStage && driverCuts)
+                        append (txt ("Los cortes vienen del controlador de audio, no del motor"), Colours::monitor);
+                }
+                append (txt ("Guardado en: ") + file.getFullPathName(), Colours::textDim);
+                editor->setCaretPosition (0);
                 editor->setReadOnly (true);
-                editor->setFont (juce::Font (Fonts::mono (12.0f)));
-                editor->setText (report + "\n" + txt ("Guardado en: ") + file.getFullPathName(), false);
-                editor->setSize (900, 460);
 
                 juce::DialogWindow::LaunchOptions o;
                 o.content.setOwned (editor);
