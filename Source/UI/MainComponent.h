@@ -94,11 +94,15 @@ namespace valley
         int bottomHeight = 300, inspectorWidth = 236, browserWidth = 252;
         void saveLayout();
         void showShortcuts();
-        void runBenchmark();
         std::unique_ptr<Benchmark> benchmark;
+        std::unique_ptr<juce::AlertWindow> benchmarkProgress;
         juce::File benchmarkReturnFile;
 
     public:
+        /** Prueba de rendimiento (Ayuda → Prueba de rendimiento). Sin askFirst empieza sin preguntar;
+            con onDone, al acabar se le pasa el informe en vez de enseñarlo. */
+        void runBenchmark (bool askFirst, std::function<void (const juce::String&)> onDone);
+
         /** Pantalla completa (F11). */
         void toggleFullScreen();
         bool isFullScreen() const;

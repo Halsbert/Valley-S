@@ -371,6 +371,7 @@ struct MixerView::Strip  : public juce::Component
 
             if (auto* lm = track->getLevelMeterPlugin())
             {
+                meterPlugin = lm;   // lo mantiene vivo mientras esté enganchado (aunque se borre la pista)
                 measurer = &lm->measurer;
                 measurer->addClient (client);
             }
@@ -381,7 +382,9 @@ struct MixerView::Strip  : public juce::Component
 
     ~Strip() override
     {
-        if (measurer != nullptr)
+        if (track == nullptr)
+            audio.removeMasterLevelClient (client);
+        else if (measurer != nullptr)
             measurer->removeClient (client);
     }
 
@@ -475,17 +478,14 @@ struct MixerView::Strip  : public juce::Component
 
     void updateMeter()
     {
-        if (track == nullptr && measurer == nullptr)
+        if (track == nullptr && ! masterClientAdded)
         {
-            // El medidor del máster existe en cuanto hay reproducción preparada
-            if (auto* m = audio.getMasterLevels())
-            {
-                measurer = m;
-                measurer->addClient (client);
-            }
+            // Máster: el motor engancha el cliente al medidor que haya en cada momento
+            audio.addMasterLevelClient (client);
+            masterClientAdded = true;
         }
 
-        if (measurer == nullptr)
+        if (track != nullptr && measurer == nullptr)
             return;
 
         const float l = client.getAndClearAudioLevel (0).dB;
@@ -581,8 +581,10 @@ struct MixerView::Strip  : public juce::Component
     juce::OwnedArray<SendSlot> sends;
     ValleySlider pan, fader;
     Meter meter;
+    te::Plugin::Ptr meterPlugin;
     te::LevelMeasurer* measurer = nullptr;
     te::LevelMeasurer::Client client;
+    bool masterClientAdded = false;
 };
 
 //==============================================================================

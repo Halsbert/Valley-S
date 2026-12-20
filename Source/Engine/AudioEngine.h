@@ -4,11 +4,11 @@
 
 #include "Common.h"
 #include "AudioDeviceHelper.h"
+#include "NativeHelpers.h"
+#include <set>
 
 namespace valley
 {
-    void nativeSetProcessPriority (int level);   // UI/NativeWindows.cpp
-
     /** Cómo se graba encima de lo que ya hay (como en Logic). */
     enum class RecordMode
     {
@@ -321,10 +321,39 @@ namespace valley
         void setEffectSidechain (te::Plugin&, te::EditItemID sourceTrack);
         te::PluginList& getMasterPlugins();
         te::VolumeAndPanPlugin* getMasterVolume();
-        /** Medidor de la salida general (null si aún no hay reproducción preparada). */
+        /** Medidor de la salida general (null si aún no hay reproducción preparada). OJO: muere cada vez
+            que la reproducción se rehace (exportar, rebotar, cambiar de tarjeta): la interfaz no debe
+            guardarlo, sino apuntar su cliente con addMasterLevelClient. */
         te::LevelMeasurer* getMasterLevels();
+
+        /** Los medidores del máster de la interfaz se apuntan aquí: el motor los engancha al medidor
+            actual y los vuelve a enganchar cuando la reproducción se rehace, sin tocar nunca uno que
+            ya no existe. */
+        void addMasterLevelClient (te::LevelMeasurer::Client&);
+        void removeMasterLevelClient (te::LevelMeasurer::Client&);
         /** Avisa a la interfaz de que ha cambiado una cadena de efectos. */
         std::function<void()> onEffectsChanged;
+
+        //==============================================================================
+        // Ajuste del motor para este ordenador (lo elige el autoajuste de la prueba de rendimiento)
+        struct EngineTuning
+        {
+            int threadStrategy = -1;   // cómo se reparte el trabajo entre hilos (-1: la de Tracktion por defecto)
+            int cpus = 0;              // hilos para el audio (0: todos los del procesador)
+
+            bool operator== (const EngineTuning& o) const   { return threadStrategy == o.threadStrategy && cpus == o.cpus; }
+        };
+
+        EngineTuning getEngineTuning() const        { return tuning; }
+        /** Aplica el ajuste (rehace la reproducción) y, si save, lo guarda para las próximas sesiones. */
+        void setEngineTuning (const EngineTuning&, bool save);
+
+        //==============================================================================
+        // Plugins externos que han fallado: Valley S. los desactiva y sigue (ver PatchTracktion.cmake)
+        /** Se llama (en el hilo de la interfaz) cuando un plugin externo falla al procesar. */
+        std::function<void (const juce::String& pluginName, const juce::String& trackName)> onPluginCrashed;
+        /** Plugins que han fallado en esta sesión (nombre y pista). */
+        juce::StringArray getCrashedPlugins() const     { return crashedPlugins; }
 
         //==============================================================================
         // Audio
@@ -352,6 +381,15 @@ namespace valley
         struct ValleyEngineBehaviour  : public te::EngineBehaviour
         {
             bool canScanPluginsOutOfProcess() override   { return true; }
+
+            // Hilos para el audio (0: todos). Lo ajusta el autoajuste de la prueba de rendimiento.
+            std::atomic<int> audioCpus { 0 };
+            int getNumberOfCPUsToUseForAudio() override
+            {
+                const int n = audioCpus.load();
+                return n > 0 ? n : juce::jmax (1, juce::SystemStats::getNumCpus());
+            }
+
             // Al reproducir, el proceso sube a prioridad alta (Windows)
             void setProcessPriority (int level) override  { nativeSetProcessPriority (level); }
         };
@@ -389,6 +427,19 @@ namespace valley
         juce::File getAutosaveFolder() const;
         juce::File getSessionLockFile() const;
         bool crashedLastTime = false;
+        EngineTuning tuning;
+        juce::StringArray crashedPlugins;
+
+        // Medidores del máster (ver addMasterLevelClient)
+        struct PlaybackWatcher;
+        std::unique_ptr<PlaybackWatcher> playbackWatcher;
+        juce::Array<te::LevelMeasurer::Client*> masterLevelClients;
+        te::LevelMeasurer* attachedMasterLevels = nullptr;
+        void detachMasterLevels (bool measurerStillExists);
+        void attachMasterLevels();
+        std::set<juce::uint64> reportedCrashes;
+        int lastCrashCount = 0;
+        void checkCrashedPlugins();
 
         // Autoguardado: a los 30 s de un cambio
         struct UndoWatcher;

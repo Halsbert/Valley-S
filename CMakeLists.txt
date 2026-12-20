@@ -55,6 +55,8 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Comping.cpp
     Source/Engine/Routing.cpp
     Source/Engine/Benchmark.cpp
+    Source/Engine/VirtualDevice.cpp
+    Source/Engine/StressTest.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp
@@ -109,6 +111,21 @@ target_link_libraries(ValleyS PRIVATE
 if (MSVC)
     # Los textos en español (acentos, ñ) están en UTF-8
     target_compile_options(ValleyS PRIVATE /utf-8 /bigobj)
+
+    # Símbolos (Valley S.pdb) también en Release: el informe de fallos da nombres de funciones.
+    # /PDBSTRIPPED deja además una copia pequeña solo con los nombres, que es la que se reparte.
+    target_compile_options(ValleyS PRIVATE "$<$<CONFIG:Release>:/Zi>")
+    target_link_options(ValleyS PRIVATE
+        "$<$<CONFIG:Release>:/DEBUG;/OPT:REF;/OPT:ICF;/PDBSTRIPPED:${CMAKE_BINARY_DIR}/ValleyS-public.pdb>")
+
+    # Guardia de plugins (VALLEY_PLUGIN_GUARD): si un plugin falla dentro de su proceso de audio, al salir
+    # de él se deben liberar los cerrojos de JUCE que tenía cogidos. Con /EHa, los destructores de
+    # esas funciones se ejecutan también en un fallo de Windows (SEH). Solo en el código que envuelve
+    # a los plugins, para no frenar el resto.
+    set_source_files_properties(
+        "${TE_DIR}/modules/juce/modules/juce_audio_processors/juce_audio_processors.cpp"
+        "${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/juce_audio_processors_headless.cpp"
+        PROPERTIES COMPILE_OPTIONS "/EHa")
 endif()
 
 # Codificador de MP3 (LAME). En Windows lo instala vcpkg en la compilación de GitHub.

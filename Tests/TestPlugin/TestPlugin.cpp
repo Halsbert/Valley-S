@@ -1,5 +1,7 @@
 // Plugin VST3 mínimo para la autoprueba de Valley S.: ganancia con 10 ms de latencia.
 // Sirve para comprobar que Valley S. busca, carga, guarda y compensa la latencia de plugins externos.
+// Con «Crash» encendido falla a propósito al procesar (acceso a memoria no válida): así se comprueba
+// que Valley S. lo desactiva y sigue en pie.
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class ValleyTestGain  : public juce::AudioProcessor
@@ -10,6 +12,7 @@ public:
                                            .withOutput ("Out", juce::AudioChannelSet::stereo(), true))
     {
         addParameter (gain = new juce::AudioParameterFloat (juce::ParameterID { "gain", 1 }, "Gain", 0.0f, 1.0f, 0.5f));
+        addParameter (crash = new juce::AudioParameterBool (juce::ParameterID { "crash", 1 }, "Crash", false));
     }
 
     const juce::String getName() const override        { return "Valley Test Gain"; }
@@ -42,6 +45,12 @@ public:
 
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
     {
+        if (crash->get())
+        {
+            volatile int* volatile nowhere = nullptr;
+            *nowhere = 42;   // fallo a propósito
+        }
+
         const float g = gain->get();
         const int chans = juce::jmin (2, buffer.getNumChannels());
 
@@ -73,6 +82,7 @@ public:
 
 private:
     juce::AudioParameterFloat* gain = nullptr;
+    juce::AudioParameterBool* crash = nullptr;
     juce::AudioBuffer<float> delay;
     int latency = 480, pos = 0;
 };

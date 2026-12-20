@@ -1,0 +1,736 @@
+#include "StressTest.h"
+#include "VirtualDevice.h"
+#include "Benchmark.h"
+#include "MidiFunctions.h"
+#include "Effects/Effects.h"
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+
+namespace valley
+{
+namespace
+{
+    double nowSeconds()     { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+}
+
+//==============================================================================
+/** Vigila desde otro hilo: si el hilo principal o el audio dejan de avanzar, lo dice y sale
+    (un cuelgue no debe dejar la prueba esperando para siempre). */
+class StressTest::Watchdog  : public juce::Thread
+{
+public:
+    Watchdog (VirtualAudioDriver* d)  : juce::Thread ("Valley S - vigilante"), driver (d)
+    {
+        beat();
+        startThread();
+    }
+
+    ~Watchdog() override    { stopThread (2000); }
+
+    void beat()             { lastBeat = nowSeconds(); }
+
+    void setCurrent (const juce::String& what)
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        current = what;
+    }
+
+    juce::String getCurrent()
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        return current;
+    }
+
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            wait (500);
+
+            if (nowSeconds() - lastBeat.load() > hangSeconds)
+                bail (4, "el hilo principal lleva demasiado sin responder");
+
+            if (driver != nullptr && driver->secondsSinceLastBlock() > 6.0)
+                bail (3, "el motor de audio lleva 6 s sin procesar ningún bloque");
+        }
+    }
+
+private:
+    void bail (int code, const char* what)
+    {
+        std::printf ("\n== ESTRÉS MAL ==  Cuelgue: %s\nÚltimo cambio: %s\n", what, getCurrent().toRawUTF8());
+        std::fflush (stdout);
+        std::_Exit (code);
+    }
+
+    VirtualAudioDriver* driver;
+    // Para depurar con un depurador enganchado: VALLEY_STRESS_HANG_SECONDS=300
+    const double hangSeconds = juce::jmax (5.0, juce::SystemStats::getEnvironmentVariable ("VALLEY_STRESS_HANG_SECONDS", "20").getDoubleValue());
+    std::atomic<double> lastBeat { 0.0 };
+    juce::SpinLock lock;
+    juce::String current;
+};
+
+//==============================================================================
+StressTest::StressTest (AudioEngine& a, VirtualAudioDriver* d)  : audio (a), driver (d)
+{
+}
+
+StressTest::~StressTest()
+{
+    stopTimer();
+    watchdog.reset();
+}
+
+void StressTest::start (const Options& o)
+{
+    options = o;
+    seed = o.seed != 0 ? o.seed : juce::Time::currentTimeMillis();
+    rnd.setSeed (seed);
+    toneFile = getTestToneFile();
+    projectFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("valley_estres.valleys");
+    memoryStart = nativeProcessMemoryMB();
+
+    std::cout << "== Prueba de estrés ==  semilla " << seed << ", " << o.seconds << " s, un cambio cada "
+              << o.intervalMs << " ms" << std::endl;
+
+    // Punto de partida: un proyecto con algo de todo, sonando en bucle
+    audio.newProject();
+    audio.setBpm (120.0);
+
+    for (int i = 0; i < 6; ++i)
+    {
+        if (auto* t = (i % 2 == 0) ? audio.addInstrumentTrack() : audio.addAudioTrack())
+        {
+            if (i % 2 == 0)
+                addMidiClip (*t);
+            else
+                addAudioClips (*t, 3);
+
+            audio.addEffect (t->pluginList, "valleyEqEight");
+            audio.addEffect (t->pluginList, "valleyCompressor");
+        }
+    }
+
+    audio.setCycleRange (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (32.0)));
+    audio.setCycleOn (true);
+    audio.getTransport().play (false);
+
+    if (driver != nullptr)
+        driver->getStats (true);
+
+    watchdog = std::make_unique<Watchdog> (driver);
+    startTime = nowSeconds();
+    nextReopenAt = startTime + 20.0;
+    startTimer (juce::jmax (1, o.intervalMs));
+}
+
+void StressTest::note (const juce::String& what)
+{
+    ++counts[what.upToFirstOccurrenceOf (":", false, false)];
+    const auto line = "#" + juce::String (steps) + " " + what;
+
+    if (watchdog != nullptr)
+        watchdog->setCurrent (line);
+
+    lastNote = what;
+    std::cout << line << std::endl;
+}
+
+//==============================================================================
+te::AudioTrack* StressTest::randomTrack()
+{
+    auto tracks = audio.getTracks();
+    return tracks.isEmpty() ? nullptr : tracks[rnd.nextInt (tracks.size())];
+}
+
+te::AudioTrack* StressTest::randomTrackWithClips()
+{
+    juce::Array<te::AudioTrack*> withClips;
+
+    for (auto* t : audio.getTracks())
+        if (! t->getClips().isEmpty())
+            withClips.add (t);
+
+    return withClips.isEmpty() ? nullptr : withClips[rnd.nextInt (withClips.size())];
+}
+
+te::Clip* StressTest::randomClip()
+{
+    if (auto* t = randomTrackWithClips())
+    {
+        auto clips = t->getClips();
+        return clips[rnd.nextInt (clips.size())];
+    }
+
+    return nullptr;
+}
+
+te::Plugin* StressTest::randomEffect (te::AudioTrack* in)
+{
+    if (in == nullptr)
+        in = randomTrack();
+
+    if (in == nullptr)
+        return nullptr;
+
+    auto effects = AudioEngine::getEffects (in->pluginList);
+    return effects.isEmpty() ? nullptr : effects[rnd.nextInt (effects.size())];
+}
+
+te::AutomatableParameter* StressTest::randomParameter()
+{
+    auto* t = randomTrack();
+
+    if (t == nullptr)
+        return nullptr;
+
+    // Efectos o el instrumento de la pista
+    te::Plugin* p = rnd.nextInt (3) == 0 ? AudioEngine::getInstrumentOf (*t) : randomEffect (t);
+
+    if (p == nullptr)
+        return nullptr;
+
+    auto params = p->getAutomatableParameters();
+    return params.isEmpty() ? nullptr : params[rnd.nextInt (params.size())];
+}
+
+void StressTest::addMidiClip (te::AudioTrack& t)
+{
+    auto& ts = audio.getEdit().tempoSequence;
+    const double startBeat = rnd.nextInt (8) * 4.0;
+    const double lengthBeats = (1 + rnd.nextInt (4)) * 4.0;
+
+    if (auto clip = t.insertMIDIClip (txt ("estrés"), ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (startBeat),
+                                                                         te::BeatDuration::fromBeats (lengthBeats))), nullptr))
+    {
+        const int notes = 4 + rnd.nextInt (28);
+
+        for (int i = 0; i < notes; ++i)
+            clip->getSequence().addNote (36 + rnd.nextInt (48), te::BeatPosition::fromBeats (rnd.nextDouble() * (lengthBeats - 0.25)),
+                                         te::BeatDuration::fromBeats (0.1 + rnd.nextDouble() * 2.0), 30 + rnd.nextInt (97), 0, nullptr);
+    }
+}
+
+void StressTest::addAudioClips (te::AudioTrack& t, int count)
+{
+    for (int i = 0; i < count; ++i)
+        if (auto* c = audio.importAudio (toneFile, t, te::BeatPosition::fromBeats (rnd.nextInt (28))))
+        {
+            c->setAutoTempo (rnd.nextBool());
+
+            if (c->getAutoTempo())
+                ClipHelpers::setWarpMode (*c, (ClipHelpers::WarpMode) rnd.nextInt (6));
+        }
+}
+
+//==============================================================================
+void StressTest::timerCallback()
+{
+    if (watchdog != nullptr)
+        watchdog->beat();
+
+    if (nowSeconds() - startTime >= options.seconds)
+    {
+        finish();
+        return;
+    }
+
+    ++steps;
+    step();
+
+    // ¿Algún bloque de audio ha tardado más que su duración mientras se hacía este cambio? (sería un corte)
+    if (driver != nullptr)
+    {
+        const auto st = driver->getStats (false);
+
+        if (st.overruns > lastOverruns)
+        {
+            const auto line = txt ("   ↳ ") + juce::String (st.overruns - lastOverruns) + txt (" bloque(s) lento(s) durante el cambio #")
+                            + juce::String (steps) + (st.maxLoad > lastMaxLoad ? txt (" (peor: ") + juce::String (juce::roundToInt (st.maxLoad * 100.0)) + " %)" : juce::String());
+            std::cout << line << std::endl;
+            slowSteps.add (lastNote + txt (" → ") + juce::String (st.overruns - lastOverruns));
+        }
+
+        lastOverruns = st.overruns;
+        lastMaxLoad = st.maxLoad;
+    }
+}
+
+void StressTest::step()
+{
+    auto& edit = audio.getEdit();
+    auto& tc = audio.getTransport();
+    auto* um = &edit.getUndoManager();
+    const int numTracks = audio.getTracks().size();
+    const double now = nowSeconds();
+
+    // Grabación en marcha: se para cuando le toca
+    if (audio.isRecording() || recordStopAt > 0.0)
+    {
+        if (now >= recordStopAt)
+        {
+            recordStopAt = 0.0;
+
+            note ("grabar: parar");
+
+            if (audio.isRecording())
+                audio.toggleRecord();
+            else
+                tc.stop (false, false);   // aún en la cuenta atrás: se cancela
+
+            tc.play (false);
+        }
+
+        return;   // mientras graba, solo se espera (como alguien grabando)
+    }
+
+    // De vez en cuando, guardar y volver a abrir el proyecto (la interfaz se reconstruye entera)
+    if (now >= nextReopenAt)
+    {
+        nextReopenAt = now + 20.0 + rnd.nextDouble() * 10.0;
+        note ("guardar y abrir: " + juce::String (numTracks) + " pistas");
+        const bool wasPlaying = tc.isPlaying();
+        te::EditFileOperations (edit).writeToFile (projectFile, false);
+        audio.openProject (projectFile);
+
+        if (wasPlaying)
+            audio.getTransport().play (false);
+
+        return;
+    }
+
+    struct Op { const char* name; int weight; };
+    static const Op ops[] = {
+        { "pista de instrumento", 6 }, { "pista de audio", 5 }, { "borrar pista", 5 }, { "duplicar pista", 2 },
+        { "añadir efecto", 8 }, { "quitar efecto", 5 }, { "mover efecto", 2 }, { "parámetro", 12 },
+        { "automatización", 4 }, { "mover clip", 5 }, { "alargar clip", 3 }, { "borrar clip", 2 }, { "cortar clip", 2 },
+        { "clip MIDI", 3 }, { "funciones MIDI", 2 }, { "mute", 3 }, { "solo", 2 }, { "volumen", 3 }, { "tempo", 3 },
+        { "punto de tempo", 1 }, { "compás", 1 }, { "reproducir o parar", 4 }, { "saltar", 4 }, { "ciclo", 2 },
+        { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
+        { "track stack", 1 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
+        { "grabar", 1 }, { "rebotar", 1 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 } };
+
+    int total = 0;
+
+    for (auto& o : ops)
+        total += o.weight;
+
+    int pick = rnd.nextInt (total);
+    juce::String op;
+
+    for (auto& o : ops)
+    {
+        if (pick < o.weight)
+        {
+            op = juce::String::fromUTF8 (o.name);
+            break;
+        }
+
+        pick -= o.weight;
+    }
+
+    // Demasiadas pistas: se borra en vez de añadir
+    if (numTracks >= options.maxTracks && (op.startsWith ("pista de") || op == "duplicar pista"))
+        op = "borrar pista";
+
+    auto* t = randomTrack();
+
+    if (op == "pista de instrumento")
+    {
+        note (op);
+
+        if (auto* nt = audio.addInstrumentTrack())
+        {
+            addMidiClip (*nt);
+
+            if (rnd.nextBool())
+                audio.addEffect (nt->pluginList, fx::getEffectTypes()[(size_t) rnd.nextInt ((int) fx::getEffectTypes().size())].xmlType);
+        }
+    }
+    else if (op == "pista de audio")
+    {
+        note (op);
+
+        if (auto* nt = audio.addAudioTrack())
+            addAudioClips (*nt, 1 + rnd.nextInt (4));
+    }
+    else if (op == "borrar pista" && t != nullptr && numTracks > 3)
+    {
+        note (op + ": " + t->getName());
+        audio.deleteTrack (t);
+    }
+    else if (op == "duplicar pista" && t != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.duplicateTrack (*t, rnd.nextBool());
+    }
+    else if (op == "añadir efecto" && t != nullptr)
+    {
+        auto& types = fx::getEffectTypes();
+        const auto* type = types[(size_t) rnd.nextInt ((int) types.size())].xmlType;
+        note (op + ": " + type + " en " + t->getName());
+        audio.addEffect (rnd.nextInt (8) == 0 ? audio.getMasterPlugins() : t->pluginList, type);
+    }
+    else if (op == "quitar efecto")
+    {
+        if (auto* e = randomEffect (t))
+        {
+            note (op + ": " + e->getName());
+            audio.removeEffect (*e);
+        }
+    }
+    else if (op == "mover efecto")
+    {
+        if (auto* e = randomEffect (t))
+        {
+            note (op + ": " + e->getName());
+            audio.moveEffect (*e, rnd.nextBool() ? 1 : -1);
+        }
+    }
+    else if (op == "parámetro")
+    {
+        if (auto* p = randomParameter())
+        {
+            note (op + ": " + p->getParameterName());
+            p->setNormalisedParameter (rnd.nextFloat(), juce::sendNotification);
+        }
+    }
+    else if (op == "automatización")
+    {
+        if (auto* p = randomParameter())
+        {
+            note (op + ": " + p->getParameterName());
+            const auto range = p->getValueRange();
+
+            for (int i = 0; i < 1 + rnd.nextInt (6); ++i)
+                p->getCurve().addPoint (te::TimePosition::fromSeconds (rnd.nextDouble() * 16.0),
+                                        range.getStart() + rnd.nextFloat() * range.getLength(), 0.0f, um);
+        }
+    }
+    else if (op == "mover clip")
+    {
+        if (auto* c = randomClip())
+        {
+            note (op + ": " + c->getName());
+            c->setStart (te::TimePosition::fromSeconds (rnd.nextDouble() * 16.0), false, true);
+        }
+    }
+    else if (op == "alargar clip")
+    {
+        if (auto* c = randomClip())
+        {
+            note (op + ": " + c->getName());
+            c->setLength (te::TimeDuration::fromSeconds (0.1 + rnd.nextDouble() * 8.0), true);
+        }
+    }
+    else if (op == "borrar clip")
+    {
+        if (auto* c = randomClip())
+        {
+            note (op + ": " + c->getName());
+            c->removeFromParent();
+        }
+    }
+    else if (op == "cortar clip")
+    {
+        if (auto* c = randomClip())
+            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack()))
+            {
+                note (op + ": " + c->getName());
+                const auto pos = c->getPosition();
+                ct->splitClip (*c, pos.getStart() + pos.getLength() * (0.2 + 0.6 * rnd.nextDouble()));
+            }
+    }
+    else if (op == "clip MIDI")
+    {
+        if (t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+        {
+            note (op + ": " + t->getName());
+            addMidiClip (*t);
+        }
+    }
+    else if (op == "funciones MIDI")
+    {
+        if (auto* mc = dynamic_cast<te::MidiClip*> (randomClip()))
+        {
+            note (op + ": " + mc->getName());
+            auto notes = mc->getSequence().getNotes();
+
+            switch (rnd.nextInt (4))
+            {
+                case 0:  MidiFunctions::humanise (notes, 30.0, 20, 30.0, um, rnd); break;
+                case 1:  MidiFunctions::quantise (notes, 0.25, 1.0, rnd.nextBool(), um); break;
+                case 2:  MidiFunctions::transpose (notes, rnd.nextInt (25) - 12, um); break;
+                default: MidiFunctions::legato (notes, um); break;
+            }
+        }
+    }
+    else if (op == "mute" && t != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.setTrackMute (*t, ! t->isMuted (false));
+    }
+    else if (op == "solo" && t != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.setTrackSolo (*t, ! t->isSolo (false));
+    }
+    else if (op == "volumen" && t != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.setTrackVolumeDb (*t, -40.0f + rnd.nextFloat() * 46.0f);
+    }
+    else if (op == "tempo")
+    {
+        note (op);
+        audio.setBpm (60.0 + rnd.nextDouble() * 130.0);
+    }
+    else if (op == "punto de tempo")
+    {
+        note (op);
+
+        if (rnd.nextBool() || audio.getTempoPoints().size() < 2)
+            audio.addTempoPoint (4.0 + rnd.nextInt (28), 70.0 + rnd.nextDouble() * 110.0);
+        else
+            audio.removeTempoPoint (1 + rnd.nextInt (audio.getTempoPoints().size() - 1));
+    }
+    else if (op == "compás")
+    {
+        static const char* sigs[] = { "4/4", "3/4", "6/8", "5/4", "7/8" };
+        note (op);
+        audio.setTimeSignature (sigs[rnd.nextInt (5)]);
+    }
+    else if (op == "reproducir o parar")
+    {
+        note (op);
+
+        if (tc.isPlaying())
+            tc.stop (false, false);
+        else
+            tc.play (false);
+    }
+    else if (op == "saltar")
+    {
+        note (op);
+        tc.setPosition (te::TimePosition::fromSeconds (rnd.nextDouble() * 20.0));
+    }
+    else if (op == "ciclo")
+    {
+        note (op);
+
+        if (rnd.nextBool())
+            audio.setCycleOn (! audio.isCycleOn());
+        else
+            audio.setCycleRange (te::BeatRange (te::BeatPosition::fromBeats (rnd.nextInt (16)),
+                                                te::BeatDuration::fromBeats (1 + rnd.nextInt (32))));
+    }
+    else if (op == "deshacer")
+    {
+        note (op);
+        edit.undo();
+    }
+    else if (op == "rehacer")
+    {
+        note (op);
+        edit.redo();
+    }
+    else if (op == "warp")
+    {
+        if (auto* ac = dynamic_cast<te::WaveAudioClip*> (randomClip()))
+        {
+            const auto mode = (ClipHelpers::WarpMode) rnd.nextInt (6);
+            note (op + ": " + ClipHelpers::getWarpModeName (mode));
+            ac->setAutoTempo (true);
+            ClipHelpers::setWarpMode (*ac, mode);
+        }
+    }
+    else if (op == "transponer")
+    {
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (randomClip()))
+        {
+            note (op + ": " + ac->getName());
+            ac->setPitchChange ((float) (rnd.nextInt (25) - 12));
+        }
+    }
+    else if (op == "envío" && t != nullptr && ! AudioEngine::isBusTrack (*t))
+    {
+        note (op + ": " + t->getName());
+
+        auto sends = AudioEngine::getSends (*t);
+
+        if (! sends.isEmpty() && rnd.nextBool())
+            audio.removeSend (*sends[rnd.nextInt (sends.size())]);
+        else
+            audio.addSend (*t, rnd.nextInt (4));
+    }
+    else if (op == "salida a bus" && t != nullptr && ! AudioEngine::isBusTrack (*t))
+    {
+        note (op + ": " + t->getName());
+
+        if (rnd.nextBool())
+            audio.setTrackOutput (*t, nullptr);
+        else
+            audio.setTrackOutputToBus (*t, rnd.nextInt (4));
+    }
+    else if (op == "track stack")
+    {
+        auto tracks = audio.getTracks();
+        juce::Array<te::AudioTrack*> group;
+
+        for (auto* tr : tracks)
+            if (! AudioEngine::isBusTrack (*tr) && audio.getStackOf (*tr) == nullptr && group.size() < 3 && rnd.nextBool())
+                group.add (tr);
+
+        if (rnd.nextBool() && group.size() >= 2)
+        {
+            note (op + ": crear");
+            audio.createTrackStack (group);
+        }
+        else
+        {
+            for (auto* tr : tracks)
+                if (AudioEngine::getTrackKind (*tr) == AudioEngine::TrackKind::stack)
+                {
+                    note (op + ": deshacer");
+                    audio.dissolveStack (*tr);
+                    break;
+                }
+        }
+    }
+    else if (op == "sidechain")
+    {
+        for (auto* tr : audio.getTracks())
+            for (auto* e : AudioEngine::getEffects (tr->pluginList))
+                if (e->getPluginType() == "valleyCompressor" || e->getPluginType() == "valleyGlue")
+                {
+                    auto* source = randomTrack();
+                    note (op + ": " + e->getName());
+                    audio.setEffectSidechain (*e, source != nullptr && source != tr && rnd.nextBool() ? source->itemID : te::EditItemID());
+                    return;
+                }
+    }
+    else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.setInstrument (*t, nullptr);
+    }
+    else if (op == "metrónomo")
+    {
+        note (op);
+        audio.setMetronomeOn (! audio.isMetronomeOn());
+    }
+    else if (op == "seleccionar" && t != nullptr)
+    {
+        note (op + ": " + t->getName());
+        audio.selectTrack (t);
+    }
+    else if (op == "grabar")
+    {
+        // Graba unos segundos en una pista de audio (con la tarjeta virtual entra silencio)
+        for (auto* tr : audio.getTracks())
+            if (AudioEngine::isAudioTrack (*tr) && ! AudioEngine::isBusTrack (*tr))
+            {
+                note (op + ": " + tr->getName());
+                audio.clearAllArmed();
+                audio.setTrackArmed (*tr, true);
+                audio.selectTrack (tr);
+                audio.toggleRecord();
+                recordStopAt = now + 1.5 + rnd.nextDouble() * 2.5;
+                break;
+            }
+    }
+    else if (op == "rebotar" && t != nullptr && ! t->getClips().isEmpty() && numTracks < options.maxTracks)
+    {
+        note (op + ": " + t->getName());
+        AudioEngine::BounceOptions bo;
+        bo.newTrack = true;
+        bo.tailSeconds = 0.5;
+        audio.bounceInPlace (*t, {}, bo);
+    }
+    else if (op == "ajuste del motor")
+    {
+        AudioEngine::EngineTuning tuning;
+        tuning.threadStrategy = rnd.nextInt (6);
+        tuning.cpus = rnd.nextBool() ? 0 : 1 + rnd.nextInt (juce::jmax (1, juce::SystemStats::getNumCpus()));
+        note (op + juce::String::formatted (": estrategia %d, %d hilos", tuning.threadStrategy, tuning.cpus));
+        audio.setEngineTuning (tuning, false);
+    }
+    else if (op == "proyecto nuevo")
+    {
+        note (op);
+        audio.newProject();
+
+        for (int i = 0; i < 4; ++i)
+            if (auto* nt = (i % 2 == 0) ? audio.addInstrumentTrack() : audio.addAudioTrack())
+            {
+                if (i % 2 == 0)
+                    addMidiClip (*nt);
+                else
+                    addAudioClips (*nt, 2);
+            }
+
+        audio.setCycleRange (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (32.0)));
+        audio.setCycleOn (true);
+        audio.getTransport().play (false);
+    }
+}
+
+void StressTest::finish()
+{
+    stopTimer();
+
+    if (audio.isRecording())
+        audio.toggleRecord();
+
+    audio.getTransport().stop (false, false);
+    audio.setEngineTuning ({}, false);
+
+    juce::String s;
+    bool ok = true;
+    s << txt ("\n== Resultado de la prueba de estrés ==\n");
+    s << "Semilla " << seed << txt (" · ") << juce::String (nowSeconds() - startTime, 1) << txt (" s · ") << steps << " cambios\n";
+
+    for (auto& [name, count] : counts)
+        s << "  " << name << ": " << count << "\n";
+
+    if (driver != nullptr)
+    {
+        const auto st = driver->getStats (false);
+        s << "Bloques de audio: " << (int) st.blocks << txt (" · bloques que tardaron más que su duración: ") << (int) st.overruns
+          << txt (" · peor bloque: ") << juce::String (juce::roundToInt (st.maxLoad * 100.0)) << txt (" % · media: ") << juce::String (st.averageLoad() * 100.0, 1)
+          << txt (" % · valores no válidos: ") << (int) st.badBlocks << txt (" · pico: ") << juce::String (st.peak, 2) << "\n";
+
+        if (st.badBlocks > 0)
+        {
+            ok = false;
+            s << txt ("FALLO: han salido valores no válidos (NaN o infinito)\n");
+        }
+
+        if (st.blocks == 0)
+        {
+            ok = false;
+            s << txt ("FALLO: el motor no ha procesado ningún bloque\n");
+        }
+
+        if (! slowSteps.isEmpty())
+        {
+            s << txt ("Cambios durante los que hubo bloques lentos (posibles cortes):\n");
+
+            for (auto& l : slowSteps)
+                s << "  " << l << "\n";
+        }
+    }
+
+    s << "Memoria: " << juce::String (juce::roundToInt (memoryStart)) << " MB al empezar, " << juce::String (juce::roundToInt (nativeProcessMemoryMB())) << " MB al acabar\n";
+    s << "Pistas al acabar: " << audio.getTracks().size() << "\n";
+    s << (ok ? txt ("== ESTRÉS BIEN == (STRESS OK)\n") : txt ("== ESTRÉS MAL == (STRESS FAILED)\n"));
+
+    watchdog.reset();
+    projectFile.deleteFile();
+
+    if (onFinished)
+        onFinished (ok, s);
+}
+}

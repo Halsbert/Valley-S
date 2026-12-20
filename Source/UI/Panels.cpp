@@ -266,6 +266,7 @@ struct InspectorPanel::Channel  : public juce::Component,
 
         if (auto* lm = track->getLevelMeterPlugin())
         {
+            meterPlugin = lm;   // lo mantiene vivo mientras esté enganchado (aunque se borre la pista)
             measurer = &lm->measurer;
             measurer->addClient (client);
         }
@@ -427,6 +428,7 @@ struct InspectorPanel::Channel  : public juce::Component,
     ValleySlider pan, fader;
     juce::TextButton mute { "M" }, solo { "S" };
     juce::Rectangle<int> dbBounds, scaleBounds, meterBounds;
+    te::Plugin::Ptr meterPlugin;
     te::LevelMeasurer* measurer = nullptr;
     te::LevelMeasurer::Client client;
     float level[2] { -100.0f, -100.0f };

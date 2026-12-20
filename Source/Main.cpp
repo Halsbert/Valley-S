@@ -1,5 +1,7 @@
 #include "Engine/AudioEngine.h"
 #include "Engine/Benchmark.h"
+#include "Engine/StressTest.h"
+#include "Engine/VirtualDevice.h"
 #include "UI/MainComponent.h"
 
 namespace valley::stretch { void runBench(); }
@@ -42,21 +44,69 @@ namespace valley
             return getCommandLineParameters().contains ("PluginScan");
         }
 
-        /** Si Valley S. se cierra de golpe, deja en el escritorio qué pasó (pila de llamadas y último paso de la prueba). */
-        static void writeCrashReport (void*)
+        /** Si Valley S. se cierra de golpe, deja en el escritorio qué pasó: el fallo, dónde ocurrió
+            (Valley S. o un plugin), la pila de llamadas y el último paso de la prueba de rendimiento. */
+        static void writeCrashReport (void* exceptionInfo)
         {
             juce::String s;
-            s << "Valley S. se ha cerrado por un fallo\n"
+            s << txt ("Valley S. se ha cerrado por un fallo\n")
               << juce::Time::getCurrentTime().toString (true, true, true, true) << "\n"
-              << juce::SystemStats::getOperatingSystemName() << " · " << juce::SystemStats::getCpuModel() << "\n\n"
-              << "Pila de llamadas:\n" << juce::SystemStats::getStackBacktrace() << "\n";
+              << juce::SystemStats::getOperatingSystemName() << txt (" · ") << juce::SystemStats::getCpuModel()
+              << txt (" · versión ") << JUCE_APPLICATION_VERSION_STRING << "\n\n";
+
+            const auto native = nativeDescribeCrash (exceptionInfo);
+
+            if (! native.empty())
+                s << juce::String::fromUTF8 (native.c_str());
+            else
+                s << "Pila de llamadas:\n" << juce::SystemStats::getStackBacktrace() << "\n";
 
             auto logFile = Benchmark::getLogFile();
-            if (logFile.existsAsFile())
-                s << "Prueba de rendimiento (últimos pasos):\n" << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
+
+            if (logFile.existsAsFile() && logFile.getLastModificationTime() > juce::Time::getCurrentTime() - juce::RelativeTime::hours (1))
+                s << txt ("\nPrueba de rendimiento (últimos pasos):\n") << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
 
             juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
                 .getChildFile ("Valley S - fallo.txt").replaceWithText (s);
+
+            // También en la salida: en las pruebas automáticas (GitHub) queda en el registro
+            std::cerr << s.toRawUTF8() << std::endl;
+        }
+
+        /** Palabras de la línea de órdenes que van detrás de una opción (hasta la siguiente opción). */
+        static juce::StringArray argsAfter (const juce::String& commandLine, const juce::String& option)
+        {
+            juce::StringArray result;
+
+            if (! commandLine.contains (option))
+                return result;
+
+            auto tokens = juce::StringArray::fromTokens (commandLine.fromFirstOccurrenceOf (option, false, false), true);
+            tokens.removeEmptyStrings();
+
+            for (auto& t : tokens)
+            {
+                if (t.startsWith ("--"))
+                    break;
+
+                result.add (t.unquoted());
+            }
+
+            return result;
+        }
+
+        /** Con --virtual: tarjeta de sonido virtual (pruebas sin tarjeta, p. ej. en GitHub). */
+        void createAudio (const juce::String& commandLine)
+        {
+            audio = std::make_unique<AudioEngine>();
+
+            if (commandLine.contains ("--virtual"))
+            {
+                const auto block = argsAfter (commandLine, "--virtual");
+                driver = std::make_unique<VirtualAudioDriver> (*audio, 48000.0, block.size() > 0 ? block[0].getIntValue() : 256);
+                audio->newProject();   // el proyecto se prepara para la tarjeta virtual
+                driver->start (true);
+            }
         }
 
         void initialise (const juce::String& commandLine) override
@@ -65,18 +115,21 @@ namespace valley
             if (te::PluginManager::startChildProcessPluginScan (commandLine))
                 return;
 
+            nativeMarkMainThread();
             juce::SystemStats::setApplicationCrashHandler (writeCrashReport);
 
-            // Prueba de rendimiento: Valley S.exe --benchmark [informe.txt] [segundos por etapa]
+            // Prueba de rendimiento sin ventana:
+            //   Valley S.exe --benchmark [informe.txt] [segundos por etapa] [--virtual [búfer]] [--sin-autoajuste]
+            // Con ventana, por el mismo camino que Ayuda → Prueba de rendimiento:
+            //   Valley S.exe --benchmark-gui [informe.txt] [--virtual [búfer]]
             if (commandLine.contains ("--benchmark"))
             {
-                auto args = juce::StringArray::fromTokens (commandLine.fromFirstOccurrenceOf ("--benchmark", false, false), true);
-                args.removeEmptyStrings();
-                audio = std::make_unique<AudioEngine>();
-                benchmark = std::make_unique<Benchmark> (*audio);
-                const juce::File out = args.size() > 0 ? juce::File::getCurrentWorkingDirectory().getChildFile (args[0].unquoted()) : juce::File();
-                benchmark->onProgress = [] (const juce::String& l) { std::cout << l << std::endl; };
-                benchmark->onFinished = [this, out] (const juce::String& report)
+                const bool withWindow = commandLine.contains ("--benchmark-gui");
+                auto args = argsAfter (commandLine, withWindow ? "--benchmark-gui" : "--benchmark");
+                const juce::File out = args.size() > 0 ? juce::File::getCurrentWorkingDirectory().getChildFile (args[0]) : juce::File();
+                createAudio (commandLine);
+
+                auto onReport = [this, out] (const juce::String& report)
                 {
                     std::cout << report << std::endl;
 
@@ -85,7 +138,56 @@ namespace valley
 
                     quit();
                 };
-                benchmark->start ({ 10, 20, 40, 60, 100, 150 }, args.size() > 1 ? args[1].getDoubleValue() : 6.0);
+
+                if (withWindow)
+                {
+                    window = std::make_unique<MainWindow> (*audio);
+                    juce::Timer::callAfterDelay (1500, [this, onReport]
+                    {
+                        if (window != nullptr && window->content != nullptr)
+                            window->content->runBenchmark (false, onReport);
+                    });
+                    return;
+                }
+
+                Benchmark::Options o;
+                o.secondsPerStage = args.size() > 1 ? args[1].getDoubleValue() : 6.0;
+                o.offlineRender = driver == nullptr;
+                o.autoTune = ! commandLine.contains ("--sin-autoajuste");
+                o.saveTuning = false;
+                benchmark = std::make_unique<Benchmark> (*audio, driver.get());
+                benchmark->onProgress = [] (const juce::String& l) { std::cout << l << std::endl; };
+                benchmark->onFinished = onReport;
+                benchmark->start (o);
+                return;
+            }
+
+            // Prueba de estrés: Valley S.exe --stress [segundos] [--seed N] [--virtual [búfer]] [--sin-ventana]
+            if (commandLine.contains ("--stress"))
+            {
+                auto args = argsAfter (commandLine, "--stress");
+                auto seedArgs = argsAfter (commandLine, "--seed");
+                createAudio (commandLine);
+
+                if (! commandLine.contains ("--sin-ventana"))
+                    window = std::make_unique<MainWindow> (*audio);
+
+                StressTest::Options o;
+                o.seconds = args.size() > 0 ? args[0].getDoubleValue() : 60.0;
+                o.seed = seedArgs.size() > 0 ? seedArgs[0].getLargeIntValue() : 0;
+                stress = std::make_unique<StressTest> (*audio, driver.get());
+                stress->onFinished = [this] (bool ok, const juce::String& report)
+                {
+                    std::cout << report << std::endl;
+                    setApplicationReturnValue (ok ? 0 : 1);
+                    quit();
+                };
+
+                juce::Timer::callAfterDelay (1000, [this, o]
+                {
+                    if (stress != nullptr)
+                        stress->start (o);
+                });
                 return;
             }
 
@@ -162,7 +264,14 @@ namespace valley
         void shutdown() override
         {
             stopSelfTest();
+            stress.reset();
+            benchmark.reset();
+
+            if (driver != nullptr)
+                driver->stop();   // la tarjeta virtual deja de pedir audio antes de cerrar el motor
+
             window.reset();
+            driver.reset();
             audio.reset();
         }
 
@@ -176,7 +285,9 @@ namespace valley
 
     private:
         std::unique_ptr<AudioEngine> audio;
+        std::unique_ptr<VirtualAudioDriver> driver;
         std::unique_ptr<Benchmark> benchmark;
+        std::unique_ptr<StressTest> stress;
         std::unique_ptr<MainWindow> window;
     };
 }

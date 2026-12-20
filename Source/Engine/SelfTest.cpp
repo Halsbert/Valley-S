@@ -1447,6 +1447,51 @@ namespace
                                "plugins externos: cambiar el instrumento de una pista");
                     }
 
+                    // 5. Un plugin que falla al procesar (Windows): Valley S. lo desactiva y sigue
+                    auto current = audio->getTracks();
+                    auto* ext = current.size() >= 1 ? findTestPlugin (*current[0]) : nullptr;
+                    te::AutomatableParameter* crashParam = nullptr;
+
+                    if (ext != nullptr)
+                        for (auto* param : ext->getAutomatableParameters())
+                            if (param->getParameterName() == "Crash")
+                                crashParam = param;
+
+                    if (! nativeCanGuard() || ext == nullptr || crashParam == nullptr)
+                    {
+                        if (! nativeCanGuard())
+                            std::cout << "  --    plugins externos: protección ante fallos (solo en Windows)" << std::endl;
+                        else
+                            check (false, "plugins externos: parámetro «Crash» del plugin de prueba");
+
+                        inPluginTests = false;
+                        startCompTests();
+                        break;
+                    }
+
+                    crashParam->setParameter (1.0f, juce::sendNotificationSync);
+                    startPluginExport (5);
+                    break;
+                }
+
+                case 5:
+                {
+                    auto current = audio->getTracks();
+                    auto* ext = current.size() >= 1 ? findTestPlugin (*current[0]) : nullptr;
+                    check (ext != nullptr && ext->hasCrashed() && ext->getAudioPluginInstance() == nullptr,
+                           juce::String::formatted ("plugins externos: el plugin que falla queda desactivado (código 0x%08X)",
+                                                    ext != nullptr ? (unsigned int) ext->getCrashCode() : 0u));
+                    check (exportDone && exportError.isEmpty(), "plugins externos: tras el fallo, la exportación termina igual");
+
+                    // Valley S. sigue: se guarda el proyecto y se borra la pista del plugin roto
+                    auto f = folder.getChildFile ("plugin_roto.valleys");
+                    check (te::EditFileOperations (audio->getEdit()).writeToFile (f, false), "plugins externos: guardar con un plugin roto");
+
+                    if (current.size() >= 1)
+                        audio->deleteTrack (current[0]);
+
+                    check (true, "plugins externos: borrar la pista del plugin roto");
+                    exporter.reset();
                     inPluginTests = false;
                     startCompTests();
                     break;

@@ -48,10 +48,46 @@ jobs:
           if (-not (Select-String -Path $log -SimpleMatch "== TODO BIEN ==" -Quiet)) { Write-Error "La autoprueba no ha terminado con TODO BIEN"; exit 1 }
           Get-ChildItem "$env:RUNNER_TEMP\selftest" | Format-Table Name, Length
 
+      - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          $log = "$env:RUNNER_TEMP\stress.log"
+          $err = "$env:RUNNER_TEMP\stress.err"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--stress", "90", "--virtual" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+          # Solo el final (cada cambio va en una línea) y cualquier fallo
+          Get-Content $log -Tail 80
+          Get-Content $err
+          if ($p.ExitCode -ne 0) { Write-Error "La prueba de estrés ha fallado (codigo $($p.ExitCode))"; exit 1 }
+          if (-not (Select-String -Path $log -SimpleMatch "STRESS OK" -Quiet)) { Write-Error "La prueba de estrés no ha terminado bien"; exit 1 }
+
+      - name: Prueba de rendimiento (tarjeta virtual, como Ayuda → Prueba de rendimiento)
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          $out = "$env:RUNNER_TEMP\rendimiento.txt"
+          $log = "$env:RUNNER_TEMP\bench.log"
+          $err = "$env:RUNNER_TEMP\bench.err"
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList "--benchmark-gui", "$out", "--virtual" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+          Get-Content $err
+          if (Test-Path $out) { Get-Content $out } else { Get-Content $log -Tail 40 }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $out)) { Write-Error "La prueba de rendimiento se ha cerrado antes de acabar (codigo $($p.ExitCode))"; exit 1 }
+
+      - name: Preparar la descarga (programa y nombres de funciones para los informes de fallo)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/ValleyS_artefacts/Release/*.exe dist/
+          # Copia pequeña de los símbolos (solo nombres): junto al .exe, el informe de fallos dice en qué función fue
+          if (Test-Path build/ValleyS-public.pdb) { Copy-Item build/ValleyS-public.pdb "dist/Valley S.pdb" }
+          Get-ChildItem dist | Format-Table Name, Length
+
       - name: Subir el programa
         uses: actions/upload-artifact@v4
         with:
           name: ValleyS-Windows
-          path: build/ValleyS_artefacts/Release/*.exe
+          path: dist/*
           if-no-files-found: error
-          retention-days: 3   # solo los .exe de los últimos días: el espacio gratuito es pequeño
+          retention-days: 3   # solo los de los últimos días: el espacio gratuito es pequeño

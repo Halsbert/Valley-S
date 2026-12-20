@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Engine/VirtualDevice.h"
 #include "UI/AudioSettingsWindow.h"
 #include "UI/ExportWindow.h"
 #include "UI/PluginWindow.h"
@@ -143,6 +144,16 @@ MainComponent::MainComponent (AudioEngine& a)
     audio.onTracksChanged  = [this] { trackArea.rebuild(); devicePanel.rebuild(); inspector.rebuild(); };
     audio.onEffectsChanged = [this] { devicePanel.getDeviceRack().rebuild(); };
 
+    // Un plugin externo ha fallado: Valley S. lo ha desactivado y sigue sonando
+    audio.onPluginCrashed = [this] (const juce::String& pluginName, const juce::String& trackName)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Un plugin ha fallado"),
+            txt ("El plugin «") + pluginName + txt ("»") + (trackName.isNotEmpty() ? txt (" de la pista «") + trackName + txt ("»") : juce::String())
+              + txt (" ha fallado y Valley S. lo ha desactivado para seguir sonando.\n\n"
+                     "Guarda el proyecto (sus ajustes se guardan como estaban antes del fallo) y, cuando puedas, "
+                     "reinicia Valley S. para volver a cargarlo."));
+    };
+
     setWantsKeyboardFocus (true);
     updatePanels();
     setSize (1440, 900);
@@ -204,8 +215,22 @@ MainComponent::~MainComponent()
     stopTimer();
 
 
+    // Ningún aviso del motor debe llegar a una ventana que ya no existe
+    if (benchmark != nullptr)
+    {
+        benchmark->onProgress = nullptr;
+        benchmark->onFinished = nullptr;
+        benchmark.reset();
+    }
+
+    benchmarkProgress.reset();
     audio.onProjectChanged = nullptr;
     audio.onTracksChanged = nullptr;
+    audio.onEffectsChanged = nullptr;
+    audio.onAutomationModeChanged = nullptr;
+    audio.onParameterTouched = nullptr;
+    audio.onProjectAboutToChange = nullptr;
+    audio.onPluginCrashed = nullptr;
     menuStrip.reset();
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
@@ -257,12 +282,12 @@ void MainComponent::resized()
     trackArea.setBounds (r);
 }
 
-void MainComponent::runBenchmark()
+void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce::String&)> onDone)
 {
     if (benchmark != nullptr)
         return;
 
-    if (audio.hasUnsavedChanges())
+    if (askFirst && audio.hasUnsavedChanges())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Prueba de rendimiento"),
             txt ("Guarda antes el proyecto: la prueba monta sus propios proyectos y luego vuelve a abrir el tuyo."));
@@ -270,59 +295,72 @@ void MainComponent::runBenchmark()
     }
 
     juce::Component::SafePointer<MainComponent> safe (this);
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Prueba de rendimiento"),
-        txt ("Se reproducirán proyectos de 10 a 150 pistas con efectos (unos 3 minutos; para antes si tu equipo no llega) y se medirá la carga, "
-             "los cortes y los núcleos usados. Puede sonar: baja el volumen. ¿Empezar?"),
-        txt ("Empezar"), txt ("Cancelar"), nullptr,
-        juce::ModalCallbackFunction::create ([safe] (int r)
+
+    auto begin = [safe, onDone]
     {
-        if (r != 1 || safe == nullptr)
+        if (safe == nullptr)
             return;
 
         auto& self = *safe;
         self.benchmarkReturnFile = self.audio.isUntitled() ? juce::File() : self.audio.getEdit().editFileRetriever();
-        self.benchmark = std::make_unique<Benchmark> (self.audio);
-        self.benchmark->measureOfflineRender = false;
+        self.benchmark = std::make_unique<Benchmark> (self.audio, VirtualAudioDriver::getCurrent());
 
-        auto* progress = new juce::AlertWindow (txt ("Prueba de rendimiento"), txt ("Preparando…"), juce::MessageBoxIconType::NoIcon);
-        progress->enterModalState (true, nullptr, true);
-        juce::Component::SafePointer<juce::AlertWindow> win (progress);
-
-        self.benchmark->onProgress = [win] (const juce::String& line)
+        // Ventana de progreso con «Cancelar» (la prueba se puede parar cuando se quiera)
+        self.benchmarkProgress = std::make_unique<juce::AlertWindow> (txt ("Prueba de rendimiento"), txt ("Preparando…"),
+                                                                      juce::MessageBoxIconType::NoIcon);
+        self.benchmarkProgress->addButton (txt ("Cancelar"), 0);
+        self.benchmarkProgress->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int)
         {
-            if (win != nullptr)
-                win->setMessage (line);
+            if (safe != nullptr && safe->benchmark != nullptr)
+                safe->benchmark->cancel();
+        }), false);
+
+        self.benchmark->onProgress = [safe] (const juce::String& line)
+        {
+            if (safe != nullptr && safe->benchmarkProgress != nullptr)
+                safe->benchmarkProgress->setMessage (line);
         };
 
-        self.benchmark->onFinished = [safe, win] (const juce::String& report)
+        self.benchmark->onFinished = [safe, onDone] (const juce::String& report)
         {
-            if (win != nullptr)
-                win->exitModalState (0), delete win.getComponent();
-
             if (safe == nullptr)
                 return;
+
+            // La ventana de progreso es nuestra: se cierra y se borra una sola vez
+            if (auto* w = safe->benchmarkProgress.get())
+                if (w->isCurrentlyModal())
+                    w->exitModalState (1);
 
             auto file = safe->audio.getProjectsFolder().getChildFile ("Prueba de rendimiento.txt");
             file.replaceWithText (report);
 
-            // Vuelve al proyecto de antes
-            if (safe->benchmarkReturnFile.existsAsFile())
-                safe->audio.openProject (safe->benchmarkReturnFile);
-            else
-                safe->audio.newProject();
-
-            juce::MessageManager::callAsync ([safe, report, file]
+            // Después de avisar: no se borra la prueba desde dentro de su propio aviso
+            juce::MessageManager::callAsync ([safe, report, file, onDone]
             {
                 if (safe == nullptr)
                     return;
 
                 safe->benchmark.reset();
+                safe->benchmarkProgress.reset();
+
+                // Vuelve al proyecto de antes
+                if (safe->benchmarkReturnFile.existsAsFile())
+                    safe->audio.openProject (safe->benchmarkReturnFile);
+                else
+                    safe->audio.newProject();
+
+                if (onDone != nullptr)
+                {
+                    onDone (report);
+                    return;
+                }
+
                 auto* editor = new juce::TextEditor();
                 editor->setMultiLine (true);
                 editor->setReadOnly (true);
                 editor->setFont (juce::Font (Fonts::mono (12.0f)));
                 editor->setText (report + "\n" + txt ("Guardado en: ") + file.getFullPathName(), false);
-                editor->setSize (900, 420);
+                editor->setSize (900, 460);
 
                 juce::DialogWindow::LaunchOptions o;
                 o.content.setOwned (editor);
@@ -336,7 +374,24 @@ void MainComponent::runBenchmark()
         };
 
         self.benchmark->start();
-    }));
+    };
+
+    if (! askFirst)
+    {
+        begin();
+        return;
+    }
+
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Prueba de rendimiento"),
+        txt ("Se reproducirán proyectos de 10 a 150 pistas con efectos y al final se probará qué forma de repartir el trabajo "
+             "entre los núcleos va mejor en tu ordenador (unos 4 minutos; para antes si tu equipo no llega). "
+             "Puede sonar: baja el volumen. Se puede cancelar en cualquier momento. ¿Empezar?"),
+        txt ("Empezar"), txt ("Cancelar"), nullptr,
+        juce::ModalCallbackFunction::create ([begin] (int r)
+        {
+            if (r == 1)
+                begin();
+        }));
 }
 
 void MainComponent::showShortcuts()
@@ -720,7 +775,7 @@ void MainComponent::menuItemSelected (int id, int menu)
 
             if (id == 3)
             {
-                runBenchmark();
+                runBenchmark (true, nullptr);
                 break;
             }
 

@@ -870,14 +870,28 @@ AudioEngine::AudioEngine()
         te::EditPlaybackContext::enableNodeMemorySharing (pooled);
         te::EditPlaybackContext::enableAudioWorkgroup (pooled);
 
-        const auto strategy = juce::SystemStats::getEnvironmentVariable ("VALLEY_THREAD_STRATEGY", {});
-        if (strategy.isNotEmpty())
-            te::EditPlaybackContext::setThreadPoolStrategy (strategy.getIntValue());
     }
 
     auto& dm = engine.getDeviceManager();
 
     loadSettings();
+
+    // Ajuste del motor guardado por el autoajuste (la variable VALLEY_THREAD_STRATEGY manda, para comparar)
+    {
+        EngineTuning t;
+        t.threadStrategy = settingsFile->getIntValue ("engineThreadStrategy", -1);
+        t.cpus = settingsFile->getIntValue ("engineCpus", 0);
+        const auto strategy = juce::SystemStats::getEnvironmentVariable ("VALLEY_THREAD_STRATEGY", {});
+
+        if (strategy.isNotEmpty())
+            t.threadStrategy = strategy.getIntValue();
+
+        setEngineTuning (t, false);
+    }
+
+    // Plugins externos: si uno falla al procesar, se desactiva y Valley S. sigue (Windows)
+    if (nativeCanGuard())
+        te::ExternalPlugin::valleyGuard = nativeGuardedCall;
 
     // Efectos propios de Valley S.
     fx::registerEffects (engine);
@@ -925,6 +939,8 @@ AudioEngine::~AudioEngine()
     if (edit != nullptr)
         edit->getTransport().stop (false, true);
 
+    detachMasterLevels (true);
+    playbackWatcher.reset();
     edit.reset();
     engine.getTemporaryFileManager().getTempDirectory().deleteRecursively();
 }
@@ -1167,7 +1183,13 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
 
     lastTouched = nullptr;
 
+    // Los medidores del máster se sueltan del proyecto que se va (su medidor aún existe)
+    detachMasterLevels (true);
+    playbackWatcher.reset();
+
     edit = std::move (newEdit);
+    playbackWatcher = std::make_unique<PlaybackWatcher> (*this, edit->getTransport());
+    attachMasterLevels();
     untitled = isUntitledProject;
     wasRecording = false;
     firstUnsavedChange = 0;
@@ -2004,10 +2026,73 @@ te::VolumeAndPanPlugin* AudioEngine::getMasterVolume()
 
 te::LevelMeasurer* AudioEngine::getMasterLevels()
 {
-    if (auto* ctx = edit->getCurrentPlaybackContext())
-        return &ctx->masterLevels;
+    if (edit != nullptr)
+        if (auto* ctx = edit->getCurrentPlaybackContext())
+            return &ctx->masterLevels;
 
     return nullptr;
+}
+
+//==============================================================================
+/** Avisa cuando Tracktion crea o destruye la reproducción del proyecto (EditPlaybackContext): el medidor
+    del máster vive dentro y muere con ella. El aviso llega cuando la anterior ya no existe. */
+struct AudioEngine::PlaybackWatcher  : public te::TransportControl::Listener
+{
+    PlaybackWatcher (AudioEngine& o, te::TransportControl& t)  : owner (o), transport (t)    { transport.addListener (this); }
+    ~PlaybackWatcher() override                                                              { transport.removeListener (this); }
+
+    void playbackContextChanged() override
+    {
+        owner.detachMasterLevels (false);   // el medidor anterior ya no existe: no se le toca
+        owner.attachMasterLevels();
+    }
+
+    AudioEngine& owner;
+    te::TransportControl& transport;
+};
+
+void AudioEngine::detachMasterLevels (bool measurerStillExists)
+{
+    if (attachedMasterLevels != nullptr && measurerStillExists)
+        for (auto* c : masterLevelClients)
+            attachedMasterLevels->removeClient (*c);
+
+    attachedMasterLevels = nullptr;
+}
+
+void AudioEngine::attachMasterLevels()
+{
+    if (attachedMasterLevels != nullptr)
+        return;
+
+    attachedMasterLevels = getMasterLevels();
+
+    if (attachedMasterLevels != nullptr)
+        for (auto* c : masterLevelClients)
+            attachedMasterLevels->addClient (*c);
+}
+
+void AudioEngine::addMasterLevelClient (te::LevelMeasurer::Client& c)
+{
+    if (masterLevelClients.contains (&c))
+        return;
+
+    masterLevelClients.add (&c);
+    attachMasterLevels();
+
+    if (attachedMasterLevels != nullptr)
+        attachedMasterLevels->addClient (c);
+}
+
+void AudioEngine::removeMasterLevelClient (te::LevelMeasurer::Client& c)
+{
+    if (! masterLevelClients.contains (&c))
+        return;
+
+    if (attachedMasterLevels != nullptr)
+        attachedMasterLevels->removeClient (c);
+
+    masterLevelClients.removeFirstMatchingValue (&c);
 }
 
 //==============================================================================
@@ -2676,6 +2761,9 @@ void AudioEngine::timerCallback()
     if (! edit->getTransport().isRecordingStopping())
         wasRecording = rec;
 
+    // ¿Algún plugin externo ha fallado? (queda desactivado; se avisa una vez)
+    checkCrashedPlugins();
+
     // Los teclados MIDI se pueden conectar con la app abierta: los enganchamos solos
     if (++timerTicks % 10 == 0)
     {
@@ -2694,6 +2782,74 @@ void AudioEngine::timerCallback()
         firstUnsavedChange = 0;
         autosaveNow();
     }
+}
+
+//==============================================================================
+void AudioEngine::setEngineTuning (const EngineTuning& t, bool save)
+{
+    tuning = t;
+    te::EditPlaybackContext::setThreadPoolStrategy (t.threadStrategy >= 0 ? t.threadStrategy
+                                                                          : (int) tracktion::graph::ThreadPoolStrategy::lightweightSemHybrid);
+
+    if (auto* b = dynamic_cast<ValleyEngineBehaviour*> (&engine.getEngineBehaviour()))
+        b->audioCpus = juce::jmax (0, t.cpus);
+
+    // La forma de repartir el trabajo se elige al preparar la reproducción: se rehace
+    if (edit != nullptr)
+    {
+        auto& tc = edit->getTransport();
+        const bool wasPlaying = tc.isPlaying() && ! tc.isRecording();
+        const auto position = tc.getPosition();
+
+        if (! tc.isRecording())
+        {
+            if (wasPlaying)
+                tc.stop (false, true);
+
+            tc.freePlaybackContext();
+            tc.ensureContextAllocated();
+            tc.setPosition (position);
+
+            if (wasPlaying)
+                tc.play (false);
+        }
+    }
+
+    if (save && settingsFile != nullptr)
+    {
+        settingsFile->setValue ("engineThreadStrategy", t.threadStrategy);
+        settingsFile->setValue ("engineCpus", t.cpus);
+        settingsFile->saveIfNeeded();
+    }
+}
+
+void AudioEngine::checkCrashedPlugins()
+{
+    // Solo se mira si ha habido algún fallo nuevo (el contador lo sube el plugin al fallar)
+    const int count = te::ExternalPlugin::valleyCrashCount.load();
+
+    if (edit == nullptr || count == lastCrashCount)
+        return;
+
+    lastCrashCount = count;
+
+    for (auto* p : te::getAllPlugins (*edit, false))
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p))
+            if (ext->hasCrashed() && reportedCrashes.insert (ext->itemID.getRawID()).second)
+            {
+                juce::String trackName;
+
+                if (auto* t = ext->getOwnerTrack())
+                    trackName = t->getName();
+
+                const auto name = ext->getName();
+                crashedPlugins.add (name + (trackName.isNotEmpty() ? " (" + trackName + ")" : juce::String()));
+                std::cout << "Plugin desactivado por un fallo: " << name << " en " << trackName
+                          << juce::String::formatted (" (código 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
+
+                if (onPluginCrashed)
+                    onPluginCrashed (name, trackName);
+            }
 }
 
 //==============================================================================

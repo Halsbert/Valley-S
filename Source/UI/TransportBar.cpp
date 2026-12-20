@@ -189,33 +189,12 @@ struct TransportBar::Lcd  : public juce::Component,
 /** Vúmetro del máster (horizontal, estéreo) con escala en dB. */
 struct TransportBar::MasterMeter  : public juce::Component
 {
-    explicit MasterMeter (AudioEngine& a)  : audio (a) {}
-    ~MasterMeter() override   { detach(); }
-
-    void detach()
-    {
-        if (measurer != nullptr)
-            measurer->removeClient (client);
-
-        measurer = nullptr;
-    }
+    // El motor engancha el cliente al medidor que haya en cada momento (exportar o rebotar lo rehace)
+    explicit MasterMeter (AudioEngine& a)  : audio (a)  { audio.addMasterLevelClient (client); }
+    ~MasterMeter() override                             { audio.removeMasterLevelClient (client); }
 
     void tick()
     {
-        auto* m = audio.getMasterLevels();
-
-        if (m != measurer)
-        {
-            detach();
-            measurer = m;
-
-            if (measurer != nullptr)
-                measurer->addClient (client);
-        }
-
-        if (measurer == nullptr)
-            return;
-
         for (int c = 0; c < 2; ++c)
         {
             const float db = client.getAndClearAudioLevel (c).dB;
@@ -258,7 +237,6 @@ struct TransportBar::MasterMeter  : public juce::Component
     }
 
     AudioEngine& audio;
-    te::LevelMeasurer* measurer = nullptr;
     te::LevelMeasurer::Client client;
     float level[2] { -100.0f, -100.0f };
 };
@@ -356,9 +334,7 @@ TransportBar::~TransportBar()
 
 void TransportBar::refreshFromProject()
 {
-    if (meter != nullptr)
-        meter->detach();
-
+    // El medidor del máster lo vuelve a enganchar el motor (AudioEngine::addMasterLevelClient)
     timerCallback();
 }
 

@@ -6,6 +6,10 @@
 #   solo paso el warp, el tempo y el tono.
 # - tracktion_TimeStretch.h/.cpp: las opciones de estiramiento del clip llevan un texto
 #   más con los ajustes del modo (Preservar, Grano, Formantes…).
+# - tracktion_ExternalPlugin.h/.cpp (VALLEY_PLUGIN_GUARD): si un plugin externo falla al
+#   procesar o al prepararse (acceso inválido…), Valley S. lo desactiva y sigue sonando.
+#   La llamada al plugin pasa por una guardia (Source/UI/NativeWindows.cpp, SEH de Windows);
+#   el plugin que ha fallado no se vuelve a llamar ni se destruye (su código podría volver a fallar).
 
 function(valley_replace var old new what)
     string(FIND "${${var}}" "${old}" pos)
@@ -44,8 +48,184 @@ function(valley_check_tracktion_version te_dir)
     endif()
 endfunction()
 
+# Si el archivo tiene una versión anterior del parche (marca sin la versión actual), se recupera el original
+function(valley_restore_if_outdated te_dir rel_path marker version)
+    set(f "${te_dir}/modules/tracktion_engine/${rel_path}")
+    file(READ "${f}" c)
+
+    if (c MATCHES "${marker}" AND NOT c MATCHES "${marker} ${version}")
+        execute_process(COMMAND git checkout -- "${rel_path}"
+                        WORKING_DIRECTORY "${te_dir}/modules/tracktion_engine"
+                        RESULT_VARIABLE restored)
+
+        if (NOT restored EQUAL 0)
+            message(FATAL_ERROR "Valley S.: no puedo restaurar ${rel_path} para actualizar el parche (git checkout en libs/tracktion_engine).")
+        endif()
+    endif()
+endfunction()
+
+function(valley_patch_plugin_guard te_dir)
+    valley_restore_if_outdated("${te_dir}" "plugins/external/tracktion_ExternalPlugin.h" "VALLEY_PLUGIN_GUARD" "2")
+    valley_restore_if_outdated("${te_dir}" "plugins/external/tracktion_ExternalPlugin.cpp" "VALLEY_PLUGIN_GUARD" "2")
+
+    #--------------------------------------------------------------------------
+    set(f "${te_dir}/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_PLUGIN_GUARD")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded. */
+    juce::AudioPluginInstance* getAudioPluginInstance() const;]=] [=[    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded. */
+    juce::AudioPluginInstance* getAudioPluginInstance() const;
+
+    // VALLEY_PLUGIN_GUARD 2 · Valley S.: si el plugin falla al procesar, queda desactivado y no se le vuelve a llamar
+    bool hasCrashed() const noexcept                { return valleyCrashed.load (std::memory_order_acquire); }
+    juce::uint32 getCrashCode() const noexcept      { return valleyCrashCode.load (std::memory_order_acquire); }
+    using GuardedCall = unsigned int (*) (void (*) (void*), void*);
+    static inline GuardedCall valleyGuard = nullptr;            // lo pone Valley S. (Windows: SEH)
+    static inline std::atomic<int> valleyCrashCount { 0 };     // sube con cada fallo (para avisar)
+    void valleyMarkCrashed (juce::uint32 code) noexcept;
+    std::atomic<bool> valleyCrashed { false };
+    std::atomic<juce::uint32> valleyCrashCode { 0 };]=] "guardia de plugins (cabecera)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_ExternalPlugin.h")
+    endif()
+
+    #--------------------------------------------------------------------------
+    set(f "${te_dir}/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_PLUGIN_GUARD")
+        string(REPLACE "\r\n" "\n" c "${c}")
+
+        # Llamadas al plugin a través de la guardia
+        valley_replace(c [=[void ExternalPlugin::initialise (const PluginInitialisationInfo& info)
+{]=] [=[//==============================================================================
+// VALLEY_PLUGIN_GUARD 2 · Valley S.: las llamadas que hacen sonar o preparan el plugin pasan por una guardia
+namespace
+{
+    struct ValleyPluginCall
+    {
+        juce::AudioPluginInstance* instance;
+        juce::AudioBuffer<float>* buffer;
+        juce::MidiBuffer* midi;
+        bool bypassed;
+    };
+
+    void valleyRunPluginBlock (void* context)
+    {
+        auto& c = *static_cast<ValleyPluginCall*> (context);
+
+        if (c.bypassed)
+            c.instance->processBlockBypassed (*c.buffer, *c.midi);
+        else
+            c.instance->processBlock (*c.buffer, *c.midi);
+    }
+
+    juce::uint32 valleyProcessGuarded (juce::AudioPluginInstance& pi, juce::AudioBuffer<float>& buffer,
+                                       juce::MidiBuffer& midi, bool bypassed)
+    {
+        ValleyPluginCall c { &pi, &buffer, &midi, bypassed };
+
+        if (ExternalPlugin::valleyGuard != nullptr)
+            return ExternalPlugin::valleyGuard (valleyRunPluginBlock, &c);
+
+        valleyRunPluginBlock (&c);
+        return 0;
+    }
+
+    struct ValleyPrepareCall
+    {
+        juce::AudioPluginInstance* instance;
+        double sampleRate;
+        int blockSize;
+    };
+
+    void valleyRunPrepare (void* context)
+    {
+        auto& c = *static_cast<ValleyPrepareCall*> (context);
+        c.instance->prepareToPlay (c.sampleRate, c.blockSize);
+    }
+}
+
+void ExternalPlugin::valleyMarkCrashed (juce::uint32 code) noexcept
+{
+    valleyCrashCode = code;
+    isInstancePrepared = false;
+    hasLoadedInstance = false;   // desde ahora getAudioPluginInstance() da null: nadie más le llama
+    valleyCrashed = true;
+    ++valleyCrashCount;
+}
+
+void ExternalPlugin::initialise (const PluginInitialisationInfo& info)
+{]=] "guardia de plugins (funciones)")
+
+        valley_replace(c [=[        if (processedBypass)
+            pluginInstance.processBlockBypassed (asb, midiBuffer);
+        else
+            pluginInstance.processBlock (asb, midiBuffer);]=] [=[        if (auto crashCode = valleyProcessGuarded (pluginInstance, asb, midiBuffer, processedBypass))
+        {
+            valleyMarkCrashed (crashCode);
+            asb.clear();
+            return;
+        }]=] "guardia de plugins (procesar)")
+
+        valley_replace(c [=[        if (processedBypass)
+            pi->processBlockBypassed (asb.buffer, midiBuffer);
+        else
+            pi->processBlock (asb.buffer, midiBuffer);]=] [=[        if (auto crashCode = valleyProcessGuarded (*pi, asb.buffer, midiBuffer, processedBypass))
+            valleyMarkCrashed (crashCode);]=] "guardia de plugins (procesar sin audio)")
+
+        valley_replace(c [=[        if (! isInstancePrepared)
+        {
+            pi->prepareToPlay (info.sampleRate, info.blockSizeSamples);
+            isInstancePrepared = true;
+        }
+        else if (info.sampleRate != lastSampleRate || info.blockSizeSamples != lastBlockSizeSamples)
+        {
+            pi->prepareToPlay (info.sampleRate, info.blockSizeSamples);
+        }]=] [=[        if (! isInstancePrepared || info.sampleRate != lastSampleRate || info.blockSizeSamples != lastBlockSizeSamples)
+        {
+            ValleyPrepareCall call { pi, info.sampleRate, info.blockSizeSamples };
+            juce::uint32 crashCode = 0;
+
+            if (valleyGuard != nullptr)
+                crashCode = valleyGuard (valleyRunPrepare, &call);
+            else
+                valleyRunPrepare (&call);
+
+            if (crashCode != 0)
+            {
+                valleyMarkCrashed (crashCode);
+                playhead.reset();
+                latencySamples = 0;
+                latencySeconds = 0.0;
+                return;
+            }
+
+            isInstancePrepared = true;
+        }]=] "guardia de plugins (preparar)")
+
+        # Un plugin que ha fallado no se destruye
+        valley_replace(c [=[        if (auto pi = loadedInstance->releaseInstance())
+        {]=] [=[        if (auto pi = loadedInstance->releaseInstance())
+        {
+            // VALLEY_PLUGIN_GUARD: un plugin que ha fallado no se destruye (su código podría volver a fallar)
+            if (valleyCrashed)
+            {
+                (void) pi.release();
+                return;
+            }
+]=] "guardia de plugins (no destruir)")
+
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_ExternalPlugin.cpp")
+    endif()
+endfunction()
+
 function(valley_patch_tracktion te_dir)
     valley_check_tracktion_version("${te_dir}")
+    valley_patch_plugin_guard("${te_dir}")
     #==========================================================================
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)
