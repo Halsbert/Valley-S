@@ -3181,7 +3181,7 @@ namespace
                     if (sat != nullptr)
                         sat->getParam (0).setParameter (12.0f, juce::sendNotificationSync);   // +12 dB de drive: que se note
 
-                    checkBlockSizes ("calidad: con Saturator", false);
+                    checkBlockSizes ("calidad: con Saturator", true);
                     const auto err = audio->setFrozen (*t, true);
                     const auto freezeFile = te::TemporaryFileManager::getFreezeFileForTrack (*t);
                     check (err.isEmpty() && AudioEngine::isFrozen (*t) && freezeFile.existsAsFile(),

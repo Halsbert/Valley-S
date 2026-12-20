@@ -107,8 +107,7 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 5. **Plugins en el mismo proceso:** un VST3 que falla se desactiva (Windows), pero uno que se queda colgado en un bucle sigue bloqueando su hilo.
 6. **Congelar** renderiza en el momento (la interfaz espera unos segundos con canciones largas) y exportar siempre calcula las pistas en directo.
 7. **Linux con 2 núcleos:** en la prueba de estrés aparece de vez en cuando un bloque de ~0,95 s. Es una inversión de prioridad: hilos de audio en tiempo real esperan (girando) a un cerrojo de `AudioFileCache` que tiene un hilo normal, y Linux no deja correr a ese hilo hasta su límite de tiempo real (950 ms por segundo). Con más núcleos libres (un PC normal) o en Windows no se ha visto. Arreglo posible: que el hilo de audio no gire en ese cerrojo (parche a `AudioFileCache::LockedReaderFinder`).
-8. **Principio de un render con un efecto con latencia** (Limiter, Saturator, Overdrive o un VST3 con latencia): al exportar o congelar, las primeras muestras del primer bloque (unos 5–10 ms) pueden salir en silencio, y cuántas depende del tamaño de búfer. Solo afecta si el sonido empieza justo en el inicio del render; a partir de ahí, idéntico con cualquier búfer (lo comprueba la autoprueba). Está en el render de Tracktion (`NodeRenderContext`: precuenta + descarte de la latencia); sin efectos con latencia no pasa.
-9. **Mac** sin compilar todavía.
+8. **Mac** sin compilar todavía.
 
 ### Qué habría que mejorar para acercarse a Ableton/Logic (propuesta de orden)
 1. **Medir primero:** banco de pruebas con 10/20/40/60 pistas (efectos, instrumentos, warp) que mida CPU, peor bloque y reparto entre núcleos. Exponerlo también en Ayuda para medir en el PC real.

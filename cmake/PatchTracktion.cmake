@@ -411,6 +411,26 @@ function(valley_patch_src te_dir)
 endfunction()
 
 # Tras el parche del warp: el lector de audio sin cambio de frecuencia ni de velocidad copia tal cual
+# El primer bloque de un render con efectos con latencia se escribía desde la muestra 0 en vez de saltarse la latencia:
+# el principio de cada exportación o pista congelada salía desplazado (y dependía del tamaño de búfer)
+function(valley_patch_render_offset te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_RENDER_OFFSET")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    juce::AudioBuffer<float> buffer (block.data.channels, numOutputChans, blockSizeSamples);]=] [=[    // VALLEY_RENDER_OFFSET 1: la vista puede empezar más adelante (latencia descartada): respetar su desplazamiento
+    float* valleyChannels[64] = {};
+
+    for (int ch = 0; ch < juce::jmin (64, numOutputChans); ++ch)
+        valleyChannels[ch] = block.data.channels[ch] + block.data.offset;
+
+    juce::AudioBuffer<float> buffer (valleyChannels, juce::jmin (64, numOutputChans), blockSizeSamples);]=] "desplazamiento del primer bloque")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_NodeRenderContext.cpp (principio del render)")
+    endif()
+endfunction()
+
 function(valley_patch_src_passthrough te_dir)
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)
@@ -564,4 +584,5 @@ class PitchAdjustReader final   : public SingleInputAudioReader]=] "lector propi
     endif()
 
     valley_patch_src_passthrough("${te_dir}")
+    valley_patch_render_offset("${te_dir}")
 endfunction()
