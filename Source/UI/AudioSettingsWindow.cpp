@@ -61,6 +61,8 @@ AudioSettingsPanel::~AudioSettingsPanel()
 void AudioSettingsPanel::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     updateStatus();
+    resized();
+    repaint();
 }
 
 void AudioSettingsPanel::refreshMidiList()
@@ -123,12 +125,24 @@ void AudioSettingsPanel::updateStatus()
 void AudioSettingsPanel::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::panel);
+    if (audio.getDeviceManager().getCurrentAudioDeviceType().equalsIgnoreCase ("DirectSound"))
+    {
+        auto box = getLocalBounds().reduced (12).withTrimmedTop (40).removeFromTop (58);
+        g.setColour (Colours::solo.withAlpha (0.12f));
+        g.fillRoundedRectangle (box.toFloat(), 5.f);
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::ui (12.5f)));
+        g.drawFittedText (txt ("DirectSound tiene más latencia y puede cortar con búferes pequeños. Para producir, mejor Windows Audio (Exclusive Mode) o ASIO (ASIO4ALL o FlexASIO si no tienes interfaz)."),
+                          box.reduced (9, 3), juce::Justification::centredLeft, 3);
+    }
 }
 
 void AudioSettingsPanel::resized()
 {
     auto r = getLocalBounds().reduced (12);
     statusLabel.setBounds (r.removeFromTop (40));
+    if (audio.getDeviceManager().getCurrentAudioDeviceType().equalsIgnoreCase ("DirectSound"))
+        r.removeFromTop (58);
     r.removeFromTop (6);
     repairButton.setBounds (r.removeFromTop (30).removeFromLeft (280));
     r.removeFromTop (10);
