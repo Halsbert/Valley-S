@@ -417,7 +417,9 @@ void Benchmark::tuningTick (double now)
     const auto r = endMeasure (tuneTracks);
     c.avgLoad = r.avgLoad;
     c.maxLoad = r.maxLoad;
-    c.overruns = juce::jmax (0, r.xruns) + r.overloads;
+    // Solo lo que depende del motor (bloques que no llegaron a tiempo); los cortes del controlador
+    // (DirectSound, sonido integrado...) son aleatorios y no dicen qué reparto es mejor
+    c.overruns = r.overloads;
     log ("Autoajuste " + describe (c.tuning) + ": carga media " + juce::String (c.avgLoad * 100.0, 1) + " %, peor bloque "
          + juce::String (c.maxLoad * 100.0, 1) + " %");
 
@@ -445,7 +447,8 @@ void Benchmark::tuningTick (double now)
             best = &t;
 
     // Solo se cambia si mejora de verdad (más de un 5 %): por debajo, es ruido de la medida
-    const bool better = best != &def && score (*best) < score (def) * 0.95;
+    // y además no gasta más de media (si no, la «mejora» sería solo suerte en el peor bloque)
+    const bool better = best != &def && score (*best) < score (def) * 0.95 && best->avgLoad <= def.avgLoad;
     const auto chosen = better ? best->tuning : AudioEngine::EngineTuning();
 
     tuningSummary = "Autoajuste (" + juce::String (tuneTracks) + " pistas): por defecto " + juce::String (def.avgLoad * 100.0, 1)
@@ -453,8 +456,8 @@ void Benchmark::tuningTick (double now)
 
     if (better)
         tuningSummary << "mejor " << describe (best->tuning) << " con " << juce::String (best->avgLoad * 100.0, 1)
-                      << " % (" << juce::String (juce::roundToInt ((1.0 - best->avgLoad / juce::jmax (1.0e-6, def.avgLoad)) * 100.0))
-                      << " % menos). " << (options.saveTuning ? txt ("Guardado para este ordenador.") : juce::String());
+                      << txt (" % (") << juce::String (juce::roundToInt ((1.0 - best->avgLoad / juce::jmax (1.0e-6, def.avgLoad)) * 100.0))
+                      << txt (" % menos de carga). ") << (options.saveTuning ? txt ("Guardado para este ordenador.") : juce::String());
     else
         tuningSummary << txt ("ninguna otra forma de repartir el trabajo mejora más de un 5 %: se queda la de siempre.");
 
