@@ -162,6 +162,24 @@ namespace valley
                 return;
             }
 
+            // Perfilado: monta el proyecto de prueba y lo exporta sin tarjeta.
+            //   Valley S.exe --profile-render <pistas> <segundos>
+            if (commandLine.contains ("--profile-render"))
+            {
+                auto args = argsAfter (commandLine, "--profile-render");
+                audio = std::make_unique<AudioEngine>();
+                Benchmark b (*audio);
+                const int tracks = args.size() > 0 ? args[0].getIntValue() : 20;
+                const double seconds = args.size() > 1 ? args[1].getDoubleValue() : 8.0;
+                b.buildTestProject (tracks);
+                const double t0 = juce::Time::getMillisecondCounterHiRes();
+                const double factor = b.measureOfflineRender (seconds);
+                std::cout << "Render de " << tracks << " pistas, " << seconds << " s: " << factor << "x tiempo real ("
+                          << (juce::Time::getMillisecondCounterHiRes() - t0) << " ms)" << std::endl;
+                quit();
+                return;
+            }
+
             // Prueba de estrés: Valley S.exe --stress [segundos] [--seed N] [--virtual [búfer]] [--sin-ventana]
             if (commandLine.contains ("--stress"))
             {

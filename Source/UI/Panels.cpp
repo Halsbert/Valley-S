@@ -226,7 +226,7 @@ struct InspectorPanel::Row  : public juce::Component,
 struct InspectorPanel::Channel  : public juce::Component,
                                   public juce::SettableTooltipClient
 {
-    Channel (AudioEngine& a, te::AudioTrack& t)  : audio (a), track (&t)
+    Channel (AudioEngine& a, te::AudioTrack& t)  : audio (a), track (&t), keepTrack (&t)
     {
         pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -425,6 +425,7 @@ struct InspectorPanel::Channel  : public juce::Component,
 
     AudioEngine& audio;
     te::AudioTrack* track;
+    te::Track::Ptr keepTrack;   // la pista sigue viva hasta que se rehaga el inspector (p. ej. tras deshacer)
     ValleySlider pan, fader;
     juce::TextButton mute { "M" }, solo { "S" };
     juce::Rectangle<int> dbBounds, scaleBounds, meterBounds;

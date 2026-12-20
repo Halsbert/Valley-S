@@ -439,6 +439,10 @@ namespace valley
         void attachMasterLevels();
         std::set<juce::uint64> reportedCrashes;
         int lastCrashCount = 0;
+        juce::uint64 trackListSignature = 0;
+        juce::uint64 computeTrackListSignature() const;
+        /** Avisa a la interfaz de que han cambiado las pistas (y apunta cuáles hay). */
+        void tracksChanged();
         void checkCrashedPlugins();
 
         // Autoguardado: a los 30 s de un cambio

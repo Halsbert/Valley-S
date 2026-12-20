@@ -41,7 +41,7 @@ namespace
 //==============================================================================
 struct TrackArea::TrackHeader  : public juce::Component
 {
-    TrackHeader (TrackArea& o, AudioEngine& a, te::AudioTrack& t, int idx)  : owner (o), audio (a), track (t), index (idx)
+    TrackHeader (TrackArea& o, AudioEngine& a, te::AudioTrack& t, int idx)  : owner (o), audio (a), track (t), keepTrack (&t), index (idx)
     {
         // Selector del parámetro de automatización (visible en modo automatización)
         paramBox.setTooltip (txt ("Parámetro que se ve y se dibuja en la pista (el último mando que toques también lo elige)"));
@@ -536,6 +536,7 @@ struct TrackArea::TrackHeader  : public juce::Component
     TrackArea& owner;
     AudioEngine& audio;
     te::AudioTrack& track;
+    te::Track::Ptr keepTrack;   // la pista sigue viva hasta que se rehaga la cabecera (p. ej. tras deshacer)
     int index;
     juce::Label name;
     valley::ValleySlider volume;
@@ -592,6 +593,12 @@ TrackArea::TrackArea (AudioEngine& a)  : audio (a)
 TrackArea::~TrackArea()
 {
     stopTimer();
+}
+
+void TrackArea::clearTracks()
+{
+    headers.clear();
+    masterHeader.reset();
 }
 
 void TrackArea::rebuild()

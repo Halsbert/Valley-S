@@ -10,6 +10,15 @@
 #   procesar o al prepararse (acceso inválido…), Valley S. lo desactiva y sigue sonando.
 #   La llamada al plugin pasa por una guardia (Source/UI/NativeWindows.cpp, SEH de Windows);
 #   el plugin que ha fallado no se vuelve a llamar ni se destruye (su código podría volver a fallar).
+# - tracktion_FourOscPlugin.h/.cpp y tracktion_Oscillators.cpp (VALLEY_4OSC): el sinte 4OSC gasta mucho
+#   menos sin cambiar su sonido: los parámetros que no se están moviendo no se recalculan (un pow menos
+#   por parámetro, voz y bloque de 32 muestras), el filtro solo recalcula sus coeficientes cuando cambian
+#   y las tablas de ondas se crean una vez por frecuencia de muestreo (antes, cada vez que se preparaba
+#   la reproducción: exportar, rebotar, añadir pistas…).
+# - tracktion_CrashTracer.h (VALLEY_NO_CRASH_TRACER): las marcas CRASH_TRACER de Tracktion apuntaban cada
+#   llamada en una lista global protegida por un único cerrojo de espera activa, también en los hilos de
+#   audio: con muchas pistas se pisaban entre ellos (bloques de hasta 1 s en la prueba de estrés). Valley S.
+#   tiene su propio informe de fallos (pila con nombres de funciones), así que se desactivan.
 
 function(valley_replace var old new what)
     string(FIND "${${var}}" "${old}" pos)
@@ -223,9 +232,164 @@ void ExternalPlugin::initialise (const PluginInitialisationInfo& info)
     endif()
 endfunction()
 
+function(valley_patch_fourosc te_dir)
+    valley_restore_if_outdated("${te_dir}" "plugins/effects/tracktion_FourOscPlugin.h" "VALLEY_4OSC" "1")
+    valley_restore_if_outdated("${te_dir}" "plugins/effects/tracktion_FourOscPlugin.cpp" "VALLEY_4OSC" "1")
+    valley_restore_if_outdated("${te_dir}" "utilities/tracktion_Oscillators.cpp" "VALLEY_4OSC" "1")
+
+    #--------------------------------------------------------------------------
+    set(f "${te_dir}/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_4OSC")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    T getCurrentValue()                     { return currentValue; }]=] [=[    T getCurrentValue()                     { return currentValue; }
+    bool isSmoothing() const                { return currentValue != targetValue; }   // VALLEY_4OSC 1]=] "4OSC (suavizado)")
+        valley_replace(c [=[    float paramValue (AutomatableParameter::Ptr param);]=] [=[    float paramValue (const AutomatableParameter::Ptr& param);]=] "4OSC (parámetros del plugin)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_FourOscPlugin.h")
+    endif()
+
+    #--------------------------------------------------------------------------
+    set(f "${te_dir}/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_4OSC")
+        string(REPLACE "\r\n" "\n" c "${c}")
+
+        # Parámetros de cada voz: sin copiar el puntero (sin contador atómico) y, si no se está moviendo,
+        # su valor directo (sin convertir desde 0..1, que cuesta un pow en los rangos con curva)
+        valley_replace(c [=[    float paramValue (AutomatableParameter::Ptr param)
+    {
+        jassert (param != nullptr);
+        if (param == nullptr)
+            return 0.0f;
+
+        auto smoothItr = smoothers.find (param.get());
+        if (smoothItr == smoothers.end())
+            return param->getCurrentValue();
+
+        auto modItr = synth.modMatrix.find (param.get());
+        if (modItr == synth.modMatrix.end() || ! modItr->second.isModulated())
+        {
+            smoothItr->second.setValue (param->getCurrentNormalisedValue());
+
+            if (snapAllValues)
+                smoothItr->second.snapToValue();
+
+            return param->valueRange.convertFrom0to1 (smoothItr->second.getCurrentValue());
+        }]=] [=[    float paramValue (const AutomatableParameter::Ptr& param)   // VALLEY_4OSC 1
+    {
+        jassert (param != nullptr);
+        if (param == nullptr)
+            return 0.0f;
+
+        auto smoothItr = smoothers.find (param.get());
+        if (smoothItr == smoothers.end())
+            return param->getCurrentValue();
+
+        auto modItr = synth.modMatrix.find (param.get());
+        if (modItr == synth.modMatrix.end() || ! modItr->second.isModulated())
+        {
+            smoothItr->second.setValue (param->getCurrentNormalisedValue());
+
+            if (snapAllValues)
+                smoothItr->second.snapToValue();
+
+            // Valley S.: quieto, su valor es el del parámetro (el mismo número, sin el pow de la conversión)
+            if (! smoothItr->second.isSmoothing())
+                return param->getCurrentValue();
+
+            return param->valueRange.convertFrom0to1 (smoothItr->second.getCurrentValue());
+        }]=] "4OSC (parámetros de la voz)")
+
+        # Coeficientes del filtro: solo cuando cambian el tipo, la frecuencia o la resonancia
+        valley_replace(c [=[        if (type != 0)
+        {
+            juce::IIRCoefficients coefs1, coefs2;]=] [=[        if (type != 0 && (type != valleyCoefType || lastFilterFreq != valleyCoefFreq || q != valleyCoefQ
+                           || currentSampleRate != valleyCoefRate))
+        {
+            valleyCoefType = type;
+            valleyCoefFreq = lastFilterFreq;
+            valleyCoefQ = q;
+            valleyCoefRate = currentSampleRate;
+            juce::IIRCoefficients coefs1, coefs2;]=] "4OSC (coeficientes del filtro)")
+
+        valley_replace(c [=[    ValueSmoother<float> filterFrequencySmoother;
+
+    bool retrigger = false,]=] [=[    ValueSmoother<float> filterFrequencySmoother;
+    int valleyCoefType = -1;                                   // VALLEY_4OSC: últimos coeficientes calculados
+    float valleyCoefFreq = -1.0f, valleyCoefQ = -1.0f;
+    double valleyCoefRate = 0.0;
+
+    bool retrigger = false,]=] "4OSC (memoria del filtro)")
+
+        valley_replace(c [=[float FourOscPlugin::paramValue (AutomatableParameter::Ptr param)]=] [=[float FourOscPlugin::paramValue (const AutomatableParameter::Ptr& param)]=] "4OSC (parámetros del plugin, cpp)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_FourOscPlugin.cpp")
+    endif()
+
+    #--------------------------------------------------------------------------
+    set(f "${te_dir}/modules/tracktion_engine/utilities/tracktion_Oscillators.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_4OSC")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[BandlimitedWaveLookupTables::Ptr BandlimitedWaveLookupTables::getLookupTables (double sampleRate)
+{
+    for (auto table : tableCache)
+        if (table->sampleRate == sampleRate)
+            return table;
+
+    Ptr table = new BandlimitedWaveLookupTables (sampleRate, 1024);
+    return table;
+}]=] [=[BandlimitedWaveLookupTables::Ptr BandlimitedWaveLookupTables::getLookupTables (double sampleRate)
+{
+    // VALLEY_4OSC 1 · Valley S.: las tablas se guardan mientras dure el programa (crearlas cuesta mucho
+    // y antes se rehacían cada vez que se preparaba la reproducción). Con cerrojo: se pueden pedir desde varios hilos.
+    static juce::CriticalSection lock;
+    static juce::ReferenceCountedArray<BandlimitedWaveLookupTables> keepAlive;
+    const juce::ScopedLock sl (lock);
+
+    for (auto table : tableCache)
+        if (table->sampleRate == sampleRate)
+            return table;
+
+    Ptr table = new BandlimitedWaveLookupTables (sampleRate, 1024);
+    keepAlive.add (table);
+    return table;
+}]=] "4OSC (tablas de ondas)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_Oscillators.cpp")
+    endif()
+endfunction()
+
+function(valley_patch_crash_tracer te_dir)
+    valley_restore_if_outdated("${te_dir}" "utilities/tracktion_CrashTracer.h" "VALLEY_NO_CRASH_TRACER" "1")
+    set(f "${te_dir}/modules/tracktion_engine/utilities/tracktion_CrashTracer.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_NO_CRASH_TRACER")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[/** This macro adds the current location to a stack which gets logged if a crash happens. */
+#define CRASH_TRACER            const CrashStackTracer JUCE_JOIN_MACRO (__crashTrace, __LINE__) (__FILE__, __FUNCTION__, __LINE__, nullptr);
+
+/** This macro adds the current location and the name of a plugin to a stack which gets logged if a crash happens. */
+#define CRASH_TRACER_PLUGIN(p)  const CrashStackTracer JUCE_JOIN_MACRO (__crashTrace, __LINE__) (__FILE__, __FUNCTION__, __LINE__, p);]=] [=[// VALLEY_NO_CRASH_TRACER 1 · Valley S.: desactivadas. Cada marca apuntaba la llamada en una lista global con
+// un único cerrojo de espera activa (también en los hilos de audio): con muchas pistas los hilos se pisaban.
+// Valley S. tiene su propio informe de fallos.
+#define CRASH_TRACER
+#define CRASH_TRACER_PLUGIN(p)]=] "marcas CRASH_TRACER")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_CrashTracer.h")
+    endif()
+endfunction()
+
 function(valley_patch_tracktion te_dir)
     valley_check_tracktion_version("${te_dir}")
     valley_patch_plugin_guard("${te_dir}")
+    valley_patch_fourosc("${te_dir}")
+    valley_patch_crash_tracer("${te_dir}")
     #==========================================================================
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)

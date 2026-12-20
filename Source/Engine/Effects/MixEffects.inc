@@ -18,6 +18,29 @@
             return (float) y;
         }
 
+        /** Los dos canales a la vez, con el estado en variables locales (más rápido que muestra a muestra). */
+        void processStereo (float* L, float* R, int n)
+        {
+            double zl1 = z1[0], zl2 = z2[0], zr1 = z1[1], zr2 = z2[1];
+
+            for (int i = 0; i < n; ++i)
+            {
+                const double xl = L[i], xr = R[i];
+                const double yl = b0 * xl + zl1;
+                const double yr = b0 * xr + zr1;
+                zl1 = b1 * xl - a1 * yl + zl2;
+                zr1 = b1 * xr - a1 * yr + zr2;
+                zl2 = b2 * xl - a2 * yl;
+                zr2 = b2 * xr - a2 * yr;
+                L[i] = (float) yl;
+                R[i] = (float) yr;
+            }
+
+            // Sin restos diminutos (denormales) que frenan la CPU cuando la señal se apaga
+            z1[0] = std::abs (zl1) < 1.0e-20 ? 0.0 : zl1;  z2[0] = std::abs (zl2) < 1.0e-20 ? 0.0 : zl2;
+            z1[1] = std::abs (zr1) < 1.0e-20 ? 0.0 : zr1;  z2[1] = std::abs (zr2) < 1.0e-20 ? 0.0 : zr2;
+        }
+
         /** Respuesta en módulo a una frecuencia. */
         double magnitude (double hz, double sr) const
         {
@@ -183,33 +206,57 @@
             for (int b = 0; b < 8; ++b)
             {
                 const int base = b * 5;
+                auto& band = stages[(size_t) b];
 
                 if (! isOn (base))
+                {
+                    lastType[(size_t) b] = -1;   // al volver a encenderla, empieza limpia
                     continue;
+                }
 
                 const int type = choiceOf (base + 1);
                 const int ns = eqStages (type);
-
-                for (int s = 0; s < ns; ++s)
-                {
-                    auto c = designStage (type, value (base + 2), value (base + 3), value (base + 4), rate, s);
-                    auto& st = stages[(size_t) b][(size_t) s];
-                    st.b0 = c.b0; st.b1 = c.b1; st.b2 = c.b2; st.a1 = c.a1; st.a2 = c.a2;
-
-                    for (int i = 0; i < n; ++i)
-                    {
-                        L[i] = st.process (L[i], 0);
-                        R[i] = st.process (R[i], 1);
-                    }
-                }
+                const float f = value (base + 2), gain = value (base + 3), q = value (base + 4);
 
                 if (lastType[(size_t) b] != type)
                 {
-                    lastType[(size_t) b] = type;
+                    for (auto& st : band)
+                        st.clear();
 
-                    for (int s = ns; s < 4; ++s)
-                        stages[(size_t) b][(size_t) s].clear();
+                    lastType[(size_t) b] = type;
+                    designed[(size_t) b] = {};
                 }
+
+                // Una campana o un estante a 0 dB no cambia el sonido: no se calcula (como en las EQ de
+                // las DAW grandes; las bandas que no se tocan no gastan). Se limpia para empezar sin restos.
+                if ((type == bell || type == lowShelf || type == highShelf) && std::abs (gain) < 0.005f)
+                {
+                    if (! designed[(size_t) b].idle)
+                    {
+                        band[0].clear();
+                        designed[(size_t) b].idle = true;
+                    }
+
+                    continue;
+                }
+
+                // Coeficientes solo cuando cambian los mandos (no en cada bloque)
+                auto& d = designed[(size_t) b];
+
+                if (d.idle || d.f != f || d.gain != gain || d.q != q || d.rate != rate)
+                {
+                    for (int s = 0; s < ns; ++s)
+                    {
+                        auto c = designStage (type, f, gain, q, rate, s);
+                        auto& st = band[(size_t) s];
+                        st.b0 = c.b0; st.b1 = c.b1; st.b2 = c.b2; st.a1 = c.a1; st.a2 = c.a2;
+                    }
+
+                    d = { f, gain, q, rate, false };
+                }
+
+                for (int s = 0; s < ns; ++s)
+                    band[(size_t) s].processStereo (L, R, n);
             }
 
             const float out = dbToGain (value (40), -100.0f);
@@ -257,8 +304,16 @@
         SpectrumTap tap;
 
     private:
+        struct Designed
+        {
+            float f = -1.0f, gain = 0.0f, q = 0.0f;
+            double rate = 0.0;
+            bool idle = false;
+        };
+
         std::array<std::array<Biquad, 4>, 8> stages;
         std::array<int, 8> lastType { -1, -1, -1, -1, -1, -1, -1, -1 };
+        std::array<Designed, 8> designed {};
     };
 
     //==============================================================================
@@ -313,6 +368,9 @@
             const float wet = value (8) / 100.0f;
             const float hpA = schp > 21.0f ? (float) std::exp (-twoPi * schp / rate) : 0.0f;   // filtro del detector (evita que el bombo bombee)
             const float rmsCoef = onePoleCoef (10.0, rate);
+            const float makeupGain = fast::dbToGain (makeup);
+            // Por debajo del codo no hay reducción: ni logaritmo ni exponencial (lo normal en una mezcla)
+            const float quietLevel = fast::dbToGain (thr - knee * 0.5f);
             float maxGr = 0.0f;
 
             for (int i = 0; i < n; ++i)
@@ -336,12 +394,11 @@
                     level = std::sqrt (rms) * 1.414f;
                 }
 
-                const float levelDb = 20.0f * std::log10 (std::max (1.0e-6f, level));
-                const float target = GainComputer::reduction (levelDb, thr, ratio, knee);
+                const float target = level > quietLevel ? GainComputer::reduction (fast::gainToDb (level, -120.0f), thr, ratio, knee) : 0.0f;
                 grDb += (target - grDb) * (target < grDb ? atk : rel);
                 maxGr = std::min (maxGr, grDb);
 
-                const float g = dbToGain (grDb + makeup, -200.0f);
+                const float g = grDb > -1.0e-4f ? makeupGain : fast::dbToGain (grDb + makeup);
                 L[i] = L[i] * (1.0f - wet) + L[i] * g * wet;
                 R[i] = R[i] * (1.0f - wet) + R[i] * g * wet;
             }
@@ -398,7 +455,7 @@
                 const float dl = scL != nullptr ? scL[i] : L[i], dr = scR != nullptr ? scR[i] : R[i];
                 const float x = std::max (std::abs (dl), std::abs (dr));
                 rms += (x * x - rms) * rmsCoef;
-                const float levelDb = 10.0f * std::log10 (std::max (1.0e-12f, rms)) + 3.0f;
+                const float levelDb = 0.5f * fast::gainToDb (std::max (1.0e-12f, rms), -240.0f) + 3.0f;
                 const float target = std::max (range, GainComputer::reduction (levelDb, thr, ratio, 4.0f));
 
                 if (target < grDb)
@@ -418,13 +475,13 @@
                 }
 
                 maxGr = std::min (maxGr, grDb);
-                const float g = dbToGain (grDb + makeup, -200.0f);
+                const float g = fast::dbToGain (grDb + makeup);
                 float l = L[i] * g, r = R[i] * g;
 
                 if (clip)
                 {
-                    l = std::tanh (l);
-                    r = std::tanh (r);
+                    l = fast::tanh (l);
+                    r = fast::tanh (r);
                 }
 
                 L[i] = L[i] * (1.0f - wet) + l * wet;
@@ -522,7 +579,7 @@
                 if (modPhase >= 1.0)
                     modPhase -= 1.0;
 
-                const double m = modDepth * std::sin (twoPi * modPhase);
+                const double m = modDepth > 0.0 ? modDepth * std::sin (twoPi * modPhase) : 0.0;   // sin modulación, nada que calcular
                 float yl = lines[0].read (curL + m), yr = lines[1].read (curR - m);
 
                 if (filt)
@@ -594,7 +651,7 @@
 
             switch (type)
             {
-                case 0:  return std::tanh (x);                                                                  // analógica
+                case 0:  return fast::tanh (x);                                                                 // analógica
                 case 1:  return std::abs (x) < juce::MathConstants<float>::halfPi ? std::sin (x) : (x > 0 ? 1.0f : -1.0f);
                 case 2:  return x / std::sqrt (1.0f + x * x);                                                    // curva media
                 case 3:  return juce::jlimit (-1.0f, 1.0f, 1.5f * x - 0.5f * x * x * x);                        // curva dura
@@ -624,12 +681,31 @@
             juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
             auto up = oversampler->processSamplesUp (block);
 
-            for (size_t c = 0; c < 2; ++c)
+            // El tipo de curva se elige una vez por bloque (no en cada muestra): así el bucle se vectoriza
+            auto run = [&] (auto curve)
             {
-                auto* d = up.getChannelPointer (c);
+                for (size_t c = 0; c < 2; ++c)
+                {
+                    auto* d = up.getChannelPointer (c);
+                    const auto num = up.getNumSamples();
 
-                for (size_t i = 0; i < up.getNumSamples(); ++i)
-                    d[i] = shape (type, d[i] * drive, color) * comp;
+                    for (size_t i = 0; i < num; ++i)
+                    {
+                        float x = d[i] * drive;
+                        x += color * 0.15f * x * x;   // asimetría (armónicos pares, como en válvulas o cinta)
+                        d[i] = curve (x) * comp;
+                    }
+                }
+            };
+
+            switch (type)
+            {
+                case 0:  run ([] (float x) { return fast::tanh (x); }); break;
+                case 1:  run ([] (float x) { return std::abs (x) < juce::MathConstants<float>::halfPi ? std::sin (x) : (x > 0 ? 1.0f : -1.0f); }); break;
+                case 2:  run ([] (float x) { return x / std::sqrt (1.0f + x * x); }); break;
+                case 3:  run ([] (float x) { return juce::jlimit (-1.0f, 1.0f, 1.5f * x - 0.5f * x * x * x); }); break;
+                case 4:  run ([] (float x) { return std::sin (x); }); break;
+                default: run ([] (float x) { return juce::jlimit (-1.0f, 1.0f, x); }); break;
             }
 
             oversampler->processSamplesDown (block);
@@ -650,7 +726,7 @@
                     float v = y * out;
 
                     if (soft)
-                        v = std::tanh (v);
+                        v = fast::tanh (v);
 
                     d[i] = dr[i] * (1.0f - wet) + v * wet;
                 }
@@ -700,13 +776,14 @@
                 e3 += (x - e3) * (x > e3 ? fastA : relShort);
                 e4 += (x - e4) * (x > e4 ? fastA : relLong);
 
-                const auto db = [] (float v) { return 20.0f * std::log10 (std::max (1.0e-6f, v)); };
-                const float attackDiff = std::max (0.0f, db (e1) - db (e2));
-                const float sustainDiff = std::max (0.0f, db (e4) - db (e3));
+                // Diferencias en dB con un solo logaritmo cada una: 20·log10(a) - 20·log10(b) = 20·log10(a/b)
+                const auto dbRatio = [] (float a, float b) { return fast::gainToDb (std::max (1.0e-6f, a) / std::max (1.0e-6f, b)); };
+                const float attackDiff = std::max (0.0f, dbRatio (e1, e2));
+                const float sustainDiff = std::max (0.0f, dbRatio (e4, e3));
                 const float target = juce::jlimit (-24.0f, 24.0f, atkAmt * 0.8f * attackDiff + susAmt * 0.6f * sustainDiff);
                 gDb += (target - gDb) * smooth;
 
-                const float g = dbToGain (gDb, -200.0f) * out;
+                const float g = fast::dbToGain (gDb) * out;
                 L[i] = L[i] * (1.0f - wet) + L[i] * g * wet;
                 R[i] = R[i] * (1.0f - wet) + R[i] * g * wet;
             }

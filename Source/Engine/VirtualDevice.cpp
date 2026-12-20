@@ -80,6 +80,12 @@ double VirtualAudioDriver::secondsSinceLastBlock() const
     return nowSeconds() - lastBlockEnd.load();
 }
 
+double VirtualAudioDriver::currentBlockSeconds() const
+{
+    const double start = blockStart.load();
+    return start > 0.0 ? nowSeconds() - start : 0.0;
+}
+
 void VirtualAudioDriver::run()
 {
     auto& hosted = audio.getEngine().getDeviceManager().getHostedAudioDeviceInterface();
@@ -95,8 +101,10 @@ void VirtualAudioDriver::run()
         midi.clear();
 
         const double t0 = nowSeconds();
+        blockStart = t0;
         hosted.processBlock (buffer, midi);
         const double t1 = nowSeconds();
+        blockStart = 0.0;
         const double load = (t1 - t0) / blockSeconds;
 
         // ¿Valores válidos? (un NaN o un infinito en la salida es un fallo del motor o de un efecto)

@@ -59,6 +59,11 @@ namespace valley
 
         const std::vector<Result>& getResults() const   { return results; }
 
+        /** Monta el proyecto de prueba (n pistas) en el proyecto abierto (para perfilar o medir aparte). */
+        void buildTestProject (int tracks)      { buildProject (tracks); }
+        /** Exporta sin tarjeta los primeros segundos: segundos de audio por segundo de reloj. */
+        double measureOfflineRender (double seconds)   { return renderOffline (seconds); }
+
     private:
         enum class Phase { stages, tuning, done };
 

@@ -49,6 +49,8 @@ namespace valley
 
         /** Segundos desde que terminó el último bloque (si crece mucho, el motor está colgado). */
         double secondsSinceLastBlock() const;
+        /** Cuánto lleva el bloque que se está procesando ahora (0 si no hay ninguno en marcha). */
+        double currentBlockSeconds() const;
         juce::int64 getTotalBlocks() const      { return totalBlocks.load(); }
 
         /** La tarjeta virtual que está funcionando (null si no hay). */
@@ -64,7 +66,7 @@ namespace valley
         juce::SpinLock statsLock;
         Stats stats;
         double statsStart = 0.0;
-        std::atomic<double> lastBlockEnd { 0.0 };
+        std::atomic<double> lastBlockEnd { 0.0 }, blockStart { 0.0 };
         std::atomic<juce::int64> totalBlocks { 0 };
 
         JUCE_DECLARE_NON_COPYABLE (VirtualAudioDriver)

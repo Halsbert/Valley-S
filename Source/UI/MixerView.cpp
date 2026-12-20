@@ -115,7 +115,7 @@ namespace
     struct SendSlot  : public juce::Component,
                        public juce::SettableTooltipClient
     {
-        SendSlot (AudioEngine& a, te::AudioTrack& t, te::AuxSendPlugin* s)  : audio (a), track (t), send (s), keepAlive (s)
+        SendSlot (AudioEngine& a, te::AudioTrack& t, te::AuxSendPlugin* s)  : audio (a), track (t), keepTrack (&t), send (s), keepAlive (s)
         {
             setTooltip (s != nullptr ? txt ("Envío: arrastra para el nivel, clic para opciones, doble clic: 0 dB")
                                      : txt ("Añadir un envío a un bus (Aux)"));
@@ -223,6 +223,7 @@ namespace
 
         AudioEngine& audio;
         te::AudioTrack& track;
+        te::Track::Ptr keepTrack;
         te::AuxSendPlugin* send;
         te::Plugin::Ptr keepAlive;   // por si se quita antes de que se rehaga el mezclador
         float startDb = 0.0f;
@@ -233,7 +234,7 @@ namespace
 //==============================================================================
 struct MixerView::Strip  : public juce::Component
 {
-    Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t)
+    Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t), keepTrack (t)
     {
         colour = track != nullptr ? AudioEngine::getTrackColour (*track, index) : Colours::accent;
 
@@ -575,6 +576,7 @@ struct MixerView::Strip  : public juce::Component
     MixerView& owner;
     AudioEngine& audio;
     te::AudioTrack* track;
+    te::Track::Ptr keepTrack;   // la pista sigue viva hasta que se rehaga el mezclador (p. ej. tras deshacer)
     juce::Colour colour;
     juce::Label name, dbLabel;
     juce::TextButton effectsButton, mute { "M" }, solo { "S" }, inButton, outButton;

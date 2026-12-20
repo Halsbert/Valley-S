@@ -1188,6 +1188,7 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     playbackWatcher.reset();
 
     edit = std::move (newEdit);
+    trackListSignature = 0;
     playbackWatcher = std::make_unique<PlaybackWatcher> (*this, edit->getTransport());
     attachMasterLevels();
     untitled = isUntitledProject;
@@ -1300,7 +1301,7 @@ void AudioEngine::selectTrack (te::AudioTrack* t)
     connectMidiInputs();
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::addInstrumentTo (te::AudioTrack& track)
@@ -2217,7 +2218,7 @@ void AudioEngine::deleteTrack (te::AudioTrack* t)
     connectMidiInputs();
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 te::Plugin* AudioEngine::getInstrumentOf (te::AudioTrack& track)
@@ -2764,6 +2765,20 @@ void AudioEngine::timerCallback()
     // ¿Algún plugin externo ha fallado? (queda desactivado; se avisa una vez)
     checkCrashedPlugins();
 
+    // Pistas que aparecen o desaparecen sin pasar por aquí (deshacer, rehacer…): la interfaz se rehace
+    {
+        const auto sig = computeTrackListSignature();
+
+        if (sig != trackListSignature)
+        {
+            const bool first = trackListSignature == 0;
+            trackListSignature = sig;
+
+            if (! first && onTracksChanged)
+                onTracksChanged();
+        }
+    }
+
     // Los teclados MIDI se pueden conectar con la app abierta: los enganchamos solos
     if (++timerTicks % 10 == 0)
     {
@@ -2821,6 +2836,25 @@ void AudioEngine::setEngineTuning (const EngineTuning& t, bool save)
         settingsFile->setValue ("engineCpus", t.cpus);
         settingsFile->saveIfNeeded();
     }
+}
+
+juce::uint64 AudioEngine::computeTrackListSignature() const
+{
+    juce::uint64 sig = 1469598103934665603ull;   // FNV-1a de los identificadores, en orden
+
+    if (edit != nullptr)
+        for (auto* t : te::getAllTracks (*edit))
+            sig = (sig ^ t->itemID.getRawID()) * 1099511628211ull;
+
+    return sig;
+}
+
+void AudioEngine::tracksChanged()
+{
+    trackListSignature = computeTrackListSignature();
+
+    if (onTracksChanged)
+        onTracksChanged();
 }
 
 void AudioEngine::checkCrashedPlugins()

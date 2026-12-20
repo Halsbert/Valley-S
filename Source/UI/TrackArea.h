@@ -34,6 +34,8 @@ namespace valley
         }
 
         void clearThumbnails()    { thumbnails.clear(); thumbnailsEdit = nullptr; }
+        /** Suelta las cabeceras de pista (antes de cerrar el proyecto: sujetan sus pistas). */
+        void clearTracks();
 
         /** Doble clic en un clip MIDI: abrir el piano roll. */
         std::function<void (te::MidiClip&)> onClipDoubleClicked;

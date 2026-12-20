@@ -120,6 +120,7 @@ MainComponent::MainComponent (AudioEngine& a)
     {
         trackArea.clearAutomationState();
         trackArea.clearThumbnails();
+        trackArea.clearTracks();   // las cabeceras sujetan sus pistas: se sueltan antes de cerrar el proyecto
         devicePanel.getAudioClipEditor().setClip (nullptr);
         devicePanel.getPianoRoll().setClip (nullptr);
         devicePanel.getDeviceRack().clear();

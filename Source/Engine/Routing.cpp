@@ -138,7 +138,7 @@ te::AudioTrack* AudioEngine::getOrCreateAuxTrack (int bus)
     }
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 
     return t;
 }
@@ -266,7 +266,7 @@ bool AudioEngine::setTrackOutput (te::AudioTrack& t, te::AudioTrack* dest)
         t.getOutput().setOutputToTrack (dest);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 
     return true;
 }
@@ -358,7 +358,7 @@ void AudioEngine::addToStack (te::AudioTrack& t, te::AudioTrack& stack)
     t.getOutput().setOutputToTrack (&stack);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::removeFromStack (te::AudioTrack& t)
@@ -381,7 +381,7 @@ void AudioEngine::removeFromStack (te::AudioTrack& t)
         edit->moveTrack (&t, te::TrackInsertPoint (nullptr, children.getLast()));
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::dissolveStack (te::AudioTrack& stack)
@@ -408,7 +408,7 @@ void AudioEngine::dissolveStack (te::AudioTrack& stack)
             selectedTrackID = first->itemID;
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 bool AudioEngine::isStackFolded (te::AudioTrack& t)
@@ -421,7 +421,7 @@ void AudioEngine::setStackFolded (te::AudioTrack& t, bool folded)
     t.state.setProperty (foldedID, folded, nullptr);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 bool AudioEngine::isHiddenInFoldedStack (te::AudioTrack& t) const
@@ -445,7 +445,7 @@ void AudioEngine::setMixGroup (te::AudioTrack& t, int group)
     t.state.setProperty (groupID, juce::jlimit (0, maxMixGroups, group), &edit->getUndoManager());
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::setTrackVolumeDb (te::AudioTrack& t, float db)
@@ -517,7 +517,7 @@ void AudioEngine::setTrackInputSource (te::AudioTrack& t, te::AudioTrack* source
     applyTrackInputs (t);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::applyTrackInputs (te::AudioTrack& selected)
@@ -776,7 +776,7 @@ void AudioEngine::setTrackHidden (te::AudioTrack& t, bool hidden)
     t.state.setProperty (hiddenID, hidden, &edit->getUndoManager());
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 bool AudioEngine::isHiddenInArrange (te::AudioTrack& t) const
@@ -836,7 +836,7 @@ te::AudioTrack* AudioEngine::duplicateTrack (te::AudioTrack& src, bool withConte
     selectTrack (t);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 
     return t;
 }
@@ -849,7 +849,7 @@ void AudioEngine::moveTrackAfter (te::AudioTrack& t, te::AudioTrack* after)
     edit->moveTrack (te::Track::Ptr (&t), te::TrackInsertPoint (t.getParentTrack(), after));
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 void AudioEngine::moveTrackBy (te::AudioTrack& t, int delta)
@@ -898,7 +898,7 @@ void AudioEngine::setTrackColourIndex (te::AudioTrack& t, int paletteIndex)
         t.state.setProperty (colourID, paletteIndex, &edit->getUndoManager());
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 //==============================================================================
@@ -913,7 +913,7 @@ void AudioEngine::setMasterTrackShown (bool shown)
     edit->state.setProperty ("valleyShowMaster", shown, nullptr);
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 juce::StringArray AudioEngine::getMasterLanes() const
@@ -1043,7 +1043,7 @@ void AudioEngine::setCrossfadeSide (te::AudioTrack& t, int side)
     }
 
     if (onTracksChanged)
-        onTracksChanged();
+        tracksChanged();
 }
 
 //==============================================================================

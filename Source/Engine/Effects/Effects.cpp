@@ -1,4 +1,5 @@
 #include "Effects.h"
+#include "FastMath.h"
 #include <complex>
 #include <array>
 
@@ -690,7 +691,7 @@ namespace
                 for (size_t i = 0; i < up.getNumSamples(); ++i)
                 {
                     const float x = d[i] * k;
-                    const float y = std::tanh (x + 0.15f * x * x / (1.0f + x * x));   // un poco asimétrico, como un pedal
+                    const float y = fast::tanh (x + 0.15f * x * x / (1.0f + x * x));   // un poco asimétrico, como un pedal
                     lp[c] += (y - lp[c]) * lpA;
                     d[i] = lp[c];
                 }

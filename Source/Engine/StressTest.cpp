@@ -5,6 +5,7 @@
 #include "Effects/Effects.h"
 #include <cstdio>
 #include <cstdlib>
+#include <csignal>
 #include <map>
 
 namespace valley
@@ -46,13 +47,24 @@ public:
     {
         while (! threadShouldExit())
         {
-            wait (500);
+            wait (stopOnSlowBlock ? 50 : 500);
 
             if (nowSeconds() - lastBeat.load() > hangSeconds)
                 bail (4, "el hilo principal lleva demasiado sin responder");
 
             if (driver != nullptr && driver->secondsSinceLastBlock() > 6.0)
                 bail (3, "el motor de audio lleva 6 s sin procesar ningún bloque");
+
+           #if JUCE_LINUX
+            // Depuración: VALLEY_STRESS_STOP_ON_SLOW_BLOCK=1 detiene el proceso en mitad de un bloque lento
+            // (más de 0,3 s) para mirar con un depurador dónde está cada hilo
+            if (stopOnSlowBlock && driver != nullptr && driver->currentBlockSeconds() > 0.3)
+            {
+                std::printf ("\n== BLOQUE LENTO EN MARCHA ==  durante: %s\n", getCurrent().toRawUTF8());
+                std::fflush (stdout);
+                ::raise (SIGSTOP);
+            }
+           #endif
         }
     }
 
@@ -66,6 +78,7 @@ private:
 
     VirtualAudioDriver* driver;
     // Para depurar con un depurador enganchado: VALLEY_STRESS_HANG_SECONDS=300
+    const bool stopOnSlowBlock = juce::SystemStats::getEnvironmentVariable ("VALLEY_STRESS_STOP_ON_SLOW_BLOCK", {}) == "1";
     const double hangSeconds = juce::jmax (5.0, juce::SystemStats::getEnvironmentVariable ("VALLEY_STRESS_HANG_SECONDS", "20").getDoubleValue());
     std::atomic<double> lastBeat { 0.0 };
     juce::SpinLock lock;
