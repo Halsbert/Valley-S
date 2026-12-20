@@ -76,6 +76,12 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 6. Las propuestas que lleguen por texto (sin código) son igual de bienvenidas: Claude las implementa y prueba.
 7. Los minutos de CI son limitados: agrupar cambios mejor que muchos push pequeños.
 
+### Reparto con ChatGPT (acordado)
+- **ChatGPT:** lo visual (interfaz, colores, iconos, disposición). Trabaja en ramas `propuesta/…`.
+- **Claude:** motor, efectos por dentro, rendimiento, CI y pruebas. Trabaja en `main`.
+- Claude une las ramas visuales a `main` después de comprobar que compilan y que la autoprueba da `TODO BIEN`.
+- Nadie sube código que no compile. Si un cambio visual necesita algo del motor, se pide por texto.
+
 ---
 
 ## 5. Motor de audio: estado actual
@@ -87,19 +93,21 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 - **Warp propio** (enganchado al TimeStretcher de Tracktion): Beats (por transitorios), Texture (granular), Complex Pro (vocoder de fase PGHI con formantes). Tones, Complex y Re-Pitch usan los modos de Tracktion. Los **proxies están desactivados**: todo el warp se calcula en tiempo real.
 - **Efectos propios:** Utility, Auto Filter, Chorus-Ensemble, Phaser-Flanger, Auto Pan, Overdrive, Redux, Gate, Limiter, Tuner, EQ Eight, Compressor y Glue Compressor (con sidechain), Delay, Saturator (sobremuestreo 4x) y Transient.
 - **Plugins VST3:** escaneo fuera de proceso, ventana propia, estado guardado en el proyecto y latencia compensada.
-- **Export:** WAV y MP3, bounce in situ (pista o clips) y unir clips (Ctrl+J).
+- **Export:** WAV (16/24 bits con dither TPDF, o 32 bits coma flotante) y MP3; medida de volumen BS.1770-4 (LUFS integrados y pico real con sobremuestreo 4x) y normalización opcional a −14 o −9 LUFS sin pasar de −1 dBTP. Bounce in situ (pista o clips) y unir clips (Ctrl+J).
+- **Congelar pistas** (clic derecho → Congelar pista): el archivo va a «<proyecto> - Audio/Procesado»; editar la pista la descongela sola.
+- **Monitor de CPU** (Ventana → Monitor de CPU): carga de la tarjeta y lo que gasta cada pista y cada efecto.
+- **Parámetros sin escalones:** en los efectos propios cada cambio de mando se reparte en 30 ms; con automatización el bloque se procesa en trozos de 32 muestras.
+- **Plugins que fallan** (Windows): Valley S. los desactiva y sigue sonando; aviso en pantalla.
 
 ### Limitaciones conocidas
-1. **Rendimiento sin medir a fondo:** no hay pruebas con 40–60 pistas. No está verificado que el procesado multihilo de Tracktion esté bien aprovechado.
-2. **No hay «doble búfer» como en Logic:** el búfer de la tarjeta es el mismo para las pistas que se graban y para el resto. Con búfer pequeño, proyectos grandes pueden cortarse.
-3. **No hay freeze de pistas** ni medidor de CPU por pista. Tampoco aviso de cortes (xruns).
-4. **Complex Pro es pesado** (5–18 % de un núcleo por clip) y tiene picos de 5–9 ms al arrancar o reposicionar.
-5. **Tones** no tiene «Grain Size» (usa SoundTouch de Tracktion, sin ese ajuste).
-6. **Sidechain:** solo desde pistas, no desde buses ni con EQ de sidechain completo. La salida de una pista solo se puede grabar en una pista a la vez (límite de Tracktion).
-7. **Calidad:** sin dither al exportar a 16 bits. No está verificada la calidad del remuestreo al reproducir archivos de otra frecuencia.
-8. **Coeficientes de filtros por bloque:** EQ Eight y otros recalculan por bloque, sin interpolar dentro del bloque. Si la automatización es rápida, puede oírse algún paso.
-9. **Plugins en el mismo proceso:** si un VST3 se cuelga, se lleva el DAW (el escaneo sí está aislado).
-10. **Mac** sin compilar todavía.
+1. **No hay «doble búfer» como en Logic** ni proceso anticipado como Reaper: el búfer de la tarjeta es el mismo para las pistas que se graban y para el resto.
+2. **Complex Pro es pesado** (5–18 % de un núcleo por clip) y tiene picos de 5–9 ms al arrancar o reposicionar.
+3. **Tones** no tiene «Grain Size» (usa SoundTouch de Tracktion, sin ese ajuste).
+4. **Sidechain:** solo desde pistas, no desde buses ni con EQ de sidechain completo. La salida de una pista solo se puede grabar en una pista a la vez (límite de Tracktion).
+5. **Plugins en el mismo proceso:** un VST3 que falla se desactiva (Windows), pero uno que se queda colgado en un bucle sigue bloqueando su hilo.
+6. **Congelar** renderiza en el momento (la interfaz espera unos segundos con canciones largas) y exportar siempre calcula las pistas en directo.
+7. **Linux con 2 núcleos:** en la prueba de estrés aparece de vez en cuando un bloque de ~0,95 s. Es una inversión de prioridad: hilos de audio en tiempo real esperan (girando) a un cerrojo de `AudioFileCache` que tiene un hilo normal, y Linux no deja correr a ese hilo hasta su límite de tiempo real (950 ms por segundo). Con más núcleos libres (un PC normal) o en Windows no se ha visto. Arreglo posible: que el hilo de audio no gire en ese cerrojo (parche a `AudioFileCache::LockedReaderFinder`).
+8. **Mac** sin compilar todavía.
 
 ### Qué habría que mejorar para acercarse a Ableton/Logic (propuesta de orden)
 1. **Medir primero:** banco de pruebas con 10/20/40/60 pistas (efectos, instrumentos, warp) que mida CPU, peor bloque y reparto entre núcleos. Exponerlo también en Ayuda para medir en el PC real.
@@ -123,4 +131,12 @@ Preguntas abiertas para revisar:
 ## Rendimiento del motor (sesión 1)
 - Efectos propios en reposo cuando entrada y salida llevan en silencio más que su cola (`Effect::canSleep`, `tailSeconds`). Tuner y crossfaders no duermen; el Delay calcula su cola por la realimentación.
 - Al reproducir, el proceso pasa a prioridad alta en Windows (`ValleyEngineBehaviour::setProcessPriority`).
-- Memoria de nodos en bloque y compartida (`enablePooledMemory`, `enableNodeMemorySharing`). `VALLEY_ENGINE_LEGACY=1` lo desactiva; `VALLEY_THREAD_STRATEGY=0..5` cambia la estrategia de hilos (para comparar con `--benchmark`).
+- Memoria de nodos en bloque y compartida: **desactivada** por defecto (`VALLEY_ENGINE_POOLED=1` la activa). `VALLEY_THREAD_STRATEGY=0..5` cambia la estrategia de hilos.
+
+## Resistencia y calidad (sesión 2)
+- **Prueba de estrés:** `"Valley S.exe" --stress 90 --virtual [--seed N]`. Unos 40 cambios al azar (pistas, efectos, automatización, clips, tempo, deshacer, grabar, rebotar, congelar, guardar y abrir…) mientras suena con la tarjeta virtual. Un vigilante corta si la interfaz se cuelga 20 s o el audio 6 s, y vuelca las pilas de todos los hilos. En CI (Windows) con la ventana abierta: 3.783 cambios en 90 s, peor bloque 166 %.
+- **Tarjeta virtual** (`Source/Engine/VirtualDevice.*`): cronometra cada bloque (carga, cortes, valores no válidos). `--benchmark-gui informe.txt --virtual` hace lo mismo que Ayuda → Prueba de rendimiento.
+- **Autoajuste:** la prueba de rendimiento compara las estrategias de hilos y se queda con la mejor si gana más de un 5 % (`setEngineTuning`).
+- **Informes de fallo** (Windows): «Valley S - fallo.txt» en el escritorio, con la pila con nombres de función (el .pdb va junto al .exe).
+- **Autoprueba de calidad** (medida, no a oído): compensación de latencia de Limiter/Saturator/Overdrive, conversión 44,1 → 48 kHz (−130 dB), aliasing del Saturator (−86 dB), LUFS y pico real con señales de la EBU, normalizar a −14 LUFS, fundido automatizado sin escalones (−78 dB; por bloques serían −54), mando a golpe sin clic, congelar = directo.
+- Errores arreglados: medidores del máster que apuntaban a memoria liberada al rehacer la reproducción (cuelgue de la prueba de rendimiento); paneles con pistas borradas al deshacer; el cerrojo global de `CRASH_TRACER`; los efectos que rehacían el tempo desde el hilo de audio (bloques de 1 s y cuelgues).
