@@ -1,0 +1,54 @@
+# Valley S. — notas para Claude Code
+
+Valley S. es el DAW de Alberto (Halsbert). Combina lo que más le gusta de Logic Pro X y de Ableton Live (ver `docs/`).
+Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (el PC de Alberto: i7-12700H, 20 hilos).
+
+## Cómo hablar con Alberto
+- En español, breve y al grano. Sin introducciones ni resúmenes de relleno.
+- Antes de empezar una tarea, dile el nivel de esfuerzo (bajo, medio, alto o máximo) y cuánto tardará, y espera a que lo confirme.
+- Si una tarea es grande, primero el plan en pocas líneas y espera su confirmación.
+- Sé honesto con lo que está medido y lo que no. No digas que «supera a Logic o Ableton» sin medirlo.
+
+## Reparto del trabajo
+- **ChatGPT:** lo visual (interfaz, colores, iconos, disposición). Trabaja en ramas `propuesta/…`. Sus tareas están en `docs/TAREAS_CHATGPT.md`.
+- **Claude:** motor, efectos por dentro, rendimiento, CI y pruebas. Trabaja en `main`.
+- Claude une las ramas de ChatGPT a `main` solo si compilan y la autoprueba da `== TODO BIEN ==`.
+- Si una tarea necesita cambios de la otra zona, se pide por escrito, no se hace por encima.
+
+## Compilar y probar
+- Tracktion va fijado a una versión concreta, con parches propios que se aplican en `cmake/PatchTracktion.cmake`. Antes de tocarlos, lee `docs/TRACKTION.md`.
+- Compilar: `cmake -B build` y después `cmake --build build --config Release --target ValleyS`.
+- **Autoprueba:** `"Valley S.exe" --selftest <carpeta>`. Tiene que acabar en `== TODO BIEN ==`. Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` también prueba un plugin, incluido uno que falla a propósito.
+- **Prueba de estrés:** `--stress 90 --virtual [--seed N]`. Tiene que acabar en `STRESS OK`. Si falla, imprime la semilla y las pilas de todos los hilos; con la misma semilla se repite.
+- **Rendimiento:** `--benchmark-gui informe.txt --virtual`, igual que Ayuda → Prueba de rendimiento. En el PC de Alberto, mejor con su tarjeta real (sin `--virtual`).
+- `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
+- La CI de GitHub (`.github/workflows/build.yml`) compila en Windows y pasa autoprueba, estrés y rendimiento en `main` y en `propuesta/**`. El exe sale en Actions → ValleyS-Windows.
+- Commits en español, explicando el porqué.
+
+## Normas del código
+- Los textos con acentos van con `txt ("…")`. `juce::String (const char*)` solo admite ASCII.
+- Para formatear con acentos, usa `fmt (…)` (está en `Source/Common.h`). `juce::String::formatted` estropea los acentos.
+- **En el hilo de audio:** nada de memoria nueva, nada de cerrojos ni ficheros.
+  - No uses `edit.tempoSequence.toBeats/getBpmAt`: toman el cerrojo de la tarjeta. Usa `getInternalSequence()`.
+- **Avisos:** `AlertWindow::showMessageBoxAsync` siempre con función de vuelta (`juce::ModalCallbackFunction::create ([] (int) {})`). Sin ella, en Windows abre un bucle modal: ya causó un cierre por fallo.
+- **Punteros a cosas del motor:** los componentes que los guardan usan `te::Track::Ptr` o `te::Plugin::Ptr`, porque las pistas pueden desaparecer al deshacer.
+  - Los medidores del máster van por el concentrador de `AudioEngine` (`addMasterLevelClient`): el `LevelMeasurer` muere al rehacer la reproducción.
+- **Efectos propios** (`Source/Engine/Effects/`):
+  - Lee los parámetros con `value(i)`: ya llegan suavizados, y con automatización cada 32 muestras.
+  - Si un efecto tiene latencia, la declara en `latencyInSamples()` y debe ser un número entero de muestras.
+  - Nunca recibe más muestras de las que preparó.
+
+## Estado (20 de diciembre de 2026)
+Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
+- **Resistencia:** prueba de estrés y protección contra plugins que fallan (SEH en Windows). Informes de fallo con la pila de llamadas y el .pdb al lado del exe.
+- **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.
+- **Rendimiento:** optimización de efectos y del sinte 4OSC, autoajuste del reparto de hilos, congelar pistas, monitor de CPU.
+- **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
+
+Pendiente, por prioridad:
+1. Que Alberto repita la prueba de rendimiento a 128 con WASAPI o ASIO.
+2. Revisar y unir la rama `propuesta/noche-20-dic` de ChatGPT.
+3. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
+4. Búfer automático: pequeño al grabar y grande al mezclar.
+5. Que el informe de rendimiento separe los cortes del controlador de los del motor.
+6. Mac sin compilar.
