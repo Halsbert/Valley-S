@@ -30,10 +30,11 @@ namespace valley::stretch
     {
         modeBeats      = 100,
         modeTexture    = 101,
-        modeComplexPro = 102
+        modeComplexPro = 102,
+        modeTones      = 103
     };
 
-    inline bool isCustomMode (int mode)     { return mode >= modeBeats && mode <= modeComplexPro; }
+    inline bool isCustomMode (int mode)     { return mode >= modeBeats && mode <= modeTones; }
 
     //==============================================================================
     /** Ajustes de cada modo. Se guardan en el clip como texto («m=cp;fo=100;en=128»). */
@@ -47,8 +48,11 @@ namespace valley::stretch
         double envelope = 100.0;       // 0..100 (100 = sin fundido)
 
         // Texture
-        double grainMs = 70.0;         // tamaño de grano
-        double flux = 20.0;            // 0..100 aleatoriedad
+        double grainMs = 65.0;         // tamaño de grano (2..263)
+        double flux = 25.0;            // 0..100 aleatoriedad
+
+        // Tones
+        double tonesGrainMs = 30.0;    // tamaño de grano (12..100)
 
         // Complex Pro
         double formants = 100.0;       // 0..100 % de conservación de formantes

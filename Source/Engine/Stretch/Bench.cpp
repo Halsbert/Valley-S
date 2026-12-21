@@ -54,7 +54,7 @@ void runBench()
         src.buf.setSample (1, i, v * 0.9f);
     }
 
-    for (int mode : { (int) modeBeats, (int) modeTexture, (int) modeComplexPro })
+    for (int mode : { (int) modeBeats, (int) modeTexture, (int) modeTones, (int) modeComplexPro })
         for (double speed : { 1.0, 0.75, 1.3 })
             for (double pitch : { 0.0, 12.0 })
             {

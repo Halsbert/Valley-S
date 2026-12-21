@@ -159,13 +159,33 @@ namespace valley
         /** Para las autopruebas: dónde están las asas de un fundido, y la x de un tiempo. */
         juce::Point<float> getFadeHandlePosition (te::AudioClipBase&, fades::Side, bool curve) const;
         float getXForBeat (double beat) const   { return beatToX (beat); }
+        float getRowCentre (te::AudioTrack& t) const   { return (float) getRowTop (audio.getTracks().indexOf (&t)) + (float) getRowHeight (t) * 0.4f; }
         /** Bucle (como Logic): el clip repite su contenido. Si no lo hacía, su contenido actual pasa a ser el bucle. */
         static bool makeClipLoop (te::Clip&);
         /** Activa o desactiva los clips seleccionados (tecla 0, como en Ableton). */
         void toggleSelectedClipsActive();
-        /** Une los clips seleccionados de cada pista en uno (Ctrl+J): MIDI en un clip MIDI, audio en un archivo. */
+        /** Une en cada pista el tramo marcado o los clips seleccionados (Ctrl+J): MIDI en un clip MIDI, audio en un archivo. */
         void joinSelectedClips();
+        bool canJoin() const;
+        /** Divide en el punto o en los bordes del tramo marcado (Ctrl+E); si no hay nada marcado, en el cursor. */
+        void splitAtSelection();
     private:
+        //==============================================================================
+        // Dividir y unir (TrackAreaEdit.cpp): punto o tramo de tiempo marcado en unas pistas, como en Ableton
+        struct TimeSelection
+        {
+            double start = 0.0, end = 0.0;           // tiempos; iguales = un punto
+            juce::Array<te::EditItemID> tracks;      // vacío = nada marcado
+            bool isRange() const   { return ! tracks.isEmpty() && end - start > 1.0e-4; }
+        };
+        TimeSelection timeSelection;
+        juce::Array<te::AudioTrack*> getTimeSelectionTracks() const;
+        void setTimeSelection (double start, double end, const juce::Array<te::EditItemID>& tracks);
+        bool isInTimeSelection (te::Clip&, double beat) const;
+        void updateRubberTimeSelection (juce::Point<int>);
+        void paintTimeSelection (juce::Graphics&);
+        juce::Array<te::EditItemID> splitClips (juce::Array<te::Clip*>, const juce::Array<double>& beats);
+        te::Clip* joinClips (te::AudioTrack&, const juce::Array<te::Clip*>&, double start, double end, juce::String& error);
         juce::Point<int> autoDragStart;
 
         float autoValueToY (te::AutomatableParameter&, float, juce::Rectangle<int>) const;

@@ -594,10 +594,15 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     for (auto* c : clips)
         range = range.getUnionWith (c->getEditTimeRange());
 
+    if (o.range.has_value())
+        range = *o.range;
+
     range = range.withEnd (range.getEnd() + te::TimeDuration::fromSeconds (juce::jmax (0.0, o.tailSeconds)));
 
     auto& um = edit->getUndoManager();
-    um.beginNewTransaction (txt ("Bounce in situ"));
+
+    if (! o.joinInPlace)
+        um.beginNewTransaction (txt ("Bounce in situ"));
 
     // Lo que no se incluye se apaga solo durante el render
     juce::Array<te::Plugin*> disabled;

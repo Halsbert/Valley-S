@@ -209,7 +209,8 @@ namespace valley
             bool includeVolumePan = false;
             bool muteOriginal = true;        // con pista nueva: la original queda silenciada
             double tailSeconds = 2.0;        // cola de reverbs y delays
-            bool joinInPlace = false;        // unir (Ctrl+J): el resultado sustituye a los clips en su pista
+            bool joinInPlace = false;        // unir (Ctrl+J): el resultado sustituye a los clips en su pista (sin abrir otro paso de deshacer)
+            std::optional<te::TimeRange> range;   // el tramo exacto, con sus silencios; si no, el de los clips
         };
         /** Pasa a audio la pista (o solo esos clips). Devuelve la pista con el resultado. */
         te::AudioTrack* bounceInPlace (te::AudioTrack&, juce::Array<te::Clip*> clips, const BounceOptions&, juce::String* error = nullptr);

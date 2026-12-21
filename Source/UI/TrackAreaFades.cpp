@@ -361,42 +361,6 @@ void TrackArea::createFadesForSelection()
     repaint();
 }
 
-void TrackArea::splitAtPlayhead()
-{
-    auto& edit = audio.getEdit();
-    const auto beat = edit.tempoSequence.toBeats (audio.getTransport().getPosition());
-    auto clips = getSelectedClips();
-
-    // Sin nada elegido: lo que haya bajo el cursor en la pista elegida
-    if (clips.isEmpty())
-        if (auto* t = audio.getSelectedTrack())
-            for (auto* c : t->getClips())
-                clips.add (c);
-
-    juce::Array<te::EditItemID> parts;
-    bool started = false;
-
-    for (auto* c : clips)
-    {
-        const auto r = fades::getLogicalRange (*c);
-
-        if (beat <= r.getStart() || beat >= r.getEnd())
-            continue;
-
-        if (! std::exchange (started, true))
-            edit.getUndoManager().beginNewTransaction (txt ("Dividir clips"));
-
-        if (auto* right = fades::split (*c, beat))
-        {
-            parts.add (c->itemID);
-            parts.add (right->itemID);
-        }
-    }
-
-    fades::addEdgeFades (edit, parts);
-    repaint();
-}
-
 //==============================================================================
 // Mover, recortar y copiar clips: sus crossfades se separan al empezar y se rehacen al acabar
 void TrackArea::beginClipEdit()

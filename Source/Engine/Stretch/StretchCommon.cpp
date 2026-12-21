@@ -65,6 +65,7 @@ namespace valley::stretch
             {
                 case modeBeats:    return "be";
                 case modeTexture:  return "tx";
+                case modeTones:    return "to";
                 default:           return "cp";
             }
         }
@@ -80,6 +81,7 @@ namespace valley::stretch
         s += ";ev=" + number (envelope);
         s += ";gs=" + number (grainMs);
         s += ";fx=" + number (flux);
+        s += ";tg=" + number (tonesGrainMs);
         s += ";fo=" + number (formants);
         s += ";en=" + number (envelopeOrder);
         s += ";ga=" + number (grooveAmount);
@@ -109,11 +111,13 @@ namespace valley::stretch
                 const double v = std::atof (value.c_str());
 
                 if (key == "m")
-                    p.mode = value == "be" ? modeBeats : value == "tx" ? modeTexture : modeComplexPro;
+                    p.mode = value == "be" ? modeBeats : value == "tx" ? modeTexture
+                           : value == "to" ? modeTones : modeComplexPro;
                 else if (key == "pr")  p.preserveBeats = std::clamp (v, 0.0, 16.0);
                 else if (key == "lp")  p.loopMode = std::clamp ((int) v, 0, 2);
                 else if (key == "ev")  p.envelope = std::clamp (v, 0.0, 100.0);
-                else if (key == "gs")  p.grainMs = std::clamp (v, 5.0, 500.0);
+                else if (key == "gs")  p.grainMs = std::clamp (v, 2.0, 500.0);
+                else if (key == "tg")  p.tonesGrainMs = std::clamp (v, 12.0, 100.0);
                 else if (key == "fx")  p.flux = std::clamp (v, 0.0, 100.0);
                 else if (key == "fo")  p.formants = std::clamp (v, 0.0, 100.0);
                 else if (key == "en")  p.envelopeOrder = std::clamp (v, 8.0, 256.0);
@@ -133,6 +137,7 @@ namespace valley::stretch
         {
             case modeBeats:    return makeBeatsEngine();
             case modeTexture:  return makeTextureEngine();
+            case modeTones:    return makeTonesEngine();
             default:           return makeComplexProEngine();
         }
     }

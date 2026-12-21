@@ -52,7 +52,7 @@ namespace
             std::cout << "== Autoprueba de Valley S. ==" << std::endl;
             audio = std::make_unique<AudioEngine>();
 
-            // VALLEY_SELFTEST_SOLO=kick, calidad, pistas o fundidos: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
+            // VALLEY_SELFTEST_SOLO=kick, calidad, pistas, fundidos, warp o cortar: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
 
             if (only.isNotEmpty())
@@ -61,6 +61,8 @@ namespace
                 else if (only == "calidad")  runQualityTests();
                 else if (only == "pistas")   runTrackDragTests (*audio, folder, checker());
                 else if (only == "fundidos") runFadeTests (*audio, folder, checker());
+                else if (only == "warp")     runWarpTests (*audio, folder, checker());
+                else if (only == "cortar")   runCutTests (*audio, folder, checker());
                 else                         check (false, "VALLEY_SELFTEST_SOLO: no hay pruebas con ese nombre");
 
                 std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
@@ -458,13 +460,17 @@ namespace
             inStretchTests = true;
             stretchCases = { { ClipHelpers::WarpMode::beats, 0.0f, "Beats" },
                              { ClipHelpers::WarpMode::texture, 0.0f, "Texture" },
+                             { ClipHelpers::WarpMode::tones, 0.0f, "Tones" },
+                             { ClipHelpers::WarpMode::tones, 12.0f, "Tones +12" },
                              { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro" },
                              { ClipHelpers::WarpMode::complexPro, 12.0f, "Complex Pro +12" },
                              { ClipHelpers::WarpMode::beats, 0.0f, "Beats en bucle", true, false, 24 },
                              { ClipHelpers::WarpMode::texture, 0.0f, "Texture en bucle", true, false, 24 },
+                             { ClipHelpers::WarpMode::tones, 0.0f, "Tones en bucle", true, false, 24 },
                              { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro en bucle", true, false, 24 },
                              { ClipHelpers::WarpMode::complexPro, 0.0f, "Complex Pro: costura del bucle", true, true, 0 },
-                             { ClipHelpers::WarpMode::texture, 0.0f, "Texture: costura del bucle", true, true, 0 } };
+                             { ClipHelpers::WarpMode::texture, 0.0f, "Texture: costura del bucle", true, true, 0 },
+                             { ClipHelpers::WarpMode::tones, 0.0f, "Tones: costura del bucle", true, true, 0 } };
             stretchIndex = 0;
 
             audio->newProject();
@@ -705,7 +711,7 @@ namespace
                 }
             }
 
-            const double tolerance = sc.mode == ClipHelpers::WarpMode::texture ? 0.030 : 0.012;
+            const double tolerance = sc.mode == ClipHelpers::WarpMode::texture || sc.mode == ClipHelpers::WarpMode::tones ? 0.030 : 0.012;
             int good = 0, expected = 0;
             double worst = 0.0;
 
@@ -3453,6 +3459,8 @@ namespace
             runKickTests();
             runTrackDragTests (*audio, folder, checker());
             runFadeTests (*audio, folder, checker());
+            runWarpTests (*audio, folder, checker());
+            runCutTests (*audio, folder, checker());
             runQualityTests();
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
 

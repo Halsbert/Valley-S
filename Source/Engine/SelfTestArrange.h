@@ -11,4 +11,10 @@ namespace valley
 
     /** Autoprueba: fundidos y crossfades (lo que suena, límites, deshacer, guardar) y sus gestos con el ratón. */
     void runFadeTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: el modo de warp Tones y los mandos de cada modo en el panel del clip. */
+    void runWarpTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: dividir (Ctrl+E) y unir (Ctrl+J) clips, con el ratón y las teclas. */
+    void runCutTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }

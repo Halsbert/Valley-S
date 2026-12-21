@@ -87,8 +87,7 @@ juce::MidiMessageSequence ClipHelpers::takeToSequence (te::MidiClip& clip, int t
 namespace ClipHelpers
 {
     // Equivalencias con los modos de Ableton (aproximadas: los algoritmos de Ableton son suyos)
-    //  Beats    -> SoundTouch normal (ventanas cortas: respeta mejor los golpes)
-    //  Tones    -> SoundTouch alta calidad (voces, bajos, instrumentos solistas)
+    //  Beats, Tones, Texture y Complex Pro -> motores propios (Engine/Stretch)
     //  Complex  -> Signalsmith Stretch (mezclas completas, polifonía)
     //  Re-Pitch -> el tono sigue a la velocidad, como un vinilo (se calcula según el tempo)
 
@@ -104,6 +103,7 @@ namespace ClipHelpers
             case valley::stretch::modeBeats:        return WarpMode::beats;
             case valley::stretch::modeTexture:      return WarpMode::texture;
             case valley::stretch::modeComplexPro:   return WarpMode::complexPro;
+            case valley::stretch::modeTones:
             case te::TimeStretcher::soundtouchNormal:
             case te::TimeStretcher::soundtouchBetter:  return WarpMode::tones;
             default:                                    return WarpMode::complex;
@@ -118,6 +118,7 @@ namespace ClipHelpers
         {
             case WarpMode::beats:       p.mode = valley::stretch::modeBeats; break;
             case WarpMode::texture:     p.mode = valley::stretch::modeTexture; break;
+            case WarpMode::tones:       p.mode = valley::stretch::modeTones; break;
             default:                    p.mode = valley::stretch::modeComplexPro; break;
         }
 
@@ -248,7 +249,7 @@ namespace ClipHelpers
     bool supportsAudioGroove (te::AudioClipBase& c)
     {
         const auto m = getWarpMode (c);
-        return c.getAutoTempo() && (m == WarpMode::beats || m == WarpMode::texture || m == WarpMode::complexPro);
+        return c.getAutoTempo() && (m == WarpMode::beats || m == WarpMode::texture || m == WarpMode::tones || m == WarpMode::complexPro);
     }
 
     juce::String getAudioGroove (te::AudioClipBase& c)
@@ -377,7 +378,10 @@ namespace ClipHelpers
                 params.mode = valley::stretch::modeComplexPro;
                 c.setTimeStretchMode ((te::TimeStretcher::Mode) valley::stretch::modeComplexPro);
                 break;
-            case WarpMode::tones:    c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
+            case WarpMode::tones:
+                params.mode = valley::stretch::modeTones;
+                c.setTimeStretchMode ((te::TimeStretcher::Mode) valley::stretch::modeTones);
+                break;
             case WarpMode::complex:  c.setTimeStretchMode (te::TimeStretcher::signalsmithCheaper); break;
             case WarpMode::repitch:  c.setTimeStretchMode (te::TimeStretcher::soundtouchBetter); break;
         }
@@ -462,6 +466,10 @@ namespace ClipHelpers
         // de warp, tono o tempo se oyen al momento y la exportación no se queda esperando
         if (c.state.getProperty ("proxyAllowed", true))
             c.setUsesProxy (false);
+
+        // Proyectos anteriores al Tones propio: pasa a sonar con él (y así «Grain Size» hace efecto)
+        if (getWarpMode (c) == WarpMode::tones && (int) c.getTimeStretchMode() != valley::stretch::modeTones)
+            setWarpMode (c, WarpMode::tones);
     }
 
     double editTimeToSourceTime (te::AudioClipBase& c, te::TimePosition t)

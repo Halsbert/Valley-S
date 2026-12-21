@@ -9,10 +9,10 @@ namespace valley
         Editor de un clip de audio (como la vista de clip de Ableton):
 
         - Warp: el audio sigue el tempo del proyecto, con modo Beats / Tones / Texture / Re-Pitch /
-          Complex / Complex Pro, cada uno con sus ajustes (Preservar, Bucle, Grano, Flux, Formantes…)
+          Complex / Complex Pro, cada uno con sus ajustes (Preserve, Grain Size, Flux, Formants…)
         - BPM del audio (detectar, ×2, ÷2)
         - Marcadores de warp: doble clic añade, arrastrar mueve, doble clic sobre uno lo borra
-        - Transponer (semitonos y cents), ganancia, reverse, fundidos y loop
+        - Transponer (semitonos y cents), ganancia, reverse y loop
     */
     class AudioClipEditor  : public juce::Component,
                              private juce::Timer
@@ -45,6 +45,7 @@ namespace valley
         std::unique_ptr<te::SmartThumbnail> thumbnail;
 
         static constexpr int panelWidth = 310;
+        static constexpr int modeLabelWidth = 128;
         static constexpr int rulerHeight = 22;
 
         // Controles
@@ -54,13 +55,13 @@ namespace valley
 
         // Ajustes del modo (como en Ableton)
         juce::ComboBox preserveBox, loopModeBox;
-        juce::Label modeLabelA, modeLabelB;
+        juce::Label preserveLabel, loopModeLabel, modeLabelA, modeLabelB;
         valley::ValleySlider modeSliderA, modeSliderB;
         void layoutModeControls();
         void applyModeParams();
         void refreshModeControls (te::WaveAudioClip&);
 
-        // Groove (con Beats, Texture y Complex Pro)
+        // Groove (con Beats, Tones, Texture y Complex Pro)
         juce::ComboBox grooveBox;
         valley::ValleySlider grooveAmount;
         void refreshGroove (te::WaveAudioClip&);
@@ -71,8 +72,8 @@ namespace valley
         juce::TextButton detectButton { valley::txt ("Detectar") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
         juce::TextButton clearMarkersButton { valley::txt ("Quitar marcadores") };
 
-        juce::Label transposeLabel, centsLabel, gainLabel, fadeInLabel, fadeOutLabel;
-        valley::ValleySlider transpose, cents, gain, fadeIn, fadeOut;
+        juce::Label transposeLabel, centsLabel, gainLabel;
+        valley::ValleySlider transpose, cents, gain;
         juce::ToggleButton reverseToggle { valley::txt ("Reverse") }, loopToggle { valley::txt ("Loop") };
         juce::Label nudgeLabel;
         juce::TextButton nudgeLeft { valley::txt ("◀") }, nudgeRight { valley::txt ("▶") };

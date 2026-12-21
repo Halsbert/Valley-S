@@ -24,10 +24,10 @@ Source/
       Effects.h/.cpp    Clase base fx::Effect (parámetros automatizables, sidechain, medidor) y registro
       MixEffects.inc    EQ Eight, compresores, Delay, Saturator, Transient
     Kick/               Kickopotamus: el motor de Bombo en C++ (KickCore, KickEngines, KickFx, KickRender) y el instrumento
-    Stretch/            Warp propio: Beats, Texture y Complex Pro
+    Stretch/            Warp propio: Beats, Tones, Texture y Complex Pro
       TracktionStretchHook.h   Enganche al TimeStretcher de Tracktion (lo inserta cmake/PatchTracktion.cmake)
       ComplexPro.cpp    Vocoder de fase (PGHI) con conservación de formantes
-      Beats.cpp, Texture.cpp, Transients.*
+      Beats.cpp, Tones.cpp, Texture.cpp, Transients.*
   UI/                   Interfaz (pistas, mezclador, piano roll, editor de clip, inspector, navegador…)
     KickView.cpp        Kickopotamus en la fila de dispositivos (pantalla de Bombo con el hipopótamo)
     KickEditor.cpp      Ventana de Kickopotamus: Bombo.html dentro de Valley (WebView2 / WebKitGTK)
@@ -62,9 +62,9 @@ cmake --build build --config Release --target ValleyS
 - **Autoprueba** (lo que se ejecuta en CI):
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
-  Con `VALLEY_SELFTEST_SOLO=kick|calidad|pistas|fundidos` hace solo esa parte.
+  Con `VALLEY_SELFTEST_SOLO=kick|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
   Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
-  Crea proyectos, graba, exporta y mide el audio. Unas 350 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
+  Crea proyectos, graba, exporta y mide el audio. Unas 440 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
 - **Rendimiento del warp**: `--bench-stretch` (porcentaje de tiempo real y peor bloque de cada modo).
 - **Warp en tiempo real**: `--rt-stretch <wav> <modo> <bpm proyecto> <bpm clip> [proxy]` (bloques, reinicios, pico y peor bloque).
 
@@ -97,12 +97,13 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 - **Pistas:** instrumento (sinte propio 4OSC o VST3), audio, Aux (envíos pre/post a 32 buses), Track Stacks, grupos de mezcla, pista Máster con automatización (tempo, volumen, panorama, crossfader y parámetros de efectos).
 - **Arrastrar pistas** (`AudioEngine::moveTracks`, `UI/TrackAreaDrag.cpp`): por la cabecera, para reordenarlas o meterlas y sacarlas de un Track Stack; varias a la vez.
 - **Fundidos y crossfades como en Ableton** (`Engine/Fades.h/.cpp`, `UI/TrackAreaFades.cpp`):
-  - Asa cuadrada: duración; llevada sobre el clip pegado, crossfade (cada lado del corte por separado). Asa redonda: forma (inclinación y pendiente). Supr quita el fundido elegido; Ctrl+Alt+F los crea; Ctrl+T divide en el cursor.
+  - Asa cuadrada: duración; llevada sobre el clip pegado, crossfade (cada lado del corte por separado). Asa redonda: forma (inclinación y pendiente). Supr quita el fundido elegido; Ctrl+Alt+F los crea.
   - Un crossfade alarga de verdad los dos clips y guarda cuánto (`valleyXIn`, `valleyXOut`, en tiempos). **La interfaz usa siempre `fades::getLogicalRange`, no `getStartBeat/getEndBeat`**, y mueve o recorta clips entre `beginClipEdit` y `endClipEdit`.
   - El límite es el audio que hay más allá del corte (principio o final del archivo, borde del bucle) y el otro fundido del clip. Los clips con tomas hay que aplanarlos antes.
   - Audio colocado encima de otro en la misma pista: recorta el de debajo. En los cortes, 4 ms de fundido (se quita en el menú del clip → Fundidos); el ataque de un sonido entero no se toca.
+- **Dividir y unir clips como en Ableton** (`UI/TrackAreaEdit.cpp`): un clic marca un punto; arrastrar en vacío, o con Mayús sobre los clips, marca un tramo. Ctrl+E divide ahí (Ctrl+T, en el cursor de reproducción) y Ctrl+J une el tramo, con sus silencios, o los clips elegidos. Si todos seguían el tempo, el clip unido también. Exportar pasa a Ctrl+Mayús+R, como en Live.
 - **Grabación:** varias pistas armadas a la vez, tomas y comping, grabar la salida de otra pista o bus, monitorización de entrada.
-- **Warp propio** (enganchado al TimeStretcher de Tracktion): Beats (por transitorios), Texture (granular), Complex Pro (vocoder de fase PGHI con formantes). Tones, Complex y Re-Pitch usan los modos de Tracktion. Los **proxies están desactivados**: todo el warp se calcula en tiempo real.
+- **Warp propio** (enganchado al TimeStretcher de Tracktion): Beats (por transitorios), Tones (granos que enlazan los ciclos de la onda), Texture (granular), Complex Pro (vocoder de fase PGHI con formantes). Complex y Re-Pitch usan los modos de Tracktion. El panel del clip tiene en cada modo los mandos de Live, con sus nombres. **Sin confirmar con Live:** los rangos y valores por defecto de Grain Size (Tones 12-100, 30; Texture 2-263, 65), Flux (0-100, 25), Formants (0-100, 100) y el rango de Envelope (8-256). Los **proxies están desactivados**: todo el warp se calcula en tiempo real.
 - **Efectos propios:** Utility, Auto Filter, Chorus-Ensemble, Phaser-Flanger, Auto Pan, Overdrive, Redux, Gate, Limiter, Tuner, EQ Eight, Compressor y Glue Compressor (con sidechain), Delay, Saturator (sobremuestreo 4x) y Transient.
 - **Plugins VST3:** escaneo fuera de proceso, ventana propia, estado guardado en el proyecto y latencia compensada.
 - **Export:** WAV (16/24 bits con dither TPDF, o 32 bits coma flotante) y MP3; medida de volumen BS.1770-4 (LUFS integrados y pico real con sobremuestreo 4x) y normalización opcional a −14 o −9 LUFS sin pasar de −1 dBTP. Bounce in situ (pista o clips) y unir clips (Ctrl+J).
@@ -114,7 +115,7 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 ### Limitaciones conocidas
 1. **No hay «doble búfer» como en Logic** ni proceso anticipado como Reaper: el búfer de la tarjeta es el mismo para las pistas que se graban y para el resto.
 2. **Complex Pro es pesado** (5–18 % de un núcleo por clip) y tiene picos de 5–9 ms al arrancar o reposicionar.
-3. **Tones** no tiene «Grain Size» (usa SoundTouch de Tracktion, sin ese ajuste).
+3. **Convertir de frecuencia un clip dividido:** si la tarjeta no va a la frecuencia del archivo, cada trozo empieza su conversión por su cuenta y queda a menos de media muestra de su sitio (inaudible).
 4. **Sidechain:** solo desde pistas, no desde buses ni con EQ de sidechain completo. La salida de una pista solo se puede grabar en una pista a la vez (límite de Tracktion).
 5. **Plugins en el mismo proceso:** un VST3 que falla se desactiva (Windows), pero uno que se queda colgado en un bucle sigue bloqueando su hilo.
 6. **Congelar** renderiza en el momento (la interfaz espera unos segundos con canciones largas) y exportar siempre calcula las pistas en directo.
@@ -125,7 +126,7 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 1. **Medir primero:** banco de pruebas con 10/20/40/60 pistas (efectos, instrumentos, warp) que mida CPU, peor bloque y reparto entre núcleos. Exponerlo también en Ayuda para medir en el PC real.
 2. **Rendimiento:** asegurar procesado en paralelo por pista; doble búfer (pistas no armadas con búfer grande y anticipado, la armada con el búfer de la tarjeta); freeze; medidor de carga por pista y aviso de cortes.
 3. **Calidad:** dither (TPDF/noise shaping) al exportar; remuestreo de alta calidad; interpolación de coeficientes en filtros automatizados; revisar sobremuestreo en saturación y distorsión.
-4. **Warp:** Complex Pro más ligero (FFT optimizada, menos trabajo por hop, repartir el arranque); Tones con Grain Size; mejor detección de tempo y transitorios.
+4. **Warp:** Complex Pro más ligero (FFT optimizada, menos trabajo por hop, repartir el arranque); mejor detección de tempo y transitorios.
 5. **Fiabilidad:** plugins en proceso aparte (sandbox) opcional; recuperación ante cuelgues de plugins.
 6. **Sidechain completo:** desde buses, con EQ propio y escucha del sidechain.
 

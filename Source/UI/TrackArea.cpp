@@ -1680,6 +1680,9 @@ void TrackArea::paint (juce::Graphics& g)
                 paintTakeLanes (g, *mc, getRowTop (i));
         }
 
+        if (! audio.isAutomationMode())
+            paintTimeSelection (g);
+
         // Pista Máster (tempo; sus otros carriles se pintan con la automatización)
         paintMasterRow (g);
 
@@ -1695,7 +1698,7 @@ void TrackArea::paint (juce::Graphics& g)
             g.drawRect (autoRubber, 1);
         }
 
-        if (drag == Drag::clipRubber && ! clipRubber.isEmpty())
+        if (drag == Drag::clipRubber && ! clipRubber.isEmpty() && timeSelection.tracks.isEmpty())
         {
             g.setColour (Colours::accent.withAlpha (0.10f));
             g.fillRect (clipRubber);
@@ -2265,6 +2268,12 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
         case Hit::clipEdge:
         case Hit::clipLoop:
         {
+            // El clic derecho dentro del tramo marcado lo conserva (para dividirlo o unirlo desde el menú)
+            if (e.mods.isPopupMenu() && ! isInTimeSelection (*hit.clip, xToBeat ((float) e.x)))
+                setTimeSelection (snapBeat (xToBeat ((float) e.x)), snapBeat (xToBeat ((float) e.x)), { tracks[hit.trackIndex]->itemID });
+            else if (! e.mods.isPopupMenu())
+                timeSelection = {};
+
             if (e.mods.isShiftDown() || e.mods.isCtrlDown())
             {
                 if (isSelected (*hit.clip))  selectedClips.removeFirstMatchingValue (hit.clip->itemID);
@@ -2282,6 +2291,16 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             if (e.mods.isPopupMenu())
             {
                 showClipMenu (*hit.clip);
+                break;
+            }
+
+            // Mayús + arrastrar sobre un clip: marcar un tramo de tiempo
+            if (e.mods.isShiftDown() && hit.type == Hit::clipBody)
+            {
+                drag = Drag::clipRubber;
+                clipRubber = { e.x, e.y, 0, 0 };
+                dragStartBeat = xToBeat ((float) e.x);
+                rubberStartSelection = selectedClips;
                 break;
             }
 
@@ -2303,6 +2322,8 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
         }
 
         case Hit::emptyTrack:
+            timeSelection = {};
+
             if (! e.mods.isShiftDown() && ! e.mods.isCtrlDown())
                 selectOnly (nullptr);
 
@@ -2311,6 +2332,7 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             {
                 drag = Drag::clipRubber;
                 clipRubber = { e.x, e.y, 0, 0 };
+                dragStartBeat = xToBeat ((float) e.x);
                 rubberStartSelection = selectedClips;
             }
             break;
@@ -2586,7 +2608,12 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
         case Drag::clipRubber:
         {
+            if (! dragMoved)
+                break;
+
             clipRubber = juce::Rectangle<int> (e.getMouseDownPosition(), e.getPosition());
+            clipRubber.setSize (juce::jmax (1, clipRubber.getWidth()), juce::jmax (1, clipRubber.getHeight()));
+            updateRubberTimeSelection (e.getPosition());
             selectedClips = rubberStartSelection;
             auto all = audio.getTracks();
 
@@ -2675,6 +2702,11 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
 
     if (drag == Drag::clipRubber)
     {
+        // Clic en vacío: marca el punto (con Mayús sobre un clip, solo cambia la selección)
+        if (! dragMoved && ! e.mods.isShiftDown() && ! e.mods.isCtrlDown())
+            if (auto* t = audio.getTracks()[getTrackIndexAt (e.y)])
+                setTimeSelection (snapBeat (dragStartBeat), snapBeat (dragStartBeat), { t->itemID });
+
         drag = Drag::none;
         clipRubber = {};
         repaint();
@@ -2726,6 +2758,11 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
     // Clic sin arrastrar sobre el ciclo: lo activa o desactiva (como en Logic)
     if (drag == Drag::moveCycle && ! dragMoved)
         audio.setCycleOn (! audio.isCycleOn());
+
+    // Clic sin arrastrar en un clip: marca el punto donde lo dividiría Ctrl+E
+    if (drag == Drag::moveClips && ! dragMoved && ! e.mods.isShiftDown() && ! e.mods.isCtrlDown())
+        if (auto* t = audio.getTracks()[dragStartTrack])
+            setTimeSelection (snapBeat (dragStartBeat), snapBeat (dragStartBeat), { t->itemID });
 
     // La automatización dibujada bajo un clip viaja con él (como en Ableton)
     if (drag == Drag::moveClips && dragMoved)
@@ -3323,9 +3360,11 @@ void TrackArea::showClipMenu (te::Clip& clip)
     m.addSeparator();
     m.addItem (6, getSelectedClips().size() > 1 ? txt ("Bounce in situ de los clips seleccionados…")
                                                 : txt ("Bounce in situ del clip…"));
-    m.addItem (7, txt ("Unir los clips seleccionados\tCtrl+J"), getSelectedClips().size() > 1);
-    m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
+    m.addItem (12, timeSelection.isRange() ? txt ("Dividir en los bordes de la selección\tCtrl+E") : txt ("Dividir aquí\tCtrl+E"), ! hasTakes);
     m.addItem (11, txt ("Dividir en el cursor\tCtrl+T"), ! hasTakes);
+    m.addItem (7, timeSelection.isRange() ? txt ("Unir la selección en un clip\tCtrl+J") : txt ("Unir en un clip\tCtrl+J"), canJoin());
+    m.addSeparator();
+    m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
     addFadeMenuItems (m, clip);
     m.addItem (10, txt ("Renombrar…"));
 
@@ -3385,6 +3424,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 7: joinSelectedClips(); break;
             case 10: renameClip (*c); break;
             case 11: splitAtPlayhead(); break;
+            case 12: splitAtSelection(); break;
             case 40: case 41: case 42: case 43: case 44: case 45: case 46:
                 audio.getEdit().getUndoManager().beginNewTransaction (txt ("Color del clip"));
 
@@ -3460,7 +3500,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
         return true;
     }
 
-    if (key == juce::KeyPress::escapeKey)                                          { selectedFade = {}; selectOnly (nullptr); return true; }
+    if (key == juce::KeyPress::escapeKey)                                          { selectedFade = {}; timeSelection = {}; selectOnly (nullptr); return true; }
 
     if (cmd && key.getModifiers().isAltDown() && code == 'F' && ! getSelectedClips().isEmpty())
     {
@@ -3469,6 +3509,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     }
 
     if (cmd && code == 'T')   { splitAtPlayhead(); return true; }
+    if (cmd && ! key.getModifiers().isShiftDown() && code == 'E')   { splitAtSelection(); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
     if (cmd && code == 'V')   { paste(); return true; }
     // 0: activar o desactivar los clips seleccionados (como en Ableton); Ctrl+J: unirlos
@@ -3491,7 +3532,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
         return true;
     }
 
-    if (cmd && code == 'J' && getSelectedClips().size() > 1)
+    if (cmd && code == 'J' && canJoin())
     {
         joinSelectedClips();
         return true;
@@ -3510,6 +3551,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
 
     if (cmd && code == 'A')
     {
+        timeSelection = {};
         selectedClips.clear();
 
         for (auto* t : audio.getTracks())

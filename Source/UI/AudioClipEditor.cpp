@@ -1,10 +1,16 @@
 #include "AudioClipEditor.h"
 #include "AutomationCurves.h"
-#include "Engine/Fades.h"
 #include "Engine/Stretch/Transients.h"
 
 namespace valley
 {
+
+namespace
+{
+    constexpr int numPreserveValues = 7;
+    const char* const preserveNames[numPreserveValues] = { "1 Bar", "1/2", "1/4", "1/8", "1/16", "1/32", "Transients" };
+    const double preserveValues[numPreserveValues] = { 4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 0.0 };
+}
 
 AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 {
@@ -39,12 +45,12 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     addAndMakeVisible (warpToggle);
 
     // Mismo orden que Ableton (el id es el modo + 1)
-    modeBox.addItem (txt ("Beats (baterías)"), (int) ClipHelpers::WarpMode::beats + 1);
-    modeBox.addItem (txt ("Tones (voces, bajos)"), (int) ClipHelpers::WarpMode::tones + 1);
-    modeBox.addItem (txt ("Texture (pads, ruidos)"), (int) ClipHelpers::WarpMode::texture + 1);
-    modeBox.addItem (txt ("Re-Pitch (como un vinilo)"), (int) ClipHelpers::WarpMode::repitch + 1);
-    modeBox.addItem (txt ("Complex (mezclas)"), (int) ClipHelpers::WarpMode::complex + 1);
-    modeBox.addItem (txt ("Complex Pro (mezclas, voces)"), (int) ClipHelpers::WarpMode::complexPro + 1);
+    modeBox.addItem (txt ("Beats"), (int) ClipHelpers::WarpMode::beats + 1);
+    modeBox.addItem (txt ("Tones"), (int) ClipHelpers::WarpMode::tones + 1);
+    modeBox.addItem (txt ("Texture"), (int) ClipHelpers::WarpMode::texture + 1);
+    modeBox.addItem (txt ("Re-Pitch"), (int) ClipHelpers::WarpMode::repitch + 1);
+    modeBox.addItem (txt ("Complex"), (int) ClipHelpers::WarpMode::complex + 1);
+    modeBox.addItem (txt ("Complex Pro"), (int) ClipHelpers::WarpMode::complexPro + 1);
     modeBox.setTooltip (txt ("Algoritmo de stretch del clip"));
     modeBox.onChange = [this]
     {
@@ -58,18 +64,25 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     addAndMakeVisible (modeBox);
 
     // --- Ajustes del modo ---
-    preserveBox.addItem (txt ("Preservar: transitorios"), 1);
-    preserveBox.addItem (txt ("Preservar: 1 compás"), 2);
-    preserveBox.addItem (txt ("Preservar: 1/2"), 3);
-    preserveBox.addItem (txt ("Preservar: 1/4"), 4);
-    preserveBox.addItem (txt ("Preservar: 1/8"), 5);
-    preserveBox.addItem (txt ("Preservar: 1/16"), 6);
-    preserveBox.addItem (txt ("Preservar: 1/32"), 7);
+    // Los mismos nombres, opciones y orden que en Live
+    preserveLabel.setText ("Preserve", juce::dontSendNotification);
+    loopModeLabel.setText ("Transient Loop Mode", juce::dontSendNotification);
+
+    for (auto* l : { &preserveLabel, &loopModeLabel })
+    {
+        l->setColour (juce::Label::textColourId, Colours::textDim);
+        l->setMinimumHorizontalScale (0.8f);
+        addChildComponent (l);
+    }
+
+    for (int i = 0; i < numPreserveValues; ++i)
+        preserveBox.addItem (preserveNames[i], i + 1);
+
     preserveBox.setTooltip (txt ("Dónde se trocea el audio: en cada golpe detectado o en una rejilla fija"));
 
-    loopModeBox.addItem (txt ("Sin bucle"), 1);
-    loopModeBox.addItem (txt ("Bucle adelante"), 2);
-    loopModeBox.addItem (txt ("Ida y vuelta"), 3);
+    loopModeBox.addItem (txt ("Loop Off"), 1);
+    loopModeBox.addItem (txt ("Loop Forward"), 2);
+    loopModeBox.addItem (txt ("Loop Back-and-Forth"), 3);
     loopModeBox.setTooltip (txt ("Qué hace cada trozo si se acaba antes de que llegue el siguiente golpe (tempo más lento)"));
 
     for (auto* b : { &preserveBox, &loopModeBox })
@@ -148,7 +161,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
         addAndMakeVisible (b);
     }
 
-    // --- Tono, ganancia, fundidos ---
+    // --- Tono y ganancia (los fundidos se hacen en las pistas) ---
     auto setupSlider = [this] (juce::Slider& s, juce::Label& l, const char* name, double min, double max, double step,
                                const juce::String& suffix, double def)
     {
@@ -165,23 +178,15 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
         addAndMakeVisible (s);
     };
 
-    setupSlider (transpose, transposeLabel, "Transponer", -24.0, 24.0, 1.0, " st", 0.0);
-    setupSlider (cents, centsLabel, "Cents", -50.0, 50.0, 1.0, " ct", 0.0);
-    setupSlider (gain, gainLabel, "Ganancia", -48.0, 12.0, 0.1, " dB", 0.0);
-    setupSlider (fadeIn, fadeInLabel, "Fundido entrada", 0.0, 4000.0, 1.0, " ms", 0.0);
-    setupSlider (fadeOut, fadeOutLabel, "Fundido salida", 0.0, 4000.0, 1.0, " ms", 0.0);
-    fadeIn.setSkewFactorFromMidPoint (300.0);
-    fadeOut.setSkewFactorFromMidPoint (300.0);
+    setupSlider (transpose, transposeLabel, "Transponer", -48.0, 48.0, 1.0, " st", 0.0);
+    setupSlider (cents, centsLabel, "Cents", -50.0, 49.0, 1.0, " ct", 0.0);
+    setupSlider (gain, gainLabel, "Ganancia", -70.0, 24.0, 0.1, " dB", 0.0);
 
     transpose.onDragStart = cents.onDragStart = [this] { beginTransaction (txt ("Transponer")); };
     transpose.onValueChange = cents.onValueChange = [this] { applyPitch(); };
 
     gain.onDragStart = [this] { beginTransaction (txt ("Ganancia")); };
     gain.onValueChange = [this] { if (auto* c = getClip()) c->setGainDB ((float) gain.getValue()); };
-
-    fadeIn.onDragStart = fadeOut.onDragStart = [this] { beginTransaction (txt ("Fundidos")); };
-    fadeIn.onValueChange = [this] { if (auto* c = getClip()) fades::setFade (*c, fades::Side::in, fadeIn.getValue() / 1000.0); };
-    fadeOut.onValueChange = [this] { if (auto* c = getClip()) fades::setFade (*c, fades::Side::out, fadeOut.getValue() / 1000.0); };
 
     reverseToggle.onClick = [this]
     {
@@ -300,7 +305,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     addAndMakeVisible (envLoopBox);
 
     // Groove del clip de audio
-    grooveBox.setTooltip (txt ("Groove: mueve el audio hacia el swing de la plantilla (con Beats, Texture o Complex Pro)"));
+    grooveBox.setTooltip (txt ("Groove: mueve el audio hacia el swing de la plantilla (con Beats, Tones, Texture o Complex Pro)"));
     grooveBox.onChange = [this] { applyGroove(); };
     noFocus (grooveBox);
     addAndMakeVisible (grooveBox);
@@ -334,11 +339,6 @@ AudioClipEditor::~AudioClipEditor()
 }
 
 //==============================================================================
-namespace
-{
-    const double preserveValues[] = { 0.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
-}
-
 void AudioClipEditor::refreshModeControls (te::WaveAudioClip& c)
 {
     const auto mode = ClipHelpers::getWarpMode (c);
@@ -348,20 +348,23 @@ void AudioClipEditor::refreshModeControls (te::WaveAudioClip& c)
     const bool beats = mode == ClipHelpers::WarpMode::beats;
     const bool texture = mode == ClipHelpers::WarpMode::texture;
     const bool cpro = mode == ClipHelpers::WarpMode::complexPro;
+    const bool tones = mode == ClipHelpers::WarpMode::tones;
 
+    preserveLabel.setVisible (beats);
+    loopModeLabel.setVisible (beats);
     preserveBox.setVisible (beats);
     loopModeBox.setVisible (beats);
-    modeLabelA.setVisible (beats || texture || cpro);
-    modeSliderA.setVisible (beats || texture || cpro);
+    modeLabelA.setVisible (beats || tones || texture || cpro);
+    modeSliderA.setVisible (beats || tones || texture || cpro);
     modeLabelB.setVisible (texture || cpro);
     modeSliderB.setVisible (texture || cpro);
 
     for (auto* comp : std::initializer_list<juce::Component*> { &preserveBox, &loopModeBox, &modeSliderA, &modeSliderB })
         comp->setEnabled (warp);
 
-    int preserveId = 1;
+    int preserveId = numPreserveValues;
 
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < numPreserveValues; ++i)
         if (std::abs (preserveValues[i] - p.preserveBeats) < 1.0e-6)
             preserveId = i + 1;
 
@@ -386,21 +389,26 @@ void AudioClipEditor::refreshModeControls (te::WaveAudioClip& c)
 
     if (beats)
     {
-        setup (modeLabelA, modeSliderA, "Envolvente", 0.0, 100.0, 1.0, "", 100.0, p.envelope,
+        setup (modeLabelA, modeSliderA, "Transient Envelope", 0.0, 100.0, 1.0, "", 100.0, p.envelope,
                "Fundido de cada trozo: a 100 suenan enteros; más bajo, cada golpe se apaga antes");
+    }
+    else if (tones)
+    {
+        setup (modeLabelA, modeSliderA, "Grain Size", 12.0, 100.0, 1.0, "", 30.0, p.tonesGrainMs,
+               "Tamaño de los granos (ms): pequeños si la melodía se mueve mucho, grandes si el sonido tiene ruido");
     }
     else if (texture)
     {
-        setup (modeLabelA, modeSliderA, "Grano", 10.0, 400.0, 1.0, " ms", 70.0, p.grainMs,
-               "Tamaño de los granos: pequeños para sonidos rápidos, grandes para pads", 80.0);
-        setup (modeLabelB, modeSliderB, "Flux", 0.0, 100.0, 1.0, " %", 20.0, p.flux,
+        setup (modeLabelA, modeSliderA, "Grain Size", 2.0, 263.0, 1.0, "", 65.0, p.grainMs,
+               "Tamaño de los granos (ms): pequeños para sonidos rápidos, grandes para pads", 65.0);
+        setup (modeLabelB, modeSliderB, "Flux", 0.0, 100.0, 1.0, "", 25.0, p.flux,
                "Aleatoriedad de los granos: quita el sonido metálico al estirar mucho");
     }
     else if (cpro)
     {
-        setup (modeLabelA, modeSliderA, "Formantes", 0.0, 100.0, 1.0, " %", 100.0, p.formants,
+        setup (modeLabelA, modeSliderA, "Formants", 0.0, 100.0, 1.0, "", 100.0, p.formants,
                "Al transponer, cuánto se conserva el timbre (voces sin efecto ardilla). Sin transponer no hace nada");
-        setup (modeLabelB, modeSliderB, "Envolvente", 8.0, 256.0, 1.0, "", 128.0, p.envelopeOrder,
+        setup (modeLabelB, modeSliderB, "Envelope", 8.0, 256.0, 1.0, "", 128.0, p.envelopeOrder,
                "Detalle del timbre que se conserva: más bajo para sonidos agudos, más alto para graves");
     }
 }
@@ -417,9 +425,13 @@ void AudioClipEditor::applyModeParams()
 
     if (mode == ClipHelpers::WarpMode::beats)
     {
-        p.preserveBeats = preserveValues[juce::jlimit (0, 6, preserveBox.getSelectedId() - 1)];
+        p.preserveBeats = preserveValues[juce::jlimit (0, numPreserveValues - 1, preserveBox.getSelectedId() - 1)];
         p.loopMode = juce::jlimit (0, 2, loopModeBox.getSelectedId() - 1);
         p.envelope = modeSliderA.getValue();
+    }
+    else if (mode == ClipHelpers::WarpMode::tones)
+    {
+        p.tonesGrainMs = modeSliderA.getValue();
     }
     else if (mode == ClipHelpers::WarpMode::texture)
     {
@@ -535,17 +547,6 @@ void AudioClipEditor::refreshControls()
     cents.setValue (juce::roundToInt ((pitch - semis) * 100.0f), juce::dontSendNotification);
 
     gain.setValue (c->getGainDB(), juce::dontSendNotification);
-    fadeIn.setValue (c->getFadeIn().inSeconds() * 1000.0, juce::dontSendNotification);
-    fadeOut.setValue (c->getFadeOut().inSeconds() * 1000.0, juce::dontSendNotification);
-
-    // Un crossfade se cambia en las pistas: depende de los dos clips
-    for (auto* s : { &fadeIn, &fadeOut })
-    {
-        const bool crossed = fades::getPartner (*c, s == &fadeIn ? fades::Side::in : fades::Side::out) != nullptr;
-        s->setEnabled (! crossed);
-        s->setTooltip (crossed ? txt ("Es un crossfade: se cambia en las pistas, con sus asas") : juce::String());
-    }
-
     reverseToggle.setToggleState (c->getIsReversed(), juce::dontSendNotification);
     loopToggle.setToggleState (c->isLooping(), juce::dontSendNotification);
 }
@@ -706,11 +707,13 @@ void AudioClipEditor::resized()
     // Ajustes del modo
     if (preserveBox.isVisible())
     {
-        row = r.removeFromTop (24);
-        preserveBox.setBounds (row.removeFromLeft (row.getWidth() / 2 + 20));
-        row.removeFromLeft (4);
-        loopModeBox.setBounds (row);
-        r.removeFromTop (3);
+        for (auto [label, box] : { std::pair<juce::Label*, juce::ComboBox*> { &preserveLabel, &preserveBox }, { &loopModeLabel, &loopModeBox } })
+        {
+            row = r.removeFromTop (22);
+            label->setBounds (row.removeFromLeft (modeLabelWidth));
+            box->setBounds (row);
+            r.removeFromTop (2);
+        }
     }
 
     for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &modeLabelA, &modeSliderA }, { &modeLabelB, &modeSliderB } })
@@ -719,7 +722,7 @@ void AudioClipEditor::resized()
             continue;
 
         row = r.removeFromTop (22);
-        label->setBounds (row.removeFromLeft (100));
+        label->setBounds (row.removeFromLeft (modeLabelWidth));
         slider->setBounds (row);
         r.removeFromTop (2);
     }
@@ -746,7 +749,7 @@ void AudioClipEditor::resized()
     r.removeFromTop (6);
 
     for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &transposeLabel, &transpose }, { &centsLabel, &cents },
-                                  { &gainLabel, &gain }, { &fadeInLabel, &fadeIn }, { &fadeOutLabel, &fadeOut } })
+                                  { &gainLabel, &gain } })
     {
         if (r.getHeight() < 22)
         {

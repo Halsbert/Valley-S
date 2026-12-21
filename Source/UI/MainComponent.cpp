@@ -485,8 +485,10 @@ void MainComponent::showShortcuts()
         "CLIPS\n"
         "  Ctrl + C / V       Copiar / pegar\n"
         "  Ctrl + D           Duplicar\n"
-        "  Ctrl + J           Unir los clips seleccionados\n"
-        "  Ctrl + T           Dividir en el cursor\n"
+        "  Clic / arrastrar en vacío   Marcar un punto o un tramo (sobre los clips: Mayús + arrastrar)\n"
+        "  Ctrl + E           Dividir en el punto o en los bordes del tramo\n"
+        "  Ctrl + T           Dividir en el cursor de reproducción\n"
+        "  Ctrl + J           Unir el tramo o los clips seleccionados en uno\n"
         "  Ctrl + Alt + F     Crear fundidos, o un crossfade entre clips pegados\n"
         "  0                  Activar / desactivar clips\n"
         "  Alt + ← / →        Mover los clips un paso de la rejilla\n"
@@ -512,7 +514,7 @@ void MainComponent::showShortcuts()
         "\n"
         "ARCHIVO Y EDICIÓN\n"
         "  Ctrl + N / O / S   Nuevo / abrir / guardar\n"
-        "  Ctrl + E           Exportar\n"
+        "  Ctrl + Mayús + R   Exportar\n"
         "  Ctrl + I           Importar audio\n"
         "  Ctrl + Z           Deshacer (Ctrl + Mayús + Z: rehacer)\n";
 
@@ -665,7 +667,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (4, txt ("Guardar como…\tCtrl+Mayús+S"));
             m.addSeparator();
             m.addItem (6, txt ("Importar audio…\tCtrl+I"));
-            m.addItem (5, txt ("Exportar (WAV / MP3)…\tCtrl+E"));
+            m.addItem (5, txt ("Exportar (WAV / MP3)…\tCtrl+Mayús+R"));
             m.addSeparator();
             auto copies = audio.getAutosaveCopies();
             juce::PopupMenu recover;
@@ -680,6 +682,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             m.addItem (1, txt ("Deshacer\tCtrl+Z"), audio.getEdit().getUndoManager().canUndo());
             m.addItem (2, txt ("Rehacer\tCtrl+Mayús+Z"), audio.getEdit().getUndoManager().canRedo());
+            m.addSeparator();
+            m.addItem (3, txt ("Dividir\tCtrl+E"));
+            m.addItem (4, txt ("Unir en un clip\tCtrl+J"), trackArea.canJoin());
             break;
 
         case 2:
@@ -796,6 +801,8 @@ void MainComponent::menuItemSelected (int id, int menu)
         case 1:
             if (id == 1)  audio.getEdit().undo();
             if (id == 2)  audio.getEdit().redo();
+            if (id == 3)  trackArea.splitAtSelection();
+            if (id == 4)  trackArea.joinSelectedClips();
             trackArea.rebuild();
             break;
 
@@ -949,7 +956,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     }
 
     if (code == 'O')  { openProject(); return true; }
-    if (code == 'E')  { ExportPanel::show (audio); return true; }
+    if (code == 'R' && key.getModifiers().isShiftDown())  { ExportPanel::show (audio); return true; }
     if (code == 'I')  { importAudio(); return true; }
     if (code == 'N')  { newProject();  return true; }
 
