@@ -46,7 +46,7 @@ static void expand (std::vector<ParamSpec>& s)
             "Velocidad","Nota","Presion","CC74","Rueda","Seguidor","Azar","Amp ENV"},0),i);
         add(choice("routeOut","Destino",{"Corte","Resonancia","Vocal","FM","Forma A","Forma B","Forma C",
             "Nivel A","Nivel B","Nivel C","Pan","Pitch","Drive","Filtro B","Warp A","Warp B","Warp C",
-            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8"},0),i);
+            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza"},0),i);
         add(p("routeDepth","Profundidad",-100,100,0,Unit::percent),i);
     }
     s.push_back(p("tape","Cinta",0,100,0,Unit::percent));
@@ -87,6 +87,18 @@ static void expand (std::vector<ParamSpec>& s)
             add(p(frame==0?"spectralA":"spectralB",frame==0?"Parcial A":"Parcial B",
                   0,100,gain,Unit::percent),i);
         }
+    s.push_back(p("matterMix","Materia",0,100,0,Unit::percent));
+    s.push_back(choice("matterType","Material",{"Cuerda","Lamina","Membrana","Aleacion"},0));
+    s.push_back(p("matterTime","Cola T60",60,12000,2700,Unit::ms,1600));
+    s.push_back(p("matterLoss","Amortiguar",0,100,38,Unit::percent));
+    s.push_back(p("matterPoint","Contacto",0,100,27,Unit::percent));
+    s.push_back(p("matterHard","Dureza",0,100,48,Unit::percent));
+    s.push_back(p("matterStrike","Golpe",0,100,76,Unit::percent));
+    s.push_back(p("matterRub","Friccion",0,100,0,Unit::percent));
+    s.push_back(p("matterFeed","De OSC",0,100,0,Unit::percent));
+    s.push_back(p("matterTune","Afinar",-24,24,0,Unit::plain));
+    s.push_back(p("matterStiff","Rigidez",0,100,5,Unit::percent));
+    s.push_back(p("matterDrop","Caida st",0,36,0,Unit::plain));
 }
 
 void modulate (Voice& v,const Channel& c,const float* a,double bpm)
@@ -136,7 +148,7 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
         source[21]=v.velocity;source[22]=(v.note-60)/60.f;
         source[23]=c.pressure;source[24]=c.slide;source[25]=c.wheel;
         source[26]=m.envelope;source[27]=m.voiceRandom;source[28]=v.amp;
-        std::fill_n(m.target,25,0.f);
+        std::fill_n(m.target,origin::destinations,0.f);
         for(int i=0;i<origin::slotCount;++i)
         {
             auto* slot=a+origin::routes+3*i;
@@ -145,5 +157,5 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
         for(auto& d:m.target) d=std::clamp(d,-1.f,1.f);
     }
     m.clock=(m.clock+1)%16;
-    for(int i=0;i<25;++i) m.depth[i]+=.16f*(m.target[i]-m.depth[i]);
+    for(int i=0;i<origin::destinations;++i) m.depth[i]+=.16f*(m.target[i]-m.depth[i]);
 }

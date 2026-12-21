@@ -1660,7 +1660,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1673,6 +1673,20 @@ struct DeviceRack::Box  : public juce::Component
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 19: case 20: case 21: case 22:
+                    {
+                        const int m=origin::matter;
+                        set(m,100);set(m+1,id-19);set(0,0);set(2,7);set(3,27);
+                        set(24,5600);set(25,8);set(26,12);set(29,0);set(30,1);
+                        set(32,100);set(33,2900);set(34,0);set(35,-12);set(37,0);
+                        set(134,25);set(135,26);set(136,52);
+                        set(137,13);set(138,27);set(139,45);
+                        if(id==19){set(m+2,3200);set(m+3,24);set(m+4,18);set(m+5,58);set(m+10,1);set(170,19);}
+                        if(id==20){set(m+2,5400);set(m+3,16);set(m+4,32);set(m+5,65);set(m+6,63);set(33,4100);set(3,45);set(171,16);}
+                        if(id==21){set(m,90);set(m+2,1650);set(m+4,23);set(m+5,39);set(m+11,26);set(35,-24);set(26,52);set(3,9);set(0,36);set(31,630);set(32,0);set(33,740);set(24,1850);}
+                        if(id==22){set(m,93);set(m+2,4700);set(m+4,24);set(m+5,32);set(m+6,9);set(m+7,37);set(m+8,49);set(6,7);set(12,1);set(30,470);set(33,4800);set(3,53);set(171,22);set(140,1);set(141,26);set(142,16);set(36,8);}
+                        break;
+                    }
                     case 15: case 16: case 17: case 18:
                     {
                         const bool bass=id==15 || id==18;

@@ -4,7 +4,7 @@ class Origin : public Effect
 struct Movement
 {
     double phase[8] {};
-    float env[4] {}, random[8] {}, target[25] {}, depth[25] {};
+    float env[4] {}, random[8] {}, target[origin::destinations] {}, depth[origin::destinations] {};
     float envelope=0, voiceRandom=0;
     int clock=0;
     bool used=false;
@@ -15,12 +15,14 @@ struct Movement
         return float(seed)/2147483648.f-1;
     }
 };
+    #include "OriginMatter.inc"
     struct Voice
     {
         int note = -1, channel = 0;
         bool released = false, sustained = false;
         float velocity = 0, amp = 0, low = 0, band = 0, form = 0, resonance = 0;
         Movement motion;
+        Resonator resonator;
         float last[3] {}, feedback=0, ladder[4] {}, previousDrive=0;
         double pitch=0;
         double age = 0, phase[3][16] {}, sub = 0, lfo = 0;
@@ -516,7 +518,7 @@ private:
                     if(matrix) modulate(v,c,a,bi.bpm);
                     else if(v.motion.used)
                     {
-                        std::fill_n(v.motion.depth,25,0.f);
+                        std::fill_n(v.motion.depth,origin::destinations,0.f);
                         v.motion.used=false;
                         v.motion.clock=0;
                     }
@@ -588,6 +590,11 @@ private:
                     }
                     noise=noise*1664525u+1013904223u;
                     mid+=a[29]*.006f*(float(noise)/2147483648.f-1);
+                    if(a[origin::matter]>0 || depth[25]>0 || v.resonator.mix>.00001f)
+                    {
+                        mid=v.resonator.process(a+origin::matter,depth,hz,rate,v.velocity,mid,v.released,v.motion.seed);
+                        stereo*=1-v.resonator.mix;
+                    }
                     const float dampingA=1.26f-.011f*std::clamp(a[25]+95*depth[1],0.f,95.f);
                     const double oct=-.024*a[323]+4*depth[0]+.003*a[56]*v.motion.voiceRandom+.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
                     const float f=float(2*std::sin(.5*twoPi*std::min(.12,a[24]*std::exp2(oct)/rate)));
@@ -651,6 +658,16 @@ private:
             if (pos>=0 && pos<n) {renderTo(pos);event(m);}
         }
         renderTo(n);
+        for(int i=0;i<origin::modes;++i)
+        {
+            float peak=0;
+            for(const auto& v:voices) if(v.note>=0)
+            {
+                const auto& m=v.resonator.partial[i];
+                peak=std::max(peak,(m.x*m.x+m.y*m.y)*v.amp*v.amp*v.resonator.mix*v.resonator.mix);
+            }
+            display.modalPower[i].store(peak,std::memory_order_relaxed);
+        }
         offset+=n;
         if(takeState.load()==1)
         {

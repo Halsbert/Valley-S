@@ -33,6 +33,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginStudio.inc"
     #include "OriginSpectrum.inc"
     #include "OriginPatch.inc"
+    #include "OriginMatterView.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
@@ -65,6 +66,7 @@ class OriginPage final : public juce::Component, private juce::Timer
             case 8:columns=4;addRange(origin::arp,12);break;
             case 9:columns=4;addRange(origin::macros,8);break;
             case 10:addRange(6,6);break;
+            case 13:columns=6;addRange(origin::matter,12);break;
             case 12:columns=3;addRange(origin::routes+3*routeIndex,3);break;
             case 11:columns=7;addRange(oscillatorIndex(),6);addRange(44,1);break;
         }
@@ -85,7 +87,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -205,7 +207,8 @@ public:
             for(int i=0;i<4;++i)
                 g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
         }
-        if(page==12) drawPatch(g);
+        if(page==13) paintMatter(g);
+        else if(page==12) drawPatch(g);
         else if(page==11) paintSpectrum(g);
         else
         {
@@ -241,6 +244,11 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==13 && contactPad().contains(e.position))
+        {
+            engine.getUndoManager()->beginNewTransaction("Origin Materia");
+            editContact(e.position);return;
+        }
         if(page==12)
         {
             cableEnd=e.position;
@@ -276,12 +284,13 @@ public:
         const int from=dragSource;
         dragSource=0;
         if(page==12 && from)
-            for(int i=0;i<25;++i)
+            for(int i=0;i<origin::destinations;++i)
                 if(port(false,i).contains(e.position)){connectRoute(from,i);break;}
     }
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==13 && contactPad().contains(e.getMouseDownPosition().toFloat())){editContact(e.position);return;}
         if(page==12){cableEnd=e.position;repaint(plot);return;}
         if(page==11){editSpectrum(e.position);return;}
         if(page==10){drawCycle(e);return;}
