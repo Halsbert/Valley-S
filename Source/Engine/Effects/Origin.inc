@@ -281,6 +281,11 @@ private:
         current=guard.isLocked() && !imported.data.empty()?&imported:nullptr;
         float a[54];
         for (int i=0;i<54;++i) a[i]=value(i);
+        // Keep positive damping across the full modulation range, including the 95% end stop.
+        const float dampingB=std::max(.09f,1.04f-.010f*a[50]);
+        const float releaseFactor=float(std::exp(-6900/(rate*a[33])));
+        const float bias=.002f*a[53];
+        const float biasDC=std::tanh(bias);
         const auto* midi=context->bufferForMidiMessages;
         int cursor=0;
         auto renderTo=[&](int end)
@@ -294,7 +299,7 @@ private:
                     auto& c=channels[size_t(v.channel)];
                     if (v.released)
                     {
-                        v.amp*=float(std::exp(-6900/(rate*a[33])));
+                        v.amp*=releaseFactor;
                         if (v.amp<.0001f) {v.note=-1;continue;}
                     }
                     else if (v.age*1000<a[30]) v.amp=float(v.age*1000/a[30]);
@@ -330,10 +335,9 @@ private:
                         case 3: filtered=mid-(1.26f-.011f*a[25])*v.band; break;
                     }
                     v.form+=g*v.resonance;
-                    v.resonance+=g*((a[51]>.5f?mid:filtered)-v.form-(1.04f-.0116f*a[50])*v.resonance);
+                    v.resonance+=g*((a[51]>.5f?mid:filtered)-v.form-dampingB*v.resonance);
                     const float body=filtered*(.56f+a[1]*.009f)+v.resonance*a[2]*.008f;
-                    const float bias=.002f*a[53];
-                    dry+=gain*.53f*(std::tanh(body*(1+a[26]*.038f+c.pressure)+bias)-std::tanh(bias));
+                    dry+=gain*.53f*(std::tanh(body*(1+a[26]*.038f+c.pressure)+bias)-biasDC);
                     side+=gain*.24f*stereo;
                 }
                 const float volume=a[5]*.011f;

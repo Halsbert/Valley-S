@@ -1663,13 +1663,20 @@ struct DeviceRack::Box  : public juce::Component
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
-                    case 1: set(2,62);set(36,1);set(28,32);break;
+                    case 1:
+                        set(2,62); set(36,1); set(28,39); set(20,19); set(19,58);
+                        set(12,3); set(14,12); set(16,65); set(39,70);
+                        break;
                     case 2: set(0,83);set(15,21);set(24,575);set(2,14);set(28,4);set(36,4);break;
                     case 3: set(35,0);set(0,0);set(40,-50);set(20,19);set(32,23);set(33,640);set(3,43);break;
                     case 4: set(35,0);set(6,1);set(0,0);set(20,28);set(32,5);set(33,1400);set(3,66);set(24,3800);break;
                     case 5: set(35,-12);set(0,23);set(6,4);set(12,3);set(30,670);set(33,2700);set(36,8);set(3,75);break;
                     case 6: set(35,0);set(6,4);set(12,4);set(18,4);set(0,0);set(3,50);set(30,165);set(33,1550);break;
-                    case 7: set(2,88);set(36,.5f);set(28,46);set(25,60);set(38,-30);break;
+                    case 7:
+                        set(2,88); set(36,.5f); set(28,46); set(25,60); set(38,-30);
+                        set(20,24); set(19,64); set(6,1); set(12,2); set(14,12);
+                        set(49,620); set(50,81); set(51,1); set(24,1450);
+                        break;
                     case 8: set(6,1);for(int i:{0,2,3,4,13,19,26,28,29,38,53}) set(i,0);set(35,0);set(24,9500);break;
                 }
                 presets.setSelectedId(0,juce::dontSendNotification);
