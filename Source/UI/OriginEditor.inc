@@ -35,6 +35,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginPatch.inc"
     #include "OriginMatterView.inc"
     #include "OriginResample.inc"
+    #include "OriginOrbit.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
@@ -69,6 +70,7 @@ class OriginPage final : public juce::Component, private juce::Timer
             case 8:columns=4;addRange(origin::arp,12);break;
             case 9:columns=4;addRange(origin::macros,8);break;
             case 10:addRange(6,6);break;
+            case 15:columns=4;addRange(origin::organism,8);break;
             case 13:columns=6;addRange(origin::matter,12);break;
             case 12:columns=3;addRange(origin::routes+3*routeIndex,3);break;
             case 11:columns=7;addRange(oscillatorIndex(),6);addRange(44,1);break;
@@ -79,6 +81,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     {
         if(!isShowing()) return;
         if(page==14){tickSlice();return;}
+        if(page==15)sampleOrbit();
         if(page==10)
         {
             const int state=engine.originTakeState();
@@ -91,7 +94,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -213,7 +216,8 @@ public:
             for(int i=0;i<4;++i)
                 g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
         }
-        if(page==14) paintSlices(g);
+        if(page==15) paintOrbit(g);
+        else if(page==14) paintSlices(g);
         else if(page==13) paintMatter(g);
         else if(page==12) drawPatch(g);
         else if(page==11) paintSpectrum(g);
@@ -251,6 +255,11 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==15 && plot.contains(e.getPosition()))
+        {
+            engine.getUndoManager()->beginNewTransaction("Origin Organism");
+            moveOrbit(e.position);return;
+        }
         if(page==14 && waveBox(false).contains(e.position))
         {
             sliceAnchor=(e.position.x-waveBox(false).getX())/waveBox(false).getWidth();
@@ -264,7 +273,7 @@ public:
         if(page==12)
         {
             cableEnd=e.position;
-            for(int i=0;i<28;++i)
+            for(int i=0;i<engine.getSpecs()[origin::routes].choices.size()-1;++i)
                 if(port(true,i).contains(e.position))dragSource=i+1;
             return;
         }
@@ -308,6 +317,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==15){moveOrbit(e.position);return;}
         if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat())){selectSlice(e.position.x);return;}
         if(page==13 && contactPad().contains(e.getMouseDownPosition().toFloat())){editContact(e.position);return;}
         if(page==12){cableEnd=e.position;repaint(plot);return;}

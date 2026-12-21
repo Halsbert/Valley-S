@@ -43,7 +43,7 @@ static void expand (std::vector<ParamSpec>& s)
     {
         add(choice("routeIn","Fuente",{"Off","LFO 1","LFO 2","LFO 3","LFO 4","LFO 5","LFO 6","LFO 7","LFO 8",
             "ENV 1","ENV 2","ENV 3","ENV 4","Macro 1","Macro 2","Macro 3","Macro 4","Macro 5","Macro 6","Macro 7","Macro 8",
-            "Velocidad","Nota","Presion","CC74","Rueda","Seguidor","Azar","Amp ENV"},0),i);
+            "Velocidad","Nota","Presion","CC74","Rueda","Seguidor","Azar","Amp ENV","Org X","Org Y","Org Z"},0),i);
         add(choice("routeOut","Destino",{"Corte","Resonancia","Vocal","FM","Forma A","Forma B","Forma C",
             "Nivel A","Nivel B","Nivel C","Pan","Pitch","Drive","Filtro B","Warp A","Warp B","Warp C",
             "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza"},0),i);
@@ -99,6 +99,14 @@ static void expand (std::vector<ParamSpec>& s)
     s.push_back(p("matterTune","Afinar",-24,24,0,Unit::plain));
     s.push_back(p("matterStiff","Rigidez",0,100,5,Unit::percent));
     s.push_back(p("matterDrop","Caida st",0,36,0,Unit::plain));
+    s.push_back(p("orgAmount","Organism",0,100,0,Unit::percent));
+    s.push_back(p("orgRate","Velocidad",.05f,8,1,Unit::plain,1));
+    s.push_back(p("orgChaos","Caos",0,100,36,Unit::percent));
+    s.push_back(p("orgMass","Inercia",80,3000,630,Unit::ms,500));
+    s.push_back(p("orgBounce","Rebote",0,100,33,Unit::percent));
+    s.push_back(p("orgLink","Vinculo",0,100,65,Unit::percent));
+    s.push_back(p("orgCents","Deriva ct",0,50,5,Unit::plain));
+    s.push_back(p("orgTone","Al corte",-100,100,35,Unit::percent));
 }
 
 void modulate (Voice& v,const Channel& c,const float* a,double bpm)
@@ -107,7 +115,7 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
     m.used=true;
     if (m.clock==0)
     {
-        float source[29] {};
+        float source[32] {};
         for(int i=0;i<8;++i)
         {
             const float* cfg=a+origin::lfos+i*4;
@@ -148,6 +156,7 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
         source[21]=v.velocity;source[22]=(v.note-60)/60.f;
         source[23]=c.pressure;source[24]=c.slide;source[25]=c.wheel;
         source[26]=m.envelope;source[27]=m.voiceRandom;source[28]=v.amp;
+        for(int i=0;i<3;++i) source[29+i]=v.orgOutput[i];
         std::fill_n(m.target,origin::destinations,0.f);
         for(int i=0;i<origin::slotCount;++i)
         {

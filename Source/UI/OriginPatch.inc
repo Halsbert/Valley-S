@@ -4,10 +4,11 @@ juce::String routeMessage;
 juce::Rectangle<float> port(bool source,int index) const
 {
     auto bounds=plot.toFloat().reduced(12,40);
-    const int column=index/7;
-    const int row=index%7;
+    const int rows=source?8:7;
+    const int column=index/rows;
+    const int row=index%rows;
     const float w=bounds.getWidth()*.10f;
-    const float h=bounds.getHeight()/7;
+    const float h=bounds.getHeight()/rows;
     const float start=source?bounds.getX():bounds.getRight()-4*w;
     return juce::Rectangle<float>(start+column*w,bounds.getY()+row*h,w,h).reduced(2,4);
 }

@@ -1661,7 +1661,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1674,6 +1674,33 @@ struct DeviceRack::Box  : public juce::Component
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 23: case 24: case 25:
+                    {
+                        const int org=origin::organism;
+                        const bool bass=id==24;
+                        set(org,88); set(org+1,bass?3.7f:.72f); set(org+2,57);
+                        set(org+3,bass?182:870); set(org+4,62); set(org+5,bass?85:32);
+                        set(org+6,bass?4:11); set(org+7,bass?66:48);
+                        set(6,7); set(12,0); set(18,1); set(10,48); set(16,54);
+                        set(0,bass?65:10); set(35,bass?-24:-12); set(13,44); set(19,22);
+                        set(24,bass?870:1600); set(25,41); set(26,bass?45:17); set(28,16);
+                        set(30,bass?6:420); set(32,84); set(33,bass?315:2800);
+                        set(3,bass?10:48); set(37,0); set(38,0); set(46,0);
+                        set(134,29); set(135,4); set(136,64);
+                        set(137,30); set(138,3); set(139,bass?53:21);
+                        set(140,31); set(141,2); set(142,46);
+                        set(143,25); set(144,12); set(145,46);
+                        if(bass){set(54,2);set(55,74);set(170,33);set(2,52);}
+                        else {set(60,2);set(61,9);set(171,22);set(146,30);set(147,10);set(148,39);}
+                        if(id==25)
+                        {
+                            set(org+1,.36f); set(org+6,7); set(org+7,27);
+                            set(origin::matter,69); set(origin::matter+1,3);
+                            set(origin::matter+7,24); set(origin::matter+8,46);
+                            set(149,29); set(150,26); set(151,38);
+                        }
+                        break;
+                    }
                     case 19: case 20: case 21: case 22:
                     {
                         const int m=origin::matter;

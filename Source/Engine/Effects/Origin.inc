@@ -15,6 +15,8 @@ struct Movement
         return float(seed)/2147483648.f-1;
     }
 };
+    #include "OriginOrganism.inc"
+    Organism commonMotion;
     #include "OriginMatter.inc"
     struct Voice
     {
@@ -22,6 +24,8 @@ struct Movement
         bool released = false, sustained = false;
         float velocity = 0, amp = 0, low = 0, band = 0, form = 0, resonance = 0;
         Movement motion;
+        Organism localMotion;
+        float orgOutput[3] {};
         Resonator resonator;
         float last[3] {}, feedback=0, ladder[4] {}, previousDrive=0;
         double pitch=0;
@@ -238,6 +242,7 @@ public:
     }
     void clear() override
     {
+        commonMotion={};
         resetKeys(); serial=1; wobblePhase=ringPhase=0;
         for(auto& lane:colour) lane.reset();
         voices = {}; channels = {}; noise = 7; head = 0;
@@ -476,6 +481,8 @@ private:
         const float* fx=a+origin::effects;
         const double echoTime=rate*60*fx[3]/std::clamp(bi.bpm,30.,320.);
         const bool activeFX=fx[0]+fx[1]+fx[2]+fx[6]+fx[8]+fx[10]+fx[12]>0;
+        const float* org=a+origin::organism;
+        const float orgSlew=float(1.-std::exp(-140./rate));
         bool matrix=false;
         for(int slot=0;slot<origin::slotCount;++slot) matrix|=a[origin::routes+slot*3]!=0;
         double tuning[3][16] {};
@@ -503,6 +510,7 @@ private:
             for (;cursor<end;++cursor)
             {
                 if(arpMode) advanceArp(a,bi.bpm);
+                if(org[0]>0) commonMotion.advance(org,rate,0);
                 float dry=0,side=0,sub=0;
                 for (auto& v:voices)
                 {
@@ -515,6 +523,17 @@ private:
                     }
                     else if (v.age*1000<a[30]) v.amp=float(v.age*1000/a[30]);
                     else v.amp=float(a[32]*.01+(1-a[32]*.01)*std::exp(-4*(v.age*1000-a[30])/a[31]));
+                    if(org[0]>0 || v.localMotion.started)
+                    {
+                        if(org[0]>0) v.localMotion.advance(org,rate,v.motion.voiceRandom);
+                        for(int i=0;i<3;++i)
+                        {
+                            const float local=v.localMotion.position[i];
+                            const float mixed=local+(commonMotion.position[i]-local)*org[5]*.01f;
+                            const float target=org[0]*.01f*std::clamp(mixed,-1.f,1.f);
+                            v.orgOutput[i]+=orgSlew*(target-v.orgOutput[i]);
+                        }
+                    }
                     if(matrix) modulate(v,c,a,bi.bpm);
                     else if(v.motion.used)
                     {
@@ -529,7 +548,7 @@ private:
                     v.lfo+=bi.bpm/(60*a[36]*rate);
                     const double lfo=std::sin(twoPi*v.lfo);
                     const float gain=v.velocity*v.amp;
-                    const double detunedHz=hz*std::exp2(v.motion.voiceRandom*a[322]/1200.);
+                    const double detunedHz=hz*std::exp2((v.motion.voiceRandom*a[322]+v.orgOutput[0]*org[6])/1200.);
                     float signals[3] {};
                     v.sub+=std::min (.45,hz/rate);
                     sub+=float (std::sin (twoPi*v.sub)*gain*a[0]*.006);
@@ -596,7 +615,7 @@ private:
                         stereo*=1-v.resonator.mix;
                     }
                     const float dampingA=1.26f-.011f*std::clamp(a[25]+95*depth[1],0.f,95.f);
-                    const double oct=-.024*a[323]+4*depth[0]+.003*a[56]*v.motion.voiceRandom+.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
+                    const double oct=.03*org[7]*v.orgOutput[2]-.024*a[323]+4*depth[0]+.003*a[56]*v.motion.voiceRandom+.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
                     const float f=float(2*std::sin(.5*twoPi*std::min(.12,a[24]*std::exp2(oct)/rate)));
                     v.low+=f*v.band;
                     v.band+=f*(mid-v.low-dampingA*v.band);
@@ -658,6 +677,11 @@ private:
             if (pos>=0 && pos<n) {renderTo(pos);event(m);}
         }
         renderTo(n);
+        const Voice* lead=nullptr;
+        for(const auto& voice:voices)
+            if(voice.note>=0 && (!lead || voice.age<lead->age)) lead=&voice;
+        for(int i=0;i<3;++i)
+            display.organismXYZ[i].store(lead?lead->orgOutput[i]:0.f,std::memory_order_relaxed);
         for(int i=0;i<origin::modes;++i)
         {
             float peak=0;
