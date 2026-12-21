@@ -122,6 +122,7 @@ namespace
                     .withInitialisationData ("preset", plugin.getPresetIndex())
                     .withInitialisationData ("tempo", plugin.getBpm())
                     .withInitialisationData ("hippo", hippo::asVar())
+                    .withInitialisationData ("follow", plugin.followsNotes())
                     .withEventListener ("kick:k", [this] (const juce::var& v)
                     {
                         const auto json = v.getProperty ("json", {}).toString();
@@ -130,6 +131,13 @@ namespace
                     })
                     .withEventListener ("kick:hit", [this] (const juce::var& v)   { plugin.auditionHit ((int) v.getProperty ("tr", 0)); })
                     .withEventListener ("kick:loop", [this] (const juce::var& v)  { plugin.setPreviewLoop ((bool) v.getProperty ("on", false), (bool) v.getProperty ("hat", false)); })
+                    .withEventListener ("kick:keys", [this] (const juce::var& v)
+                    {
+                        lastFollow = (bool) v.getProperty ("on", false);
+
+                        if (lastFollow != plugin.followsNotes())
+                            plugin.setFollowNotes (lastFollow);
+                    })
                     .withEventListener ("kick:monitor", [this] (const juce::var& v)
                     {
                         plugin.setPreviewMonitor ((int) v.getProperty ("band", 0), (float) (double) v.getProperty ("vol", 1.0));
@@ -160,7 +168,15 @@ namespace
 
             lastHit = plugin.getLastHit().count;
             lastTempo = plugin.getBpm();
-            setSize (1280, 820);
+            lastFollow = plugin.followsNotes();
+
+            // 1280 × 820 si cabe; en pantallas pequeñas (o con mucho zoom de Windows), lo que quepa
+            auto area = juce::Rectangle<int> (1600, 1000);
+
+            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                area = d->userArea;
+
+            setSize (juce::jlimit (900, 1280, area.getWidth() - 40), juce::jlimit (560, 820, area.getHeight() - 90));
             startTimerHz (60);
         }
 
@@ -199,6 +215,7 @@ namespace
         juce::String pageState;   // el bombo que tiene la página (lo último que mandó o que se le mandó)
         uint32_t lastHit = 0;
         double lastTempo = 0;
+        bool lastFollow = false;
         bool ready = false;
 
         void emit (const char* id, const juce::var& v)
@@ -236,6 +253,15 @@ namespace
                 auto* o = new juce::DynamicObject();
                 o->setProperty ("bpm", bpm);
                 emit ("kick:tempo", juce::var (o));
+            }
+
+            // TECLADO cambiado en el dispositivo
+            if (plugin.followsNotes() != lastFollow)
+            {
+                lastFollow = plugin.followsNotes();
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("on", lastFollow);
+                emit ("kick:keys", juce::var (o));
             }
 
             // El bombo ha cambiado fuera de la ventana (preset en el dispositivo, deshacer...)

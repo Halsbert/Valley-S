@@ -20,7 +20,7 @@
   let K0 = null;
   try { K0 = JSON.parse(first('kick', 'null')); } catch (e) { K0 = null; }
   let tempo = +first('tempo', 0) || (K0 && K0.bpm) || 150;
-  const preset0 = +first('preset', -1), hippo = first('hippo', null);
+  const preset0 = +first('preset', -1), hippo = first('hippo', null), follow0 = !!first('follow', false);
   if (K0) K0.bpm = tempo;
 
   /* 1. Arranca con el bombo de la pista (no con el último que se usó en esta ventana) */
@@ -47,7 +47,7 @@
   });
 
   /* 3. Cada cambio del bombo va a Valley (como mucho cada 80 ms) */
-  let lastSent = '', lastMon = '', lastHat = false, ready = false;
+  let lastSent = '', lastMon = '', lastHat = false, lastKeys = follow0, ready = false;
   function sync() {
     const K = App.K; if (!ready || !K) return;
     if (K.bpm !== tempo) { K.bpm = tempo; App.touch(); UI.top(); UI.transport(); LCD.dirty = true; }
@@ -56,6 +56,8 @@
     const band = App.set.monBand ? App.view.band : 0, mon = band + '|' + App.set.vol;
     if (mon !== lastMon) { lastMon = mon; send('kick:monitor', { band, vol: App.set.vol }); }
     if (Player.playing && lastHat !== !!App.set.hat) { lastHat = !!App.set.hat; send('kick:loop', { on: true, hat: lastHat }); }
+    /* TECLADO es el de la pista: con él, también las notas MIDI afinan el bombo */
+    if (lastKeys !== !!App.set.keys) { lastKeys = !!App.set.keys; send('kick:keys', { on: lastKeys }); }
   }
   setInterval(sync, 80);
 
@@ -70,6 +72,7 @@
     App.setK(K, { silent: true }); App.dirty = false; lastSent = JSON.stringify(App.K); UI.top(); UI.presets();
   });
   J.backend.addEventListener('kick:tempo', (m) => { const b = +(m && m.bpm); if (b > 0) { tempo = b; sync(); } });
+  J.backend.addEventListener('kick:keys', (m) => { lastKeys = !!(m && m.on); if (App.set.keys !== lastKeys) { App.set.keys = lastKeys; UI.transport(); } });
   J.backend.addEventListener('kick:state', (m) => { if (!!(m && m.loop) !== Player.playing) { Player.playing = !!(m && m.loop); UI.transport(); } });
 
   /* 5. El hipopótamo en vez del grillo (cabecera y pantalla) */
@@ -105,6 +108,7 @@
   App.fileName = (x) => fileName0(x).replace(/^Bombo/, 'Kickopotamus');
   const init0 = App.init.bind(App);
   App.init = function () {
+    App.set.keys = follow0;
     init0();
     lastSent = JSON.stringify(App.K); ready = true; sync();
     send('kick:ready', {});

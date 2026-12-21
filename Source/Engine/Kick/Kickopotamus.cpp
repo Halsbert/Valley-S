@@ -550,13 +550,16 @@ void Kickopotamus::timerCallback()
                 if (lastPlayed[(size_t) s] != 0)
                     wanted |= 1u << s;
 
-        if (desired.bpm != bpm || desired.sr != sampleRate || desired.wanted != wanted)
+        // Hasta que el motor no lo prepara no se sabe a qué frecuencia va a sonar
+        const double sr = baseClassNeedsInitialising() ? 0.0 : sampleRate;
+
+        if (desired.bpm != bpm || desired.sr != sr || desired.wanted != wanted)
         {
             if (desired.bpm != bpm)
                 ++revision;   // la interfaz enseña el tempo
 
             desired.bpm = bpm;
-            desired.sr = sampleRate;
+            desired.sr = sr;
             desired.wanted = wanted;
             changed = true;
         }
