@@ -45,7 +45,8 @@ class OriginPage final : public juce::Component, private juce::Timer
     void refresh()
     {
         controls.clear();
-        sections.setSelectedId(page+1,juce::dontSendNotification);
+        const bool direct=page==consolePage||page==reactorPage||page==16||page==12||page==7||page==10;
+        sections.setSelectedId(direct?0:page+1,juce::dontSendNotification);
         for(auto* item:forgeTools())item->setVisible(page==16);
         for(auto* item:sliceTools()) item->setVisible(page==14);
         if(page==14)tickSlice();
@@ -151,11 +152,13 @@ public:
         setupSlices();
         setupForge();
         setupConsole(bank);
+        refresh();
         setSize(1000,712);
-        refresh();startTimerHz(30);
+        startTimerHz(30);
     }
     void resized() override
     {
+        if(getWidth()==0 || getHeight()==0)return;
         auto area=getLocalBounds().reduced(16);
         layoutNavigation(area.removeFromTop(34));
         area.removeFromTop(8);

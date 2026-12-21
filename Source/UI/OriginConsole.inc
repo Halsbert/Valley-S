@@ -25,6 +25,7 @@ void setupConsole(juce::ComboBox& bank)
         tabs[i]->setVisible(false);
         sections.addItem(tabs[i]->getButtonText(),i+1);
     }
+    sections.setTextWhenNothingSelected(txt("Más módulos"));
     sections.onChange=[this]{
         if(sections.getSelectedId()>0){page=sections.getSelectedId()-1;refresh();}
     };
@@ -172,6 +173,18 @@ void paintConsole(juce::Graphics& g)
         }
         g.setColour(i<3?pearl:juce::Colour(0xffffc38e));
         g.strokePath(curve,juce::PathStrokeType(1.7f));
+        if(i<3)
+        {
+            const auto pt=pointAt(parameter(10+6*i)*.01f,parameter(7+6*i)*.01f);
+            g.setColour(juce::Colour(0xffffc38e).withAlpha(.38f));
+            g.drawVerticalLine(int(pt.x),area.getY(),area.getBottom());
+            g.drawHorizontalLine(int(pt.y),area.getX(),area.getRight());
+            g.setColour(juce::Colour(0xffffc38e));
+            g.fillEllipse(pt.x-4,pt.y-4,8,8);
+            g.setColour(pearl);
+            g.setFont(juce::FontOptions(11.f));
+            g.drawText(txt("Forma  /  Nivel"),area.toNearestInt().reduced(4),juce::Justification::topLeft);
+        }
     }
 }
 void moveConsole(juce::Point<float> pt,bool start)
