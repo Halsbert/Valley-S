@@ -338,6 +338,48 @@ private:
         const auto i=size_t(pos);
         return sineTable[i]+float(pos-i)*(sineTable[i+1]-sineTable[i]);
     }
+    // Two banks shared across voices. Table n contains the first n harmonics.
+    // Only the partials in the transition band need a frequency-dependent gain.
+    struct SpectralBank
+    {
+        static constexpr int length=2048;
+        std::array<float,origin::harmonics> saved {};
+        std::array<std::array<float,length+1>,origin::harmonics+1> cycles {};
+        void update(const float* weights,const float* sine)
+        {
+            if(std::equal(saved.begin(),saved.end(),weights))return;
+            for(int h=1;h<=origin::harmonics;++h)
+            {
+                const float amplitude=weights[h-1];
+                for(int j=0;j<=length;++j)
+                    cycles[h][j]=cycles[h-1][j]+amplitude*sine[(2*j*h)&4095];
+            }
+            std::copy_n(weights,origin::harmonics,saved.begin());
+        }
+        float sample(int partials,int index,float blend) const noexcept
+        {
+            const auto& cycle=cycles[size_t(partials)];
+            return cycle[index]+blend*(cycle[index+1]-cycle[index]);
+        }
+    };
+    SpectralBank banks[2];
+    float spectrumAt(double phase,double inc,float morph) const noexcept
+    {
+        const double pos=std::min(phase,.999999999999)*SpectralBank::length;
+        const int j=int(pos);
+        const float fraction=float(pos-j);
+        const int count=inc*origin::harmonics<=.44?origin::harmonics:int(.44/inc);
+        const float left=banks[0].sample(count,j,fraction);
+        const float right=banks[1].sample(count,j,fraction);
+        float result=left+morph*(right-left);
+        for(int h=count;h<origin::harmonics && (h+1)*inc<.49;++h)
+        {
+            const float amplitude=banks[0].saved[h]+morph*(banks[1].saved[h]-banks[0].saved[h]);
+            const double angle=phase*(h+1);
+            result+=amplitude*float((.49-(h+1)*inc)*20)*sineAt(angle-std::floor(angle));
+        }
+        return result;
+    }
     float wave (Voice& v,int osc,int layer,double f,double mod,double morph,double lfo,const float* a)
     {
         const int base=6+osc*6;
@@ -375,23 +417,7 @@ private:
                 for (int h=2;h<=8 && h*inc<.46;++h) y+=morph*std::sin (twoPi*t*h)/h;
                 return float (y);
             }
-            case 7:
-            {
-                // Sine recurrence needs one cosine per layer. Fade partials before Nyquist.
-                const float* left=a+origin::spectrum;
-                const float* right=left+origin::harmonics;
-                const double twiceCos=2*sineAt(t<.75?t+.25:t-.75);
-                double previous=0, partial=sine, result=0;
-                for(int i=0;i<origin::harmonics && (i+1)*inc<.49;++i)
-                {
-                    const double fade=std::min(1.,(.49-(i+1)*inc)*20);
-                    result+=partial*(left[i]+morph*(right[i]-left[i]))*fade;
-                    const double next=twiceCos*partial-previous;
-                    previous=partial;
-                    partial=next;
-                }
-                return float(result);
-            }
+            case 7:return spectrumAt(t,inc,float(morph));
             case 6:{
                 if (!current || current->data.size()<2048)
                     return float ((1-morph)*sine+morph*std::sin(twoPi*t+1.4*std::sin(2*twoPi*t)));
@@ -438,6 +464,7 @@ private:
             for(int i=0;i<origin::harmonics;++i) power+=weights[i]*weights[i];
             const float scale=.93f/std::sqrt(std::max(10000.f,power));
             for(int i=0;i<origin::harmonics;++i) weights[i]*=scale;
+            if(a[6]==7 || a[12]==7 || a[18]==7) banks[frame].update(weights,sineTable.data());
         }
         if (mode!=int(a[54]) || arpMode!=int(a[314]))
         {
@@ -519,7 +546,7 @@ private:
                         const int engineType=int(a[base]);
                         if(cursor==0) display.spectralPosition[o].store(float(morph),std::memory_order_relaxed);
                         const double modulation=o==0?fm:0.;
-                        if(engineType<=1 && a[group+3]==0)
+                        if((engineType<=1 || engineType==7) && a[group+3]==0)
                         {
                             const double increment=frequency/rate;
                             const double mix=engineType==1?0.:morph;
@@ -531,7 +558,9 @@ private:
                                 if(phase>=1)phase-=1;
                                 double t=phase+modulation;
                                 t-=std::floor(t);
-                                float w=scale*float(sineAt(t)*(1-mix)+mix*(1-2*t+step(t,dt)));
+                                const float signal=engineType==7 ? spectrumAt(t,dt,float(morph))
+                                    : float(sineAt(t)*(1-mix)+mix*(1-2*t+step(t,dt)));
+                                float w=scale*signal;
                                 signals[o]+=w;
                                 stereo+=w*std::clamp(pan[o][j]+depth[10],-1.f,1.f);
                             }
