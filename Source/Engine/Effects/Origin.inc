@@ -1,14 +1,31 @@
 // Included in Effects.cpp. Audio memory is reserved on initialisation.
 class Origin : public Effect
 {
+struct Movement
+{
+    double phase[8] {};
+    float env[4] {}, random[8] {}, target[25] {}, depth[25] {};
+    float envelope=0, voiceRandom=0;
+    int clock=0;
+    bool used=false;
+    unsigned seed=1;
+    float nextRandom()
+    {
+        seed=1664525u*seed+1013904223u;
+        return float(seed)/2147483648.f-1;
+    }
+};
     struct Voice
     {
         int note = -1, channel = 0;
         bool released = false, sustained = false;
         float velocity = 0, amp = 0, low = 0, band = 0, form = 0, resonance = 0;
-        double age = 0, phase[3] {}, sub = 0, lfo = 0;
+        Movement motion;
+        float last[3] {}, feedback=0, ladder[4] {}, previousDrive=0;
+        double pitch=0;
+        double age = 0, phase[3][16] {}, sub = 0, lfo = 0;
     };
-    struct Channel { float bend = 0, pressure = 0, slide = 0; bool pedal = false; };
+    struct Channel { float wheel = 0, bend = 0, pressure = 0, slide = 0; bool pedal = false; };
     std::array<Voice, 16> voices {};
     std::array<Channel, 17> channels {};
     std::atomic<bool> panic { false };
@@ -33,6 +50,8 @@ class Origin : public Effect
     std::vector<float> delay[2];
     int head = 0;
 
+    #include "OriginMod.inc"
+    #include "OriginColour.inc"
     static std::vector<ParamSpec> settings (bool grains)
     {
         std::vector<ParamSpec> s {
@@ -89,6 +108,7 @@ class Origin : public Effect
         s.push_back (choice ("routingB","Ruta B",{"Serie","Paralelo"},0));
         s.push_back (p ("tracking","Teclado",0,100,0,Unit::percent));
         s.push_back (p ("slope","Asimetria",0,100,9,Unit::percent));
+        expand(s);
         return s;
     }
 public:
@@ -144,6 +164,7 @@ public:
     void midiPanic() override { panic.store (true); }
     void prepare (double sr,int) override
     {
+        for(auto& lane:colour) lane.prepare(sr);
         delay[0].resize (size_t (sr*.183));
         delay[1].resize (size_t (sr*.241));
         sample.resize (size_t (sr*2));
@@ -156,6 +177,8 @@ public:
     }
     void clear() override
     {
+        resetKeys(); serial=1; wobblePhase=ringPhase=0;
+        for(auto& lane:colour) lane.reset();
         voices = {}; channels = {}; noise = 7; head = 0;
         for (auto& d:delay) std::fill (d.begin(),d.end(),0.f);
     }
@@ -163,7 +186,7 @@ public:
     {
         if (panic.exchange (false)) clear();
         if (fc.bufferForMidiMessages && fc.bufferForMidiMessages->isAllNotesOff)
-            for (auto& v:voices) v.released=true;
+            resetKeys();
         offset=0;
         context=&fc;
         Effect::applyToBuffer (fc);
@@ -177,19 +200,51 @@ private:
         auto& c=channels[size_t(ch)];
         if (m.isNoteOn())
         {
+            Held key {m.getNoteNumber(),ch,m.getFloatVelocity()};
+            if(mode || arpMode)
+            {
+                releaseKey(key.note,ch);
+                if(heldCount<128) held[size_t(heldCount++)]=key;
+                if(arpMode)
+                {
+                    for(int i=heldCount-1;i>0 && held[size_t(i)].note<held[size_t(i-1)].note;--i)
+                        std::swap(held[size_t(i)],held[size_t(i-1)]);
+                    return;
+                }
+                auto& mono=voices.front();
+                startVoice(mono,key,mono.note>=0 && !mono.released);
+                return;
+            }
             auto* next=&voices.front();
             for (auto& v:voices)
             {
                 if (v.note<0) { next=&v; break; }
                 if (v.amp<next->amp) next=&v;
             }
-            *next={}; next->note=m.getNoteNumber(); next->velocity=m.getFloatVelocity(); next->channel=ch;
+            startVoice(*next,key,false);
         }
+        else if (m.isController() && m.getControllerNumber()==1) c.wheel=m.getControllerValue()/127.f;
         else if (m.isPitchWheel()) c.bend=(m.getPitchWheelValue()-8192)/8192.f;
         else if (m.isChannelPressure()) c.pressure=m.getChannelPressureValue()/127.f;
         else if (m.isController() && m.getControllerNumber()==74) c.slide=m.getControllerValue()/127.f;
         else
         {
+            if((mode || arpMode) && (m.isAllNotesOff() || m.isAllSoundOff())) resetKeys();
+            if((mode || arpMode) && m.isNoteOff())
+            {
+                releaseKey(m.getNoteNumber(),ch);
+                if(arpMode)
+                {
+                    if(!heldCount) resetKeys();
+                    return;
+                }
+                auto& mono=voices.front();
+                if(heldCount && mono.note==m.getNoteNumber() && mono.channel==ch)
+                {
+                    startVoice(mono,held[size_t(heldCount-1)],true);
+                    return;
+                }
+            }
             if (m.isController() && m.getControllerNumber()==64) c.pedal=m.getControllerValue()>=64;
             for (auto& v:voices)
                 if (v.channel==ch)
@@ -217,17 +272,32 @@ private:
         if (t>1-dt) { t=(t-1)/dt; return t*t+2*t+1; }
         return 0;
     }
-    float wave (Voice& v,int osc,double hz,double mod,double lfo,const float* a)
+    float wave (Voice& v,int osc,int layer,double hz,double mod,double lfo,const float* a)
     {
         const int base=6+osc*6;
-        const double drift=a[4]*std::sin (v.age*(1.07+osc*.37)+v.note*1.73+osc);
+        const int group=origin::stack+osc*6;
+        const double drift=(a[4]+.08*a[56])*std::sin (v.age*(1.07+osc*.37)+v.note*1.73+osc);
         const double f=hz*std::exp2 ((a[base+2]+.01*(a[base+3]+drift))/12);
         const double inc=std::min (.44,f/rate);
-        double& phase=v.phase[osc];
+        double& phase=v.phase[osc][layer];
         phase+=inc; phase-=std::floor (phase);
         double t=phase+mod;
         t-=std::floor (t);
-        const double morph=std::clamp((a[base+4]+lfo*a[46])*.01,0.,1.);
+        const double amount=std::clamp(a[group+4]*.01+v.motion.depth[14+osc],0.,1.);
+        const int source=int(a[group+5]);
+        const double control=source==3?std::sin(twoPi*v.sub):v.last[source];
+        switch(int(a[group+3]))
+        {
+            case 1: t+=amount*t*(1-t)*.98;break;
+            case 2: t*=1+amount*7;break;
+            case 3: t=(1-amount)*t+amount*std::abs(2*t-1);break;
+            case 4: t=std::pow(t,1+amount*4);break;
+            case 5: t+=amount*.4*std::sin(twoPi*t*2);break;
+            case 7: t+=amount*.5*control;break;
+            default: break;
+        }
+        t-=std::floor(t);
+        const double morph=std::clamp((a[base+4]+lfo*a[46])*.01+v.motion.depth[4+osc],0.,1.);
         const double sine=std::sin (twoPi*t);
         switch (int (a[base]+.5f))
         {
@@ -279,8 +349,26 @@ private:
     {
         const juce::SpinLock::ScopedTryLockType guard (sourceGuard);
         current=guard.isLocked() && !imported.data.empty()?&imported:nullptr;
-        float a[54];
-        for (int i=0;i<54;++i) a[i]=value(i);
+        float a[origin::end];
+        for (int i=0;i<origin::end;++i) a[i]=value(i);
+        if (mode!=int(a[54]) || arpMode!=int(a[314]))
+        {
+            resetKeys();mode=int(a[54]);arpMode=int(a[314]);
+        }
+        const double glide=a[55]>0?1-std::exp(-4600/(rate*a[55])):1;
+        const float* fx=a+origin::effects;
+        const double echoTime=rate*60*fx[3]/std::clamp(bi.bpm,30.,320.);
+        const bool activeFX=fx[0]+fx[1]+fx[2]+fx[6]+fx[8]+fx[10]+fx[12]>0;
+        bool matrix=false;
+        for(int slot=0;slot<origin::slotCount;++slot) matrix|=a[origin::routes+slot*3]!=0;
+        double tuning[3][16] {};
+        for(int o=0;o<3;++o)
+        {
+            const int start=origin::stack+6*o;
+            int extra=int(a[start]);
+            for(int j=0;j<=extra;++j)
+                tuning[o][j]=std::exp2((extra?2.*j/extra-1:0)*a[start+1]/1200);
+        }
         // Keep positive damping across the full modulation range, including the 95% end stop.
         const float dampingB=std::max(.09f,1.04f-.010f*a[50]);
         const float releaseFactor=float(std::exp(-6900/(rate*a[33])));
@@ -292,6 +380,7 @@ private:
         {
             for (;cursor<end;++cursor)
             {
+                if(arpMode) advanceArp(a,bi.bpm);
                 float dry=0,side=0,sub=0;
                 for (auto& v:voices)
                 {
@@ -304,48 +393,108 @@ private:
                     }
                     else if (v.age*1000<a[30]) v.amp=float(v.age*1000/a[30]);
                     else v.amp=float(a[32]*.01+(1-a[32]*.01)*std::exp(-4*(v.age*1000-a[30])/a[31]));
-                    const double hz=440*std::exp2 ((v.note-69+a[35]+c.bend*a[41]+(v.note%2)*a[40]*.01)/12);
+                    if(matrix) modulate(v,c,a,bi.bpm);
+                    else if(v.motion.used)
+                    {
+                        std::fill_n(v.motion.depth,25,0.f);
+                        v.motion.used=false;
+                        v.motion.clock=0;
+                    }
+                    const auto* depth=v.motion.depth;
+                    v.pitch+=(v.note-v.pitch)*glide;
+                    const double hz=440*std::exp2 ((v.pitch+a[origin::tuning+v.note]*.01+depth[11]*12-69+a[35]+c.bend*a[41]+(v.note%2)*a[40]*.01)/12);
                     v.age+=1/rate;
                     v.lfo+=bi.bpm/(60*a[36]*rate);
                     const double lfo=std::sin(twoPi*v.lfo);
                     const float gain=v.velocity*v.amp;
+                    const double detunedHz=hz*std::exp2(v.motion.voiceRandom*a[322]/1200.);
+                    float signals[3] {};
                     v.sub+=std::min (.45,hz/rate);
                     sub+=float (std::sin (twoPi*v.sub)*gain*a[0]*.006);
                     float mid=0,stereo=0;
                     double fm=0;
                     for (int o=2;o>=0;--o)
                     {
-                        const float w=wave(v,o,hz,o==0?fm:0,lfo,a)*a[7+6*o]*.01f;
-                        if (o==2) fm=w*std::clamp ((a[28]+a[38]*lfo)*.006,-.6,.6);
-                        mid+=w;
-                        stereo+=w*a[11+6*o]*.01f;
+                        const int group=origin::stack+o*6;
+                        const int extra=int(a[group]);
+                        const float level=std::clamp(a[7+6*o]*.01f+depth[7+o],0.f,1.f);
+                        const float scale=level/std::sqrt(float(extra+1));
+                        for(int j=0;j<=extra;++j)
+                        {
+                            float w=wave(v,o,j,detunedHz*tuning[o][j],o==0?fm:0,lfo,a)*scale;
+                            if(int(a[group+3])==6)
+                            {
+                                int input=int(a[group+5]);
+                                float signal=input==3?float(std::sin(twoPi*v.sub)):v.last[input];
+                                w*=1+std::clamp(a[group+4]*.01f+depth[14+o],0.f,1.f)*(signal-1);
+                            }
+                            signals[o]+=w;
+                            const float spread=extra? (2.f*j/extra-1)*a[group+2]*.01f:0;
+                            stereo+=w*std::clamp(a[11+6*o]*.01f+spread+depth[10],-1.f,1.f);
+                        }
+                        if (o==2) fm=signals[o]*std::clamp ((a[28]+depth[3]*100+a[38]*lfo)*.006,-.6,.6);
+                        mid+=signals[o];
+                    }
+                    for(int o=0;o<3;++o) v.last[o]=std::clamp(signals[o],-1.f,1.f);
+                    if(matrix) v.motion.envelope+=.004f*(std::min(1.f,std::abs(mid))-v.motion.envelope);
+                    {
+                        mid+=v.feedback*a[57]*.01f;
+                        if(a[56]>0) mid+=a[56]*.007f*(std::tanh(1.7f*mid)-mid);
                     }
                     noise=noise*1664525u+1013904223u;
                     mid+=a[29]*.006f*(float(noise)/2147483648.f-1);
-                    const double oct=.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
+                    const float dampingA=1.26f-.011f*std::clamp(a[25]+95*depth[1],0.f,95.f);
+                    const double oct=-.024*a[323]+4*depth[0]+.003*a[56]*v.motion.voiceRandom+.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
                     const float f=float(2*std::sin(.5*twoPi*std::min(.12,a[24]*std::exp2(oct)/rate)));
                     v.low+=f*v.band;
-                    v.band+=f*(mid-v.low-(1.26f-.011f*a[25])*v.band);
-                    const float g=float (2*std::sin(.5*twoPi*std::min(.115,a[49]*std::exp2(lfo*a[39]*.016)/rate)));
+                    v.band+=f*(mid-v.low-dampingA*v.band);
+                    const float g=float (2*std::sin(.5*twoPi*std::min(.115,a[49]*std::exp2(lfo*a[39]*.016+depth[13]*4)/rate)));
                     float filtered=v.low;
                     switch (int(a[48]))
                     {
                         case 1: filtered=v.band; break;
-                        case 2: filtered=mid-v.low-(1.26f-.011f*a[25])*v.band; break;
-                        case 3: filtered=mid-(1.26f-.011f*a[25])*v.band; break;
+                        case 2: filtered=mid-v.low-dampingA*v.band; break;
+                        case 3: filtered=mid-dampingA*v.band; break;
+                    }
+                    if(a[324]>.5f)
+                    {
+                        const int count=a[324]>1.5f?2:4;
+                        float input=std::tanh(mid-.028f*a[25]*v.ladder[count-1]);
+                        const float coeff=1-std::exp(-f);
+                        for(int stage=0;stage<count;++stage)
+                        {
+                            v.ladder[stage]+=coeff*(input-v.ladder[stage]);
+                            input=v.ladder[stage];
+                        }
+                        if(a[48]<.5f) filtered=input;
+                        else if(a[48]<1.5f) filtered=v.ladder[0]-input;
+                        else if(a[48]<2.5f) filtered=mid-input;
+                        else filtered=mid-v.ladder[0]+input;
                     }
                     v.form+=g*v.resonance;
                     v.resonance+=g*((a[51]>.5f?mid:filtered)-v.form-dampingB*v.resonance);
-                    const float body=filtered*(.56f+a[1]*.009f)+v.resonance*a[2]*.008f;
-                    dry+=gain*.53f*(std::tanh(body*(1+a[26]*.038f+c.pressure)+bias)-biasDC);
-                    side+=gain*.24f*stereo;
+                    const float body=filtered*(.56f+a[1]*.009f)+v.resonance*std::clamp(a[2]+100*depth[2],0.f,100.f)*.008f;
+                    const float drive=1+std::clamp(a[26]+depth[12]*100,0.f,100.f)*.038f+c.pressure;
+                    const float driven=body*drive+bias;
+                    const int steps=1<<int(a[325]);
+                    float sum=0;
+                    for(int k=1;k<=steps;++k)
+                        sum+=std::tanh(v.previousDrive+(driven-v.previousDrive)*k/steps);
+                    v.feedback=sum/steps-biasDC;
+                    v.previousDrive=driven;
+                    dry+=gain*.53f*v.feedback;
+                    side+=gain*.0024f*stereo*a[59];
                 }
                 const float volume=a[5]*.011f;
+                wobblePhase+=fx[13]/rate;ringPhase+=fx[7]/rate;
+                const float ring=activeFX?float(std::sin(twoPi*ringPhase)):0;
                 for (int ch=0;ch<2;++ch)
                 {
                     auto& line=delay[ch];
                     auto& d=line[size_t(head)%line.size()];
-                    (ch==0?L:R)[cursor]=std::tanh(volume*(sub+dry+(ch==0?side:-side)+d*a[3]*.009f));
+                    float tone=dry+(ch==0?side:-side)+d*a[3]*.009f;
+                    if(activeFX) tone=colour[ch].apply(tone,fx,rate,std::sin(twoPi*wobblePhase+ch*1.7),ring,echoTime);
+                    (ch==0?L:R)[cursor]=std::tanh(volume*(sub+tone));
                     d=d*.51f+dry*.6f;
                 }
                 head=(head+1)%1000000000;

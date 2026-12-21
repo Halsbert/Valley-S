@@ -1,3 +1,4 @@
+#include "Engine/Effects/OriginLayout.h"
 #include "DeviceRack.h"
 #include <array>
 #include "PluginWindow.h"
@@ -1461,6 +1462,7 @@ namespace
     };
 
     /** Parámetros del instrumento que se muestran como mandos. */
+#include "OriginEditor.inc"
     const std::pair<const char*, const char*> instrumentParams[] = {
         { "filterFreq",      "Corte" },
         { "filterResonance", "Resonancia" },
@@ -1603,7 +1605,7 @@ struct DeviceRack::Box  : public juce::Component
         }
         else if (auto* instrument = dynamic_cast<fx::Effect*> (&p))
         {
-            for (int i = 0; i < instrument->getNumParams(); ++i)
+            for (int i = 0; i < origin::performance; ++i)
             {
                 auto& spec = instrument->getSpecs()[(size_t) i];
                 addAndMakeVisible (controls.add (new ParamControl (owner.audio, &instrument->getParam (i), spec.name, &spec)));
@@ -1622,6 +1624,13 @@ struct DeviceRack::Box  : public juce::Component
                 owner.layoutBoxes();
             };
             addAndMakeVisible (pages);
+            addAndMakeVisible (expandOrigin);
+            expandOrigin.onClick=[this,instrument]
+            {
+                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument);
+                originWindow->setVisible(true);
+                originWindow->toFront(true);
+            };
             addAndMakeVisible (loadSound);
             loadSound.setTooltip (txt ("Muestra o tabla de 2048 muestras por ciclo. Hasta 20 s."));
             loadSound.onClick = [this]
@@ -1651,7 +1660,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1659,10 +1668,44 @@ struct DeviceRack::Box  : public juce::Component
                 if (id<=0) return;
                 instrument->getUndoManager()->beginNewTransaction ("Origin");
                 auto set=[&] (int i,float v) { instrument->getParam(i).setParameter (v,juce::sendNotificationSync); };
-                for (int i=0;i<instrument->getNumParams();++i) set(i,instrument->getSpecs()[size_t(i)].def);
+                for (int i=0;i<origin::tuning;++i) set(i,instrument->getSpecs()[size_t(i)].def);
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 9:
+                        set(54,2); set(55,112); set(56,72); set(57,21); set(60,2); set(61,14);
+                        set(20,19); set(28,38); set(2,47); set(324,1); set(325,1); set(170,27);
+                        set(134,1);set(135,0);set(136,35);set(137,13);set(138,3);set(139,65);
+                        break;
+                    case 10:
+                        set(35,-12);set(0,12);set(56,69);set(58,100);set(60,4);set(66,2);
+                        set(15,4);set(30,415);set(33,2800);set(3,68);set(171,43);set(172,27);
+                        set(24,1760);set(103,8);set(134,1);set(135,4);set(136,38);
+                        set(137,2);set(138,10);set(139,45);set(107,4);set(182,29);
+                        break;
+                    case 11:
+                        set(35,0);set(0,7);set(6,1);set(12,3);set(20,28);set(19,66);
+                        set(32,13);set(33,860);set(3,56);set(172,32);set(178,26);
+                        set(134,9);set(135,3);set(136,72);set(86,2);set(87,260);set(88,0);
+                        set(314,3);set(315,3);set(318,12);set(317,1);set(321,2);
+                        break;
+                    case 12:
+                        set(6,4);set(12,4);set(18,3);set(35,-12);set(0,24);set(56,82);
+                        set(30,690);set(33,3300);set(3,81);set(171,50);set(182,40);set(107,4);
+                        set(134,2);set(135,4);set(136,55);set(137,1);set(138,13);set(139,30);
+                        break;
+                    case 13:
+                        set(6,1);set(12,2);set(14,12);set(20,24);set(19,64);set(56,55);
+                        set(2,79);set(49,520);set(50,78);set(51,1);set(63,5);set(64,22);
+                        set(102,5);set(103,2);set(134,1);set(135,3);set(136,54);
+                        set(137,1);set(138,13);set(139,-28);set(140,25);set(141,14);set(142,50);
+                        for(int j=0;j<16;++j) set(186+j,float((j*37)%120-60));
+                        break;
+                    case 14:
+                        set(35,0);set(0,0);set(6,0);set(12,1);set(56,51);set(54,2);
+                        set(55,94);set(24,2320);set(30,14);set(33,490);set(40,-50);set(3,37);
+                        set(172,32);set(325,2);set(324,2);set(322,5);set(171,26);
+                        break;
                     case 1:
                         set(2,62); set(36,1); set(28,39); set(20,19); set(19,58);
                         set(12,3); set(14,12); set(16,65); set(39,70);
@@ -1790,7 +1833,7 @@ struct DeviceRack::Box  : public juce::Component
             if (isControlShown (i))
                 w += controls[i]->getPreferredWidth();
 
-        if (synthView || pages.getNumItems()>0) w = juce::jmax (w, 574);
+        if (synthView || pages.getNumItems()>0) w = juce::jmax (w, pages.getNumItems()>0 ? 684 : 574);
         if (detail.getToggleState())
             return juce::jmax (w + 96, juce::jlimit (700, 1120, owner.viewport.getWidth() - 24));
         return juce::jmax (w, eqDisplay ? 610 : (owner.compactButton.getToggleState() ? 425 : 510));
@@ -1872,6 +1915,7 @@ struct DeviceRack::Box  : public juce::Component
 
         pages.setVisible (! folded && pages.getNumItems() > 0);
         loadSound.setVisible (pages.isVisible());
+        expandOrigin.setVisible(pages.isVisible());
         presets.setVisible (pages.isVisible());
         if (folded)
         {
@@ -1924,6 +1968,7 @@ struct DeviceRack::Box  : public juce::Component
             pages.setBounds (bar.removeFromRight (104));
             presets.setBounds (bar.removeFromRight (98));
             loadSound.setBounds (bar.removeFromRight (54));
+            expandOrigin.setBounds(bar.removeFromRight(62));
         }
         title.setBounds (bar);
         r.removeFromTop (8);
@@ -1993,6 +2038,8 @@ struct DeviceRack::Box  : public juce::Component
     Skin landscape {};
     juce::TextButton detail { "Detalle" };
     juce::ComboBox pages, presets;
+    juce::TextButton expandOrigin {"Editor"};
+    std::unique_ptr<OriginWindow> originWindow;
     juce::TextButton loadSound { "Audio" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label title, info;

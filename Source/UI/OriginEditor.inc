@@ -1,0 +1,234 @@
+// Owned by the rack box. Reuse the host's parameter gestures and colour palette.
+class OriginPage final : public juce::Component, private juce::Timer
+{
+    AudioEngine& audio;
+    fx::Effect& engine;
+    juce::OwnedArray<ParamControl> controls;
+    juce::OwnedArray<juce::TextButton> tabs;
+    juce::ComboBox selector;
+    juce::TextButton resetCurve {"Seno"};
+    juce::Rectangle<int> plot;
+    int page=0, selectedLfo=0, columns=6, lastNode=-1;
+    float lastValue=0;
+    int point(int n) const {return origin::curves+16*selectedLfo+n;}
+    void write(int i,float v)
+    {
+        auto& param=engine.getParam(i);
+        audio.beginParameterGesture(param);
+        param.setParameter(v,juce::sendNotificationSync);
+        audio.endParameterGesture(param);
+    }
+    void addRange(int start,int count)
+    {
+        for(int i=start;i<start+count;++i)
+        {
+            const auto& spec=engine.getSpecs()[size_t(i)];
+            auto* control=controls.add(new ParamControl(audio,&engine.getParam(i),spec.name,&spec));
+            addAndMakeVisible(control);
+        }
+    }
+    juce::TextButton scaleButton {"Scala .scl"}, equal {"12 EDO"}, variation {"Variar"};
+    std::unique_ptr<juce::FileChooser> chooser;
+    #include "OriginScales.inc"
+    std::array<Patch,4> corners {};
+    juce::OwnedArray<juce::TextButton> store;
+    float morphX=.5f, morphY=.5f;
+    void refresh()
+    {
+        controls.clear();
+        selector.setVisible(page==3);
+        scaleButton.setVisible(page==8);equal.setVisible(page==8);
+        variation.setVisible(page==9);
+        for(auto* b:store)b->setVisible(page==9);
+        resetCurve.setVisible(page==3);
+        for(int i=0;i<tabs.size();++i)
+            tabs[i]->setColour(juce::TextButton::buttonColourId,i==page?graphite:pearl);
+        for(int i=0;i<tabs.size();++i)
+            tabs[i]->setColour(juce::TextButton::textColourOffId,i==page?pearl:graphite);
+        columns=6;
+        switch(page)
+        {
+            case 0:addRange(0,6);addRange(origin::performance,6);addRange(30,6);break;
+            case 1:addRange(6,18);addRange(origin::stack,18);break;
+            case 2:addRange(24,6);addRange(48,6);addRange(36,6);addRange(42,6);break;
+            case 3:columns=4;addRange(origin::lfos+4*selectedLfo,4);break;
+            case 4:columns=4;addRange(origin::envelopes,16);break;
+            case 5:columns=6;addRange(origin::routes,36);break;
+            case 6:columns=4;addRange(origin::macros,8);break;
+            case 7:columns=4;addRange(origin::effects,16);break;
+            case 8:columns=4;addRange(origin::arp,12);break;
+            case 9:columns=4;addRange(origin::macros,8);break;
+        }
+        resized();repaint();
+    }
+    void timerCallback() override
+    {
+        if(!isShowing()) return;
+        for(auto* c:controls)c->sync();
+        repaint(plot.expanded(2));
+    }
+public:
+    OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
+    {
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph"})
+        {
+            const int i=tabs.size();
+            auto* button=tabs.add(new juce::TextButton(name));
+            button->onClick=[this,i]{page=i;refresh();};
+            button->setWantsKeyboardFocus(false);
+            addAndMakeVisible(button);
+        }
+        for(int i=1;i<=8;++i)selector.addItem("LFO "+juce::String(i),i);
+        selector.setSelectedId(1,juce::dontSendNotification);
+        selector.onChange=[this]{selectedLfo=selector.getSelectedId()-1;refresh();};
+        resetCurve.onClick=[this]
+        {
+            engine.getUndoManager()->beginNewTransaction("ORIGIN LFO");
+            for(int j=0;j<16;++j)write(point(j),engine.getSpecs()[size_t(point(j))].def);
+            write(origin::lfos+4*selectedLfo,5);
+        };
+        addChildComponent(selector);addChildComponent(resetCurve);
+        scaleButton.onClick=[this]{chooseScale();};
+        equal.onClick=[this]{tune({});scaleButton.setButtonText("Scala .scl");};
+        variation.onClick=[this]{vary();};
+        addChildComponent(scaleButton);addChildComponent(equal);addChildComponent(variation);
+        for(int i=0;i<4;++i)
+        {
+            corners[size_t(i)]=readPatch();
+            auto* b=store.add(new juce::TextButton("Capturar "+juce::String(i+1)));
+            b->onClick=[this,i]{corners[size_t(i)]=readPatch();store[i]->setButtonText("Guardado "+juce::String(i+1));};
+            addChildComponent(b);
+        }
+        setSize(1000,712);
+        refresh();startTimerHz(30);
+    }
+    void resized() override
+    {
+        auto area=getLocalBounds().reduced(16);
+        auto bar=area.removeFromTop(32);
+        const int width=bar.getWidth()/tabs.size();
+        for(auto* tab:tabs)tab->setBounds(bar.removeFromLeft(width).reduced(2,0));
+        area.removeFromTop(12);
+        if(page==3)
+        {
+            auto line=area.removeFromTop(35);
+            selector.setBounds(line.removeFromLeft(130));
+            resetCurve.setBounds(line.removeFromRight(100));
+            area.removeFromTop(6);
+        }
+        if(page==8 || page==9)
+        {
+            auto row=area.removeFromTop(34);
+            if(page==8)
+            {
+                scaleButton.setBounds(row.removeFromLeft(150));
+                equal.setBounds(row.removeFromLeft(120));
+            }
+            else
+            {
+                for(auto* b:store)b->setBounds(row.removeFromLeft(134).reduced(3,0));
+                variation.setBounds(row.removeFromRight(110));
+            }
+            area.removeFromTop(6);
+        }
+        const int rows=std::max(1,(controls.size()+columns-1)/columns);
+        plot=area.removeFromTop(std::max(64,area.getHeight()-rows*108));
+        area.removeFromTop(8);
+        const int h=area.getHeight()/rows,w=area.getWidth()/columns;
+        for(int i=0;i<controls.size();++i)
+            controls[i]->setBounds(area.getX()+(i%columns)*w+5,area.getY()+(i/columns)*h+4,w-10,h-8);
+    }
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(Colours::panelLight);
+        g.setColour(graphite);
+        g.fillRoundedRectangle(plot.toFloat(),9);
+        auto area=plot.toFloat().reduced(12,9);
+        if(page==3)
+        {
+            g.setColour(Colours::text);
+            g.drawText(txt("Arrastra para dibujar el ciclo"),plot.getX()+130,plot.getY()-40,
+                       plot.getWidth()-230,32,juce::Justification::centred);
+        }
+        g.setColour(pearl.withAlpha(.12f));
+        for(int i=0;i<=16;++i)
+            g.drawVerticalLine(int(area.getX()+i*area.getWidth()/16),area.getY(),area.getBottom());
+        g.drawHorizontalLine(int(area.getCentreY()),area.getX(),area.getRight());
+        if(page==9)
+        {
+            g.setColour(juce::Colour(0xfff0c194));
+            g.fillEllipse(area.getX()+morphX*area.getWidth()-7,area.getY()+morphY*area.getHeight()-7,14,14);
+            for(int i=0;i<4;++i)
+                g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
+        }
+        auto& scope=engine.displayState();
+        const auto pos=(scope.scopePos.load(std::memory_order_acquire)+3u)>>2;
+        juce::Path path;
+        const int steps=page==3?16:511;
+        for(int i=0;i<=steps;++i)
+        {
+            const float x=area.getX()+area.getWidth()*i/steps;
+            float y=page==3?engine.getParam(point(i%16)).getCurrentValue()*.01f:
+                scope.scope[(pos+unsigned(i))&511u].load(std::memory_order_relaxed);
+            const float py=area.getCentreY()-area.getHeight()*.49f*juce::jlimit(-1.f,1.f,y);
+            if(i==0)path.startNewSubPath(x,py);else path.lineTo(x,py);
+            if(page==3){g.setColour(juce::Colour(0xffebbc92));g.fillEllipse(x-4,py-4,8,8);}
+        }
+        g.setColour(pearl);g.strokePath(path,juce::PathStrokeType(1.7f));
+        for(int i=0;i<controls.size();++i)
+        {
+            const auto r=controls[i]->getBounds().expanded(3,2).toFloat();
+            g.setColour(page==5 && (i/3)%2 ? juce::Colour(0xffeee9e1) : pearl);
+            g.fillRoundedRectangle(r,6);
+        }
+    }
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        if(page==9 && plot.contains(e.getPosition()))
+        {
+            engine.getUndoManager()->beginNewTransaction("Origin Morph");
+            mouseDrag(e);
+            return;
+        }
+        if(page!=3 || !plot.contains(e.getPosition()))return;
+        engine.getUndoManager()->beginNewTransaction("ORIGIN LFO");
+        write(origin::lfos+4*selectedLfo,5);
+        lastNode=-1;
+        mouseDrag(e);
+    }
+    void mouseUp(const juce::MouseEvent&) override {lastNode=-1;}
+    void mouseDrag(const juce::MouseEvent& e) override
+    {
+        if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==9)
+        {
+            auto xy=plot.toFloat().reduced(12,9);
+            morph(juce::jlimit(0.f,1.f,(e.position.x-xy.getX())/xy.getWidth()),
+                  juce::jlimit(0.f,1.f,(e.position.y-xy.getY())/xy.getHeight()));
+            return;
+        }
+        if(page!=3)return;
+        auto area=plot.toFloat().reduced(12,9);
+        int k=juce::jlimit(0,16,juce::roundToInt(16*(e.position.x-area.getX())/area.getWidth()));
+        float v=juce::jlimit(-100.f,100.f,200*(area.getCentreY()-e.position.y)/area.getHeight());
+        if(lastNode>=0 && k!=lastNode)
+            for(int n=lastNode+(k>lastNode?1:-1);n!=k;n+=(k>lastNode?1:-1))
+                write(point(n%16),lastValue+(v-lastValue)*(n-lastNode)/(k-lastNode));
+        write(point(k%16),v);
+        lastNode=k;lastValue=v;repaint(plot);
+    }
+};
+
+struct OriginWindow final : juce::DocumentWindow
+{
+    OriginWindow(AudioEngine& audio,fx::Effect& synth)
+        :DocumentWindow(synth.getName()+"  /  Valley S",pearl,juce::DocumentWindow::closeButton)
+    {
+        setUsingNativeTitleBar(true);
+        setContentOwned(new OriginPage(audio,synth),true);
+        setResizable(true,true);
+        setResizeLimits(820,640,1800,1200);
+        centreWithSize(1000,740);
+    }
+    void closeButtonPressed() override {setVisible(false);}
+};
