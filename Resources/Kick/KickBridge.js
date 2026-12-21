@@ -108,8 +108,9 @@
   App.fileName = (x) => fileName0(x).replace(/^Bombo/, 'Kickopotamus');
   const init0 = App.init.bind(App);
   App.init = function () {
-    App.set.keys = follow0;
     init0();
+    /* TECLADO es el de la pista, no el que quedó guardado en esta ventana */
+    if (!!App.set.keys !== follow0) { App.set.keys = follow0; UI.transport(); }
     lastSent = JSON.stringify(App.K); ready = true; sync();
     send('kick:ready', {});
   };
