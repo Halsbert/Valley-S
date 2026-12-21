@@ -1582,6 +1582,18 @@ struct DeviceRack::Box  : public juce::Component
                 }
             }
         }
+        else if (auto* instrument = dynamic_cast<fx::Effect*> (&p))
+        {
+            for (int i = 0; i < instrument->getNumParams(); ++i)
+            {
+                auto& spec = instrument->getSpecs()[(size_t) i];
+                addAndMakeVisible (controls.add (new ParamControl (owner.audio, &instrument->getParam (i), spec.name, &spec)));
+            }
+            pages.addItemList (juce::StringArray { "Macros", "OSC A", "OSC B", "OSC C", "Filtro y FM", "ADSR", "Matriz", "Granos" }, 1);
+            pages.setSelectedId (1, juce::dontSendNotification);
+            pages.onChange = [this] { resized(); owner.layoutBoxes(); };
+            addAndMakeVisible (pages);
+        }
         else
         {
             auto params = p.getAutomatableParameters();
@@ -1638,6 +1650,7 @@ struct DeviceRack::Box  : public juce::Component
     /** EQ Eight: solo se ven los mandos de la banda elegida (y la salida). */
     bool isControlShown (int i) const
     {
+        if (pages.getNumItems() > 0) return i / 6 == pages.getSelectedItemIndex();
         if (eqDisplay == nullptr)
             return detail.getToggleState() || ! owner.compactButton.getToggleState() || i < 3;
 
@@ -1767,6 +1780,7 @@ struct DeviceRack::Box  : public juce::Component
         if (tuner != nullptr)
             tuner->setVisible (! folded);
 
+        pages.setVisible (! folded && pages.getNumItems() > 0);
         if (folded)
         {
             if (effect)
@@ -1813,6 +1827,7 @@ struct DeviceRack::Box  : public juce::Component
             detail.setBounds (bar.removeFromRight (62));
             bar.removeFromRight (4);
         }
+        if (pages.getNumItems() > 0) pages.setBounds (bar.removeFromRight (128));
         title.setBounds (bar);
         r.removeFromTop (8);
         if (external != nullptr) { info.setBounds (r); return; }
@@ -1880,6 +1895,7 @@ struct DeviceRack::Box  : public juce::Component
     te::ExternalPlugin* external = nullptr;
     Skin landscape {};
     juce::TextButton detail { "Detalle" };
+    juce::ComboBox pages;
     juce::Label title, info;
     PearlPower power;
     Icons::IconButton left { "left", {} }, right { "right", {} }, remove { "close", {} };
@@ -2006,7 +2022,7 @@ void DeviceRack::rebuild()
 
 namespace
 {
-    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997;
+    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997, originItem = 996, graniteItem = 995;
 
     /** Plugins agrupados por fabricante (ids externalBase + índice). */
     juce::PopupMenu externalMenu (const juce::Array<juce::PluginDescription>& list)
@@ -2103,6 +2119,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     juce::PopupMenu m;
     auto instruments = audio.getExternalPlugins (true);
     m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
+    m.addItem (originItem, "ORIGIN");
+    m.addItem (graniteItem, "Granite Keys");
     m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
     m.addSeparator();
     m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
@@ -2133,6 +2151,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
 
         if (r == valleySynthItem)
             p = audio.setInstrument (*t, nullptr);
+        else if (r == originItem || r == graniteItem)
+            p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : "valleyGraniteKeys");
         else if (r == kickItem)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
         else if (r >= externalBase && r - externalBase < instruments.size())
