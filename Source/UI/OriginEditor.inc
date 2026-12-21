@@ -31,6 +31,8 @@ class OriginPage final : public juce::Component, private juce::Timer
     std::unique_ptr<juce::FileChooser> chooser;
     #include "OriginScales.inc"
     #include "OriginStudio.inc"
+    #include "OriginSpectrum.inc"
+    #include "OriginPatch.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
@@ -38,6 +40,8 @@ class OriginPage final : public juce::Component, private juce::Timer
     {
         controls.clear();
         selector.setVisible(page==3);
+        for(juce::Component* item:std::array<juce::Component*,7>{&bankA,&bankB,&extract,&clearPartials,&spectralOsc,&sampleTime,&spectralHint})
+            item->setVisible(page==11);
         scaleButton.setVisible(page==8);equal.setVisible(page==8);
         variation.setVisible(page==9);
         for(auto* b:{&frameA,&frameB,&tableSave,&record,&useRecording,&patchOpen,&patchSave}) b->setVisible(page==10);
@@ -61,6 +65,8 @@ class OriginPage final : public juce::Component, private juce::Timer
             case 8:columns=4;addRange(origin::arp,12);break;
             case 9:columns=4;addRange(origin::macros,8);break;
             case 10:addRange(6,6);break;
+            case 12:columns=3;addRange(origin::routes+3*routeIndex,3);break;
+            case 11:columns=7;addRange(oscillatorIndex(),6);addRange(44,1);break;
         }
         resized();repaint();
     }
@@ -79,7 +85,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -124,6 +130,7 @@ public:
         useRecording.onClick=[this]{saveSource(false);};
         patchOpen.onClick=[this]{choosePatch(false);};
         patchSave.onClick=[this]{choosePatch(true);};
+        setupSpectrum();
         setSize(1000,712);
         refresh();startTimerHz(30);
     }
@@ -131,8 +138,11 @@ public:
     {
         auto area=getLocalBounds().reduced(16);
         auto bar=area.removeFromTop(32);
-        const int width=bar.getWidth()/tabs.size();
-        for(auto* tab:tabs)tab->setBounds(bar.removeFromLeft(width).reduced(2,0));
+        const bool twoRows=bar.getWidth()<1180;
+        auto lower=twoRows?area.removeFromTop(32):bar;
+        const int width=bar.getWidth()/(twoRows?7:tabs.size());
+        for(int i=0;i<tabs.size();++i)
+            tabs[i]->setBounds((twoRows && i>=7?lower:bar).removeFromLeft(width).reduced(2,1));
         area.removeFromTop(12);
         if(page==3)
         {
@@ -164,6 +174,7 @@ public:
                 b->setBounds(row.removeFromLeft(size).reduced(2,0));
             area.removeFromTop(6);
         }
+        if(page==11) layoutSpectrum(area);
         const int rows=std::max(1,(controls.size()+columns-1)/columns);
         plot=area.removeFromTop(std::max(64,area.getHeight()-rows*108));
         area.removeFromTop(8);
@@ -194,10 +205,21 @@ public:
             for(int i=0;i<4;++i)
                 g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
         }
+        if(page==12) drawPatch(g);
+        else if(page==11) paintSpectrum(g);
+        else
+        {
         auto& scope=engine.displayState();
         const auto pos=(scope.scopePos.load(std::memory_order_acquire)+3u)>>2;
         juce::Path path;
-        const int steps=page==10?64:(page==3?16:511);
+        const bool once=page==3 && int(parameter(origin::lfos+4*selectedLfo))==6;
+        const int steps=page==10?64:(page==3?(once?15:16):511);
+        if(page==3 && scope.peak.load()>.00001f)
+        {
+            const int posX=int(area.getX()+area.getWidth()*scope.modPosition[selectedLfo].load());
+            g.setColour(juce::Colour(0xffedb78b));
+            g.drawVerticalLine(posX,area.getY(),area.getBottom());
+        }
         for(int i=0;i<=steps;++i)
         {
             const float x=area.getX()+area.getWidth()*i/steps;
@@ -209,6 +231,7 @@ public:
             if(page==3){g.setColour(juce::Colour(0xffebbc92));g.fillEllipse(x-4,py-4,8,8);}
         }
         g.setColour(pearl);g.strokePath(path,juce::PathStrokeType(1.7f));
+        }
         for(int i=0;i<controls.size();++i)
         {
             const auto r=controls[i]->getBounds().expanded(3,2).toFloat();
@@ -218,6 +241,22 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==12)
+        {
+            cableEnd=e.position;
+            for(int i=0;i<28;++i)
+                if(port(true,i).contains(e.position))dragSource=i+1;
+            return;
+        }
+        if(page==11 && plot.contains(e.getPosition()))
+        {
+            engine.getUndoManager()->beginNewTransaction("Origin espectro");
+            lastNode=-1;
+            spectralDrag=e.position.y>=partialArea().getY()?2:1;
+            if(int(parameter(oscillatorIndex()))!=7)write(oscillatorIndex(),7);
+            editSpectrum(e.position);
+            return;
+        }
         if(page==10 && plot.contains(e.getPosition())){lastNode=-1;drawCycle(e);return;}
         if(page==9 && plot.contains(e.getPosition()))
         {
@@ -227,14 +266,24 @@ public:
         }
         if(page!=3 || !plot.contains(e.getPosition()))return;
         engine.getUndoManager()->beginNewTransaction("ORIGIN LFO");
-        write(origin::lfos+4*selectedLfo,5);
+        if(int(parameter(origin::lfos+4*selectedLfo))!=6)write(origin::lfos+4*selectedLfo,5);
         lastNode=-1;
         mouseDrag(e);
     }
-    void mouseUp(const juce::MouseEvent&) override {lastNode=-1;}
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        lastNode=-1;
+        const int from=dragSource;
+        dragSource=0;
+        if(page==12 && from)
+            for(int i=0;i<25;++i)
+                if(port(false,i).contains(e.position)){connectRoute(from,i);break;}
+    }
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==12){cableEnd=e.position;repaint(plot);return;}
+        if(page==11){editSpectrum(e.position);return;}
         if(page==10){drawCycle(e);return;}
         if(page==9)
         {
@@ -245,7 +294,8 @@ public:
         }
         if(page!=3)return;
         auto area=plot.toFloat().reduced(12,9);
-        int k=juce::jlimit(0,16,juce::roundToInt(16*(e.position.x-area.getX())/area.getWidth()));
+        const int steps=int(parameter(origin::lfos+4*selectedLfo))==6?15:16;
+        int k=juce::jlimit(0,steps,juce::roundToInt(steps*(e.position.x-area.getX())/area.getWidth()));
         float v=juce::jlimit(-100.f,100.f,200*(area.getCentreY()-e.position.y)/area.getHeight());
         if(lastNode>=0 && k!=lastNode)
             for(int n=lastNode+(k>lastNode?1:-1);n!=k;n+=(k>lastNode?1:-1))

@@ -67,7 +67,7 @@ struct Movement
         {
             const char* ids[] = { "oscA","oscB","oscC" };
             auto start = s.size();
-            s.push_back (choice ("mode","Motor",{"Sierra","Seno","Pulso","Aditivo","Granos","Muestra","Tabla"},grains?4:(i==2?1:0)));
+            s.push_back (choice ("mode","Motor",{"Sierra","Seno","Pulso","Aditivo","Granos","Muestra","Tabla","Espectral"},grains?4:(i==2?1:0)));
             s.push_back (p ("level","Nivel",0,100,i==0?80:38,Unit::percent));
             s.push_back (p ("pitch","Semitonos",-36,36,i==2?12:0,Unit::plain));
             s.push_back (p ("fine","Cents",-100,100,i==1?8:0,Unit::plain));
@@ -131,6 +131,37 @@ public:
         if(takeState.load()!=3)return false;
         sr=takeRate;
         result.assign(take.begin(),take.begin()+int(takeHead));
+        return true;
+    }
+    // Estimate pitched partials from a Hann-windowed region off the audio thread.
+    bool originSpectrum (float* out,double hz,double location) override
+    {
+        if(imported.data.empty() || hz<=0) return false;
+        const int length=int(imported.data.size());
+        const int window=std::min(length,std::clamp(int(10*imported.sr/hz),512,16384));
+        if(window<32) return false;
+        const int start=int(std::clamp(location,0.,1.)*(length-window));
+        const auto* samples=imported.data.data()+start;
+        double mean=0;
+        for(int j=0;j<window;++j) mean+=samples[j];
+        mean/=window;
+        float peak=0;
+        for(int i=0;i<origin::harmonics;++i)
+        {
+            double real=0,imag=0;
+            const double stepAngle=twoPi*hz*(i+1)/imported.sr;
+            if(stepAngle<twoPi*.495)
+                for(int j=0;j<window;++j)
+                {
+                    const double x=(samples[j]-mean)*(.5-.5*std::cos(twoPi*j/(window-1)));
+                    real+=x*std::cos(j*stepAngle);
+                    imag-=x*std::sin(j*stepAngle);
+                }
+            out[i]=float(std::hypot(real,imag));
+            peak=std::max(peak,out[i]);
+        }
+        if(peak<window*1.e-6f) return false;
+        for(int i=0;i<origin::harmonics;++i) out[i]*=100.f/peak;
         return true;
     }
     void clearOriginSource() override
@@ -344,6 +375,23 @@ private:
                 for (int h=2;h<=8 && h*inc<.46;++h) y+=morph*std::sin (twoPi*t*h)/h;
                 return float (y);
             }
+            case 7:
+            {
+                // Sine recurrence needs one cosine per layer. Fade partials before Nyquist.
+                const float* left=a+origin::spectrum;
+                const float* right=left+origin::harmonics;
+                const double twiceCos=2*sineAt(t<.75?t+.25:t-.75);
+                double previous=0, partial=sine, result=0;
+                for(int i=0;i<origin::harmonics && (i+1)*inc<.49;++i)
+                {
+                    const double fade=std::min(1.,(.49-(i+1)*inc)*20);
+                    result+=partial*(left[i]+morph*(right[i]-left[i]))*fade;
+                    const double next=twiceCos*partial-previous;
+                    previous=partial;
+                    partial=next;
+                }
+                return float(result);
+            }
             case 6:{
                 if (!current || current->data.size()<2048)
                     return float ((1-morph)*sine+morph*std::sin(twoPi*t+1.4*std::sin(2*twoPi*t)));
@@ -383,6 +431,14 @@ private:
         current=guard.isLocked() && !imported.data.empty()?&imported:nullptr;
         float a[origin::end];
         for (int i=0;i<origin::end;++i) a[i]=value(i);
+        for(int frame=0;frame<2;++frame)
+        {
+            float* weights=a+origin::spectrum+frame*origin::harmonics;
+            float power=0;
+            for(int i=0;i<origin::harmonics;++i) power+=weights[i]*weights[i];
+            const float scale=.93f/std::sqrt(std::max(10000.f,power));
+            for(int i=0;i<origin::harmonics;++i) weights[i]*=scale;
+        }
         if (mode!=int(a[54]) || arpMode!=int(a[314]))
         {
             resetKeys();mode=int(a[54]);arpMode=int(a[314]);
@@ -461,6 +517,7 @@ private:
                         const double frequency=detunedHz*std::exp2((a[base+2]+.01*(a[base+3]+drift))/12);
                         const double morph=std::clamp((a[base+4]+lfo*a[46])*.01+depth[4+o],0.,1.);
                         const int engineType=int(a[base]);
+                        if(cursor==0) display.spectralPosition[o].store(float(morph),std::memory_order_relaxed);
                         const double modulation=o==0?fm:0.;
                         if(engineType<=1 && a[group+3]==0)
                         {

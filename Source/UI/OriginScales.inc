@@ -51,17 +51,18 @@ void chooseScale()
             weak->scaleButton.setButtonText(valid?"Scala OK":"Error .scl");
         });
 }
-using Patch=std::array<float,origin::tuning>;
+using Patch=std::array<float,origin::end>;
 Patch readPatch()
 {
     Patch result {};
-    for(int i=0;i<origin::tuning;++i)result[size_t(i)]=engine.getParam(i).getCurrentValue();
+    for(int i=0;i<origin::end;++i)result[size_t(i)]=engine.getParam(i).getCurrentValue();
     return result;
 }
 void morph(float x,float y)
 {
-    for(int i=0;i<origin::tuning;++i)
+    for(int i=0;i<origin::end;++i)
     {
+        if(i>=origin::tuning && i<origin::spectrum) continue;
         const size_t k=size_t(i);
         const auto& spec=engine.getSpecs()[k];
         float v=(1-y)*((1-x)*corners[0][k]+x*corners[1][k])+y*((1-x)*corners[2][k]+x*corners[3][k]);

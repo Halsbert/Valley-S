@@ -1660,7 +1660,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1668,10 +1668,42 @@ struct DeviceRack::Box  : public juce::Component
                 if (id<=0) return;
                 instrument->getUndoManager()->beginNewTransaction ("Origin");
                 auto set=[&] (int i,float v) { instrument->getParam(i).setParameter (v,juce::sendNotificationSync); };
-                for (int i=0;i<origin::tuning;++i) set(i,instrument->getSpecs()[size_t(i)].def);
+                for (int i=0;i<origin::end;++i)
+                    if(i<origin::tuning || i>=origin::spectrum) set(i,instrument->getSpecs()[size_t(i)].def);
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 15: case 16: case 17: case 18:
+                    {
+                        const bool bass=id==15 || id==18;
+                        set(6,7);set(12,7);set(18,1);
+                        set(0,bass?67:6);set(35,bass?-24:(id==17?0:-12));
+                        set(10,32);set(16,54);set(13,36);set(15,6);set(19,17);
+                        set(56,60);set(58,34);set(28,0);set(38,0);set(29,0);
+                        set(24,bass?1340:3900);set(2,19);set(3,bass?12:58);
+                        set(103,bass?2:8);set(107,bass?3:6);
+                        set(134,1);set(135,4);set(136,38);
+                        set(137,2);set(138,5);set(139,-33);
+                        set(140,13);set(141,0);set(142,42);
+                        set(143,25);set(144,4);set(145,53);
+                        for(int h=1;h<=origin::harmonics;++h)
+                        {
+                            float low=80.f/h;
+                            float high=75.f/h;
+                            if(h%2==0) low*=.17f;
+                            const float centre=id==15?6.f:(id==16?4.f:(id==17?9.f:11.f));
+                            high+=53.f*std::exp(-.65f*(h-centre)*(h-centre));
+                            if(h==3)low+=27;
+                            if(h==7 && id==16)low+=19;
+                            set(origin::spectrum+h-1,low);
+                            set(origin::spectrum+origin::harmonics+h-1,high);
+                        }
+                        if(id==15){set(54,2);set(55,98);set(170,28);set(324,2);set(57,12);}
+                        if(id==16){set(30,620);set(33,3200);set(171,43);set(172,31);set(60,2);set(61,9);}
+                        if(id==17){set(30,3);set(31,540);set(32,12);set(33,970);set(172,29);set(134,9);set(86,1);set(87,414);set(88,0);set(136,65);}
+                        if(id==18){set(102,5);set(103,1);set(2,74);set(49,720);set(50,72);set(51,1);set(35,-24);set(20,19);set(28,26);}
+                        break;
+                    }
                     case 9:
                         set(54,2); set(55,112); set(56,72); set(57,21); set(60,2); set(61,14);
                         set(20,19); set(28,38); set(2,47); set(324,1); set(325,1); set(170,27);

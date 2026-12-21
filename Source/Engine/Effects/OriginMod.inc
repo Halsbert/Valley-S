@@ -34,7 +34,7 @@ static void expand (std::vector<ParamSpec>& s)
     }
     for(int i=0;i<8;++i)
     {
-        add(choice("modShape","Onda",{"Seno","Triangulo","Rampa","Pulso","Aleatorio","Dibujo"},0),i);
+        add(choice("modShape","Onda",{"Seno","Triangulo","Rampa","Pulso","Aleatorio","Dibujo","Envolvente"},0),i);
         add(p("modPeriod","Ciclo",.0625f,16,1,Unit::plain,1),i);
         add(choice("modClock","Reloj",{"Beats","Hz"},0),i);
         add(p("modOffset","Fase",0,100,0,Unit::percent),i);
@@ -80,6 +80,13 @@ static void expand (std::vector<ParamSpec>& s)
     s.push_back(choice("filterModel","Modelo",{"SVF","Cascada","Suave"},0));
     s.push_back(choice("satQuality","Saturacion",{"1x","2x","4x"},0));
     for(int i=0;i<128;++i) add(p("keyTune","Cents",-9600,9600,0,Unit::plain),i);
+    for(int frame=0;frame<2;++frame)
+        for(int i=0;i<origin::harmonics;++i)
+        {
+            const float gain=frame==0 ? (i%2==0?92.f/(i+1):0.f) : 85.f/(i+1);
+            add(p(frame==0?"spectralA":"spectralB",frame==0?"Parcial A":"Parcial B",
+                  0,100,gain,Unit::percent),i);
+        }
 }
 
 void modulate (Voice& v,const Channel& c,const float* a,double bpm)
@@ -95,8 +102,11 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
             const double speed=(cfg[2]>.5f?cfg[1]:bpm/(60*cfg[1]))*std::exp2(3*m.depth[17+i]);
             m.phase[i]+=16*speed/rate;
             if(m.phase[i]>=1) { m.phase[i]-=1;m.random[i]=m.nextRandom(); }
+            const bool once=int(cfg[0])==6;
             double t=m.phase[i]+cfg[3]*.01;
             t-=std::floor(t);
+            if(once) t=std::min(1.,v.age*speed+cfg[3]*.01);
+            display.modPosition[i].store(float(t),std::memory_order_relaxed);
             float out=0;
             switch(int(cfg[0]))
             {
@@ -107,8 +117,9 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
                 case 4: out=m.random[i]; break;
                 default:{
                     const auto* curve=a+origin::curves+16*i;
-                    int k=int(16*t);
-                    out=.01f*(curve[k]+float(16*t-k)*(curve[(k+1)%16]-curve[k]));
+                    const double u=(once?15:16)*t;
+                    int k=std::min(15,int(u));
+                    out=.01f*(curve[k]+float(u-k)*(curve[(k+1)%16]-curve[k]));
                 }
             }
             source[1+i]=out;

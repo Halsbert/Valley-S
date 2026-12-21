@@ -62,6 +62,7 @@ namespace valley::fx
         double getLatencySeconds() override      { const int n = latencyInSamples(); return n > 0 && rate > 0.0 ? n / rate : 0.0; }
 
         /** Efectos con entrada de sidechain (compresores): otra pista controla el detector. */
+        virtual bool originSpectrum (float*, double, double) { return false; }
         virtual void clearOriginSource() {}
         virtual void recordOriginTake() {}
         virtual int originTakeState() const { return 0; }
@@ -85,6 +86,8 @@ namespace valley::fx
             std::atomic<float> peak { 0 }, sampleRate { 48000 }, gLeft { 0 }, gRight { 0 };
             std::atomic<float> motion { 0 }, secondary { 0 }, input { 0 }, left { 0 }, right { 0 };
             std::atomic<unsigned> frame { 0 };
+            std::atomic<float> modPosition[8] {};
+            std::atomic<float> spectralPosition[3] {};
             std::atomic<float> scope[512] {};
             std::atomic<unsigned> scopePos { 0 };
             void capture (const float* leftIn, const float* rightIn, int length)
