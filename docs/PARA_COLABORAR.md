@@ -23,15 +23,19 @@ Source/
     Effects/            Efectos propios (Utility, Auto Filter, EQ Eight, Compressor, Glue, Delay, Saturator…)
       Effects.h/.cpp    Clase base fx::Effect (parámetros automatizables, sidechain, medidor) y registro
       MixEffects.inc    EQ Eight, compresores, Delay, Saturator, Transient
+    Kick/               Kickopotamus: el motor de Bombo en C++ (KickCore, KickEngines, KickFx, KickRender) y el instrumento
     Stretch/            Warp propio: Beats, Texture y Complex Pro
       TracktionStretchHook.h   Enganche al TimeStretcher de Tracktion (lo inserta cmake/PatchTracktion.cmake)
       ComplexPro.cpp    Vocoder de fase (PGHI) con conservación de formantes
       Beats.cpp, Texture.cpp, Transients.*
   UI/                   Interfaz (pistas, mezclador, piano roll, editor de clip, inspector, navegador…)
+    KickView.cpp        Kickopotamus en la fila de dispositivos (pantalla de Bombo con el hipopótamo)
+    KickEditor.cpp      Ventana de Kickopotamus: Bombo.html dentro de Valley (WebView2 / WebKitGTK)
+Resources/Kick/         Bombo.html (tal cual), KickBridge.js (lo conecta con Valley) y los presets desempaquetados
 Tests/TestPlugin/       Plugin VST3 de prueba (ganancia con 10 ms de latencia)
+Tests/Kick/             Comparador del motor de Kickopotamus con el JavaScript de Bombo
 cmake/PatchTracktion.cmake   Parches que se aplican a Tracktion al configurar
 libs/tracktion_engine   Submódulo (incluye JUCE)
-extras/                 Material para integrar más adelante (p. ej. Bombo.html)
 ```
 
 Regla general: **Engine no depende de UI.** Todo cambio de sonido se puede probar sin abrir la ventana.
@@ -49,7 +53,7 @@ cmake --build build --config Release --target ValleyS
 ```
 
 - Windows: el .exe queda en `build/ValleyS_artefacts/Release/`.
-- GitHub Actions (`.github/workflows/build.yml`) compila en Windows en cada push a `main`, pasa la autoprueba y deja el .exe en *Actions → Artifacts → ValleyS-Windows* (se guarda 3 días). Los cambios solo en `.md` o `extras/` no compilan.
+- GitHub Actions (`.github/workflows/build.yml`) compila en Windows en cada push a `main`, pasa la autoprueba y deja el .exe en *Actions → Artifacts → ValleyS-Windows* (se guarda 3 días). Los cambios solo en `.md` o `extras/` no compilan. También compara el motor de Kickopotamus con el de Bombo.
 
 ---
 
@@ -140,3 +144,26 @@ Preguntas abiertas para revisar:
 - **Informes de fallo** (Windows): «Valley S - fallo.txt» en el escritorio, con la pila con nombres de función (el .pdb va junto al .exe).
 - **Autoprueba de calidad** (medida, no a oído): compensación de latencia de Limiter/Saturator/Overdrive, conversión 44,1 → 48 kHz (−130 dB), aliasing del Saturator (−86 dB), LUFS y pico real con señales de la EBU, normalizar a −14 LUFS, fundido automatizado sin escalones (−78 dB; por bloques serían −54), mando a golpe sin clic, congelar = directo.
 - Errores arreglados: medidores del máster que apuntaban a memoria liberada al rehacer la reproducción (cuelgue de la prueba de rendimiento); paneles con pistas borradas al deshacer; el cerrojo global de `CRASH_TRACER`; los efectos que rehacían el tempo desde el hilo de audio (bloques de 1 s y cuelgues).
+
+## Kickopotamus (sesión 3)
+Bombo (el constructor de bombos de Alberto, `Resources/Kick/Bombo.html`) es ahora un instrumento de Valley S.
+- **Motor:** el de Bombo traducido a C++ línea a línea (`Source/Engine/Kick/`). Se compara con el JavaScript original
+  (`Tests/Kick/README.md`): los 450 presets y 200 variantes coinciden con −138 dB de diferencia como mucho. La CI lo repite
+  en cada push con uno de cada tres presets.
+- **Instrumento** (`Kickopotamus.*`): el bombo (el JSON de Bombo) va en el proyecto. Un hilo propio lo calcula al tempo del
+  proyecto y a la frecuencia de la tarjeta cada vez que cambia algo (unos 25 ms por bombo); cada nota MIDI toca el golpe
+  calculado (copiar muestras: casi sin CPU). Una nota nueva corta la anterior con el fundido final del bombo (5 ms).
+  TECLADO: la nota afina el bombo (a la octava más cercana; solo las capas con la «P» encendida). Al exportar o congelar
+  se calcula en el momento si hace falta, así que el archivo es exacto. El audio solo cambia punteros: sin memoria nueva
+  ni cerrojos; lo que se sustituye se borra en el hilo de la interfaz cuando el audio ya no lo usa.
+- **Ventana:** Bombo.html tal cual, con `KickBridge.js` al final. El bombo que se edita va al instrumento, el sonido sale
+  por Valley (por la pista y sus efectos), el tempo es el del proyecto y el grillo es un hipopótamo que golpea con cada
+  nota (`UI/Hippo.h`). La página se sirve con BOM UTF-8 (sin ella WebKit la lee como Latin-1 y no arranca) y los
+  mensajes van en JSON solo ASCII (el puente de JUCE en Linux estropea los acentos).
+- **Presets:** `Resources/Kick/KickPresets.json.gz`, generado con `node Tests/Kick/make_presets.js`. Si cambia
+  Bombo.html, hay que volver a generarlo.
+- **Probar:** `VALLEY_SELFTEST_SOLO=kick "Valley S" --selftest <carpeta>` (solo sus pruebas). `--demo-kick --virtual`
+  abre una pista con Kickopotamus sonando y su ventana. En Linux, la ventana necesita `libwebkit2gtk-4.1-dev` al compilar;
+  en un contenedor, además `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`.
+- **Pendiente:** las capas MUESTRA (audio propio) aún no: la ventana avisa y no las ofrece. El diseño del dispositivo
+  (`KickView.cpp`) imita a Bombo; si ChatGPT lo retoca, que no toque `Hippo.h` sin avisar (lo usan la ventana y el dispositivo).

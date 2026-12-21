@@ -115,7 +115,7 @@ namespace valley
         struct Item
         {
             juce::String name, detail;
-            juce::String xmlType;              // efecto de Valley S.
+            juce::String xmlType;              // efecto (o instrumento, con isValleySynth) de Valley S.
             juce::PluginDescription plugin;    // plugin externo
             bool isPlugin = false, isValleySynth = false;
             juce::File file;

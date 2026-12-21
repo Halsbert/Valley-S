@@ -3,6 +3,8 @@
 #include "PluginWindow.h"
 #include "Icons.h"
 #include "Engine/Effects/Effects.h"
+#include "Engine/Kick/Kickopotamus.h"
+#include "KickView.h"
 
 namespace valley
 {
@@ -1596,6 +1598,16 @@ struct DeviceRack::Box  : public juce::Component
                 synthView = std::make_unique<SynthView> (owner.audio,*osc);
                 addAndMakeVisible (*synthView);
             }
+            else if (auto* k = dynamic_cast<kick::Kickopotamus*> (&p))
+            {
+                kickView = createKickView (owner.audio, *k);
+                addAndMakeVisible (*kickView);
+                detail.setVisible (false);
+                open.setTooltip (txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
+                open.onClick = [this] { plugin->showWindowExplicitly(); };
+                open.setWantsKeyboardFocus (false);
+                addAndMakeVisible (open);
+            }
             else if (! eqDisplay && ! tuner && controls.size() >= 2)
             {
                 live = std::make_unique<LivePlot> (owner.audio, controls, p, landscape);
@@ -1664,6 +1676,9 @@ struct DeviceRack::Box  : public juce::Component
 
         if (external != nullptr)
             return 300;
+
+        if (kickView != nullptr)
+            return 560;
 
         int w = 16 + (tuner != nullptr ? 220 : 0) + 0
                    + (reduction != nullptr ? 40 : 0) + (sidechainBox != nullptr ? 0 : 0);
@@ -1735,8 +1750,8 @@ struct DeviceRack::Box  : public juce::Component
             c->setVisible (! folded && (c != &left && c != &right && c != &remove ? true : effect)
                             && (c != &info || external != nullptr));
 
-        detail.setVisible (! folded && external == nullptr);
-        open.setVisible (! folded && external != nullptr);
+        detail.setVisible (! folded && external == nullptr && kickView == nullptr);
+        open.setVisible (! folded && (external != nullptr || kickView != nullptr));
         change.setVisible (! folded && ! effect);
 
         for (int i = 0; i < controls.size(); ++i)
@@ -1747,6 +1762,7 @@ struct DeviceRack::Box  : public juce::Component
                 c->setVisible (! folded);
 
         if (synthView) synthView->setVisible (! folded);
+        if (kickView) kickView->setVisible (! folded);
         if (live) live->setVisible (! folded);
         if (tuner != nullptr)
             tuner->setVisible (! folded);
@@ -1786,13 +1802,13 @@ struct DeviceRack::Box  : public juce::Component
             bar.removeFromRight (4);
         }
 
-        if (external != nullptr)
+        if (external != nullptr || kickView != nullptr)
         {
             open.setBounds (bar.removeFromRight (48));
             bar.removeFromRight (4);
         }
 
-        if (external == nullptr)
+        if (external == nullptr && kickView == nullptr)
         {
             detail.setBounds (bar.removeFromRight (62));
             bar.removeFromRight (4);
@@ -1800,6 +1816,7 @@ struct DeviceRack::Box  : public juce::Component
         title.setBounds (bar);
         r.removeFromTop (8);
         if (external != nullptr) { info.setBounds (r); return; }
+        if (kickView != nullptr) { kickView->setBounds (r.withTrimmedBottom (6)); return; }
         r.removeFromBottom (6);
         if (reduction) reduction->setBounds (r.removeFromRight (36));
         if (tuner) tuner->setBounds (r.removeFromLeft (r.getWidth() - 100));
@@ -1853,7 +1870,7 @@ struct DeviceRack::Box  : public juce::Component
         if (e.y < 30 || isFolded())
             return setFolded (! isFolded());
 
-        if (open.isEnabled() && external != nullptr)
+        if (open.isEnabled() && (external != nullptr || kickView != nullptr))
             plugin->showWindowExplicitly();
     }
 
@@ -1872,6 +1889,7 @@ struct DeviceRack::Box  : public juce::Component
     std::unique_ptr<EqDisplay> eqDisplay;
     std::unique_ptr<LivePlot> live;
     std::unique_ptr<SynthView> synthView;
+    std::unique_ptr<juce::Component> kickView;
     std::unique_ptr<ReductionMeter> reduction;
     std::unique_ptr<juce::ComboBox> sidechainBox;
 };
@@ -1988,7 +2006,7 @@ void DeviceRack::rebuild()
 
 namespace
 {
-    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998;
+    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997;
 
     /** Plugins agrupados por fabricante (ids externalBase + índice). */
     juce::PopupMenu externalMenu (const juce::Array<juce::PluginDescription>& list)
@@ -2085,6 +2103,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     juce::PopupMenu m;
     auto instruments = audio.getExternalPlugins (true);
     m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
+    m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
     m.addSeparator();
     m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
     m.addItem (scanItem, txt ("Buscar plugins..."));
@@ -2114,6 +2133,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
 
         if (r == valleySynthItem)
             p = audio.setInstrument (*t, nullptr);
+        else if (r == kickItem)
+            p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
         else if (r >= externalBase && r - externalBase < instruments.size())
             p = audio.setInstrument (*t, &instruments.getReference (r - externalBase));
 

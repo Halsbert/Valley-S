@@ -303,6 +303,8 @@ namespace valley
         te::Plugin* addExternalEffect (te::PluginList&, const juce::PluginDescription&);
         /** Cambia el instrumento de la pista (null = el sinte de Valley S.). */
         te::Plugin* setInstrument (te::AudioTrack&, const juce::PluginDescription*);
+        /** Cambia el instrumento por uno propio de Valley S. por su tipo: el 4OSC o Kickopotamus. */
+        te::Plugin* setNativeInstrument (te::AudioTrack&, const juce::String& xmlType);
         static bool isExternal (te::Plugin&);
         /** Los mandos tocados en la ventana de un plugin también cuentan como «último tocado». */
         void watchPluginParameters (te::Plugin&);
@@ -493,6 +495,8 @@ namespace valley
         void setEdit (std::unique_ptr<te::Edit>, bool isUntitledProject);
         void prepareEdit();
         void addInstrumentTo (te::AudioTrack&);
+        int removeInstrument (te::AudioTrack&);
+        te::Plugin* insertInstrument (te::AudioTrack&, te::Plugin::Ptr, int index);
         void finishAudioRecording (te::AudioTrack&);
         juce::StringArray disabledMidiInputs;
         te::AudioTrack* addTrackLike (te::AudioTrack& source, const juce::String& name, te::AudioTrack* after);

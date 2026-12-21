@@ -1,5 +1,6 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
+#include "Kick/Kickopotamus.h"
 #include "Stretch/Transients.h"
 #include "Comping.h"
 
@@ -893,8 +894,9 @@ AudioEngine::AudioEngine()
     if (nativeCanGuard())
         te::ExternalPlugin::valleyGuard = nativeGuardedCall;
 
-    // Efectos propios de Valley S.
+    // Efectos e instrumentos propios de Valley S.
     fx::registerEffects (engine);
+    kick::registerKickopotamus (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);
 
@@ -1567,10 +1569,36 @@ te::Plugin* AudioEngine::addExternalEffect (te::PluginList& list, const juce::Pl
 
 te::Plugin* AudioEngine::setInstrument (te::AudioTrack& track, const juce::PluginDescription* d)
 {
+    if (d == nullptr)
+        return setNativeInstrument (track, te::FourOscPlugin::xmlTypeName);
+
     if (getTrackKind (track) != TrackKind::instrument)
         return nullptr;
 
     edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
+    const int index = removeInstrument (track);
+    auto plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, *d));
+    return insertInstrument (track, plugin, index);
+}
+
+te::Plugin* AudioEngine::setNativeInstrument (te::AudioTrack& track, const juce::String& xmlType)
+{
+    if (getTrackKind (track) != TrackKind::instrument)
+        return nullptr;
+
+    edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
+    const int index = removeInstrument (track);
+    auto plugin = edit->getPluginCache().createNewPlugin (xmlType, {});
+
+    if (plugin != nullptr && xmlType == te::FourOscPlugin::xmlTypeName)
+        if (auto vt = juce::ValueTree::fromXml (initPatch); vt.isValid())
+            plugin->restorePluginStateFromValueTree (vt);
+
+    return insertInstrument (track, plugin, index);
+}
+
+int AudioEngine::removeInstrument (te::AudioTrack& track)
+{
     int index = 0;
 
     if (auto* old = getInstrumentOf (track))
@@ -1583,21 +1611,11 @@ te::Plugin* AudioEngine::setInstrument (te::AudioTrack& track, const juce::Plugi
         old->deleteFromParent();
     }
 
-    te::Plugin::Ptr plugin;
+    return index;
+}
 
-    if (d != nullptr)
-    {
-        plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, *d));
-    }
-    else
-    {
-        plugin = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
-
-        if (plugin != nullptr)
-            if (auto vt = juce::ValueTree::fromXml (initPatch); vt.isValid())
-                plugin->restorePluginStateFromValueTree (vt);
-    }
-
+te::Plugin* AudioEngine::insertInstrument (te::AudioTrack& track, te::Plugin::Ptr plugin, int index)
+{
     if (plugin == nullptr)
         return nullptr;
 

@@ -1,4 +1,5 @@
 #include "Panels.h"
+#include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Effects/Effects.h"
 
 namespace valley
@@ -1139,7 +1140,7 @@ int BrowserPanel::countFor (Category c)
 {
     switch (c)
     {
-        case Category::instruments:  return 1 + audio.getExternalPlugins (true).size();
+        case Category::instruments:  return 2 + audio.getExternalPlugins (true).size();
         case Category::effects:      return (int) fx::getEffectTypes().size();
         case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
         case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
@@ -1200,6 +1201,16 @@ void BrowserPanel::rebuildItems()
 
             if (matches (synth.name))
                 items.add (synth);
+
+            Item kick;
+            kick.name = txt ("Kickopotamus · Bombos");
+            kick.detail = txt ("Valley S. · el constructor de bombos Bombo");
+            kick.isValleySynth = true;
+            kick.xmlType = kick::Kickopotamus::xmlTypeName;
+            kick.key = "synth:kickopotamus";
+
+            if (matches (kick.name + " bombo kick"))
+                items.add (kick);
 
             for (auto& d : audio.getExternalPlugins (true))
             {
@@ -1472,9 +1483,15 @@ void BrowserPanel::activate (int row)
             return;
         }
 
-        if (auto* p = audio.setInstrument (*t, it.isValleySynth ? nullptr : &it.plugin))
-            if (AudioEngine::isExternal (*p))
-                p->showWindowExplicitly();
+        te::Plugin* p = nullptr;
+
+        if (it.isValleySynth)
+            p = audio.setNativeInstrument (*t, it.xmlType.isNotEmpty() ? it.xmlType : juce::String (te::FourOscPlugin::xmlTypeName));
+        else
+            p = audio.setInstrument (*t, &it.plugin);
+
+        if (p != nullptr && AudioEngine::isExternal (*p))
+            p->showWindowExplicitly();
 
         return;
     }

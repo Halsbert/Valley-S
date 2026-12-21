@@ -1,6 +1,6 @@
 #pragma once
 
-// Motor de Kickopotamus: traducción a C++ del motor de BOMBO (extras/bombo/Bombo.html, <script id="dsp">).
+// Motor de Kickopotamus: traducción a C++ del motor de BOMBO (Resources/Kick/Bombo.html, <script id="dsp">).
 // Cada función sigue a la original línea a línea para que el sonido sea el mismo: las cuentas se hacen en double
 // (como los números de JavaScript) y se guardan en float donde el original usa Float32Array.
 // Sin JUCE: se compila también solo, para compararlo con el original (Tests/Kick).

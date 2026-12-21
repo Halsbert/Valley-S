@@ -1,7 +1,7 @@
 // Renderiza los presets con el motor original de BOMBO (JavaScript) para compararlo con el de C++.
-// Uso: node make_reference.js <Bombo.html> <carpeta de salida> [primero] [cuántos]
+// Uso: node make_reference.js <Bombo.html> <carpeta de salida> [primero] [cuántos] [paso]
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const [,, htmlPath, outDir, firstArg, countArg] = process.argv;
+const [,, htmlPath, outDir, firstArg, countArg, stepArg] = process.argv;
 const html = fs.readFileSync(htmlPath, 'utf8');
 const ds = html.indexOf('<script id="dsp">'), de = html.indexOf('</script>', ds);
 const src = html.slice(html.indexOf('>', ds) + 1, de);
@@ -11,10 +11,10 @@ const B = ctx.B;
 const pi = html.indexOf('id="presets"');
 const presets = JSON.parse(html.slice(html.indexOf('>', pi) + 1, html.indexOf('</script>', pi)));
 fs.mkdirSync(outDir, { recursive: true });
-const first = +(firstArg || 0), count = +(countArg || presets.length);
+const first = +(firstArg || 0), count = +(countArg || presets.length), step = Math.max(1, +(stepArg || 1));
 // Casos: cada preset a 48 kHz; uno de cada 9 también a 44,1 kHz, transpuesto y con cola completa
 const cases = [];
-for (let i = first; i < Math.min(presets.length, first + count); i++) {
+for (let i = first; i < Math.min(presets.length, first + count); i += step) {
   const K = B.unpack(presets[i]);
   cases.push({ name: i + '', K, sr: 48000, tr: 0 });
   if (i % 9 === 0) {

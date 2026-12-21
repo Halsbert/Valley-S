@@ -9,6 +9,11 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - Si una tarea es grande, primero el plan en pocas líneas y espera su confirmación.
 - Sé honesto con lo que está medido y lo que no. No digas que «supera a Logic o Ableton» sin medirlo.
 
+## Dónde se trabaja
+- En el PC, con Claude Code: empieza siempre con `git pull` (puede haber cambios hechos desde el chat o por ChatGPT).
+- Desde el móvil, Alberto sigue en el chat normal de Claude, que también sube a `main`.
+- GitHub es el punto de encuentro: todo lo terminado se sube, y lo que quede a medias se deja subido y apuntado aquí.
+
 ## Reparto del trabajo
 - **ChatGPT:** lo visual (interfaz, colores, iconos, disposición). Trabaja en ramas `propuesta/…`. Sus tareas están en `docs/TAREAS_CHATGPT.md`.
 - **Claude:** motor, efectos por dentro, rendimiento, CI y pruebas. Trabaja en `main`.
@@ -22,6 +27,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - **Prueba de estrés:** `--stress 90 --virtual [--seed N]`. Tiene que acabar en `STRESS OK`. Si falla, imprime la semilla y las pilas de todos los hilos; con la misma semilla se repite.
 - **Rendimiento:** `--benchmark-gui informe.txt --virtual`, igual que Ayuda → Prueba de rendimiento. En el PC de Alberto, mejor con su tarjeta real (sin `--virtual`).
 - `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
+- **Kickopotamus** (Bombo como instrumento): `VALLEY_SELFTEST_SOLO=kick` hace solo sus pruebas; `--demo-kick --virtual` lo abre sonando con su ventana. El motor se compara con el JavaScript de Bombo (`Tests/Kick/README.md`). Detalles en `docs/PARA_COLABORAR.md`.
 - La CI de GitHub (`.github/workflows/build.yml`) compila en Windows y pasa autoprueba, estrés y rendimiento en `main` y en `propuesta/**`. El exe sale en Actions → ValleyS-Windows.
 - Commits en español, explicando el porqué.
 
@@ -38,11 +44,12 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
   - Si un efecto tiene latencia, la declara en `latencyInSamples()` y debe ser un número entero de muestras.
   - Nunca recibe más muestras de las que preparó.
 
-## Estado (20 de diciembre de 2026)
+## Estado (21 de diciembre de 2026)
 Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Resistencia:** prueba de estrés y protección contra plugins que fallan (SEH en Windows). Informes de fallo con la pila de llamadas y el .pdb al lado del exe.
 - **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.
 - **Rendimiento:** optimización de efectos y del sinte 4OSC, autoajuste del reparto de hilos, congelar pistas, monitor de CPU.
+- **Kickopotamus:** Bombo (`Resources/Kick/Bombo.html`) como instrumento nativo: motor en C++ idéntico al original, su interfaz tal cual en una ventana y un hipopótamo que golpea con cada nota.
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
 
 Pendiente, por prioridad:
@@ -52,3 +59,5 @@ Pendiente, por prioridad:
 4. Búfer automático: pequeño al grabar y grande al mezclar.
 5. Que el informe de rendimiento separe los cortes del controlador de los del motor.
 6. Mac sin compilar.
+7. Kickopotamus: capas MUESTRA (audio propio) dentro de Valley.
+8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).

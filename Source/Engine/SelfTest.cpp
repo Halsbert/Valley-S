@@ -11,6 +11,7 @@
 #include "Exporter.h"
 #include "Loudness.h"
 #include "Effects/Effects.h"
+#include "Kick/Kickopotamus.h"
 #include <iostream>
 
 namespace valley
@@ -47,6 +48,18 @@ namespace
         {
             std::cout << "== Autoprueba de Valley S. ==" << std::endl;
             audio = std::make_unique<AudioEngine>();
+
+            // VALLEY_SELFTEST_SOLO=kick: solo las pruebas de Kickopotamus (para ir más rápido mientras se trabaja en él)
+            if (juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {}) == "kick")
+            {
+                runKickTests();
+                std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
+                audio.reset();
+                juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (failures == 0 ? 0 : 1);
+                juce::JUCEApplicationBase::quit();
+                return;
+            }
+
             auto& edit = audio->getEdit();
             auto& tempo = edit.tempoSequence;
 
@@ -3261,8 +3274,172 @@ namespace
             }
         }
 
+        //==============================================================================
+        /** Kickopotamus: cada nota toca el bombo que calcula el motor de Bombo (comprobado aparte contra el original,
+            Tests/Kick), en su muestra exacta, con su velocidad, al tempo del proyecto y con cualquier bloque. */
+        void runKickTests()
+        {
+            std::cout << "  ..    Kickopotamus" << std::endl;
+            audio->newProject();
+
+            for (auto* t : audio->getTracks())
+                audio->deleteTrack (t);
+
+            audio->setBpm (150.0);
+            auto* t = audio->addInstrumentTrack();
+            auto* k = t != nullptr ? dynamic_cast<kick::Kickopotamus*> (audio->setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName))
+                                   : nullptr;
+            check (k != nullptr && AudioEngine::getInstrumentOf (*t) == k, "Kickopotamus: es el instrumento de la pista");
+
+            if (k == nullptr)
+                return;
+
+            const auto& lib = kick::PresetLibrary::get();
+            check (lib.presets.size() == 450 && lib.styles.size() == 9, fmt ("Kickopotamus: %d presets de Bombo en %d estilos",
+                                                                             (int) lib.presets.size(), (int) lib.styles.size()));
+            k->loadPreset (7);
+            check (k->getPresetIndex() == 7 && k->getKickName() == lib.presets[7].name, "Kickopotamus: cargar un preset");
+
+            const double sr = 48000.0;
+            auto reference = [&] (double bpm, int tr)
+            {
+                kick::Kick K;
+                kick::parseKick (k->getKickJson().toStdString(), K);
+                K.bpm = bpm;
+                kick::RenderOptions o;
+                o.sr = sr;
+                o.tr = tr;
+                return kick::renderKick (K, o);
+            };
+
+            // Diferencia mayor entre lo exportado y el bombo de referencia (por gain) en un tramo
+            auto diff = [] (const juce::AudioBuffer<float>& out, int at, const kick::RenderResult& ref, int from, int len, float gain)
+            {
+                double worst = 0.0;
+
+                for (int i = 0; i < len; ++i)
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const int o = at + from + i, r = from + i;
+                        const float a = o < out.getNumSamples() ? out.getSample (ch, o) : 0.0f;
+                        const float b = r < ref.n ? gain * (ch == 0 ? ref.outL : ref.outR)[(size_t) r] : 0.0f;
+                        worst = std::max (worst, (double) std::abs (a - b));
+                    }
+
+                return worst;
+            };
+
+            auto setNotes = [&] (std::initializer_list<std::tuple<double, int, int>> notes)
+            {
+                for (auto* c : t->getClips())
+                    c->removeFromParent();
+
+                auto& tempo = audio->getEdit().tempoSequence;
+                auto clip = t->insertMIDIClip ("bombo", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (8.0))), nullptr);
+
+                if (clip != nullptr)
+                    for (auto [beat, note, vel] : notes)
+                        clip->getSequence().addNote (note, te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (0.2), vel, 0, nullptr);
+            };
+
+            // 1. Golpes en su sitio, con su velocidad; el que llega antes de acabar el anterior lo corta (fundido de 5 ms)
+            setNotes ({ { 0.0, 36, 127 }, { 1.0, 36, 64 }, { 2.5, 36, 127 }, { 2.75, 36, 127 } });
+            check (k->waitUntilReady (8000), "Kickopotamus: calcula el bombo en segundo plano");
+
+            const auto ref = reference (150.0, 0);
+            const int beat = (int) std::lround (sr * 60.0 / 150.0);
+            const auto a = renderTracks ({ t }, sr, 2.2, "kick_512", 512);
+            const int s25 = (int) std::lround (2.5 * beat), s275 = (int) std::lround (2.75 * beat);
+            const int fade = (int) std::lround (5.0 * 0.001 * sr);
+            const double peakRef = std::max (kick::peak (ref.outL), kick::peak (ref.outR));
+
+            const double d1 = diff (a, 0, ref, 0, beat, 1.0f);
+            const double d2 = diff (a, beat, ref, 0, beat, 64.0f / 127.0f);
+            const double d3 = diff (a, s25, ref, 0, s275 - s25, 1.0f);
+            const double d4 = diff (a, s275, ref, fade, ref.n - fade, 1.0f);
+            check (ref.n == beat && peakRef > 0.5, fmt ("Kickopotamus: el golpe dura un tiempo a 150 BPM (%d muestras, pico %.2f)", ref.n, peakRef));
+            check (std::max ({ d1, d2, d3, d4 }) < 1.0e-6,
+                   fmt ("Kickopotamus: golpes exactos y en su muestra (diferencias %.1e %.1e %.1e %.1e)", d1, d2, d3, d4));
+
+            // Mientras dura el fundido suenan las dos: la nueva entera y la anterior bajando en línea recta
+            double fadeDiff = 0.0;
+
+            for (int j = 0; j < fade && s275 + j < a.getNumSamples(); ++j)
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    const auto& x = ch == 0 ? ref.outL : ref.outR;
+                    const double expected = x[(size_t) j] + x[(size_t) (s275 - s25 + j)] * (double) (fade - j) / fade;
+                    fadeDiff = std::max (fadeDiff, std::abs (a.getSample (ch, s275 + j) - expected));
+                }
+
+            check (fadeDiff < 1.0e-5, fmt ("Kickopotamus: la nota nueva corta la anterior con un fundido de 5 ms (diferencia %.1e)", fadeDiff));
+
+            // 2. Mismo resultado con cualquier tamaño de bloque
+            const auto b = renderTracks ({ t }, sr, 2.2, "kick_256", 256);
+            const auto c = renderTracks ({ t }, sr, 2.2, "kick_441", 441);
+            double blockDiff = 0.0;
+
+            for (auto* other : { &b, &c })
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < std::min (a.getNumSamples(), other->getNumSamples()); ++i)
+                        blockDiff = std::max (blockDiff, (double) std::abs (a.getSample (ch, i) - other->getSample (ch, i)));
+
+            check (blockDiff == 0.0, fmt ("Kickopotamus: igual con bloques de 512, 256 y 441 (diferencia %.1e)", blockDiff));
+
+            // 3. TECLADO: la nota afina el bombo (a la octava más cercana)
+            k->setFollowNotes (true);
+            const int key = k->getKey();
+            setNotes ({ { 0.0, key + 2, 127 }, { 1.0, key + 19, 127 } });
+            const auto up = reference (150.0, 2), down = reference (150.0, -5);
+            const auto n = renderTracks ({ t }, sr, 1.0, "kick_teclado");
+            const double t1 = diff (n, 0, up, 0, beat, 1.0f), t2 = diff (n, beat, down, 0, beat, 1.0f);
+            check (std::max (t1, t2) < 1.0e-6, fmt ("Kickopotamus: TECLADO, +2 y -5 semitonos exactos (%.1e %.1e)", t1, t2));
+            k->setFollowNotes (false);
+
+            // 4. Sigue el tempo del proyecto
+            audio->setBpm (140.0);
+            setNotes ({ { 0.0, 36, 127 }, { 1.0, 36, 127 } });
+            const auto ref140 = reference (140.0, 0);
+            const auto m = renderTracks ({ t }, sr, 1.2, "kick_140");
+            const int beat140 = (int) std::lround (sr * 60.0 / 140.0);
+            const double e1 = diff (m, 0, ref140, 0, ref140.n, 1.0f), e2 = diff (m, beat140, ref140, 0, ref140.n, 1.0f);
+            check (ref140.n == beat140 && std::max (e1, e2) < 1.0e-6,
+                   fmt ("Kickopotamus: a 140 BPM el golpe dura %d muestras y suena en su sitio (%.1e %.1e)", ref140.n, e1, e2));
+
+            // 5. Se guarda con el proyecto
+            const auto json = k->getKickJson();
+            auto file = folder.getChildFile ("kickopotamus" + juce::String (projectExtension));
+            check (te::EditFileOperations (audio->getEdit()).writeToFile (file, false), "Kickopotamus: guardar el proyecto");
+            check (audio->openProject (file), "Kickopotamus: abrir el proyecto guardado");
+
+            te::AudioTrack* reopened = nullptr;
+            kick::Kickopotamus* k2 = nullptr;
+
+            for (auto* tr : audio->getTracks())
+                if (auto* found = dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (*tr)))
+                {
+                    reopened = tr;
+                    k2 = found;
+                }
+
+            check (k2 != nullptr && k2->getKickJson() == json && k2->getPresetIndex() == 7, "Kickopotamus: el bombo vuelve igual");
+
+            if (k2 != nullptr)
+            {
+                const auto again = renderTracks ({ reopened }, sr, 1.2, "kick_reabierto");
+                double reopenDiff = 0.0;
+
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < std::min (again.getNumSamples(), m.getNumSamples()); ++i)
+                        reopenDiff = std::max (reopenDiff, (double) std::abs (again.getSample (ch, i) - m.getSample (ch, i)));
+
+                check (reopenDiff == 0.0 && again.getNumSamples() > 0, fmt ("Kickopotamus: suena igual al reabrir (diferencia %.1e)", reopenDiff));
+            }
+        }
+
         void finishAll()
         {
+            runKickTests();
             runQualityTests();
             stopTimer();
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;

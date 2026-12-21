@@ -28,6 +28,38 @@ valley_patch_tracktion("${TE_DIR}")
 add_subdirectory("${TE_DIR}/modules/juce" juce_build)
 add_subdirectory("${TE_DIR}/modules" tracktion_build)
 
+# Interfaz de Kickopotamus: la página de Bombo dentro de Valley S. Usa WebView2 (Edge) en Windows y
+# WebKitGTK en Linux. Si no están para compilar, Kickopotamus funciona igual, sin su ventana.
+option(VALLEY_KICK_WEBVIEW "Ventana de Kickopotamus (la interfaz de Bombo)" ON)
+set(VALLEY_WEBVIEW FALSE)
+
+if (VALLEY_KICK_WEBVIEW)
+    if (WIN32)
+        list(APPEND CMAKE_MODULE_PATH "${TE_DIR}/modules/juce/extras/Build/CMake")
+        find_package(WebView2 QUIET)
+
+        if (WebView2_FOUND)
+            set(VALLEY_WEBVIEW TRUE)
+        endif()
+    elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(PkgConfig QUIET)
+
+        if (PkgConfig_FOUND)
+            pkg_check_modules(VALLEY_WEBKIT QUIET webkit2gtk-4.1)
+
+            if (NOT VALLEY_WEBKIT_FOUND)
+                pkg_check_modules(VALLEY_WEBKIT QUIET webkit2gtk-4.0)
+            endif()
+
+            if (VALLEY_WEBKIT_FOUND)
+                set(VALLEY_WEBVIEW TRUE)
+            endif()
+        endif()
+    endif()
+endif()
+
+message(STATUS "Kickopotamus: ventana de Bombo ${VALLEY_WEBVIEW}")
+
 juce_add_gui_app(ValleyS
     PRODUCT_NAME "Valley S"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icon/ValleyS-icon.png"
@@ -36,7 +68,8 @@ juce_add_gui_app(ValleyS
     VERSION ${PROJECT_VERSION}
     MICROPHONE_PERMISSION_ENABLED TRUE
     NEEDS_CURL FALSE
-    NEEDS_WEB_BROWSER FALSE)
+    NEEDS_WEB_BROWSER ${VALLEY_WEBVIEW}
+    NEEDS_WEBVIEW2 ${VALLEY_WEBVIEW})
 
 juce_generate_juce_header(ValleyS)
 
@@ -58,6 +91,11 @@ target_sources(ValleyS PRIVATE
     Source/Engine/VirtualDevice.cpp
     Source/Engine/StressTest.cpp
     Source/Engine/Loudness.cpp
+    Source/Engine/Kick/KickCore.cpp
+    Source/Engine/Kick/KickEngines.cpp
+    Source/Engine/Kick/KickFx.cpp
+    Source/Engine/Kick/KickRender.cpp
+    Source/Engine/Kick/Kickopotamus.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp
@@ -76,7 +114,9 @@ target_sources(ValleyS PRIVATE
     Source/UI/TrackAreaComp.cpp
     Source/UI/TrackAreaRouting.cpp
     Source/UI/TrackAreaMaster.cpp
-    Source/UI/Panels.cpp)
+    Source/UI/Panels.cpp
+    Source/UI/KickView.cpp
+    Source/UI/KickEditor.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 
@@ -84,7 +124,6 @@ target_compile_definitions(ValleyS PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:ValleyS,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:ValleyS,JUCE_VERSION>"
     JUCE_USE_CURL=0
-    JUCE_WEB_BROWSER=0
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_PLUGINHOST_VST3=1
@@ -94,11 +133,24 @@ target_compile_definitions(ValleyS PRIVATE
     TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
     $<$<PLATFORM_ID:Linux>:JUCE_JACK=1>)
 
-# Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL) y logo
+# En Linux, JUCE pone JUCE_WEB_BROWSER según NEEDS_WEB_BROWSER; en Windows y Mac, aquí
+if (WIN32)
+    target_compile_definitions(ValleyS PRIVATE
+        JUCE_WEB_BROWSER=$<BOOL:${VALLEY_WEBVIEW}>
+        $<$<BOOL:${VALLEY_WEBVIEW}>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
+elseif (APPLE)
+    target_compile_definitions(ValleyS PRIVATE JUCE_WEB_BROWSER=0)
+endif()
+
+# Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL), logo y Kickopotamus
+# (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js)
 juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
-    Resources/Fonts/JetBrainsMono-Regular.ttf)
+    Resources/Fonts/JetBrainsMono-Regular.ttf
+    Resources/Kick/Bombo.html
+    Resources/Kick/KickBridge.js
+    Resources/Kick/KickPresets.json.gz)
 
 target_link_libraries(ValleyS PRIVATE
     ValleySData
@@ -150,6 +202,22 @@ endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(ValleyS PRIVATE "-latomic")
+endif()
+
+# Comparador del motor de Kickopotamus con el original de Bombo (Tests/Kick/README.md)
+option(VALLEY_BUILD_KICK_COMPARE "Compilar el comparador del motor de Kickopotamus" ON)
+
+if (VALLEY_BUILD_KICK_COMPARE)
+    add_executable(KickCompare
+        Tests/Kick/kick_compare.cpp
+        Source/Engine/Kick/KickCore.cpp
+        Source/Engine/Kick/KickEngines.cpp
+        Source/Engine/Kick/KickFx.cpp
+        Source/Engine/Kick/KickRender.cpp)
+
+    if (MSVC)
+        target_compile_options(KickCompare PRIVATE /utf-8)
+    endif()
 endif()
 
 # Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)

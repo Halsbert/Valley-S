@@ -2,6 +2,7 @@
 #include "Engine/Benchmark.h"
 #include "Engine/StressTest.h"
 #include "Engine/VirtualDevice.h"
+#include "Engine/Kick/Kickopotamus.h"
 #include "UI/MainComponent.h"
 
 namespace valley::stretch { void runBench(); }
@@ -205,6 +206,39 @@ namespace valley
                 {
                     if (stress != nullptr)
                         stress->start (o);
+                });
+                return;
+            }
+
+            // Para ver Kickopotamus funcionando (y hacer capturas): Valley S.exe --demo-kick [--virtual]
+            // Pista con Kickopotamus, un golpe por tiempo en bucle, su dispositivo a la vista y su ventana abierta
+            if (commandLine.contains ("--demo-kick"))
+            {
+                createAudio (commandLine);
+                window = std::make_unique<MainWindow> (*audio);
+
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    audio->setBpm (150.0);
+                    auto* t = audio->addInstrumentTrack();
+                    auto* k = t != nullptr ? audio->setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName) : nullptr;
+
+                    if (k == nullptr)
+                        return;
+
+                    auto& tempo = audio->getEdit().tempoSequence;
+
+                    if (auto clip = t->insertMIDIClip ("bombo", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+                        for (int b = 0; b < 4; ++b)
+                            clip->getSequence().addNote (36, te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (0.25), 120, 0, nullptr);
+
+                    audio->selectTrack (t);
+                    audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (4.0) });
+                    audio->setCycleOn (true);
+                    audio->getTransport().play (false);
+
+                    te::Plugin::Ptr keep (k);
+                    juce::Timer::callAfterDelay (1500, [keep] { keep->showWindowExplicitly(); });
                 });
                 return;
             }

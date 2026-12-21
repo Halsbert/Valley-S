@@ -3,6 +3,7 @@
 #include "Benchmark.h"
 #include "MidiFunctions.h"
 #include "Effects/Effects.h"
+#include "Kick/Kickopotamus.h"
 #include <cstdio>
 #include <cstdlib>
 #include <csignal>
@@ -335,7 +336,8 @@ void StressTest::step()
         { "punto de tempo", 1 }, { "compás", 1 }, { "reproducir o parar", 4 }, { "saltar", 4 }, { "ciclo", 2 },
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
-        { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 } };
+        { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
+        { "kickopotamus", 3 } };
 
     int total = 0;
 
@@ -638,8 +640,65 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        note (op + ": " + t->getName());
-        audio.setInstrument (*t, nullptr);
+        const bool kick = rnd.nextBool();
+        note (op + (kick ? txt (" (Kickopotamus): ") : txt (" (4OSC): ")) + t->getName());
+
+        if (kick)
+            audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+        else
+            audio.setInstrument (*t, nullptr);
+    }
+    else if (op == "kickopotamus" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+    {
+        // Cambiar el bombo mientras suena: se calcula en segundo plano y el audio cambia de golpe sin esperar.
+        // Si ya hay pistas con Kickopotamus, casi siempre se toca una de ellas
+        juce::Array<te::AudioTrack*> kicks;
+
+        for (auto* tr : audio.getTracks())
+            if (dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (*tr)) != nullptr)
+                kicks.add (tr);
+
+        if (! kicks.isEmpty() && rnd.nextInt (5) != 0)
+            t = kicks[rnd.nextInt (kicks.size())];
+
+        auto* k = dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (*t));
+
+        if (k == nullptr)
+        {
+            note (txt ("kickopotamus (poner): ") + t->getName());
+            audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+        }
+        else
+        {
+            const int what = rnd.nextInt (5);
+            const int presets = (int) kick::PresetLibrary::get().presets.size();
+            note (txt ("kickopotamus: ") + juce::StringArray { "preset", "teclado", "golpe", "bucle", "editar" }[what] + ": " + t->getName());
+
+            switch (what)
+            {
+                case 0:  if (presets > 0) k->loadPreset (rnd.nextInt (presets)); break;
+                case 1:  k->setFollowNotes (! k->followsNotes()); break;
+                case 2:  k->auditionHit (rnd.nextInt (13) - 6); break;
+                case 3:  k->setPreviewLoop (! k->isPreviewLooping(), rnd.nextBool()); break;
+                default:
+                {
+                    // Como un mando de la ventana de Bombo: otro volumen para la primera capa
+                    auto json = k->getKickJson();
+                    const int at = json.indexOf ("\"vol\":");
+
+                    if (at >= 0)
+                    {
+                        const int end = json.indexOfAnyOf (",}", at + 6);
+
+                        if (end > at)
+                            json = json.substring (0, at + 6) + juce::String (-(rnd.nextFloat() * 12.0f), 2) + json.substring (end);
+                    }
+
+                    k->setKickJson (json, -1, false);
+                    break;
+                }
+            }
+        }
     }
     else if (op == "metrónomo")
     {

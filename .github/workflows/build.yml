@@ -27,11 +27,30 @@ jobs:
       - name: Instalar el codificador de MP3 (LAME)
         run: vcpkg install mp3lame:x64-windows-static
 
+      - name: Descargar WebView2 (la ventana de Kickopotamus usa el motor de Edge)
+        shell: pwsh
+        run: |
+          # Paquete oficial de Microsoft en NuGet: trae WebView2LoaderStatic.lib, así el .exe no necesita ninguna DLL más
+          $dir = "$env:RUNNER_TEMP\webview2\Microsoft.Web.WebView2.1.0.3485.44"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.3485.44" -OutFile "$env:RUNNER_TEMP\webview2.zip"
+          Expand-Archive "$env:RUNNER_TEMP\webview2.zip" -DestinationPath $dir -Force
+          Get-ChildItem "$dir\build\native\x64" | Format-Table Name, Length
+
       - name: Preparar la compilación
-        run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+        run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($env:RUNNER_TEMP -replace '\\','/')/webview2"
 
       - name: Compilar
-        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 --parallel
+        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare --parallel
+
+      - name: Kickopotamus suena igual que Bombo (el motor en C++ contra el JavaScript original)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          # Uno de cada tres presets de Bombo, más variantes (44,1 kHz, transpuesto, sin bucle, otro tempo)
+          node Tests/Kick/make_reference.js Resources/Kick/Bombo.html "$env:RUNNER_TEMP\kref" 0 450 3
+          $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
+          & $exe.FullName "$env:RUNNER_TEMP\kref"
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Kickopotamus no suena igual que Bombo"; exit 1 }
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
