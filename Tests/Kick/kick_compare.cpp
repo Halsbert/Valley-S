@@ -1,0 +1,67 @@
+// Compara el motor de Kickopotamus (C++) con el original de BOMBO (JavaScript).
+// Uso: kick_compare <carpeta con cases.json y los .f32 de make_reference.js> [umbral dB]
+#include "../../Source/Engine/Kick/KickCore.h"
+
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+
+using namespace valley::kick;
+
+int main (int argc, char** argv)
+{
+    if (argc < 2) { std::printf ("uso: kick_compare <carpeta> [umbral dB]\n"); return 2; }
+    const std::string dir = argv[1];
+    const double limitDb = argc > 2 ? std::atof (argv[2]) : -80.0;
+
+    std::ifstream in (dir + "/cases.json");
+    std::stringstream ss; ss << in.rdbuf();
+    json::Value cases;
+    if (! json::parse (ss.str(), cases) || ! cases.isArray()) { std::printf ("no se puede leer cases.json\n"); return 2; }
+
+    int bad = 0, total = 0;
+    double worst = -400, sumMs = 0, maxMs = 0;
+    std::string worstName;
+
+    for (auto& c : cases.arr)
+    {
+        const std::string name = c.stringOr ("name", "?");
+        Kick K;
+        if (! parseKick (*c.get ("K"), K)) { std::printf ("%s: no se puede leer el bombo\n", name.c_str()); ++bad; continue; }
+
+        RenderOptions opt;
+        opt.sr = c.numberOr ("sr", 48000);
+        opt.tr = (int) c.numberOr ("tr", 0);
+
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto r = renderKick (K, opt);
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        sumMs += ms; maxMs = std::max (maxMs, ms);
+
+        const int n = (int) c.numberOr ("n", 0);
+        std::ifstream f (dir + "/" + name + ".f32", std::ios::binary);
+        std::vector<float> ref ((size_t) n * 2);
+        f.read ((char*) ref.data(), (std::streamsize) (ref.size() * 4));
+
+        ++total;
+        if (r.n != n) { std::printf ("%-10s largo distinto: C++ %d, original %d\n", name.c_str(), r.n, n); ++bad; continue; }
+
+        double pk = 1e-9, d = 0;
+        int at = -1;
+        for (int i = 0; i < n; ++i)
+        {
+            pk = std::max ({ pk, (double) std::abs (ref[(size_t) i]), (double) std::abs (ref[(size_t) (n + i)]) });
+            const double e = std::max (std::abs ((double) r.outL[(size_t) i] - ref[(size_t) i]), std::abs ((double) r.outR[(size_t) i] - ref[(size_t) (n + i)]));
+            if (e > d) { d = e; at = i; }
+        }
+
+        const double db = 20 * std::log10 (std::max (d, 1e-20) / pk);
+        if (db > worst) { worst = db; worstName = name; }
+        if (db > limitDb) { ++bad; std::printf ("%-10s %-14s diferencia %7.1f dB (muestra %d de %d) · %s\n", name.c_str(), K.style.c_str(), db, at, n, K.name.c_str()); }
+    }
+
+    std::printf ("\n%d casos · %d por encima de %.0f dB · peor %.1f dB (%s) · render medio %.1f ms, máximo %.1f ms\n",
+                 total, bad, limitDb, worst, worstName.c_str(), sumMs / std::max (1, total), maxMs);
+    return bad == 0 ? 0 : 1;
+}
