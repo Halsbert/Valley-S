@@ -36,12 +36,14 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginMatterView.inc"
     #include "OriginResample.inc"
     #include "OriginOrbit.inc"
+    #include "OriginForge.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
     void refresh()
     {
         controls.clear();
+        for(auto* item:forgeTools())item->setVisible(page==16);
         for(auto* item:sliceTools()) item->setVisible(page==14);
         if(page==14)tickSlice();
         selector.setVisible(page==3);
@@ -70,6 +72,7 @@ class OriginPage final : public juce::Component, private juce::Timer
             case 8:columns=4;addRange(origin::arp,12);break;
             case 9:columns=4;addRange(origin::macros,8);break;
             case 10:addRange(6,6);break;
+            case 16:columns=7;addRange(forgeOsc(),6);addRange(44,1);break;
             case 15:columns=4;addRange(origin::organism,8);break;
             case 13:columns=6;addRange(origin::matter,12);break;
             case 12:columns=3;addRange(origin::routes+3*routeIndex,3);break;
@@ -94,7 +97,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -141,6 +144,7 @@ public:
         patchSave.onClick=[this]{choosePatch(true);};
         setupSpectrum();
         setupSlices();
+        setupForge();
         setSize(1000,712);
         refresh();startTimerHz(30);
     }
@@ -148,11 +152,11 @@ public:
     {
         auto area=getLocalBounds().reduced(16);
         auto bar=area.removeFromTop(32);
-        const bool twoRows=bar.getWidth()<1390;
+        const bool twoRows=bar.getWidth()<1490;
         auto lower=twoRows?area.removeFromTop(32):bar;
-        const int width=bar.getWidth()/(twoRows?8:tabs.size());
+        const int width=bar.getWidth()/(twoRows?9:tabs.size());
         for(int i=0;i<tabs.size();++i)
-            tabs[i]->setBounds((twoRows && i>=8?lower:bar).removeFromLeft(width).reduced(2,1));
+            tabs[i]->setBounds((twoRows && i>=9?lower:bar).removeFromLeft(width).reduced(2,1));
         area.removeFromTop(12);
         if(page==3)
         {
@@ -184,6 +188,7 @@ public:
                 b->setBounds(row.removeFromLeft(size).reduced(2,0));
             area.removeFromTop(6);
         }
+        if(page==16) layoutForge(area);
         if(page==11) layoutSpectrum(area);
         if(page==14){layoutSlices(area);plot=area;return;}
         const int rows=std::max(1,(controls.size()+columns-1)/columns);
@@ -216,7 +221,8 @@ public:
             for(int i=0;i<4;++i)
                 g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
         }
-        if(page==15) paintOrbit(g);
+        if(page==16) paintForge(g);
+        else if(page==15) paintOrbit(g);
         else if(page==14) paintSlices(g);
         else if(page==13) paintMatter(g);
         else if(page==12) drawPatch(g);
@@ -255,6 +261,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==16){editForge(e.position,true);return;}
         if(page==15 && plot.contains(e.getPosition()))
         {
             engine.getUndoManager()->beginNewTransaction("Origin Organism");
@@ -317,6 +324,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==16){editForge(e.position,false);return;}
         if(page==15){moveOrbit(e.position);return;}
         if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat())){selectSlice(e.position.x);return;}
         if(page==13 && contactPad().contains(e.getMouseDownPosition().toFloat())){editContact(e.position);return;}

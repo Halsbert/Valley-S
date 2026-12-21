@@ -43,28 +43,38 @@ void readTake()
     if(engine.copyOriginTake(data,sr))setSlice(std::move(data),sr);
     else notice(txt("Graba una toma primero"));
 }
-void readSliceFile(const juce::String& path)
+static juce::String readOriginAudio(const juce::String& path,std::vector<float>& mono,int& sr,bool& trimmed)
 {
-    if(!juce::File::isAbsolutePath(path)){notice(txt("Importa audio o graba una toma"));return;}
+    if(!juce::File::isAbsolutePath(path)){return txt("Importa audio o graba una toma");}
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(juce::File(path)));
     if(!reader || !std::isfinite(reader->sampleRate) || reader->sampleRate<8000 ||
        reader->sampleRate>384000 || reader->lengthInSamples<2 || reader->numChannels==0)
-        {notice(txt("Fuente no disponible"));return;}
-    const int sr=int(reader->sampleRate);
+        {return txt("Fuente no disponible");}
+    sr=int(reader->sampleRate);
     const int n=int(std::min<juce::int64>(20*sr,reader->lengthInSamples));
     juce::AudioBuffer<float> data(2,n);
-    if(!reader->read(&data,0,n,0,true,true)){notice(txt("Error de lectura"));return;}
-    std::vector<float> mono(size_t(n),0.f);
+    if(!reader->read(&data,0,n,0,true,true)){return txt("Error de lectura");}
+    mono.resize(size_t(n));
     for(int i=0;i<n;++i)
     {
         float v=data.getSample(0,i);
         if(reader->numChannels>1)v=.5f*(v+data.getSample(1,i));
         mono[size_t(i)]=std::isfinite(v)?std::clamp(v,-1.f,1.f):0.f;
     }
+    trimmed=reader->lengthInSamples>n;
+    return {};
+}
+void readSliceFile(const juce::String& path)
+{
+    std::vector<float> mono;
+    int sr=0;
+    bool trimmed=false;
+    const auto error=readOriginAudio(path,mono,sr,trimmed);
+    if(error.isNotEmpty()){notice(error);return;}
     setSlice(std::move(mono),sr);
-    if(reader->lengthInSamples>n)notice(txt("Solo se han cargado los primeros 20 s"));
+    if(trimmed)notice(txt("Solo se han cargado los primeros 20 s"));
 }
 juce::String activeSource() const {return engine.state.getProperty("originFile").toString();}
 void applySlice()
