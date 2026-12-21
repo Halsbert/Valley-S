@@ -66,6 +66,15 @@ namespace valley
         }
     }
 
+    /** Carpeta de datos de Valley S. (ajustes, autoguardado, temporales y proyectos). Con la variable de entorno
+        VALLEY_PERFIL=pruebas se usa «Valley S pruebas»: las pruebas pueden ir a la vez que una sesión abierta
+        sin tocar sus ajustes, su autoguardado ni sus archivos temporales. */
+    inline juce::String appFolderName()
+    {
+        static const auto profile = juce::File::createLegalFileName (juce::SystemStats::getEnvironmentVariable ("VALLEY_PERFIL", {})).trim();
+        return profile.isEmpty() ? juce::String ("Valley S") : "Valley S " + profile;
+    }
+
     /** Extensión de los proyectos de Valley S. */
     inline const char* projectExtension = ".valleys";
 }

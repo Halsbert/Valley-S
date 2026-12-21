@@ -430,7 +430,7 @@ namespace valley
             void setProcessPriority (int level) override  { nativeSetProcessPriority (level); }
         };
 
-        te::Engine engine { "Valley S", std::make_unique<ValleyUIBehaviour>(), std::make_unique<ValleyEngineBehaviour>() };
+        te::Engine engine { appFolderName(), std::make_unique<ValleyUIBehaviour>(), std::make_unique<ValleyEngineBehaviour>() };
         std::unique_ptr<te::Edit> edit;
         bool untitled = true;
         AudioDeviceReport audioReport;

@@ -952,9 +952,9 @@ AudioEngine::~AudioEngine()
 void AudioEngine::loadSettings()
 {
     juce::PropertiesFile::Options o;
-    o.applicationName = "Valley S";
+    o.applicationName = appFolderName();
     o.filenameSuffix = ".settings";
-    o.folderName = "Valley S";
+    o.folderName = appFolderName();
     o.osxLibrarySubFolder = "Application Support";
     settingsFile = std::make_unique<juce::PropertiesFile> (o);
 
@@ -988,7 +988,7 @@ void AudioEngine::saveSettings()
 juce::File AudioEngine::getProjectsFolder() const
 {
     auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                .getChildFile ("Valley S").getChildFile ("Proyectos");
+                .getChildFile (appFolderName()).getChildFile ("Proyectos");
     f.createDirectory();
     return f;
 }
@@ -1105,7 +1105,7 @@ juce::StringArray AudioEngine::getRecentProjects() const
 juce::File AudioEngine::getAutosaveFolder() const
 {
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-             .getChildFile ("Valley S").getChildFile ("Autoguardado");
+             .getChildFile (appFolderName()).getChildFile ("Autoguardado");
 }
 
 juce::File AudioEngine::getSessionLockFile() const
@@ -2874,7 +2874,7 @@ AudioEngine::CpuReport AudioEngine::getCpuReport() const
 juce::File AudioEngine::getRecordingsFolder() const
 {
     if (edit == nullptr || untitled || ! edit->editFileRetriever)
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Valley S").getChildFile ("Grabaciones");
+        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (appFolderName()).getChildFile ("Grabaciones");
 
     auto project = edit->editFileRetriever();
     return project.getParentDirectory().getChildFile (project.getFileNameWithoutExtension() + " - Audio");

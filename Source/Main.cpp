@@ -42,7 +42,8 @@ namespace valley
         bool moreThanOneInstanceAllowed() override
         {
             // El buscador de plugins es otra copia de Valley S. que se abre aparte
-            return getCommandLineParameters().contains ("PluginScan");
+            // (y con VALLEY_PERFIL las pruebas tienen sus propios datos: pueden ir a la vez que una sesión abierta)
+            return getCommandLineParameters().contains ("PluginScan") || appFolderName() != "Valley S";
         }
 
         /** Si Valley S. se cierra de golpe, deja en el escritorio qué pasó: el fallo, dónde ocurrió

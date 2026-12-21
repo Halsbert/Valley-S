@@ -54,7 +54,7 @@ namespace
     {
         using Options = juce::WebBrowserComponent::Options;
         const auto data = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                            .getChildFile ("Valley S").getChildFile ("Kickopotamus");
+                            .getChildFile (appFolderName()).getChildFile ("Kickopotamus");
 
         return Options{}
            #if JUCE_WINDOWS
