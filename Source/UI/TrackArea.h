@@ -2,6 +2,7 @@
 
 #include "Engine/AudioEngine.h"
 #include "Engine/Comping.h"
+#include "Engine/Fades.h"
 
 namespace valley
 {
@@ -70,6 +71,7 @@ namespace valley
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
         void mouseMove (const juce::MouseEvent&) override;
+        void mouseExit (const juce::MouseEvent&) override;
         void mouseDoubleClick (const juce::MouseEvent&) override;
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
@@ -154,6 +156,9 @@ namespace valley
         juce::Array<te::EditItemID> rubberStartSelection;
         bool loopStarted = false;
     public:
+        /** Para las autopruebas: dónde están las asas de un fundido, y la x de un tiempo. */
+        juce::Point<float> getFadeHandlePosition (te::AudioClipBase&, fades::Side, bool curve) const;
+        float getXForBeat (double beat) const   { return beatToX (beat); }
         /** Bucle (como Logic): el clip repite su contenido. Si no lo hacía, su contenido actual pasa a ser el bucle. */
         static bool makeClipLoop (te::Clip&);
         /** Activa o desactiva los clips seleccionados (tecla 0, como en Ableton). */
@@ -187,11 +192,12 @@ namespace valley
 
         // Portapapeles (copias del estado de los clips)
         struct ClipboardItem { te::ClipCopy copy; double beatOffset; int trackOffset;
-                               te::EditItemID sourceTrack; te::BeatRange sourceRange; };
+                               te::EditItemID sourceTrack; te::BeatRange sourceRange; te::EditItemID sourceClip; };
         std::vector<ClipboardItem> clipboard;
+        std::vector<fades::Pair> clipboardPairs;   // crossfades entre los clips copiados
 
         // Arrastre en curso
-        enum class Drag { none, moveClips, resizeClips, loopClips, clipRubber, newCycle, moveCycle, cycleStart, cycleEnd, scrub, autoPoints, autoRubber, autoCurve,
+        enum class Drag { none, moveClips, resizeClips, loopClips, clipRubber, newCycle, moveCycle, cycleStart, cycleEnd, scrub, fade, trimStart, autoPoints, autoRubber, autoCurve,
                           compSwipe, compBoundary, compSection, takeTrimStart, takeTrimEnd, overview, tempoPoint };
         Drag drag = Drag::none;
         double dragStartBeat = 0.0;
@@ -227,7 +233,7 @@ namespace valley
 
         struct Hit
         {
-            enum Type { nothing, ruler, clipBody, clipEdge, clipLoop, takeBadge, takeLane, compBar, emptyTrack } type = nothing;
+            enum Type { nothing, ruler, clipBody, clipStart, clipEdge, clipLoop, takeBadge, takeLane, compBar, emptyTrack } type = nothing;
             int trackIndex = -1;
             te::Clip* clip = nullptr;
             int takeIndex = -1;
@@ -312,6 +318,54 @@ namespace valley
         juce::Point<int> dropPosition { -1, -1 };
         void paintNotes (juce::Graphics&, te::MidiClip&, te::MidiList&, juce::Rectangle<int>, juce::Colour);
         void paintTakeLanes (juce::Graphics&, te::Clip&, int rowTop);
+
+        //==============================================================================
+        // Fundidos y crossfades (TrackAreaFades.cpp)
+        struct FadeHandle
+        {
+            enum Kind { none, length, curve } kind = none;
+            te::EditItemID clip;
+            fades::Side side = fades::Side::in;
+        };
+        struct FadeShape   // un fundido en pantalla
+        {
+            bool crossed = false, hasCurveHandle = false;
+            float x1 = 0.0f, x2 = 0.0f, top = 0.0f, bottom = 0.0f;
+            juce::Point<float> lengthHandle, curveHandle;
+        };
+        struct FadeStart   // cómo estaba todo al empezar a arrastrar un asa
+        {
+            double length = 0.0, neighbourLength = 0.0, head = 0.0, tail = 0.0;
+            bool crossed = false;
+            fades::Shape shape;
+            te::EditItemID neighbour;
+            juce::Point<int> mouse;
+        };
+        FadeHandle hoverFade, selectedFade;
+        FadeStart fadeStart;
+        te::EditItemID hoverClip;
+        te::AudioClipBase* getFadeClip (const FadeHandle&) const;
+        FadeShape getFadeShape (te::AudioClipBase&, fades::Side, int trackIndex) const;
+        bool canShowFades (te::AudioClipBase&, int trackIndex) const;
+        FadeHandle fadeHandleAt (juce::Point<int>) const;
+        bool handleFadeMouseDown (const juce::MouseEvent&);
+        void handleFadeDrag (const juce::MouseEvent&);
+        void resetFade (const FadeHandle&);
+        void showFadeMenu (const FadeHandle&);
+        void addFadeMenuItems (juce::PopupMenu&, te::Clip&);
+        bool handleFadeMenu (int result);
+        void createFadesForSelection();
+        void splitAtPlayhead();
+        void paintFades (juce::Graphics&, te::AudioTrack&, int trackIndex);
+        void updateFadeHover (juce::Point<int>);
+
+        // Mover, recortar o copiar los clips elegidos: entre medias, sin crossfades
+        bool clipEditActive = false;
+        std::vector<fades::Pair> editPairs;
+        void beginClipEdit();
+        void clipsCopied (const std::map<te::EditItemID, te::EditItemID>& copies);   // original -> copia
+        void endClipEdit (bool edgesChanged);
+        void cancelClipEdit();   // el proyecto se cierra a mitad de un gesto
 
         //==============================================================================
         // Comping (TrackAreaComp.cpp)

@@ -1,5 +1,6 @@
 #include "AudioClipEditor.h"
 #include "AutomationCurves.h"
+#include "Engine/Fades.h"
 #include "Engine/Stretch/Transients.h"
 
 namespace valley
@@ -179,8 +180,8 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     gain.onValueChange = [this] { if (auto* c = getClip()) c->setGainDB ((float) gain.getValue()); };
 
     fadeIn.onDragStart = fadeOut.onDragStart = [this] { beginTransaction (txt ("Fundidos")); };
-    fadeIn.onValueChange = [this] { if (auto* c = getClip()) c->setFadeIn (te::TimeDuration::fromSeconds (fadeIn.getValue() / 1000.0)); };
-    fadeOut.onValueChange = [this] { if (auto* c = getClip()) c->setFadeOut (te::TimeDuration::fromSeconds (fadeOut.getValue() / 1000.0)); };
+    fadeIn.onValueChange = [this] { if (auto* c = getClip()) fades::setFade (*c, fades::Side::in, fadeIn.getValue() / 1000.0); };
+    fadeOut.onValueChange = [this] { if (auto* c = getClip()) fades::setFade (*c, fades::Side::out, fadeOut.getValue() / 1000.0); };
 
     reverseToggle.onClick = [this]
     {
@@ -536,6 +537,15 @@ void AudioClipEditor::refreshControls()
     gain.setValue (c->getGainDB(), juce::dontSendNotification);
     fadeIn.setValue (c->getFadeIn().inSeconds() * 1000.0, juce::dontSendNotification);
     fadeOut.setValue (c->getFadeOut().inSeconds() * 1000.0, juce::dontSendNotification);
+
+    // Un crossfade se cambia en las pistas: depende de los dos clips
+    for (auto* s : { &fadeIn, &fadeOut })
+    {
+        const bool crossed = fades::getPartner (*c, s == &fadeIn ? fades::Side::in : fades::Side::out) != nullptr;
+        s->setEnabled (! crossed);
+        s->setTooltip (crossed ? txt ("Es un crossfade: se cambia en las pistas, con sus asas") : juce::String());
+    }
+
     reverseToggle.setToggleState (c->getIsReversed(), juce::dontSendNotification);
     loopToggle.setToggleState (c->isLooping(), juce::dontSendNotification);
 }

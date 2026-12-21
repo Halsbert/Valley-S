@@ -62,7 +62,9 @@ cmake --build build --config Release --target ValleyS
 - **Autoprueba** (lo que se ejecuta en CI):
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
-  Crea proyectos, graba, exporta y mide el audio. Unas 200 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
+  Con `VALLEY_SELFTEST_SOLO=kick|calidad|pistas|fundidos` hace solo esa parte.
+  Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
+  Crea proyectos, graba, exporta y mide el audio. Unas 350 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
 - **Rendimiento del warp**: `--bench-stretch` (porcentaje de tiempo real y peor bloque de cada modo).
 - **Warp en tiempo real**: `--rt-stretch <wav> <modo> <bpm proyecto> <bpm clip> [proxy]` (bloques, reinicios, pico y peor bloque).
 
@@ -93,6 +95,12 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 ### Lo que hay
 - **Base:** Tracktion Engine (grafo de nodos, procesado multihilo disponible, compensación de latencia de plugins, automatización a nivel de muestra en sus parámetros). Mezcla en coma flotante de 32 bits.
 - **Pistas:** instrumento (sinte propio 4OSC o VST3), audio, Aux (envíos pre/post a 32 buses), Track Stacks, grupos de mezcla, pista Máster con automatización (tempo, volumen, panorama, crossfader y parámetros de efectos).
+- **Arrastrar pistas** (`AudioEngine::moveTracks`, `UI/TrackAreaDrag.cpp`): por la cabecera, para reordenarlas o meterlas y sacarlas de un Track Stack; varias a la vez.
+- **Fundidos y crossfades como en Ableton** (`Engine/Fades.h/.cpp`, `UI/TrackAreaFades.cpp`):
+  - Asa cuadrada: duración; llevada sobre el clip pegado, crossfade (cada lado del corte por separado). Asa redonda: forma (inclinación y pendiente). Supr quita el fundido elegido; Ctrl+Alt+F los crea; Ctrl+T divide en el cursor.
+  - Un crossfade alarga de verdad los dos clips y guarda cuánto (`valleyXIn`, `valleyXOut`, en tiempos). **La interfaz usa siempre `fades::getLogicalRange`, no `getStartBeat/getEndBeat`**, y mueve o recorta clips entre `beginClipEdit` y `endClipEdit`.
+  - El límite es el audio que hay más allá del corte (principio o final del archivo, borde del bucle) y el otro fundido del clip. Los clips con tomas hay que aplanarlos antes.
+  - Audio colocado encima de otro en la misma pista: recorta el de debajo. En los cortes, 4 ms de fundido (se quita en el menú del clip → Fundidos); el ataque de un sonido entero no se toca.
 - **Grabación:** varias pistas armadas a la vez, tomas y comping, grabar la salida de otra pista o bus, monitorización de entrada.
 - **Warp propio** (enganchado al TimeStretcher de Tracktion): Beats (por transitorios), Texture (granular), Complex Pro (vocoder de fase PGHI con formantes). Tones, Complex y Re-Pitch usan los modos de Tracktion. Los **proxies están desactivados**: todo el warp se calcula en tiempo real.
 - **Efectos propios:** Utility, Auto Filter, Chorus-Ensemble, Phaser-Flanger, Auto Pan, Overdrive, Redux, Gate, Limiter, Tuner, EQ Eight, Compressor y Glue Compressor (con sidechain), Delay, Saturator (sobremuestreo 4x) y Transient.

@@ -2,6 +2,7 @@
 #include "VirtualDevice.h"
 #include "Benchmark.h"
 #include "MidiFunctions.h"
+#include "Fades.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
 #include <cstdio>
@@ -331,7 +332,7 @@ void StressTest::step()
     static const Op ops[] = {
         { "pista de instrumento", 6 }, { "pista de audio", 5 }, { "borrar pista", 5 }, { "duplicar pista", 2 },
         { "añadir efecto", 8 }, { "quitar efecto", 5 }, { "mover efecto", 2 }, { "parámetro", 12 },
-        { "automatización", 4 }, { "mover clip", 5 }, { "alargar clip", 3 }, { "borrar clip", 2 }, { "cortar clip", 2 },
+        { "automatización", 4 }, { "mover clip", 5 }, { "alargar clip", 3 }, { "borrar clip", 2 }, { "cortar clip", 2 }, { "fundidos", 5 },
         { "clip MIDI", 3 }, { "funciones MIDI", 2 }, { "mute", 3 }, { "solo", 2 }, { "volumen", 3 }, { "tempo", 3 },
         { "punto de tempo", 1 }, { "compás", 1 }, { "reproducir o parar", 4 }, { "saltar", 4 }, { "ciclo", 2 },
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
@@ -469,6 +470,44 @@ void StressTest::step()
                 const auto pos = c->getPosition();
                 ct->splitClip (*c, pos.getStart() + pos.getLength() * (0.2 + 0.6 * rnd.nextDouble()));
             }
+    }
+    else if (op == "fundidos")
+    {
+        te::AudioClipBase* c = nullptr;
+
+        for (int i = 0; i < 20 && c == nullptr; ++i)
+            c = dynamic_cast<te::AudioClipBase*> (randomClip());
+
+        if (c == nullptr)
+            return;
+
+        using fades::Side;
+        const auto side = rnd.nextBool() ? Side::in : Side::out;
+        const auto range = fades::getLogicalRange (*c);
+        const auto inside = range.getStart() + range.getLength() * (0.1 + 0.8 * rnd.nextDouble());
+        const int what = rnd.nextInt (7);
+        note (op + " " + juce::String (what) + ": " + c->getName());
+
+        switch (what)
+        {
+            case 0:  fades::setFade (*c, side, rnd.nextDouble() * 2.0); break;
+            case 1:  fades::setCurve (*c, side, fades::makeCurve ({ rnd.nextFloat() * 2.0f - 1.0f, rnd.nextFloat() * 2.0f - 1.0f })); break;
+            case 2:  fades::trimStart (*c, inside); fades::validate (audio.getEdit()); break;
+            case 3:  if (auto* ct = c->getClipTrack()) fades::addEdgeFades (audio.getEdit(), fades::trimOverlapped (*ct, { c })); break;
+            case 4:  fades::removeFromSelection ({ c }); break;
+            default:
+                // Cortar y unir con un crossfade: lo más normal
+                if (auto* right = dynamic_cast<te::AudioClipBase*> (fades::split (*c, inside)))
+                    fades::setCrossfade (*c, *right, rnd.nextDouble() * 2.0, rnd.nextDouble() * 2.0);
+                else if (auto* n = fades::getNeighbour (*c, Side::out))
+                    fades::setCrossfade (*c, *n, rnd.nextDouble() * 2.0, rnd.nextDouble() * 2.0);
+        }
+
+        // Tras repasarlos una vez no puede quedar nada que arreglar
+        fades::validate (audio.getEdit());
+
+        if (fades::validate (audio.getEdit()))
+            problems.addIfNotAlreadyThere (txt ("fundidos: un crossfade no llega a quedar en orden"));
     }
     else if (op == "clip MIDI")
     {

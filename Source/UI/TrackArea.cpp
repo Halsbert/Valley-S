@@ -702,10 +702,12 @@ TrackArea::TrackArea (AudioEngine& a)  : audio (a)
 TrackArea::~TrackArea()
 {
     stopTimer();
+    cancelClipEdit();
 }
 
 void TrackArea::clearTracks()
 {
+    cancelClipEdit();
     trackDrag.reset();
     pressedHeader = nullptr;
     retiredHeader.reset();
@@ -871,8 +873,9 @@ int TrackArea::getTrackIndexAt (int y) const
 
 juce::Rectangle<int> TrackArea::getClipBounds (te::Clip& c, int trackIndex) const
 {
-    auto x1 = beatToX (c.getStartBeat().inBeats());
-    auto x2 = beatToX (c.getEndBeat().inBeats());
+    const auto range = fades::getLogicalRange (c);   // sin lo que se alarga por sus crossfades
+    auto x1 = beatToX (range.getStart().inBeats());
+    auto x2 = beatToX (range.getEnd().inBeats());
     return juce::Rectangle<float> (x1, (float) getRowTop (trackIndex) + 4.0f, juce::jmax (4.0f, x2 - x1), (float) getMainHeight() - 8.0f)
               .toNearestInt();
 }
@@ -985,6 +988,8 @@ TrackArea::Hit TrackArea::hitTest (juce::Point<int> p) const
             h.type = Hit::takeBadge;
         else if (p.x >= b.getRight() - 6)
             h.type = (p.y < b.getY() + b.getHeight() / 2 && c->canLoop()) ? Hit::clipLoop : Hit::clipEdge;   // arriba: bucle; abajo: duración
+        else if (p.x < b.getX() + 5 && b.getWidth() >= 26 && p.y >= b.getY() + b.getHeight() / 2 && ClipHelpers::getNumTakes (*c) == 0)
+            h.type = Hit::clipStart;   // abajo a la izquierda: recortar el principio
         else
             h.type = Hit::clipBody;
 
@@ -1419,6 +1424,7 @@ void TrackArea::nudgeSelected (int direction)
     const double step = getSnapSize() > 0.0 ? getSnapSize() : 0.25;
     auto& tempo = audio.getEdit().tempoSequence;
     audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mover clips"));
+    beginClipEdit();
 
     for (auto* c : getSelectedClips())
     {
@@ -1426,6 +1432,7 @@ void TrackArea::nudgeSelected (int direction)
         c->setStart (tempo.toTime (te::BeatPosition::fromBeats (b)), false, true);
     }
 
+    endClipEdit (false);
     repaint();
 }
 
@@ -1665,6 +1672,9 @@ void TrackArea::paint (juce::Graphics& g)
                     }
                 }
             }
+
+            if (! audio.isAutomationMode())
+                paintFades (g, *tracks[i], i);
 
             if (auto* mc = getExpandedClipOn (*tracks[i]))
                 paintTakeLanes (g, *mc, getRowTop (i));
@@ -2176,6 +2186,9 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     if (audio.isAutomationMode() && ! e.mods.isPopupMenu() && e.y >= rulerHeight && handleAutomationMouseDown (e))
         return;
 
+    if (handleFadeMouseDown (e))
+        return;
+
     auto hit = hitTest (e.getPosition());
 
     // Clic derecho en el hueco de debajo de las pistas: pistas nuevas (como en Logic)
@@ -2248,6 +2261,7 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             break;
 
         case Hit::clipBody:
+        case Hit::clipStart:
         case Hit::clipEdge:
         case Hit::clipLoop:
         {
@@ -2271,17 +2285,18 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                 break;
             }
 
-            drag = hit.type == Hit::clipEdge ? Drag::resizeClips : hit.type == Hit::clipLoop ? Drag::loopClips : Drag::moveClips;
+            drag = hit.type == Hit::clipEdge ? Drag::resizeClips : hit.type == Hit::clipLoop ? Drag::loopClips
+                 : hit.type == Hit::clipStart ? Drag::trimStart : Drag::moveClips;
             loopStarted = false;
             dragStartBeat = xToBeat ((float) e.x);
             dragStartTrack = hit.trackIndex;
             dragOriginals.clear();
 
             for (auto* c : getSelectedClips())
-                dragOriginals.add ({ c->itemID, c->getStartBeat().inBeats(), c->getEndBeat().inBeats(),
+                dragOriginals.add ({ c->itemID, fades::getLogicalRange (*c).getStart().inBeats(), fades::getLogicalRange (*c).getEnd().inBeats(),
                                      tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) });
 
-            audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips ? txt ("Cambiar duración")
+            audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips || drag == Drag::trimStart ? txt ("Cambiar duración")
                                                                   : drag == Drag::loopClips ? txt ("Bucle del clip")
                                                                                             : txt ("Mover clips"));
             break;
@@ -2330,6 +2345,16 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
         handleTempoDrag (e);
         return;
     }
+
+    if (drag == Drag::fade)
+    {
+        handleFadeDrag (e);
+        repaint();
+        return;
+    }
+
+    if (dragMoved && (drag == Drag::moveClips || drag == Drag::resizeClips || drag == Drag::loopClips || drag == Drag::trimStart))
+        beginClipEdit();
 
     switch (drag)
     {
@@ -2491,6 +2516,7 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
             {
                 dragCopied = true;
                 selectedClips.clear();
+                std::map<te::EditItemID, te::EditItemID> copies;
 
                 for (auto& o : dragOriginals)
                 {
@@ -2498,11 +2524,14 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
                     {
                         if (auto copy = te::duplicateClip (*c))
                         {
+                            copies[o.id] = copy->itemID;
                             o.id = copy->itemID;
                             selectedClips.add (copy->itemID);
                         }
                     }
                 }
+
+                clipsCopied (copies);
             }
 
             auto delta = snapBeat (beat - dragStartBeat + 10000.0, allowSnap) - 10000.0;
@@ -2533,6 +2562,9 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
 
         case Drag::loopClips:
         {
+            if (! dragMoved)
+                break;
+
             // La primera vez, los clips pasan a repetirse (su contenido de ahora es el bucle)
             if (! loopStarted)
             {
@@ -2566,8 +2598,25 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
             break;
         }
 
+        case Drag::trimStart:
+        {
+            if (! dragMoved)
+                break;
+
+            const auto delta = snapBeat (beat - dragStartBeat + 10000.0, allowSnap) - 10000.0;
+            const double minLength = allowSnap ? getSnapSize() : 0.1;
+
+            for (auto& o : dragOriginals)
+                if (auto* c = findClip (o.id); c != nullptr && ClipHelpers::getNumTakes (*c) == 0)
+                    fades::trimStart (*c, te::BeatPosition::fromBeats (juce::jmin (o.startBeat + delta, juce::jmax (o.startBeat, o.endBeat - minLength))));
+            break;
+        }
+
         case Drag::resizeClips:
         {
+            if (! dragMoved)
+                break;
+
             auto delta = snapBeat (beat - dragStartBeat + 10000.0, allowSnap) - 10000.0;
             auto minLength = allowSnap ? getSnapSize() : 0.1;
 
@@ -2612,6 +2661,14 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
         handleCompMouseUp (e);
         drag = Drag::none;
         resized();
+        repaint();
+        return;
+    }
+
+    if (drag == Drag::fade)
+    {
+        drag = Drag::none;
+        fades::setEditing (false);
         repaint();
         return;
     }
@@ -2693,6 +2750,7 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
         }
     }
 
+    endClipEdit (drag != Drag::moveClips);
     drag = Drag::none;
     dragOriginals.clear();
     resized();
@@ -2716,10 +2774,18 @@ int TrackArea::cycleEdgeAt (juce::Point<int> p) const
 void TrackArea::mouseMove (const juce::MouseEvent& e)
 {
     auto hit = hitTest (e.getPosition());
+    updateFadeHover (e.getPosition());
+
+    if (hoverFade.kind != FadeHandle::none)
+    {
+        setMouseCursor (hoverFade.kind == FadeHandle::curve ? juce::MouseCursor::UpDownLeftRightResizeCursor
+                                                            : juce::MouseCursor::LeftRightResizeCursor);
+        return;
+    }
 
     if (hit.type == Hit::ruler && cycleEdgeAt (e.getPosition()) != 0)
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
-    else if (hit.type == Hit::clipEdge)                                  setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (hit.type == Hit::clipEdge || hit.type == Hit::clipStart)    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else if (hit.type == Hit::clipLoop)                                  setMouseCursor (getLoopCursor());
     else if (hit.type == Hit::takeLane || hit.type == Hit::compBar)
     {
@@ -2735,6 +2801,19 @@ void TrackArea::mouseMove (const juce::MouseEvent& e)
 
 void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    // Doble clic en un asa de fundido: en la de la curva, recta otra vez (y nunca abre el clip)
+    if (const auto h = fadeHandleAt (e.getPosition()); h.kind != FadeHandle::none)
+    {
+        if (auto* c = getFadeClip (h); c != nullptr && h.kind == FadeHandle::curve)
+        {
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Forma del fundido"));
+            fades::setCurve (*c, h.side, te::AudioFadeCurve::linear);
+            repaint();
+        }
+
+        return;
+    }
+
     // Doble clic en un punto de tempo: escribir el BPM exacto
     for (auto& ml : getMasterLanes())
         if (ml.id == "tempo" && ml.area.expanded (0, 4).contains (e.getPosition()))
@@ -2811,9 +2890,9 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
     else if (hit.type == Hit::clipBody && hit.clip != nullptr
               && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 18)
         showRenameEditor (*hit.clip, getClipBounds (*hit.clip, hit.trackIndex).removeFromTop (18));   // doble clic en el nombre: renombrar
-    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipStart || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
         onClipDoubleClicked (*asMidi (hit.clip));
-    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && onAudioClipDoubleClicked)
+    else if ((hit.type == Hit::clipBody || hit.type == Hit::clipStart || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && onAudioClipDoubleClicked)
         if (auto* wc = dynamic_cast<te::WaveAudioClip*> (hit.clip))
             onAudioClipDoubleClicked (*wc);
 }
@@ -3048,6 +3127,8 @@ void TrackArea::importFilesAt (const juce::Array<juce::File>& files, int trackIn
         }
     }
 
+    // Como en Ableton: el audio nuevo recorta el que tapa
+    fades::addEdgeFades (edit, fades::trimOverlapped (*target, getSelectedClips()));
     rebuild();
     updateScrollBars();
     repaint();
@@ -3093,6 +3174,7 @@ void TrackArea::deleteSelected()
         return;
 
     audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar clips"));
+    beginClipEdit();
 
     for (auto* c : clips)
     {
@@ -3104,6 +3186,7 @@ void TrackArea::deleteSelected()
     }
 
     selectedClips.clear();
+    endClipEdit (false);
     resized();
     repaint();
 }
@@ -3121,17 +3204,18 @@ void TrackArea::copySelected()
 
     for (auto* c : clips)
     {
-        firstBeat = juce::jmin (firstBeat, c->getStartBeat().inBeats());
+        firstBeat = juce::jmin (firstBeat, fades::getLogicalRange (*c).getStart().inBeats());
         firstTrack = juce::jmin (firstTrack, tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())));
     }
 
     clipboard.clear();
+    clipboardPairs = fades::findPairs (clips, true);
 
     for (auto* c : clips)
         clipboard.push_back ({ te::ClipCopy::fromClip (*c),
-                               c->getStartBeat().inBeats() - firstBeat,
+                               fades::getLogicalRange (*c).getStart().inBeats() - firstBeat,
                                tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) - firstTrack,
-                               c->getTrack()->itemID, c->getEditBeatRange() });
+                               c->getTrack()->itemID, fades::getLogicalRange (*c), c->itemID });
 }
 
 void TrackArea::paste()
@@ -3146,6 +3230,8 @@ void TrackArea::paste()
 
     edit.getUndoManager().beginNewTransaction (txt ("Pegar"));
     selectedClips.clear();
+    beginClipEdit();
+    std::map<te::EditItemID, te::EditItemID> copies;
 
     for (auto& item : clipboard)
     {
@@ -3154,6 +3240,8 @@ void TrackArea::paste()
         if (auto* c = te::insertClipCopy (*track, item.copy.withNewItemID (edit)))
         {
             auto newStart = baseBeat + item.beatOffset;
+            fades::detachCopy (*c);
+            copies[item.sourceClip] = c->itemID;
             c->setStart (edit.tempoSequence.toTime (te::BeatPosition::fromBeats (newStart)), false, true);
             selectedClips.add (c->itemID);
 
@@ -3163,6 +3251,15 @@ void TrackArea::paste()
         }
     }
 
+    editPairs = clipboardPairs;   // los crossfades entre los clips copiados, ahora entre los pegados
+
+    for (auto& p : editPairs)
+    {
+        p.left = copies[p.left];
+        p.right = copies[p.right];
+    }
+
+    endClipEdit (false);
     updateScrollBars();
     repaint();
 }
@@ -3179,15 +3276,17 @@ void TrackArea::duplicateSelected()
 
     for (auto* c : clips)
     {
-        first = juce::jmin (first, c->getStartBeat().inBeats());
-        last = juce::jmax (last, c->getEndBeat().inBeats());
+        first = juce::jmin (first, fades::getLogicalRange (*c).getStart().inBeats());
+        last = juce::jmax (last, fades::getLogicalRange (*c).getEnd().inBeats());
     }
 
     // La copia va justo detrás, ajustada a la rejilla
     auto offset = std::ceil ((last - first) / getSnapSize() - 1.0e-6) * getSnapSize();
 
     edit.getUndoManager().beginNewTransaction (txt ("Duplicar"));
+    beginClipEdit();
     selectedClips.clear();
+    std::map<te::EditItemID, te::EditItemID> copies;
 
     for (auto* c : clips)
     {
@@ -3195,12 +3294,15 @@ void TrackArea::duplicateSelected()
         {
             copy->setStart (edit.tempoSequence.toTime (te::BeatPosition::fromBeats (c->getStartBeat().inBeats() + offset)), false, true);
             selectedClips.add (copy->itemID);
+            copies[c->itemID] = copy->itemID;
 
             if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
                 audio.transferAutomation (*t, c->getEditBeatRange(), *t, offset, true);
         }
     }
 
+    clipsCopied (copies);
+    endClipEdit (false);
     updateScrollBars();
     repaint();
 }
@@ -3223,6 +3325,8 @@ void TrackArea::showClipMenu (te::Clip& clip)
                                                 : txt ("Bounce in situ del clip…"));
     m.addItem (7, txt ("Unir los clips seleccionados\tCtrl+J"), getSelectedClips().size() > 1);
     m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
+    m.addItem (11, txt ("Dividir en el cursor\tCtrl+T"), ! hasTakes);
+    addFadeMenuItems (m, clip);
     m.addItem (10, txt ("Renombrar…"));
 
     {
@@ -3265,6 +3369,9 @@ void TrackArea::showClipMenu (te::Clip& clip)
             return;
         }
 
+        if (handleFadeMenu (r))
+            return;
+
         switch (r)
         {
             case 1: copySelected(); break;
@@ -3277,6 +3384,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
                 break;
             case 7: joinSelectedClips(); break;
             case 10: renameClip (*c); break;
+            case 11: splitAtPlayhead(); break;
             case 40: case 41: case 42: case 43: case 44: case 45: case 46:
                 audio.getEdit().getUndoManager().beginNewTransaction (txt ("Color del clip"));
 
@@ -3291,10 +3399,13 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 8: toggleSelectedClipsActive(); break;
             case 9:
                 audio.getEdit().getUndoManager().beginNewTransaction (txt ("Quitar el bucle"));
+                beginClipEdit();
 
                 for (auto* sc : getSelectedClips())
                     if (sc->isLooping())
                         sc->disableLooping();
+
+                endClipEdit (true);
 
                 repaint();
                 break;
@@ -3333,6 +3444,13 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
         return true;
     }
 
+    // Con un asa de fundido elegida, Supr quita ese fundido (no el clip)
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && getFadeClip (selectedFade) != nullptr)
+    {
+        resetFade (selectedFade);
+        return true;
+    }
+
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)   { deleteSelected(); return true; }
 
     if (key == juce::KeyPress::escapeKey && trackDrag.has_value() && trackDrag->active)   // cancela el arrastre de pistas
@@ -3342,7 +3460,15 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
         return true;
     }
 
-    if (key == juce::KeyPress::escapeKey)                                          { selectOnly (nullptr); return true; }
+    if (key == juce::KeyPress::escapeKey)                                          { selectedFade = {}; selectOnly (nullptr); return true; }
+
+    if (cmd && key.getModifiers().isAltDown() && code == 'F' && ! getSelectedClips().isEmpty())
+    {
+        createFadesForSelection();
+        return true;
+    }
+
+    if (cmd && code == 'T')   { splitAtPlayhead(); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
     if (cmd && code == 'V')   { paste(); return true; }
     // 0: activar o desactivar los clips seleccionados (como en Ableton); Ctrl+J: unirlos

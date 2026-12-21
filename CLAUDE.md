@@ -24,6 +24,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - Tracktion va fijado a una versión concreta, con parches propios que se aplican en `cmake/PatchTracktion.cmake`. Antes de tocarlos, lee `docs/TRACKTION.md`.
 - Compilar: `cmake -B build` y después `cmake --build build --config Release --target ValleyS`.
 - **Autoprueba:** `"Valley S.exe" --selftest <carpeta>`. Tiene que acabar en `== TODO BIEN ==`. Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` también prueba un plugin, incluido uno que falla a propósito.
+- Para ir más rápido: `VALLEY_SELFTEST_SOLO=kick|calidad|pistas|fundidos` hace solo esa parte, y `VALLEY_PERFIL=<nombre>` usa datos aparte (hace falta si Alberto tiene su Valley S. abierta).
 - **Prueba de estrés:** `--stress 90 --virtual [--seed N]`. Tiene que acabar en `STRESS OK`. Si falla, imprime la semilla y las pilas de todos los hilos; con la misma semilla se repite.
 - **Rendimiento:** `--benchmark-gui informe.txt --virtual`, igual que Ayuda → Prueba de rendimiento. En el PC de Alberto, mejor con su tarjeta real (sin `--virtual`).
 - `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
@@ -50,14 +51,14 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.
 - **Rendimiento:** optimización de efectos y del sinte 4OSC, autoajuste del reparto de hilos, congelar pistas, monitor de CPU.
 - **Kickopotamus:** Bombo (`Resources/Kick/Bombo.html`) como instrumento nativo: motor en C++ idéntico al original, su interfaz tal cual en una ventana y un hipopótamo que golpea con cada nota.
+- **Arreglo:** arrastrar pistas para reordenarlas o meterlas y sacarlas de un Track Stack. Fundidos y crossfades como en Ableton (`Source/Engine/Fades.h`): en la interfaz, los bordes de un clip son `fades::getLogicalRange`.
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
 
 Pendiente, por prioridad:
 1. Que Alberto repita la prueba de rendimiento a 128 con WASAPI o ASIO.
-2. Revisar y unir la rama `propuesta/noche-20-dic` de ChatGPT.
-3. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
-4. Búfer automático: pequeño al grabar y grande al mezclar.
-5. Que el informe de rendimiento separe los cortes del controlador de los del motor.
-6. Mac sin compilar.
-7. Kickopotamus: capas MUESTRA (audio propio) dentro de Valley.
-8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).
+2. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
+3. Búfer automático: pequeño al grabar y grande al mezclar.
+4. Que el informe de rendimiento separe los cortes del controlador de los del motor.
+5. Mac sin compilar.
+6. Kickopotamus: capas MUESTRA (audio propio) dentro de Valley.
+7. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).

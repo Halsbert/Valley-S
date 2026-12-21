@@ -462,6 +462,83 @@ function(valley_patch_track_output te_dir)
     endif()
 endfunction()
 
+# Curvas de fundido libres (pendiente e inclinación, como en Ableton Live), guardadas en el tipo de fundido
+function(valley_patch_fade_curve te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/utilities/tracktion_AudioFadeCurve.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_FADE_CURVE")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[        sCurve  = 4
+    };]=] [=[        sCurve  = 4,
+
+        // VALLEY_FADE_CURVE 1 · Valley S.: de 0x10000 a 0x1ffff, curva libre: 0x10000 | (inclinación << 8) | pendiente,
+        // cada una de -1 a 1 guardada como 128 + 100 x valor
+        valleyCustomFirst = 0x10000,
+        valleyCustomLast  = 0x1ffff
+    };
+
+    static bool isValleyCustom (Type t) noexcept        { return (int) t >= (int) valleyCustomFirst && (int) t <= (int) valleyCustomLast; }
+
+    /** Exponentes de una curva libre: g(x) = s^n / (s^n + (1 - s)^n), con s = x^p. */
+    struct ValleyShape
+    {
+        explicit ValleyShape (Type t) noexcept
+        {
+            const float skew  = (float) ((((int) t >> 8) & 0xff) - 128) / 100.0f;
+            const float slope = (float) (((int) t & 0xff) - 128) / 100.0f;
+            p = std::pow (3.0f, -skew);
+            n = std::pow (slope > 0.0f ? 4.0f : 2.5f, slope);
+        }
+
+        float gain (float alpha) const noexcept
+        {
+            if (alpha <= 0.0f)  return 0.0f;
+            if (alpha >= 1.0f)  return 1.0f;
+
+            const float s = std::pow (alpha, p);
+            const float a = std::pow (s, n), b = std::pow (std::max (0.0f, 1.0f - s), n);
+            return a / (a + b);
+        }
+
+        float p = 1.0f, n = 1.0f;
+    };]=] "tipos de curva libres")
+        valley_replace(c [=[        if (type == convex)    return alphaToGain<Convex>  (alpha);]=] [=[        if (isValleyCustom (type))  return ValleyShape (type).gain (alpha);
+
+        if (type == convex)    return alphaToGain<Convex>  (alpha);]=] "ganancia de la curva libre")
+        valley_replace(c [=[        jassert (numSamples > 0);
+
+        switch (type)]=] [=[        jassert (numSamples > 0);
+
+        if (isValleyCustom (type))
+        {
+            // La curva se calcula cada 16 muestras y en medio va recta (std::pow en cada muestra sería caro)
+            const ValleyShape shape (type);
+            const float delta = (endAlpha - startAlpha) / (float) numSamples;
+            float g = shape.gain (startAlpha);
+
+            for (int done = 0; done < numSamples;)
+            {
+                const int len = std::min (16, numSamples - done);
+                const float next = shape.gain (startAlpha + delta * (float) (done + len));
+                const float step = (next - g) / (float) len;
+
+                for (int i = 0; i < len; ++i)
+                    dest.apply (g + step * (float) i);
+
+                g = next;
+                done += len;
+            }
+
+            return;
+        }
+
+        switch (type)]=] "aplicar la curva libre")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_AudioFadeCurve.h")
+    endif()
+endfunction()
+
 function(valley_patch_src_passthrough te_dir)
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)
@@ -617,4 +694,5 @@ class PitchAdjustReader final   : public SingleInputAudioReader]=] "lector propi
     valley_patch_src_passthrough("${te_dir}")
     valley_patch_render_offset("${te_dir}")
     valley_patch_track_output("${te_dir}")
+    valley_patch_fade_curve("${te_dir}")
 endfunction()

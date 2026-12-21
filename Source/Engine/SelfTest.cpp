@@ -52,7 +52,7 @@ namespace
             std::cout << "== Autoprueba de Valley S. ==" << std::endl;
             audio = std::make_unique<AudioEngine>();
 
-            // VALLEY_SELFTEST_SOLO=kick, calidad o pistas: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
+            // VALLEY_SELFTEST_SOLO=kick, calidad, pistas o fundidos: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
 
             if (only.isNotEmpty())
@@ -60,6 +60,7 @@ namespace
                 if (only == "kick")          runKickTests();
                 else if (only == "calidad")  runQualityTests();
                 else if (only == "pistas")   runTrackDragTests (*audio, folder, checker());
+                else if (only == "fundidos") runFadeTests (*audio, folder, checker());
                 else                         check (false, "VALLEY_SELFTEST_SOLO: no hay pruebas con ese nombre");
 
                 std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
@@ -3451,6 +3452,7 @@ namespace
             stopTimer();   // las pruebas con ratón atienden mensajes: el temporizador volvería a entrar aquí
             runKickTests();
             runTrackDragTests (*audio, folder, checker());
+            runFadeTests (*audio, folder, checker());
             runQualityTests();
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
 

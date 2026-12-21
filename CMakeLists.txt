@@ -81,6 +81,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Exporter.cpp
     Source/Engine/SelfTest.cpp
     Source/Engine/SelfTestArrange.cpp
+    Source/Engine/Fades.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
     Source/Engine/Stretch/Beats.cpp
@@ -114,6 +115,7 @@ target_sources(ValleyS PRIVATE
     Source/UI/NativeWindows.cpp
     Source/UI/TrackAreaComp.cpp
     Source/UI/TrackAreaDrag.cpp
+    Source/UI/TrackAreaFades.cpp
     Source/UI/TrackAreaRouting.cpp
     Source/UI/TrackAreaMaster.cpp
     Source/UI/Panels.cpp

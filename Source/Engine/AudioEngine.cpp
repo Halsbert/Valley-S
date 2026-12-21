@@ -3,6 +3,7 @@
 #include "Kick/Kickopotamus.h"
 #include "Stretch/Transients.h"
 #include "Comping.h"
+#include "Fades.h"
 
 namespace valley
 {
@@ -1741,6 +1742,7 @@ void AudioEngine::flattenTakeFolder (te::Clip& c, bool merge)
     const double X = st.xfadeMs / 1000.0;
     const auto name = c.getName();
     te::Clip::Ptr keep (&c);
+    te::AudioClipBase* previous = nullptr;   // el de la sección anterior, para que su fundido sea un crossfade
 
     for (size_t i = 0; i < secs.size(); ++i)
     {
@@ -1784,6 +1786,11 @@ void AudioEngine::flattenTakeFolder (te::Clip& c, bool merge)
 
             if (xl > 0.0 && s.start - xl * 0.5 >= from - 1.0e-6)   nc->setFadeIn (te::TimeDuration::fromSeconds (xl));
             if (xr > 0.0 && s.end + xr * 0.5 <= to + 1.0e-6)       nc->setFadeOut (te::TimeDuration::fromSeconds (xr));
+
+            if (previous != nullptr)
+                fades::adopt (*previous, *nc, edit->tempoSequence.toBeats (te::TimePosition::fromSeconds (origin + s.start)));
+
+            previous = nc.get();
         }
     }
 
@@ -3045,6 +3052,15 @@ void AudioEngine::timerCallback()
 {
     if (edit == nullptr)
         return;
+
+    // Crossfades: los que ya no cuadran (clip borrado o movido por otra vía, cambio de tempo) vuelven a su corte
+    if (++fadeCheckCounter >= 4)
+    {
+        fadeCheckCounter = 0;
+
+        if (! edit->getTransport().isRecording() && fades::validate (*edit) && onTracksChanged)
+            tracksChanged();
+    }
 
     // Comps: después de deshacer, abrir un proyecto o editar las tomas, el clip vuelve a sonar como su comp
     if (! comp::isEditing() && ++compCheckCounter >= 4)

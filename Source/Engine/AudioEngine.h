@@ -514,6 +514,7 @@ namespace valley
         std::unique_ptr<GestureWatcher> gestureWatcher;
         bool ownGesture = false;
         int compCheckCounter = 0;
+        int fadeCheckCounter = 0;
         struct MidiActivity;
         std::unique_ptr<MidiActivity> midiActivity;
         juce::File getRecordingsFolder() const;

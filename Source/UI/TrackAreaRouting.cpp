@@ -265,7 +265,8 @@ void TrackArea::paintBusRow (juce::Graphics& g, te::AudioTrack& t, int trackInde
         for (auto* child : audio.getStackChildren (t))
             for (auto* c : child->getClips())
             {
-                const float x1 = beatToX (c->getStartBeat().inBeats()), x2 = beatToX (c->getEndBeat().inBeats());
+                const auto range = fades::getLogicalRange (*c);
+                const float x1 = beatToX (range.getStart().inBeats()), x2 = beatToX (range.getEnd().inBeats());
 
                 if (x2 < tl.getX() || x1 > tl.getRight())
                     continue;
@@ -503,6 +504,18 @@ void TrackArea::joinSelectedClips()
 
         for (auto* c : clips)
             allMidi = allMidi && dynamic_cast<te::MidiClip*> (c) != nullptr;
+
+        um.beginNewTransaction (txt ("Unir clips"));
+
+        // Los crossfades con clips que no se unen se quitan: el resultado va de corte a corte
+        for (auto& p : fades::findPairs (clips, false))
+        {
+            auto* l = dynamic_cast<te::AudioClipBase*> (findClip (p.left));
+            auto* r = dynamic_cast<te::AudioClipBase*> (findClip (p.right));
+
+            if (l != nullptr && r != nullptr && ! (clips.contains (l) && clips.contains (r)))
+                fades::removeCrossfade (*l, *r, true);
+        }
 
         double start = 1.0e12, end = -1.0e12;
 
