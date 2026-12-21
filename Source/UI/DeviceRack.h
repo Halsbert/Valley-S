@@ -45,6 +45,8 @@ namespace valley
         juce::Viewport viewport;
         juce::Component content;
         juce::OwnedArray<Box> boxes;
+        juce::OwnedArray<Box> floatingInstruments;
+        void pruneFloatingInstruments();
 
         void showAddMenu();
         te::PluginList* getTargetList();

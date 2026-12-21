@@ -8,7 +8,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     juce::ComboBox selector;
     juce::TextButton resetCurve {"Seno"};
     juce::Rectangle<int> plot;
-    int page=0, selectedLfo=0, columns=6, lastNode=-1;
+    int page=17, selectedLfo=0, columns=6, lastNode=-1;
     float lastValue=0;
     int point(int n) const {return origin::curves+16*selectedLfo+n;}
     void write(int i,float v)
@@ -37,12 +37,15 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginResample.inc"
     #include "OriginOrbit.inc"
     #include "OriginForge.inc"
+    #include "OriginConsole.inc"
+    #include "OriginMatrix.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
     void refresh()
     {
         controls.clear();
+        sections.setSelectedId(page+1,juce::dontSendNotification);
         for(auto* item:forgeTools())item->setVisible(page==16);
         for(auto* item:sliceTools()) item->setVisible(page==14);
         if(page==14)tickSlice();
@@ -61,6 +64,8 @@ class OriginPage final : public juce::Component, private juce::Timer
         columns=6;
         switch(page)
         {
+            case consolePage:populateConsole();break;
+            case reactorPage:addRange(origin::operators+6*opIndex,6);addRange(origin::reactor,6);break;
             case 0:addRange(0,6);addRange(origin::performance,6);addRange(30,6);break;
             case 1:addRange(6,18);addRange(origin::stack,18);break;
             case 2:addRange(24,6);addRange(48,6);addRange(36,6);addRange(42,6);break;
@@ -95,9 +100,9 @@ class OriginPage final : public juce::Component, private juce::Timer
         repaint(plot.expanded(2));
     }
 public:
-    OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
+    OriginPage(AudioEngine& a,fx::Effect& e,juce::ComboBox& bank):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge","Principal","Reactor"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -145,19 +150,17 @@ public:
         setupSpectrum();
         setupSlices();
         setupForge();
+        setupConsole(bank);
         setSize(1000,712);
         refresh();startTimerHz(30);
     }
     void resized() override
     {
         auto area=getLocalBounds().reduced(16);
-        auto bar=area.removeFromTop(32);
-        const bool twoRows=bar.getWidth()<1490;
-        auto lower=twoRows?area.removeFromTop(32):bar;
-        const int width=bar.getWidth()/(twoRows?9:tabs.size());
-        for(int i=0;i<tabs.size();++i)
-            tabs[i]->setBounds((twoRows && i>=9?lower:bar).removeFromLeft(width).reduced(2,1));
-        area.removeFromTop(12);
+        layoutNavigation(area.removeFromTop(34));
+        area.removeFromTop(8);
+        if(page==consolePage){plot=area;layoutConsole();return;}
+        if(page==reactorPage){plot=area;layoutReactor();return;}
         if(page==3)
         {
             auto line=area.removeFromTop(35);
@@ -201,6 +204,8 @@ public:
     void paint(juce::Graphics& g) override
     {
         g.fillAll(Colours::panelLight);
+        if(page==consolePage){paintConsole(g);return;}
+        if(page==reactorPage){paintReactor(g);return;}
         g.setColour(graphite);
         g.fillRoundedRectangle(plot.toFloat(),9);
         auto area=plot.toFloat().reduced(12,9);
@@ -261,6 +266,8 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==consolePage){moveConsole(e.position,true);return;}
+        if(page==reactorPage){startLink(e);return;}
         if(page==16){editForge(e.position,true);return;}
         if(page==15 && plot.contains(e.getPosition()))
         {
@@ -324,6 +331,12 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==consolePage){moveConsole(e.position,false);return;}
+        if(page==reactorPage)
+        {
+            if(linkIndex>=0)write(linkIndex,std::clamp(linkStart-e.getDistanceFromDragStartY()*(e.mods.isShiftDown()?.1f:1.f),-100.f,100.f));
+            return;
+        }
         if(page==16){editForge(e.position,false);return;}
         if(page==15){moveOrbit(e.position);return;}
         if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat())){selectSlice(e.position.x);return;}
@@ -353,14 +366,16 @@ public:
 
 struct OriginWindow final : juce::DocumentWindow
 {
-    OriginWindow(AudioEngine& audio,fx::Effect& synth)
-        :DocumentWindow(synth.getName()+"  /  Valley S",pearl,juce::DocumentWindow::closeButton)
+    OriginWindow(AudioEngine& audio,fx::Effect& synth,juce::ComboBox& bank)
+        :DocumentWindow(synth.getName()+"  /  Valley S",pearl,juce::DocumentWindow::closeButton | juce::DocumentWindow::maximiseButton)
     {
         setUsingNativeTitleBar(true);
-        setContentOwned(new OriginPage(audio,synth),true);
+        setContentOwned(new OriginPage(audio,synth,bank),true);
         setResizable(true,true);
-        setResizeLimits(820,640,1800,1200);
-        centreWithSize(1000,740);
+        setResizeLimits(900,620,3840,2160);
+        const auto display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        const auto bounds=display?display->userArea:juce::Rectangle<int>(1280,800);
+        centreWithSize(std::clamp(bounds.getWidth()-64,900,1280),std::clamp(bounds.getHeight()-60,620,850));
     }
     void closeButtonPressed() override {setVisible(false);}
 };

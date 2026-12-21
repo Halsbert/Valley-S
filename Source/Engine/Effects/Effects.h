@@ -89,6 +89,7 @@ namespace valley::fx
             std::atomic<float> modPosition[8] {};
             std::atomic<float> organismXYZ[3] {};
             std::atomic<float> modalPower[12] {};
+            std::atomic<float> oscTrace[3][256] {};
             std::atomic<float> spectralPosition[3] {};
             std::atomic<float> scope[512] {};
             std::atomic<unsigned> scopePos { 0 };

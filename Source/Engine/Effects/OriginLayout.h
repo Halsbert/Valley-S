@@ -3,7 +3,8 @@ namespace valley::origin
 {
     // Append only. The first 54 IDs belong to the initial rack.
     constexpr int performance=54, stack=60, macros=78, envelopes=86, lfos=102;
-    constexpr int routes=134, effects=170, curves=186, arp=314, tuning=326, spectrum=454, harmonics=24, matter=spectrum+2*harmonics, organism=matter+12, end=organism+8, destinations=28;
+    constexpr int routes=134, effects=170, curves=186, arp=314, tuning=326, spectrum=454, harmonics=24, matter=spectrum+2*harmonics, organism=matter+12, reactor=organism+8;
+    constexpr int operators=reactor+6, links=operators+8*6, end=links+64, destinations=30;
     constexpr int points=16, slotCount=12;
 }
 

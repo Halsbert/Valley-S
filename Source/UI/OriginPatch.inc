@@ -4,7 +4,7 @@ juce::String routeMessage;
 juce::Rectangle<float> port(bool source,int index) const
 {
     auto bounds=plot.toFloat().reduced(12,40);
-    const int rows=source?8:7;
+    const int rows=8;
     const int column=index/rows;
     const int row=index%rows;
     const float w=bounds.getWidth()*.10f;

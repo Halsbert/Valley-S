@@ -18,6 +18,7 @@ struct Movement
     #include "OriginOrganism.inc"
     Organism commonMotion;
     #include "OriginMatter.inc"
+    #include "OriginReactor.inc"
     struct Voice
     {
         int note = -1, channel = 0;
@@ -27,10 +28,12 @@ struct Movement
         Organism localMotion;
         float orgOutput[3] {};
         Resonator resonator;
+        ReactorVoice reactor;
         float last[3] {}, feedback=0, ladder[4] {}, previousDrive=0;
         double pitch=0;
         double age = 0, phase[3][16] {}, sub = 0, lfo = 0;
     };
+    #include "OriginReactorRender.inc"
     struct Channel { float wheel = 0, bend = 0, pressure = 0, slide = 0; bool pedal = false; };
     std::array<Voice, 16> voices {};
     std::array<Channel, 17> channels {};
@@ -483,6 +486,9 @@ private:
         const bool activeFX=fx[0]+fx[1]+fx[2]+fx[6]+fx[8]+fx[10]+fx[12]>0;
         const float* org=a+origin::organism;
         const float orgSlew=float(1.-std::exp(-140./rate));
+        ReactorConfig reactorConfig;
+        reactorConfig.prepare(a,rate);
+        const float* rx=a+origin::reactor;
         bool matrix=false;
         for(int slot=0;slot<origin::slotCount;++slot) matrix|=a[origin::routes+slot*3]!=0;
         double tuning[3][16] {};
@@ -504,6 +510,7 @@ private:
         const float bias=.002f*a[53];
         const float biasDC=std::tanh(bias);
         const auto* midi=context->bufferForMidiMessages;
+        const auto scopeStart=display.scopePos.load(std::memory_order_relaxed);
         int cursor=0;
         auto renderTo=[&](int end)
         {
@@ -512,6 +519,8 @@ private:
                 if(arpMode) advanceArp(a,bi.bpm);
                 if(org[0]>0) commonMotion.advance(org,rate,0);
                 float dry=0,side=0,sub=0;
+                float trace[3] {};
+                const unsigned tracePos=scopeStart+unsigned(cursor);
                 for (auto& v:voices)
                 {
                     if (v.note<0) continue;
@@ -600,8 +609,18 @@ private:
                         }
                         if (o==2) fm=signals[o]*std::clamp ((a[28]+depth[3]*100+a[38]*lfo)*.006,-.6,.6);
                         mid+=signals[o];
+                        if((tracePos&3u)==0)trace[o]+=signals[o]*gain;
                     }
                     for(int o=0;o<3;++o) v.last[o]=std::clamp(signals[o],-1.f,1.f);
+                    const float reactorMix=std::clamp(rx[0]*.01f+depth[29],0.f,1.f);
+                    if(reactorMix>0 || v.reactor.mix>.00001f)
+                    {
+                        if(v.age<=1/rate)v.reactor.mix=reactorMix;
+                        v.reactor.mix+=reactorConfig.slew*(reactorMix-v.reactor.mix);
+                        const float signal=renderReactor(v,reactorConfig,rx,detunedHz);
+                        mid+=v.reactor.mix*(signal-mid);
+                        stereo*=1-v.reactor.mix;
+                    }
                     if(matrix) v.motion.envelope+=.004f*(std::min(1.f,std::abs(mid))-v.motion.envelope);
                     {
                         mid+=v.feedback*a[57]*.01f;
@@ -656,6 +675,9 @@ private:
                     dry+=gain*.53f*v.feedback;
                     side+=gain*.0024f*stereo*a[59];
                 }
+                if((tracePos&3u)==0)
+                    for(int i=0;i<3;++i)
+                        display.oscTrace[i][(tracePos>>2)&255u].store(trace[i],std::memory_order_relaxed);
                 const float volume=a[5]*.011f;
                 wobblePhase+=fx[13]/rate;ringPhase+=fx[7]/rate;
                 const float ring=activeFX?float(std::sin(twoPi*ringPhase)):0;

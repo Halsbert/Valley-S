@@ -46,7 +46,7 @@ static void expand (std::vector<ParamSpec>& s)
             "Velocidad","Nota","Presion","CC74","Rueda","Seguidor","Azar","Amp ENV","Org X","Org Y","Org Z"},0),i);
         add(choice("routeOut","Destino",{"Corte","Resonancia","Vocal","FM","Forma A","Forma B","Forma C",
             "Nivel A","Nivel B","Nivel C","Pan","Pitch","Drive","Filtro B","Warp A","Warp B","Warp C",
-            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza"},0),i);
+            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza","Indice FM","Reactor"},0),i);
         add(p("routeDepth","Profundidad",-100,100,0,Unit::percent),i);
     }
     s.push_back(p("tape","Cinta",0,100,0,Unit::percent));
@@ -107,6 +107,23 @@ static void expand (std::vector<ParamSpec>& s)
     s.push_back(p("orgLink","Vinculo",0,100,65,Unit::percent));
     s.push_back(p("orgCents","Deriva ct",0,50,5,Unit::plain));
     s.push_back(p("orgTone","Al corte",-100,100,35,Unit::percent));
+    s.push_back(p("rxMix","Reactor",0,100,0,Unit::percent));
+    s.push_back(p("rxIndex","Indice FM",0,100,38,Unit::percent));
+    s.push_back(p("rxFeedback","Retorno",0,100,25,Unit::percent));
+    s.push_back(p("rxDrive","Empuje",0,100,12,Unit::percent));
+    s.push_back(p("rxFold","Pliegue",0,100,0,Unit::percent));
+    s.push_back(choice("rxMode","Motor",{"Fase","FM","Mixto"},0));
+    for(int i=0;i<8;++i)
+    {
+        add(p("rxRatio","Ratio",.125f,16,float(i+1),Unit::plain,2),i);
+        add(p("rxFine","Cents",-100,100,0,Unit::plain),i);
+        add(p("rxDepth","Nivel",0,100,i<2?85:55,Unit::percent),i);
+        add(p("rxOut","Salida",0,100,i==0?90:0,Unit::percent),i);
+        add(p("rxAttack","Ataque",0,3000,0,Unit::ms,120),i);
+        add(p("rxDecay","Caida",0,8000,0,Unit::ms,650),i);
+    }
+    for(int i=0;i<64;++i)
+        add(p("rxLink","Enlace",-100,100,i==1?35:0,Unit::percent),i);
 }
 
 void modulate (Voice& v,const Channel& c,const float* a,double bpm)

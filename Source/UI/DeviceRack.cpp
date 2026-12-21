@@ -1626,10 +1626,13 @@ struct DeviceRack::Box  : public juce::Component
                 owner.layoutBoxes();
             };
             addAndMakeVisible (pages);
+            expandOrigin.setTooltip(txt("Abrir el editor en una ventana independiente"));
             addAndMakeVisible (expandOrigin);
             expandOrigin.onClick=[this,instrument]
             {
-                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument);
+                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument,presets);
+                if(auto* track=owner.audio.getSelectedTrack())
+                    originWindow->setName(instrument->getName()+"  /  "+track->getName()+"  /  Valley S");
                 originWindow->setVisible(true);
                 originWindow->toFront(true);
             };
@@ -1662,7 +1665,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1675,6 +1678,41 @@ struct DeviceRack::Box  : public juce::Component
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 26: case 27: case 28:
+                    {
+                        const int rx=origin::reactor;
+                        const int op=origin::operators;
+                        const int grid=origin::links;
+                        const bool bass=id==26;
+                        set(rx,92);set(rx+1,bass?42:26);set(rx+2,24);set(rx+3,bass?27:13);
+                        set(rx+4,bass?16:6);set(rx+5,bass?2:(id==27?0:1));
+                        set(0,bass?73:7);set(35,bass?-24:-12);set(2,bass?44:12);
+                        set(24,bass?1200:3850);set(25,27);set(26,bass?32:11);
+                        set(3,bass?9:48);set(29,0);set(37,8);set(38,0);
+                        set(30,bass?4:(id==27?1:450));set(32,86);set(33,bass?250:3100);
+                        set(op+6,bass?1:2.01f);set(op+12,bass?2:3.47f);
+                        set(op+18,1);set(op+19,7);set(op+21,bass?21:48);
+                        set(op+24,3);set(op+30,1.5f);set(op+36,2);set(op+42,4.01f);
+                        set(grid+1,56);set(grid+10,47);set(grid+18,19);set(grid+28,44);
+                        set(grid+37,-30);set(grid+46,27);set(grid+55,29);set(grid+63,20);
+                        set(134,1);set(135,28);set(136,bass?32:15);
+                        set(137,13);set(138,28);set(139,24);
+                        set(140,25);set(141,0);set(142,54);
+                        set(103,bass?1:8);
+                        if(bass){set(54,2);set(55,83);set(170,21);}
+                        if(id==27)
+                        {
+                            set(op+5,4100);set(op+11,870);set(op+17,440);
+                            set(op+23,3300);set(op+29,1760);set(32,14);set(31,2200);
+                        }
+                        if(id==28)
+                        {
+                            set(origin::organism,74);set(origin::organism+6,6);
+                            set(143,30);set(144,28);set(145,16);set(171,25);
+                            set(op+10,1300);set(op+28,2100);
+                        }
+                        break;
+                    }
                     case 23: case 24: case 25:
                     {
                         const int org=origin::organism;
@@ -2113,7 +2151,7 @@ struct DeviceRack::Box  : public juce::Component
     Skin landscape {};
     juce::TextButton detail { "Detalle" };
     juce::ComboBox pages, presets;
-    juce::TextButton expandOrigin {"Editor"};
+    juce::TextButton expandOrigin {"Abrir"};
     std::unique_ptr<OriginWindow> originWindow;
     juce::TextButton loadSound { "Audio" };
     std::unique_ptr<juce::FileChooser> chooser;
@@ -2185,6 +2223,7 @@ DeviceRack::~DeviceRack()
 
 void DeviceRack::clear()
 {
+    floatingInstruments.clear();
     boxes.clear();
 }
 
@@ -2207,7 +2246,18 @@ te::PluginList* DeviceRack::getTargetList()
 
 void DeviceRack::rebuild()
 {
+    // Keep the controls and preset callback alive with their floating editor.
+    for(int i=boxes.size();--i>=0;)
+    {
+        auto* box=boxes[i];
+        if(box->originWindow && box->originWindow->isVisible())
+        {
+            content.removeChildComponent(box);
+            floatingInstruments.add(boxes.removeAndReturn(i));
+        }
+    }
     boxes.clear();
+    pruneFloatingInstruments();
     backButton.setVisible (master);
 
     auto* list = getTargetList();
@@ -2231,7 +2281,18 @@ void DeviceRack::rebuild()
     {
         if (! master && track != nullptr)
             if (auto* inst = AudioEngine::getInstrumentOf (*track))
-                content.addAndMakeVisible (boxes.add (new Box (*this, *inst, false)));
+            {
+                Box* existing=nullptr;
+                for(int i=0;i<floatingInstruments.size();++i)
+                {
+                    if(floatingInstruments[i]->plugin.get()==inst)
+                    {
+                        existing=floatingInstruments.removeAndReturn(i);
+                        break;
+                    }
+                }
+                content.addAndMakeVisible(boxes.add(existing?existing:new Box(*this,*inst,false)));
+            }
 
         for (auto* e : AudioEngine::getEffects (*list))
             content.addAndMakeVisible (boxes.add (new Box (*this, *e, true)));
@@ -2432,8 +2493,24 @@ void DeviceRack::resized()
     layoutBoxes();
 }
 
+void DeviceRack::pruneFloatingInstruments()
+{
+    if(floatingInstruments.isEmpty())return;
+    const auto tracks=audio.getTracks();
+    for(int i=floatingInstruments.size();--i>=0;)
+    {
+        auto* box=floatingInstruments[i];
+        const bool present=std::any_of(tracks.begin(),tracks.end(),[box](auto* track)
+        {
+            return AudioEngine::getInstrumentOf(*track)==box->plugin.get();
+        });
+        if(!present || !box->originWindow->isVisible())floatingInstruments.remove(i);
+    }
+}
+
 void DeviceRack::timerCallback()
 {
+    pruneFloatingInstruments();
     if (! isShowing())
         return;
 
@@ -2445,7 +2522,7 @@ void DeviceRack::timerCallback()
 
         for (auto* b : boxes)
             if (b->effect)
-                if (n >= effects.size() || effects[n++] != b->plugin.get())
+                if (n < 0 || n >= effects.size() || effects[n++] != b->plugin.get())
                     n = -1000;
 
         te::Plugin* inst = nullptr;
