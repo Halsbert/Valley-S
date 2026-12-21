@@ -16,6 +16,20 @@ class Origin : public Effect
     int offset = 0;
     unsigned noise = 7;
     std::vector<float> sample;
+    struct Source
+    {
+        std::vector<float> data;
+        double sr=48000;
+    };
+    // Only the message thread replaces the source. Never wait for file IO on the audio thread.
+    juce::SpinLock sourceGuard;
+    Source imported;
+    const Source* current=nullptr;
+    void reload()
+    {
+        const auto path=state.getProperty ("originFile").toString();
+        if (juce::File::isAbsolutePath (path)) importSource (juce::File (path));
+    }
     std::vector<float> delay[2];
     int head = 0;
 
@@ -33,7 +47,7 @@ class Origin : public Effect
         {
             const char* ids[] = { "oscA","oscB","oscC" };
             auto start = s.size();
-            s.push_back (choice ("mode","Motor",{"Tabla","Seno","Pulso","Aditivo","Granos","Muestra"},grains?4:(i==2?1:0)));
+            s.push_back (choice ("mode","Motor",{"Sierra","Seno","Pulso","Aditivo","Granos","Muestra","Tabla"},grains?4:(i==2?1:0)));
             s.push_back (p ("level","Nivel",0,100,i==0?80:38,Unit::percent));
             s.push_back (p ("pitch","Semitonos",-36,36,i==2?12:0,Unit::plain));
             s.push_back (p ("fine","Cents",-100,100,i==1?8:0,Unit::plain));
@@ -65,11 +79,61 @@ class Origin : public Effect
         s.push_back (p ("bend","Bend st",1,48,2,Unit::plain));
         s.push_back (p ("window","Grano",15,500,130,Unit::ms));
         s.push_back (p ("scan","Barrido",0,100,32,Unit::percent));
+        s.push_back (p ("root","Raiz MIDI",12,108,60,Unit::plain));
+        s.push_back (p ("grainJitter","Dispersion",0,100,6,Unit::percent));
+        s.push_back (p ("tableDepth","LFO forma",-100,100,0,Unit::percent));
+        s.push_back (p ("grainLevel","Ganancia",0,200,100,Unit::percent));
+        s.push_back (choice ("response","Filtro A",{"Paso bajo","Banda","Paso alto","Rechazo"},0));
+        s.push_back (p ("freqB","Filtro B",50,12000,760,Unit::hz,900));
+        s.push_back (p ("dampingB","Res B",0,95,67,Unit::percent));
+        s.push_back (choice ("routingB","Ruta B",{"Serie","Paralelo"},0));
+        s.push_back (p ("tracking","Teclado",0,100,0,Unit::percent));
+        s.push_back (p ("slope","Asimetria",0,100,9,Unit::percent));
         return s;
     }
 public:
     VALLEY_EFFECT_NAMES ("ORIGIN","valleyOrigin")
-    explicit Origin (te::PluginCreationInfo info, bool grains=false) : Effect (info,settings (grains)) {}
+    explicit Origin (te::PluginCreationInfo info, bool grains=false) : Effect (info,settings (grains)) { reload(); }
+
+    bool importSource (const juce::File& file) override
+    {
+        if (!file.existsAsFile()) return false;
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (!reader || reader->sampleRate < 8000 || reader->sampleRate > 384000 || reader->lengthInSamples < 2)
+            return false;
+        const int n=int (std::min<juce::int64> (reader->lengthInSamples, juce::int64 (reader->sampleRate*20)));
+        juce::AudioBuffer<float> data (2,n);
+        if (!reader->read (&data,0,n,0,true,true)) return false;
+        Source next;
+        next.sr=reader->sampleRate;
+        next.data.resize (size_t(n));
+        for (int i=0;i<n;++i)
+        {
+            float x=data.getSample(0,i);
+            if (reader->numChannels>1) x=(x+data.getSample(1,i))*.5f;
+            next.data[size_t(i)]=std::isfinite(x)?std::clamp(x,-1.f,1.f):0.f;
+        }
+        {
+            const juce::SpinLock::ScopedLockType guard (sourceGuard);
+            std::swap (imported,next);
+        }
+        state.setProperty ("originFile",file.getFullPathName(),nullptr);
+        return true;
+    }
+    void restorePluginStateFromValueTree (const juce::ValueTree& tree) override
+    {
+        Effect::restorePluginStateFromValueTree(tree);
+        auto path=tree.getProperty ("originFile").toString();
+        if (juce::File::isAbsolutePath(path) && importSource(juce::File(path))) return;
+        Source old;
+        {
+            const juce::SpinLock::ScopedLockType guard (sourceGuard);
+            std::swap(imported,old);
+        }
+        state.setProperty ("originFile",path,nullptr);
+    }
     bool isSynth() override { return true; }
     bool takesMidiInput() override { return true; }
     bool takesAudioInput() override { return false; }
@@ -142,9 +206,10 @@ private:
     }
     float read (double seconds) const
     {
-        const double pos=seconds*rate;
+        const auto& data=current?current->data:sample;
+        const double pos=seconds*(current?current->sr:rate);
         const size_t k=size_t (pos);
-        return k+1<sample.size()?sample[k]+float(pos-k)*(sample[k+1]-sample[k]):0.f;
+        return k+1<data.size()?data[k]+float(pos-k)*(data[k+1]-data[k]):0.f;
     }
     static double step (double t,double dt)
     {
@@ -162,7 +227,7 @@ private:
         phase+=inc; phase-=std::floor (phase);
         double t=phase+mod;
         t-=std::floor (t);
-        const double morph=a[base+4]*.01;
+        const double morph=std::clamp((a[base+4]+lfo*a[46])*.01,0.,1.);
         const double sine=std::sin (twoPi*t);
         switch (int (a[base]+.5f))
         {
@@ -177,25 +242,45 @@ private:
                 for (int h=2;h<=8 && h*inc<.46;++h) y+=morph*std::sin (twoPi*t*h)/h;
                 return float (y);
             }
+            case 6:{
+                if (!current || current->data.size()<2048)
+                    return float ((1-morph)*sine+morph*std::sin(twoPi*t+1.4*std::sin(2*twoPi*t)));
+                const auto& table=current->data;
+                const size_t last=table.size()/2048-1;
+                const double frame=morph*last;
+                const auto index=size_t(frame);
+                const double position=t*2048;
+                const size_t j=size_t(position);
+                auto interpolate=[&](size_t block)
+                {
+                    const auto* data=table.data()+block*2048;
+                    return data[j]+float(position-j)*(data[(j+1)%2048]-data[j]);
+                };
+                const auto first=interpolate(index);
+                return first+float(frame-index)*(interpolate(std::min(last,index+1))-first);
+            }
             case 4:{
                 double y=0;
                 for (int g=0;g<2;++g)
                 {
                     double u=v.age*1000/a[42]+.5*g;
+                    const double scatter=std::sin(std::floor(u)*73.13+osc*22.2+g*1.7)*.001*a[45];
                     u-=std::floor(u);
-                    const double centre=std::clamp (morph+.005*a[43]*lfo,0.,1.);
-                    y+=read (centre*1.4+u*a[42]*.001*f/261.626)*(.5-.5*std::cos (twoPi*u));
+                    const double centre=std::clamp (morph+.005*a[43]*lfo+scatter,0.,1.);
+                    y+=read (centre*(current?.90*current->data.size()/current->sr:1.4)+u*a[42]*.001*f/(440*std::exp2((a[44]-69)/12.)))*(.5-.5*std::cos (twoPi*u));
                 }
-                return float (y);
+                return float (y*a[47]*.01);
             }
-            case 5:return read (v.age*f/261.626+morph*.4);
+            case 5:return read (v.age*f/(440*std::exp2((a[44]-69)/12.))+morph*(current?.95*current->data.size()/current->sr:.4))*a[47]*.01f;
             default:return float (sine*(1-morph)+morph*(1-2*t+step(t,inc)));
         }
     }
     void process (float* L,float* R,int n,const BlockInfo& bi) override
     {
-        float a[44];
-        for (int i=0;i<44;++i) a[i]=value(i);
+        const juce::SpinLock::ScopedTryLockType guard (sourceGuard);
+        current=guard.isLocked() && !imported.data.empty()?&imported:nullptr;
+        float a[54];
+        for (int i=0;i<54;++i) a[i]=value(i);
         const auto* midi=context->bufferForMidiMessages;
         int cursor=0;
         auto renderTo=[&](int end)
@@ -232,15 +317,23 @@ private:
                     }
                     noise=noise*1664525u+1013904223u;
                     mid+=a[29]*.006f*(float(noise)/2147483648.f-1);
-                    const double oct=.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide;
+                    const double oct=.027*(a[37]*lfo+a[34]*v.amp+a[27]*(v.velocity-.7))+c.slide+(v.note-60)*a[52]/1200.;
                     const float f=float(2*std::sin(.5*twoPi*std::min(.12,a[24]*std::exp2(oct)/rate)));
                     v.low+=f*v.band;
                     v.band+=f*(mid-v.low-(1.26f-.011f*a[25])*v.band);
-                    const float g=float (2*std::sin(.5*twoPi*std::min(.115,760*std::exp2(lfo*a[39]*.016)/rate)));
+                    const float g=float (2*std::sin(.5*twoPi*std::min(.115,a[49]*std::exp2(lfo*a[39]*.016)/rate)));
+                    float filtered=v.low;
+                    switch (int(a[48]))
+                    {
+                        case 1: filtered=v.band; break;
+                        case 2: filtered=mid-v.low-(1.26f-.011f*a[25])*v.band; break;
+                        case 3: filtered=mid-(1.26f-.011f*a[25])*v.band; break;
+                    }
                     v.form+=g*v.resonance;
-                    v.resonance+=g*(v.low-v.form-.24f*v.resonance);
-                    const float body=v.low*(.56f+a[1]*.009f)+v.resonance*a[2]*.008f;
-                    dry+=gain*.53f*std::tanh(body*(1+a[26]*.038f+c.pressure));
+                    v.resonance+=g*((a[51]>.5f?mid:filtered)-v.form-(1.04f-.0116f*a[50])*v.resonance);
+                    const float body=filtered*(.56f+a[1]*.009f)+v.resonance*a[2]*.008f;
+                    const float bias=.002f*a[53];
+                    dry+=gain*.53f*(std::tanh(body*(1+a[26]*.038f+c.pressure)+bias)-std::tanh(bias));
                     side+=gain*.24f*stereo;
                 }
                 const float volume=a[5]*.011f;
@@ -261,7 +354,11 @@ private:
         }
         renderTo(n);
         offset+=n;
-        display.peak.store (std::abs (L[n-1]));
+        display.capture (L,R,n);
+        display.sampleRate.store (float(rate));
+        float peak=0;
+        for (int i=0;i<n;++i) peak=std::max(peak,std::max(std::abs(L[i]),std::abs(R[i])));
+        display.peak.store (peak);
         display.frame.fetch_add(1);
     }
 };

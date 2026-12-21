@@ -567,13 +567,20 @@ namespace
         float n (int i) const { return param (i).getCurrentNormalisedValue(); }
         bool filter() const { return id == "Auto Filter"; }
         bool comp() const { return id == "Compressor" || id == "Glue Compressor"; }
+        int synthPage = 0;
         void axes()
         {
             auto pair = [&] (int a, int b, const char* text)
             {
                 x = a; y = b; caption = txt (text);
             };
-            if (filter())       pair (1, 2, "Respuesta · Hz / dB");
+            if (id == "ORIGIN" || id == "Granite Keys")
+            {
+                constexpr int axisX[] = {1,10,16,22,24,30,37,42,49};
+                constexpr int axisY[] = {2,7,13,19,25,33,38,43,50};
+                pair (axisX[synthPage], axisY[synthPage], "Salida · control XY");
+            }
+            else if (filter())       pair (1, 2, "Respuesta · Hz / dB");
             else if (comp()) pair (0, 1, "Compresión · entrada / salida (dB)");
             else if (id == "Delay") pair (v (0) > 0.5f ? 1 : 3, 5, "Ecos L / R · guía");
             else if (id == "Auto Pan") pair (v (2) > 0.5f ? 3 : 1, 0, "Panorama · ciclo");
@@ -851,7 +858,19 @@ namespace
                 for (int f : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
                     tickAt (logX ((float) f), f < 1000 ? juce::String (f) : juce::String (f/1000)+"k");
             }
-            if (filter())
+            if (fxp && (id == "ORIGIN" || id == "Granite Keys" || fxp->displayState().scopePos.load() != 0))
+            {
+                const auto& d = fxp->displayState();
+                const auto pos = (d.scopePos.load (std::memory_order_acquire)+3u) >> 2;
+                line ([&] (float t)
+                {
+                    const auto sampleIndex = (pos+unsigned(t*511)) & 511u;
+                    return 0.5f + d.scope[sampleIndex].load (std::memory_order_relaxed)*0.46f;
+                }, graphite, 1.65f);
+                for (int i=0; i<=4; ++i)
+                    tickAt (i*0.25f, juce::String (512000.f*i/rate, 1)+" ms");
+            }
+            else if (filter())
             {
                 auto trace = [&] (float coeff, juce::Colour ink, float w)
                 {
@@ -1589,10 +1608,74 @@ struct DeviceRack::Box  : public juce::Component
                 auto& spec = instrument->getSpecs()[(size_t) i];
                 addAndMakeVisible (controls.add (new ParamControl (owner.audio, &instrument->getParam (i), spec.name, &spec)));
             }
-            pages.addItemList (juce::StringArray { "Macros", "OSC A", "OSC B", "OSC C", "Filtro y FM", "ADSR", "Matriz", "Granos" }, 1);
+            pages.addItemList (juce::StringArray { "Macros", "OSC A", "OSC B", "OSC C", "Filtro y FM", "ADSR", "Matriz", "Granos", "Filtros" }, 1);
             pages.setSelectedId (1, juce::dontSendNotification);
-            pages.onChange = [this] { resized(); owner.layoutBoxes(); };
+            pages.onChange = [this]
+            {
+                if (live)
+                {
+                    live->synthPage = juce::jlimit (0,8,pages.getSelectedItemIndex());
+                    live->axes();
+                    live->repaint();
+                }
+                resized();
+                owner.layoutBoxes();
+            };
             addAndMakeVisible (pages);
+            addAndMakeVisible (loadSound);
+            loadSound.setTooltip (txt ("Muestra o tabla de 2048 muestras por ciclo. Hasta 20 s."));
+            loadSound.onClick = [this]
+            {
+                chooser = std::make_unique<juce::FileChooser> (txt ("Fuente de ORIGIN"), juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
+                chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                    [safe=juce::Component::SafePointer<Box> (this)] (const juce::FileChooser& dialog)
+                    {
+                        auto file=dialog.getResult();
+                        if (! safe || ! file.existsAsFile()) return;
+                        auto* synth=dynamic_cast<fx::Effect*> (safe->plugin.get());
+                        if (!synth || !synth->importSource (file))
+                        {
+                            safe->loadSound.setButtonText ("Error");
+                            return;
+                        }
+                        safe->loadSound.setButtonText ("Audio");
+                        safe->loadSound.setTooltip (file.getFullPathName());
+                        const int page=safe->pages.getSelectedItemIndex();
+                        const int first=page>=1 && page<=3 ? page*6 : 6;
+                        auto& engine=synth->getParam(first);
+                        if (engine.getCurrentValue()<4)
+                        {
+                            engine.setParameter(5,juce::sendNotificationSync);
+                            synth->getParam(first+4).setParameter(0,juce::sendNotificationSync);
+                        }
+                        safe->pages.setSelectedId(first/6+1);
+                    });
+            };
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno" },1);
+            presets.setTextWhenNothingSelected ("Preset");
+            presets.onChange = [this, instrument]
+            {
+                int id=presets.getSelectedId();
+                if (id<=0) return;
+                instrument->getUndoManager()->beginNewTransaction ("Origin");
+                auto set=[&] (int i,float v) { instrument->getParam(i).setParameter (v,juce::sendNotificationSync); };
+                for (int i=0;i<instrument->getNumParams();++i) set(i,instrument->getSpecs()[size_t(i)].def);
+                set(6,0);set(12,0);set(18,1);set(35,-24);
+                switch(id)
+                {
+                    case 1: set(2,62);set(36,1);set(28,32);break;
+                    case 2: set(0,83);set(15,21);set(24,575);set(2,14);set(28,4);set(36,4);break;
+                    case 3: set(35,0);set(0,0);set(40,-50);set(20,19);set(32,23);set(33,640);set(3,43);break;
+                    case 4: set(35,0);set(6,1);set(0,0);set(20,28);set(32,5);set(33,1400);set(3,66);set(24,3800);break;
+                    case 5: set(35,-12);set(0,23);set(6,4);set(12,3);set(30,670);set(33,2700);set(36,8);set(3,75);break;
+                    case 6: set(35,0);set(6,4);set(12,4);set(18,4);set(0,0);set(3,50);set(30,165);set(33,1550);break;
+                    case 7: set(2,88);set(36,.5f);set(28,46);set(25,60);set(38,-30);break;
+                    case 8: set(6,1);for(int i:{0,2,3,4,13,19,26,28,29,38,53}) set(i,0);set(35,0);set(24,9500);break;
+                }
+                presets.setSelectedId(0,juce::dontSendNotification);
+                for(auto* control:controls) control->sync(true);
+            };
+            addAndMakeVisible (presets);
         }
         else
         {
@@ -1700,7 +1783,7 @@ struct DeviceRack::Box  : public juce::Component
             if (isControlShown (i))
                 w += controls[i]->getPreferredWidth();
 
-        if (synthView) w = juce::jmax (w, 574);
+        if (synthView || pages.getNumItems()>0) w = juce::jmax (w, 574);
         if (detail.getToggleState())
             return juce::jmax (w + 96, juce::jlimit (700, 1120, owner.viewport.getWidth() - 24));
         return juce::jmax (w, eqDisplay ? 610 : (owner.compactButton.getToggleState() ? 425 : 510));
@@ -1781,6 +1864,8 @@ struct DeviceRack::Box  : public juce::Component
             tuner->setVisible (! folded);
 
         pages.setVisible (! folded && pages.getNumItems() > 0);
+        loadSound.setVisible (pages.isVisible());
+        presets.setVisible (pages.isVisible());
         if (folded)
         {
             if (effect)
@@ -1827,7 +1912,12 @@ struct DeviceRack::Box  : public juce::Component
             detail.setBounds (bar.removeFromRight (62));
             bar.removeFromRight (4);
         }
-        if (pages.getNumItems() > 0) pages.setBounds (bar.removeFromRight (128));
+        if (pages.getNumItems() > 0)
+        {
+            pages.setBounds (bar.removeFromRight (104));
+            presets.setBounds (bar.removeFromRight (98));
+            loadSound.setBounds (bar.removeFromRight (54));
+        }
         title.setBounds (bar);
         r.removeFromTop (8);
         if (external != nullptr) { info.setBounds (r); return; }
@@ -1895,7 +1985,9 @@ struct DeviceRack::Box  : public juce::Component
     te::ExternalPlugin* external = nullptr;
     Skin landscape {};
     juce::TextButton detail { "Detalle" };
-    juce::ComboBox pages;
+    juce::ComboBox pages, presets;
+    juce::TextButton loadSound { "Audio" };
+    std::unique_ptr<juce::FileChooser> chooser;
     juce::Label title, info;
     PearlPower power;
     Icons::IconButton left { "left", {} }, right { "right", {} }, remove { "close", {} };

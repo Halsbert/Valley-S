@@ -62,6 +62,7 @@ namespace valley::fx
         double getLatencySeconds() override      { const int n = latencyInSamples(); return n > 0 && rate > 0.0 ? n / rate : 0.0; }
 
         /** Efectos con entrada de sidechain (compresores): otra pista controla el detector. */
+        virtual bool importSource (const juce::File&) { return false; }
         virtual bool wantsSidechain() const      { return false; }
         /** Efectos que enseñan cuánto están reduciendo (compresores). */
         virtual bool hasReductionMeter() const   { return false; }
@@ -80,6 +81,19 @@ namespace valley::fx
             std::atomic<float> peak { 0 }, sampleRate { 48000 }, gLeft { 0 }, gRight { 0 };
             std::atomic<float> motion { 0 }, secondary { 0 }, input { 0 }, left { 0 }, right { 0 };
             std::atomic<unsigned> frame { 0 };
+            std::atomic<float> scope[512] {};
+            std::atomic<unsigned> scopePos { 0 };
+            void capture (const float* leftIn, const float* rightIn, int length)
+            {
+                auto pos = scopePos.load (std::memory_order_relaxed);
+                for (int i = 0; i < length; ++i)
+                {
+                    if ((pos & 3u) == 0)
+                        scope[(pos >> 2) & 511u].store ((leftIn[i]+rightIn[i])*0.5f, std::memory_order_relaxed);
+                    ++pos;
+                }
+                scopePos.store (pos, std::memory_order_release);
+            }
         };
         const DisplayState& displayState() const noexcept { return display; }
 

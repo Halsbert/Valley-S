@@ -169,6 +169,7 @@ public:
             }
             tick=(tick+1)%1000000000;
         }
+        display.capture (L,R,n);
         display.motion.store(float(cycle));
     }
 };
