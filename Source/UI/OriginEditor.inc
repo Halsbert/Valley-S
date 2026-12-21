@@ -34,12 +34,15 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginSpectrum.inc"
     #include "OriginPatch.inc"
     #include "OriginMatterView.inc"
+    #include "OriginResample.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
     void refresh()
     {
         controls.clear();
+        for(auto* item:sliceTools()) item->setVisible(page==14);
+        if(page==14)tickSlice();
         selector.setVisible(page==3);
         for(juce::Component* item:std::array<juce::Component*,7>{&bankA,&bankB,&extract,&clearPartials,&spectralOsc,&sampleTime,&spectralHint})
             item->setVisible(page==11);
@@ -75,6 +78,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     void timerCallback() override
     {
         if(!isShowing()) return;
+        if(page==14){tickSlice();return;}
         if(page==10)
         {
             const int state=engine.originTakeState();
@@ -87,7 +91,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -133,6 +137,7 @@ public:
         patchOpen.onClick=[this]{choosePatch(false);};
         patchSave.onClick=[this]{choosePatch(true);};
         setupSpectrum();
+        setupSlices();
         setSize(1000,712);
         refresh();startTimerHz(30);
     }
@@ -140,11 +145,11 @@ public:
     {
         auto area=getLocalBounds().reduced(16);
         auto bar=area.removeFromTop(32);
-        const bool twoRows=bar.getWidth()<1180;
+        const bool twoRows=bar.getWidth()<1390;
         auto lower=twoRows?area.removeFromTop(32):bar;
-        const int width=bar.getWidth()/(twoRows?7:tabs.size());
+        const int width=bar.getWidth()/(twoRows?8:tabs.size());
         for(int i=0;i<tabs.size();++i)
-            tabs[i]->setBounds((twoRows && i>=7?lower:bar).removeFromLeft(width).reduced(2,1));
+            tabs[i]->setBounds((twoRows && i>=8?lower:bar).removeFromLeft(width).reduced(2,1));
         area.removeFromTop(12);
         if(page==3)
         {
@@ -177,6 +182,7 @@ public:
             area.removeFromTop(6);
         }
         if(page==11) layoutSpectrum(area);
+        if(page==14){layoutSlices(area);plot=area;return;}
         const int rows=std::max(1,(controls.size()+columns-1)/columns);
         plot=area.removeFromTop(std::max(64,area.getHeight()-rows*108));
         area.removeFromTop(8);
@@ -207,7 +213,8 @@ public:
             for(int i=0;i<4;++i)
                 g.drawText(juce::String(i+1),area.toNearestInt(),juce::Justification((i%2?juce::Justification::right:juce::Justification::left)|(i>1?juce::Justification::bottom:juce::Justification::top)));
         }
-        if(page==13) paintMatter(g);
+        if(page==14) paintSlices(g);
+        else if(page==13) paintMatter(g);
         else if(page==12) drawPatch(g);
         else if(page==11) paintSpectrum(g);
         else
@@ -244,6 +251,11 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==14 && waveBox(false).contains(e.position))
+        {
+            sliceAnchor=(e.position.x-waveBox(false).getX())/waveBox(false).getWidth();
+            return;
+        }
         if(page==13 && contactPad().contains(e.position))
         {
             engine.getUndoManager()->beginNewTransaction("Origin Materia");
@@ -280,6 +292,12 @@ public:
     }
     void mouseUp(const juce::MouseEvent& e) override
     {
+        if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat()))
+        {
+            if(e.getDistanceFromDragStartX()!=0){selectSlice(e.position.x);updateSlice();}
+            else {edit.left=0;edit.right=1;updateSlice();}
+            return;
+        }
         lastNode=-1;
         const int from=dragSource;
         dragSource=0;
@@ -290,6 +308,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat())){selectSlice(e.position.x);return;}
         if(page==13 && contactPad().contains(e.getMouseDownPosition().toFloat())){editContact(e.position);return;}
         if(page==12){cableEnd=e.position;repaint(plot);return;}
         if(page==11){editSpectrum(e.position);return;}

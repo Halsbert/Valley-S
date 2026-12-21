@@ -1,3 +1,4 @@
+#include "Engine/Effects/OriginSlices.h"
 #include "Engine/Effects/OriginLayout.h"
 #include "DeviceRack.h"
 #include <array>

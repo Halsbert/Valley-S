@@ -1,3 +1,19 @@
+static bool writeOriginWav(const juce::File& file,const std::vector<float>& samples,int sr)
+{
+        juce::MemoryOutputStream wav;
+        const int bytes=int(samples.size())*3;
+        wav.write("RIFF",4);wav.writeInt(36+bytes+(bytes&1));wav.write("WAVEfmt ",8);wav.writeInt(16);
+        wav.writeShort(1);wav.writeShort(1);wav.writeInt(sr);wav.writeInt(sr*3);
+        wav.writeShort(3);wav.writeShort(24);wav.write("data",4);wav.writeInt(bytes);
+        for(float x:samples)
+        {
+            const unsigned v=unsigned(juce::roundToInt(juce::jlimit(-1.f,1.f,x)*8388607.f));
+            for(int shift:{0,8,16})wav.writeByte(char(v>>shift));
+        }
+        if(bytes&1)wav.writeByte(0);
+        return file.replaceWithData(wav.getData(),wav.getDataSize());
+}
+
 juce::TextButton frameA {"Ciclo A"}, frameB {"Ciclo B"}, tableSave {"Crear tabla"};
 juce::TextButton record {"Grabar 4 s"}, useRecording {"Usar toma"}, patchSave {"Guardar"}, patchOpen {"Abrir"};
 std::array<float,64> frames[2] {};
@@ -88,17 +104,7 @@ void saveSource(bool table)
             }
         }
         else if(!weak->engine.copyOriginTake(samples,sr))return;
-        juce::MemoryOutputStream wav;
-        const int bytes=int(samples.size())*3;
-        wav.write("RIFF",4);wav.writeInt(36+bytes);wav.write("WAVEfmt ",8);wav.writeInt(16);
-        wav.writeShort(1);wav.writeShort(1);wav.writeInt(sr);wav.writeInt(sr*3);
-        wav.writeShort(3);wav.writeShort(24);wav.write("data",4);wav.writeInt(bytes);
-        for(float x:samples)
-        {
-            const unsigned v=unsigned(juce::roundToInt(juce::jlimit(-1.f,1.f,x)*8388607.f));
-            for(int shift:{0,8,16})wav.writeByte(char(v>>shift));
-        }
-        if(!file.replaceWithData(wav.getData(),wav.getDataSize()) || !weak->engine.importSource(file))
+        if(!writeOriginWav(file,samples,sr) || !weak->engine.importSource(file))
         {
             weak->tableSave.setButtonText("Error WAV");
             return;
