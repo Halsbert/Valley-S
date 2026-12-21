@@ -205,7 +205,8 @@ void TrackArea::handleRoutingMenu (int r, te::EditItemID id)
 
         if (audio.addSend (*t, r == sendNewBus ? audio.getFreeBus() : r - sendBus) == nullptr)
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Envío"),
-                                                    txt ("Ese envío haría un bucle (el audio volvería a la misma pista)."));
+                                                    txt ("Ese envío haría un bucle (el audio volvería a la misma pista)."),
+                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
     }
     else if (r >= groupBase && r <= groupBase + AudioEngine::maxMixGroups)
     {
@@ -386,7 +387,8 @@ namespace
             close();
 
             if (result == nullptr)
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Bounce in situ"), error);
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Bounce in situ"), error,
+                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
         }
 
         void paint (juce::Graphics& g) override   { g.fillAll (Colours::panel); }
@@ -609,6 +611,7 @@ void TrackArea::joinSelectedClips()
     repaint();
 
     if (problems.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Unir clips"), problems.trim());
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Unir clips"), problems.trim(),
+                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
 }
 }

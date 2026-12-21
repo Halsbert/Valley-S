@@ -1479,7 +1479,8 @@ void BrowserPanel::activate (int row)
         if (AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::instrument)
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Instrumento"),
-                                                    txt ("Selecciona una pista de instrumento para cambiarle el instrumento."));
+                                                    txt ("Selecciona una pista de instrumento para cambiarle el instrumento."),
+                {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
             return;
         }
 

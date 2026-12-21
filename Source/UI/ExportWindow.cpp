@@ -56,7 +56,7 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     info.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (info);
 
-    status.setFont (juce::FontOptions (13.0f));
+    status.setFont (juce::Font (Fonts::ui (13.f, true)));
     addAndMakeVisible (status);
 
     progressBar.setColour (juce::ProgressBar::foregroundColourId, Colours::accent);
@@ -76,7 +76,7 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     addChildComponent (showButton);   // aparece al terminar
 
     updateInfo();
-    setSize (480, 364);
+    setSize (544, 448);
 }
 
 ExportPanel::~ExportPanel()
@@ -158,6 +158,7 @@ void ExportPanel::startExport()
         exportButton.setEnabled (false);
         cancelButton.setEnabled (true);
         showButton.setVisible (false);
+        repaint();
         status.setColour (juce::Label::textColourId, Colours::text);
         status.setText (txt ("Exportando…"), juce::dontSendNotification);
         startTimerHz (15);
@@ -174,9 +175,8 @@ void ExportPanel::startExport()
                 lastExport = f;
                 showButton.setVisible (true);
                 status.setColour (juce::Label::textColourId, Colours::play);
-                const auto loud = exporter.getLoudness().describe();
-                status.setText (txt ("Exportado: ") + f.getFileName() + (loud.isNotEmpty() ? txt (" · ") + loud : juce::String()),
-                                juce::dontSendNotification);
+                status.setText (txt ("Exportado: ") + f.getFileName(), juce::dontSendNotification);
+                repaint();
             }
             else
             {
@@ -202,6 +202,23 @@ void ExportPanel::timerCallback()
 void ExportPanel::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::panel);
+    if (! showButton.isVisible()) return;
+    const auto loud = exporter.getLoudness();
+    if (! loud.valid) return;
+    auto cards = getLocalBounds().reduced (16).withTrimmedTop (status.getBottom() - 12).withTrimmedBottom (38);
+    auto drawValue = [&] (juce::Rectangle<int> box, juce::String label, double value, const char* unit)
+    {
+        g.setColour (Colours::panelLight);
+        g.fillRoundedRectangle (box.toFloat(), 6.f);
+        g.setColour (Colours::textDim);
+        g.setFont (juce::Font (Fonts::ui (12.f)));
+        g.drawText (label, box.removeFromTop (22), juce::Justification::centred);
+        g.setColour (Colours::text);
+        g.setFont (juce::Font (Fonts::mono (19.f)));
+        g.drawText (juce::String (value, 1).replaceCharacter ('.', ',') + unit, box, juce::Justification::centred);
+    };
+    drawValue (cards.removeFromLeft (cards.getWidth()/2).withTrimmedRight (4), "Volumen integrado", loud.integratedLufs, " LUFS");
+    drawValue (cards.withTrimmedLeft (4), "Pico real", loud.truePeakDb, " dBTP");
 }
 
 void ExportPanel::resized()
@@ -212,8 +229,8 @@ void ExportPanel::resized()
 
     auto row = [&r] (juce::Label& l, juce::Component& c)
     {
-        auto line = r.removeFromTop (28);
-        l.setBounds (line.removeFromLeft (110));
+        auto line = r.removeFromTop (32);
+        l.setBounds (line.removeFromLeft (116));
         c.setBounds (line);
         r.removeFromTop (6);
     };

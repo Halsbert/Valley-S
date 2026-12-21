@@ -5,9 +5,9 @@ namespace valley
 
 namespace
 {
-    constexpr int headerHeight = 78;
-    constexpr int rowHeight = 24;
-    constexpr int subRowHeight = 20;
+    constexpr int headerHeight = 92;
+    constexpr int rowHeight = 30;
+    constexpr int subRowHeight = 24;
 
     juce::String percent (double v)
     {
@@ -101,16 +101,23 @@ struct CpuMonitorPanel::List  : public juce::Component
             if (r.frozen)
             {
                 g.setColour (Colours::monitor);
-                g.setFont (juce::Font (Fonts::ui (10.0f, true)));
-                g.drawText (txt ("CONGELADA"), barX, y, barW, rowHeight, juce::Justification::centredLeft);
+                const float x = (float) barX + 9, cy = (float) y + rowHeight / 2;
+                for (int i = 0; i < 6; ++i)
+                {
+                    const float angle = juce::MathConstants<float>::pi * i / 3;
+                    const float dx = std::cos (angle), dy = std::sin (angle);
+                    g.drawLine (x, cy, x+8*dx, cy+8*dy, 1.5f);
+                    for (int side : { -1, 1 })
+                        g.drawLine (x+4*dx, cy+4*dy, x+6*dx-side*2*dy, cy+6*dy+side*2*dx, 1.2f);
+                }
             }
             else
             {
                 const float frac = (float) juce::jlimit (0.0, 1.0, r.load / top);
                 g.setColour (Colours::background);
-                g.fillRoundedRectangle ((float) barX, (float) y + 7.0f, (float) barW, (float) rowHeight - 14.0f, 3.0f);
+                g.fillRoundedRectangle ((float) barX, (float) y + 11.0f, (float) barW, (float) rowHeight - 22.0f, 3.0f);
                 g.setColour (r.load > 0.25 ? Colours::record : r.load > 0.1 ? Colours::solo : Colours::accentAlt);
-                g.fillRoundedRectangle ((float) barX, (float) y + 7.0f, std::max (2.0f, frac * (float) barW), (float) rowHeight - 14.0f, 3.0f);
+                g.fillRoundedRectangle ((float) barX, (float) y + 11.0f, std::max (2.0f, frac * (float) barW), (float) rowHeight - 22.0f, 3.0f);
             }
 
             g.setColour (Colours::textDim);
@@ -128,8 +135,11 @@ struct CpuMonitorPanel::List  : public juce::Component
                 g.drawText (p.name, 34, y, nameW - 18, subRowHeight, juce::Justification::centredLeft, true);
 
                 const float frac = (float) juce::jlimit (0.0, 1.0, p.load / top);
-                g.setColour (Colours::accentAlt.withAlpha (0.55f));
-                g.fillRoundedRectangle ((float) barX, (float) y + 7.0f, std::max (1.0f, frac * (float) barW), (float) subRowHeight - 14.0f, 2.0f);
+                const juce::Rectangle<float> rail ((float) barX, (float) y + 10, (float) barW, 4.f);
+                g.setColour (Colours::line);
+                g.fillRoundedRectangle (rail, 2.f);
+                g.setColour (Colours::accentAlt);
+                if (frac > 0) g.fillRoundedRectangle (rail.withWidth (frac * barW), 2.f);
 
                 g.setColour (Colours::textFaint);
                 g.setFont (juce::Font (Fonts::mono (10.5f)));
@@ -170,7 +180,7 @@ CpuMonitorPanel::CpuMonitorPanel (AudioEngine& a)  : audio (a)
     addAndMakeVisible (viewport);
 
     report = audio.getCpuReport();
-    setSize (520, 460);
+    setSize (560, 480);
     startTimerHz (4);
 }
 
@@ -190,12 +200,12 @@ void CpuMonitorPanel::timerCallback()
 void CpuMonitorPanel::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::panel);
-    auto r = getLocalBounds().reduced (14, 10).removeFromTop (headerHeight - 14);
+    auto r = getLocalBounds().reduced (18, 14).removeFromTop (headerHeight - 14);
 
     // Tarjeta de audio: parte de cada búfer que tarda el audio (100 % = corte)
     auto line1 = r.removeFromTop (22);
     g.setColour (Colours::text);
-    g.setFont (juce::Font (Fonts::ui (13.0f, true)));
+    g.setFont (juce::Font (Fonts::ui (15.0f, true)));
     g.drawText (txt ("Audio"), line1.removeFromLeft (70), juce::Justification::centredLeft);
 
     auto value = line1.removeFromRight (70);
@@ -216,7 +226,7 @@ void CpuMonitorPanel::paint (juce::Graphics& g)
                   + txt (" núcleos en total (100 % = un núcleo entero, en tiempo real)"),
                 r.removeFromTop (16), juce::Justification::centredLeft, true);
     g.setColour (Colours::textFaint);
-    g.drawText (txt ("Clic en una pista para ver sus efectos. Las que más gastan: clic derecho → Congelar pista."),
+    g.drawText (txt ("Clic para desplegar efectos. El copo indica una pista congelada."),
                 r.removeFromTop (16), juce::Justification::centredLeft, true);
 }
 
@@ -224,7 +234,7 @@ void CpuMonitorPanel::resized()
 {
     auto r = getLocalBounds();
     r.removeFromTop (headerHeight);
-    viewport.setBounds (r.reduced (10, 0).withTrimmedBottom (10));
+    viewport.setBounds (r.reduced (16, 0).withTrimmedBottom (10));
     list->setSize (viewport.getMaximumVisibleWidth(), list->getContentHeight());
 }
 

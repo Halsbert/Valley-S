@@ -47,3 +47,20 @@ Escribe al final de este archivo qué has hecho, qué ha quedado a medias y el e
 
 ## Peticiones para Claude
 (vacío)
+
+## Resultado del 20 de diciembre de 2026
+
+Rama `propuesta/noche-20-dic`. Se completaron las seis tareas en orden, con un commit por tarea.
+
+1. Monitor de CPU (c851350). Márgenes y filas más amplios, barras finas de efectos alineadas con su pista y copo para las pistas congeladas. Se conserva getCpuReport.
+2. Pistas congeladas (dd6a27a). Marca fría en la cabecera y rayado suave sobre los clips según isFrozen.
+3. Exportación (be870e3). Más espacio para Volumen y WAV de 32 bits. Dos tarjetas con LUFS integrados y pico real en dBTP cuando hay medición válida.
+4. Ajustes de audio (333f295). Aviso de latencia al seleccionar DirectSound que desaparece al cambiar de controlador.
+5. Rendimiento (aa7d5ae). Tabla alineada, última etapa resaltada si registró cortes y nota para etapas con cortes y peor bloque inferior al 98 %. Se conserva el informe de texto original. La atribución al controlador es una inferencia basada en ese umbral.
+6. Avisos (9c3f05d). Se añadieron cinco funciones de vuelta en MainComponent, TrackAreaRouting y Panels. Se conservaron las existentes.
+
+Las compilaciones de Windows y las autopruebas #42 a #47 terminaron en verde. [Última ejecución de Actions, #47](https://github.com/Halsbert/Valley-S/actions/runs/50680702589). Artefacto ValleyS-Windows.
+
+### Pendiente de revisión
+
+Queda comprobar visualmente en Windows el escalado, los estados de pista congelada, el resultado de exportación, el cambio de controlador y la tabla con cortes. Las autopruebas no sustituyen esa revisión. Sin cambios pendientes del motor. La integración en main queda para Claude.
