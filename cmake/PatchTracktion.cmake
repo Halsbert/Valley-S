@@ -431,6 +431,37 @@ function(valley_patch_render_offset te_dir)
     endif()
 endfunction()
 
+# La salida de una pista a otra se guardaba como «track 3» (su posición): al reordenar pistas y deshacer podía acabar
+# en otra pista. Ahora lleva también el identificador: «track 3 (id 1034)». Los proyectos antiguos se leen igual.
+function(valley_patch_track_output te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/model/tracks/tracktion_TrackOutput.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_TRACK_OUTPUT")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[        for (auto at : getAudioTracks (owner.edit))
+        {
+            if (at->getAudioTrackNumber() == trackNum)]=] [=[        // VALLEY_TRACK_OUTPUT 1 · Valley S.: si lleva el identificador de la pista, manda él (la posición cambia al reordenar)
+        const auto valleyID = EditItemID::fromString (outputDevice.get().fromFirstOccurrenceOf ("(id ", false, false)
+                                                                        .upToFirstOccurrenceOf (")", false, false));
+
+        if (valleyID.isValid())
+        {
+            auto valleyDest = findAudioTrackForID (owner.edit, valleyID);
+
+            // Si aún no existe (al deshacer un borrado), se apunta igual: aparecerá después
+            if (valleyDest == nullptr || ! valleyDest->getOutput().feedsInto (&owner))
+                destTrackID = valleyID;
+        }
+        else for (auto at : getAudioTracks (owner.edit))
+        {
+            if (at->getAudioTrackNumber() == trackNum)]=] "salida a una pista por identificador")
+        valley_replace(c [=[juce::String ("track") + " " + juce::String (track->getAudioTrackNumber())]=] [=[juce::String ("track") + " " + juce::String (track->getAudioTrackNumber()) + " (id " + track->itemID.toString() + ")"]=] "guardar el identificador de la salida")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_TrackOutput.cpp")
+    endif()
+endfunction()
+
 function(valley_patch_src_passthrough te_dir)
     set(f "${te_dir}/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
     file(READ "${f}" c)
@@ -585,4 +616,5 @@ class PitchAdjustReader final   : public SingleInputAudioReader]=] "lector propi
 
     valley_patch_src_passthrough("${te_dir}")
     valley_patch_render_offset("${te_dir}")
+    valley_patch_track_output("${te_dir}")
 endfunction()

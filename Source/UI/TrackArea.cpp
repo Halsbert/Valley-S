@@ -412,15 +412,34 @@ struct TrackArea::TrackHeader  : public juce::Component
             else
                 owner.selectedTrackIDs.addIfNotAlreadyThere (track.itemID);
         }
-        else if (! (e.mods.isPopupMenu() && owner.selectedTrackIDs.contains (track.itemID)))
+        else if (! owner.selectedTrackIDs.contains (track.itemID))   // si ya está entre varias elegidas, se arrastran todas
         {
             owner.selectedTrackIDs = { track.itemID };
         }
 
+        // Al elegir otra pista se rehacen las cabeceras: esta se conserva hasta soltar el ratón (headerPressed)
+        const auto id = track.itemID;
+        auto& area = owner;
+        area.headerPressed (*this, e.getEventRelativeTo (&owner).getPosition(), ! e.mods.isPopupMenu());
         audio.selectTrack (&track);
-        owner.repaintHeaders();
+        area.repaintHeaders();
 
         if (e.mods.isPopupMenu())
+            area.showHeaderMenu (id);   // lo abre la cabecera nueva
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        owner.headerDragged (e.getEventRelativeTo (&owner).getPosition());
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        owner.headerReleased (track.itemID, e.mods);
+    }
+
+    void showMenu()
+    {
         {
             auto* shown = owner.getShownParam (track);
 
@@ -477,8 +496,13 @@ struct TrackArea::TrackHeader  : public juce::Component
             m.addItem (4, txt ("Borrar toda la automatización de este parámetro"),
                        shown != nullptr && shown->getCurve().getNumPoints() > 0);
 
-            m.showMenuAsync (juce::PopupMenu::Options(), [this, shown = te::AutomatableParameter::Ptr (shown)] (int r)
+            juce::Component::SafePointer<TrackHeader> self (this);
+
+            m.showMenuAsync (juce::PopupMenu::Options(), [this, self, shown = te::AutomatableParameter::Ptr (shown)] (int r)
             {
+                if (self == nullptr)   // las cabeceras se han rehecho con el menú abierto
+                    return;
+
                 if (r >= 100)
                 {
                     owner.handleRoutingMenu (r, track.itemID);
@@ -560,6 +584,77 @@ struct TrackArea::TrackHeader  : public juce::Component
     juce::String automatedSignature;
 };
 
+void TrackArea::headerPressed (TrackHeader& h, juce::Point<int> p, bool canDrag)
+{
+    pressedHeader = &h;
+    trackDrag.reset();
+
+    if (canDrag)
+        trackDrag = TrackDrag { {}, p, p, false };
+}
+
+void TrackArea::headerReleased (te::EditItemID id, const juce::ModifierKeys& mods)
+{
+    pressedHeader = nullptr;
+
+    // Se borra después: ahora mismo está atendiendo al ratón
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TrackArea> (this)]
+    {
+        if (safe != nullptr && safe->pressedHeader == nullptr)
+            safe->retiredHeader.reset();
+    });
+
+    if (! trackDrag.has_value())
+        return;
+
+    const auto done = *trackDrag;
+    trackDrag.reset();
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    repaint();
+
+    if (! done.active)
+    {
+        // Un clic sin arrastrar en una de varias elegidas: se queda solo esa
+        if (! mods.isCommandDown() && ! mods.isShiftDown() && selectedTrackIDs.size() > 1)
+        {
+            selectedTrackIDs = { id };
+            repaintHeaders();
+        }
+
+        return;
+    }
+
+    // Se mueve después, fuera de la cabecera (al moverlas se rehacen todas)
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TrackArea> (this), done]
+    {
+        if (safe == nullptr)
+            return;
+
+        safe->trackDrag = done;   // para calcular el destino hay que saber qué se arrastra
+        const auto drop = safe->getTrackDropAt (done.mouse.y);
+        safe->trackDrag.reset();
+
+        juce::Array<te::AudioTrack*> tracks;
+
+        for (auto t : done.tracks)
+            if (auto* at = safe->findTrack (t))
+                tracks.add (at);
+
+        if (drop.valid)
+            safe->audio.moveTracks (tracks, drop.after, drop.stack);
+    });
+}
+
+void TrackArea::showHeaderMenu (te::EditItemID id)
+{
+    for (auto* h : headers)
+        if (h->track.itemID == id)
+        {
+            h->showMenu();
+            return;
+        }
+}
+
 void TrackArea::repaintHeaders()
 {
     for (auto* h : headers)
@@ -611,12 +706,22 @@ TrackArea::~TrackArea()
 
 void TrackArea::clearTracks()
 {
+    trackDrag.reset();
+    pressedHeader = nullptr;
+    retiredHeader.reset();
     headers.clear();
     masterHeader.reset();
 }
 
 void TrackArea::rebuild()
 {
+    // La cabecera pulsada se aparta (detrás de las nuevas) para que siga recibiendo el arrastre
+    if (const int i = headers.indexOf (pressedHeader); pressedHeader != nullptr && i >= 0)
+    {
+        retiredHeader.reset (headers.removeAndReturn (i));
+        retiredHeader->toBack();
+    }
+
     headers.clear();
     masterHeader.reset();
     selectedTempoPoint = -1;
@@ -3229,6 +3334,14 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
     }
 
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)   { deleteSelected(); return true; }
+
+    if (key == juce::KeyPress::escapeKey && trackDrag.has_value() && trackDrag->active)   // cancela el arrastre de pistas
+    {
+        trackDrag.reset();
+        repaint();
+        return true;
+    }
+
     if (key == juce::KeyPress::escapeKey)                                          { selectOnly (nullptr); return true; }
     if (cmd && code == 'C')   { copySelected(); return true; }
     if (cmd && code == 'V')   { paste(); return true; }
@@ -3290,6 +3403,8 @@ void TrackArea::timerCallback()
     // Reconstruye las cabeceras si cambia el número de pistas (añadir, borrar, deshacer...)
     if (audio.getTracks().size() != lastTrackCount)
         rebuild();
+
+    autoScrollTrackDrag();
 
     auto& edit = audio.getEdit();
     auto beat = edit.tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats();

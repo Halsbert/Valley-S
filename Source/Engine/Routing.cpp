@@ -852,6 +852,150 @@ void AudioEngine::moveTrackAfter (te::AudioTrack& t, te::AudioTrack* after)
         tracksChanged();
 }
 
+juce::Array<te::AudioTrack*> AudioEngine::getStackDescendants (te::AudioTrack& stack) const
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto* t : getTracks())
+        for (auto* s = getStackOf (*t); s != nullptr; s = getStackOf (*s))
+            if (s == &stack)
+            {
+                r.add (t);
+                break;
+            }
+
+    return r;
+}
+
+bool AudioEngine::moveTracks (const juce::Array<te::AudioTrack*>& chosen, te::AudioTrack* after, te::AudioTrack* stack)
+{
+    if (stack != nullptr && getTrackKind (*stack) != TrackKind::stack)
+        stack = nullptr;
+
+    const auto all = getTracks();
+
+    auto isInside = [this] (te::AudioTrack& t, const juce::Array<te::AudioTrack*>& stacks)
+    {
+        for (auto* s = getStackOf (t); s != nullptr; s = getStackOf (*s))
+            if (stacks.contains (s))
+                return true;
+
+        return false;
+    };
+
+    // Lo que se mueve: las elegidas, y con cada stack sus pistas (que siguen siendo suyas)
+    juce::Array<te::AudioTrack*> roots, inner, outer, moved;
+
+    for (auto* t : all)
+        if (chosen.contains (t) && ! isInside (*t, chosen))
+            roots.add (t);
+
+    if (roots.isEmpty() || (stack != nullptr && (roots.contains (stack) || isInside (*stack, roots))))
+        return false;
+
+    for (auto* t : roots)
+    {
+        const bool canEnter = stack == nullptr || (! isBusTrack (*t) && ! reaches (*this, stack, t));
+        auto& group = canEnter ? inner : outer;
+        group.add (t);
+
+        if (getTrackKind (*t) == TrackKind::stack)
+            group.addArray (getStackDescendants (*t));
+    }
+
+    moved.addArray (inner);
+    moved.addArray (outer);
+
+    // El orden nuevo: las demás se quedan como están
+    juce::Array<te::AudioTrack*> order;
+
+    for (auto* t : all)
+        if (! moved.contains (t))
+            order.add (t);
+
+    while (after != nullptr && moved.contains (after))
+        after = all[all.indexOf (after) - 1];   // fuera de la lista: nullptr (al principio)
+
+    int at = after != nullptr ? order.indexOf (after) + 1 : 0;
+
+    for (auto* t : inner)
+        order.insert (at++, t);
+
+    if (! outer.isEmpty())
+    {
+        at = order.indexOf (stack) + 1;
+
+        for (int i = 0; i < order.size(); ++i)
+            if (inner.contains (order[i]) || isInside (*order[i], { stack }))
+                at = juce::jmax (at, i + 1);
+
+        for (auto* t : outer)
+            order.insert (at++, t);
+    }
+
+    // A qué stack pertenece cada una después de moverla
+    juce::Array<te::AudioTrack*> entering, leaving;
+
+    for (auto* t : roots)
+    {
+        if (! inner.contains (t))
+            continue;
+
+        auto* old = getStackOf (*t);
+
+        if (stack != nullptr && old != stack)        entering.add (t);
+        else if (stack == nullptr && old != nullptr) leaving.add (t);
+    }
+
+    if (order == all && entering.isEmpty() && leaving.isEmpty())
+        return false;
+
+    edit->getUndoManager().beginNewTransaction (! entering.isEmpty() ? txt ("Meter en el Track Stack")
+                                                : ! leaving.isEmpty() ? txt ("Sacar del Track Stack")
+                                                : roots.size() > 1    ? txt ("Mover pistas")
+                                                                      : txt ("Mover pista"));
+
+    // Las salidas de proyectos antiguos solo guardan la posición: antes de cambiarla, que lleven el identificador
+    for (auto* t : all)
+        if (auto* d = getTrackDestination (*t))
+            t->getOutput().setOutputToTrack (d);
+
+    // Se colocan de arriba abajo: la de antes ya está siempre en su sitio
+    if (order != all)
+    {
+        te::Track* first = nullptr;   // lo que hay por encima de la primera pista (tempo, marcadores...)
+
+        for (auto* t : te::getTopLevelTracks (*edit))
+        {
+            if (t == all.getFirst())
+                break;
+
+            first = t;
+        }
+
+        for (int i = 0; i < order.size(); ++i)
+            if (moved.contains (order[i]))
+                edit->moveTrack (te::Track::Ptr (order[i]), te::TrackInsertPoint (nullptr, i > 0 ? order[i - 1] : first));
+    }
+
+    for (auto* t : entering)
+        t->getOutput().setOutputToTrack (stack);
+
+    // Al salir, van a donde iba su stack
+    for (auto* t : leaving)
+    {
+        if (auto* d = getTrackDestination (*getStackOf (*t)))
+            t->getOutput().setOutputToTrack (d);
+        else
+            t->getOutput().setOutputToDefaultDevice (false);
+    }
+
+    if (onTracksChanged)
+        tracksChanged();
+
+    return true;
+}
+
 void AudioEngine::moveTrackBy (te::AudioTrack& t, int delta)
 {
     auto tracks = getTracks();

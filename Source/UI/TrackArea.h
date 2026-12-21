@@ -64,6 +64,7 @@ namespace valley
         bool handleKey (const juce::KeyPress&);
 
         void paint (juce::Graphics&) override;
+        void paintOverChildren (juce::Graphics&) override;
         void resized() override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
@@ -271,6 +272,36 @@ namespace valley
         // Enrutado (TrackAreaRouting.cpp)
         juce::Array<te::EditItemID> selectedTrackIDs;   // varias pistas (Ctrl/Mayús + clic en la cabecera)
         void repaintHeaders();
+
+        //==============================================================================
+        // Arrastrar pistas por la cabecera: reordenar y meter o sacar de un Track Stack (TrackAreaDrag.cpp)
+        struct TrackDrop
+        {
+            bool valid = false;
+            te::AudioTrack* after = nullptr;   // detrás de qué pista (nullptr: la primera)
+            te::AudioTrack* stack = nullptr;   // dentro de qué Track Stack (nullptr: fuera)
+            int lineY = 0;                     // dónde se pinta la línea
+            juce::Rectangle<int> into;         // soltar encima de un stack: su cabecera, resaltada
+        };
+        struct TrackDrag
+        {
+            juce::Array<te::EditItemID> tracks;   // las que se arrastran
+            juce::Point<int> start, mouse;
+            bool active = false;                  // ya se ha movido lo suficiente
+        };
+        std::optional<TrackDrag> trackDrag;
+        TrackDrop getTrackDropAt (int y) const;
+        bool isBeingDragged (te::AudioTrack&) const;
+        void headerPressed (TrackHeader&, juce::Point<int>, bool canDrag);
+        void headerDragged (juce::Point<int>);
+        void headerReleased (te::EditItemID, const juce::ModifierKeys&);
+        void autoScrollTrackDrag();
+        void paintTrackDrag (juce::Graphics&);
+        void showHeaderMenu (te::EditItemID);
+
+        // La cabecera pulsada sigue viva aunque se rehagan las demás (al elegir otra pista): recibe el resto del gesto
+        TrackHeader* pressedHeader = nullptr;
+        std::unique_ptr<TrackHeader> retiredHeader;
         void addRoutingMenuItems (juce::PopupMenu&, te::AudioTrack&);
         void handleRoutingMenu (int result, te::EditItemID trackID);
         void paintBusRow (juce::Graphics&, te::AudioTrack&, int trackIndex);

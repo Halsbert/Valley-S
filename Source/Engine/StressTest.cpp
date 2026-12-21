@@ -335,7 +335,7 @@ void StressTest::step()
         { "clip MIDI", 3 }, { "funciones MIDI", 2 }, { "mute", 3 }, { "solo", 2 }, { "volumen", 3 }, { "tempo", 3 },
         { "punto de tempo", 1 }, { "compás", 1 }, { "reproducir o parar", 4 }, { "saltar", 4 }, { "ciclo", 2 },
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
-        { "track stack", 1 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
+        { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
         { "kickopotamus", 3 } };
 
@@ -626,6 +626,24 @@ void StressTest::step()
                 }
         }
     }
+    else if (op == "arrastrar pistas")
+    {
+        // Como al soltarlas con el ratón: detrás de cualquiera, dentro o fuera de un stack
+        auto tracks = audio.getTracks();
+        juce::Array<te::AudioTrack*> chosen;
+
+        for (int i = 1 + rnd.nextInt (3); --i >= 0;)
+            chosen.addIfNotAlreadyThere (tracks[rnd.nextInt (tracks.size())]);
+
+        auto* after = tracks[rnd.nextInt (tracks.size() + 1)];   // fuera de la lista: al principio
+        auto* stack = after != nullptr && AudioEngine::getTrackKind (*after) == AudioEngine::TrackKind::stack && rnd.nextBool()
+                        ? after : after != nullptr ? audio.getStackOf (*after) : nullptr;
+        note (op + ": " + juce::String (chosen.size()) + (stack != nullptr ? txt (" (a un stack)") : juce::String()));
+        audio.moveTracks (chosen, after, stack);
+
+        if (audio.getTracks().size() != tracks.size())
+            problems.add (txt ("arrastrar pistas: se ha perdido alguna"));
+    }
     else if (op == "sidechain")
     {
         for (auto* tr : audio.getTracks())
@@ -784,6 +802,12 @@ void StressTest::finish()
 
     for (auto& [name, count] : counts)
         s << "  " << name << ": " << count << "\n";
+
+    for (auto& p : problems)
+    {
+        ok = false;
+        s << "FALLO: " << p << "\n";
+    }
 
     if (driver != nullptr)
     {

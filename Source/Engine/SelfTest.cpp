@@ -12,6 +12,7 @@
 #include "Loudness.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "SelfTestArrange.h"
 #include <iostream>
 
 namespace valley
@@ -44,15 +45,23 @@ namespace
                 ++failures;
         }
 
+        SelfTestCheck checker()    { return [this] (bool ok, const juce::String& what) { check (ok, what); }; }
+
         void run()
         {
             std::cout << "== Autoprueba de Valley S. ==" << std::endl;
             audio = std::make_unique<AudioEngine>();
 
-            // VALLEY_SELFTEST_SOLO=kick: solo las pruebas de Kickopotamus (para ir más rápido mientras se trabaja en él)
-            if (juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {}) == "kick")
+            // VALLEY_SELFTEST_SOLO=kick, calidad o pistas: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
+            const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
+
+            if (only.isNotEmpty())
             {
-                runKickTests();
+                if (only == "kick")          runKickTests();
+                else if (only == "calidad")  runQualityTests();
+                else if (only == "pistas")   runTrackDragTests (*audio, folder, checker());
+                else                         check (false, "VALLEY_SELFTEST_SOLO: no hay pruebas con ese nombre");
+
                 std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
                 audio.reset();
                 juce::JUCEApplicationBase::getInstance()->setApplicationReturnValue (failures == 0 ? 0 : 1);
@@ -3439,9 +3448,10 @@ namespace
 
         void finishAll()
         {
+            stopTimer();   // las pruebas con ratón atienden mensajes: el temporizador volvería a entrar aquí
             runKickTests();
+            runTrackDragTests (*audio, folder, checker());
             runQualityTests();
-            stopTimer();
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
 
             exporter.reset();

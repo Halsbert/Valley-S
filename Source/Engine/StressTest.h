@@ -60,7 +60,7 @@ namespace valley
         int steps = 0;
         std::map<juce::String, int> counts;
         juce::String lastNote;
-        juce::StringArray slowSteps;
+        juce::StringArray slowSteps, problems;   // problems: comprobaciones que han fallado
         juce::int64 lastOverruns = 0;
         double lastMaxLoad = 0;
         double memoryStart = 0;

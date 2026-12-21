@@ -178,6 +178,12 @@ namespace valley
         void moveTrackBy (te::AudioTrack&, int delta);
         /** Coloca la pista justo detrás de otra (null: al principio). */
         void moveTrackAfter (te::AudioTrack&, te::AudioTrack* after);
+        /** Arrastrar pistas (como en Logic): las coloca detrás de «after» (nullptr: al principio) y dentro de «stack»
+            (nullptr: fuera de cualquier Track Stack). Conservan su orden; un Track Stack se lleva sus pistas; las Aux y
+            los stacks no entran en un stack: se quedan detrás de él. Un solo paso de deshacer. false: no hay cambios. */
+        bool moveTracks (const juce::Array<te::AudioTrack*>&, te::AudioTrack* after, te::AudioTrack* stack);
+        /** Todas las pistas que cuelgan de un Track Stack, en el orden de la lista (también las de un stack dentro de otro). */
+        juce::Array<te::AudioTrack*> getStackDescendants (te::AudioTrack& stack) const;
         /** Color de la pista: el elegido (paleta de 6) o el que le toca por su posición. */
         static juce::Colour getTrackColour (te::Track&, int index);
         static int getTrackColourIndex (te::Track&);   // -1 = automático

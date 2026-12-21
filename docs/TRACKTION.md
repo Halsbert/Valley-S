@@ -19,6 +19,7 @@ Se aplican solos al configurar; si ya están, no hacen nada. Si un texto que bus
 | `playback/graph/tracktion_EditNodeBuilder.cpp` | `VALLEY_SRC 2`: al exportar, conversión de frecuencia `sincBest`; los clips con modo propio sin tempo ni tono automáticos no pasan por el estirador. | Exportar 44,1 → 48 kHz con el peor componente a −130 dB. |
 | `playback/graph/tracktion_NodeRenderContext.cpp` | `VALLEY_RENDER_OFFSET 1`: al escribir un bloque, respeta el desplazamiento de la vista (la latencia que se descarta al empezar). | Con un efecto con latencia, el primer bloque de cada exportación o pista congelada salía desplazado y dependía del búfer. |
 | `playback/graph/tracktion_WaveNode.cpp` | `VALLEY_SRC_PASS 1`: si el clip no se estira y la frecuencia coincide, lectura directa (sin convertir). | Que la conversión de calidad no cueste nada cuando no hace falta. |
+| `model/tracks/tracktion_TrackOutput.cpp` | `VALLEY_TRACK_OUTPUT 1`: la salida de una pista a otra guarda también el identificador («track 3 (id 1034)») y es él quien manda. | Se guardaba solo la posición: tras reordenar pistas, deshacer podía dejar la salida en otra pista (o sacarla de su Track Stack). |
 
 No es un parche (es API normal de Tracktion): `Edit::proxiesDisabled` como rol del Edit, para que Complex Pro no genere proxies.
 
