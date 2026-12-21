@@ -44,6 +44,7 @@ struct Movement
     const Source* current=nullptr;
     void reload()
     {
+        take.resize(4*192000);
         const auto path=state.getProperty ("originFile").toString();
         if (juce::File::isAbsolutePath (path)) importSource (juce::File (path));
     }
@@ -115,6 +116,32 @@ public:
     VALLEY_EFFECT_NAMES ("ORIGIN","valleyOrigin")
     explicit Origin (te::PluginCreationInfo info, bool grains=false) : Effect (info,settings (grains)) { reload(); }
 
+    // The message thread arms capture; only the audio thread fills the fixed buffer.
+    std::atomic<int> takeState {0};
+    std::vector<float> take;
+    size_t takeHead=0;
+    int takeRate=48000;
+    void recordOriginTake() override
+    {
+        if(takeState.load()!=1 && takeState.load()!=2) takeState.store(1);
+    }
+    int originTakeState() const override { return takeState.load(); }
+    bool copyOriginTake(std::vector<float>& result,int& sr) override
+    {
+        if(takeState.load()!=3)return false;
+        sr=takeRate;
+        result.assign(take.begin(),take.begin()+int(takeHead));
+        return true;
+    }
+    void clearOriginSource() override
+    {
+        Source old;
+        {
+            const juce::SpinLock::ScopedLockType guard(sourceGuard);
+            std::swap(imported,old);
+        }
+        state.removeProperty("originFile",nullptr);
+    }
     bool importSource (const juce::File& file) override
     {
         if (!file.existsAsFile()) return false;
@@ -164,6 +191,7 @@ public:
     void midiPanic() override { panic.store (true); }
     void prepare (double sr,int) override
     {
+        for(size_t i=0;i<sineTable.size();++i) sineTable[i]=float(std::sin(twoPi*i/4096.));
         for(auto& lane:colour) lane.prepare(sr);
         delay[0].resize (size_t (sr*.183));
         delay[1].resize (size_t (sr*.241));
@@ -272,12 +300,17 @@ private:
         if (t>1-dt) { t=(t-1)/dt; return t*t+2*t+1; }
         return 0;
     }
-    float wave (Voice& v,int osc,int layer,double hz,double mod,double lfo,const float* a)
+    std::array<float,4097> sineTable {};
+    float sineAt(double t) const noexcept
+    {
+        const double pos=4096*std::min(t,.999999999999);
+        const auto i=size_t(pos);
+        return sineTable[i]+float(pos-i)*(sineTable[i+1]-sineTable[i]);
+    }
+    float wave (Voice& v,int osc,int layer,double f,double mod,double morph,double lfo,const float* a)
     {
         const int base=6+osc*6;
         const int group=origin::stack+osc*6;
-        const double drift=(a[4]+.08*a[56])*std::sin (v.age*(1.07+osc*.37)+v.note*1.73+osc);
-        const double f=hz*std::exp2 ((a[base+2]+.01*(a[base+3]+drift))/12);
         const double inc=std::min (.44,f/rate);
         double& phase=v.phase[osc][layer];
         phase+=inc; phase-=std::floor (phase);
@@ -297,8 +330,7 @@ private:
             default: break;
         }
         t-=std::floor(t);
-        const double morph=std::clamp((a[base+4]+lfo*a[46])*.01+v.motion.depth[4+osc],0.,1.);
-        const double sine=std::sin (twoPi*t);
+        const double sine=sineAt(t);
         switch (int (a[base]+.5f))
         {
             case 1:return float (sine);
@@ -319,7 +351,7 @@ private:
                 const size_t last=table.size()/2048-1;
                 const double frame=morph*last;
                 const auto index=size_t(frame);
-                const double position=t*2048;
+                const double position=std::min(t,.999999999999)*2048;
                 const size_t j=size_t(position);
                 auto interpolate=[&](size_t block)
                 {
@@ -362,12 +394,17 @@ private:
         bool matrix=false;
         for(int slot=0;slot<origin::slotCount;++slot) matrix|=a[origin::routes+slot*3]!=0;
         double tuning[3][16] {};
+        float pan[3][16] {};
         for(int o=0;o<3;++o)
         {
             const int start=origin::stack+6*o;
             int extra=int(a[start]);
             for(int j=0;j<=extra;++j)
-                tuning[o][j]=std::exp2((extra?2.*j/extra-1:0)*a[start+1]/1200);
+            {
+                const double position=extra?2.*j/extra-1:0;
+                tuning[o][j]=std::exp2(position*a[start+1]/1200);
+                pan[o][j]=float(position*a[start+2]*.01)+a[11+6*o]*.01f;
+            }
         }
         // Keep positive damping across the full modulation range, including the 95% end stop.
         const float dampingB=std::max(.09f,1.04f-.010f*a[50]);
@@ -419,9 +456,32 @@ private:
                         const int extra=int(a[group]);
                         const float level=std::clamp(a[7+6*o]*.01f+depth[7+o],0.f,1.f);
                         const float scale=level/std::sqrt(float(extra+1));
-                        for(int j=0;j<=extra;++j)
+                        const int base=6+o*6;
+                        const double drift=(a[4]+.08*a[56])*std::sin(v.age*(1.07+o*.37)+v.note*1.73+o);
+                        const double frequency=detunedHz*std::exp2((a[base+2]+.01*(a[base+3]+drift))/12);
+                        const double morph=std::clamp((a[base+4]+lfo*a[46])*.01+depth[4+o],0.,1.);
+                        const int engineType=int(a[base]);
+                        const double modulation=o==0?fm:0.;
+                        if(engineType<=1 && a[group+3]==0)
                         {
-                            float w=wave(v,o,j,detunedHz*tuning[o][j],o==0?fm:0,lfo,a)*scale;
+                            const double increment=frequency/rate;
+                            const double mix=engineType==1?0.:morph;
+                            for(int j=0;j<=extra;++j)
+                            {
+                                const double dt=std::min(.44,increment*tuning[o][j]);
+                                auto& phase=v.phase[o][j];
+                                phase+=dt;
+                                if(phase>=1)phase-=1;
+                                double t=phase+modulation;
+                                t-=std::floor(t);
+                                float w=scale*float(sineAt(t)*(1-mix)+mix*(1-2*t+step(t,dt)));
+                                signals[o]+=w;
+                                stereo+=w*std::clamp(pan[o][j]+depth[10],-1.f,1.f);
+                            }
+                        }
+                        else for(int j=0;j<=extra;++j)
+                        {
+                            float w=wave(v,o,j,frequency*tuning[o][j],modulation,morph,lfo,a)*scale;
                             if(int(a[group+3])==6)
                             {
                                 int input=int(a[group+5]);
@@ -429,8 +489,7 @@ private:
                                 w*=1+std::clamp(a[group+4]*.01f+depth[14+o],0.f,1.f)*(signal-1);
                             }
                             signals[o]+=w;
-                            const float spread=extra? (2.f*j/extra-1)*a[group+2]*.01f:0;
-                            stereo+=w*std::clamp(a[11+6*o]*.01f+spread+depth[10],-1.f,1.f);
+                            stereo+=w*std::clamp(pan[o][j]+depth[10],-1.f,1.f);
                         }
                         if (o==2) fm=signals[o]*std::clamp ((a[28]+depth[3]*100+a[38]*lfo)*.006,-.6,.6);
                         mid+=signals[o];
@@ -507,6 +566,22 @@ private:
         }
         renderTo(n);
         offset+=n;
+        if(takeState.load()==1)
+        {
+            takeHead=0;
+            takeRate=int(rate);
+            takeState.store(2);
+        }
+        if(takeState.load()==2)
+        {
+            if(takeRate!=int(rate))takeState.store(0);
+            else
+            {
+                auto limit=std::min(take.size(),size_t(takeRate)*4);
+                for(int j=0;j<n && takeHead<limit;++j)take[takeHead++]=(L[j]+R[j])*.5f;
+                if(takeHead==limit)takeState.store(3);
+            }
+        }
         display.capture (L,R,n);
         display.sampleRate.store (float(rate));
         float peak=0;

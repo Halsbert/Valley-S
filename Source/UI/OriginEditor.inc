@@ -30,6 +30,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     juce::TextButton scaleButton {"Scala .scl"}, equal {"12 EDO"}, variation {"Variar"};
     std::unique_ptr<juce::FileChooser> chooser;
     #include "OriginScales.inc"
+    #include "OriginStudio.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
@@ -39,6 +40,7 @@ class OriginPage final : public juce::Component, private juce::Timer
         selector.setVisible(page==3);
         scaleButton.setVisible(page==8);equal.setVisible(page==8);
         variation.setVisible(page==9);
+        for(auto* b:{&frameA,&frameB,&tableSave,&record,&useRecording,&patchOpen,&patchSave}) b->setVisible(page==10);
         for(auto* b:store)b->setVisible(page==9);
         resetCurve.setVisible(page==3);
         for(int i=0;i<tabs.size();++i)
@@ -58,19 +60,26 @@ class OriginPage final : public juce::Component, private juce::Timer
             case 7:columns=4;addRange(origin::effects,16);break;
             case 8:columns=4;addRange(origin::arp,12);break;
             case 9:columns=4;addRange(origin::macros,8);break;
+            case 10:addRange(6,6);break;
         }
         resized();repaint();
     }
     void timerCallback() override
     {
         if(!isShowing()) return;
+        if(page==10)
+        {
+            const int state=engine.originTakeState();
+            record.setButtonText(state==1 || state==2?"Grabando...":"Grabar 4 s");
+            useRecording.setEnabled(state==3);
+        }
         for(auto* c:controls)c->sync();
         repaint(plot.expanded(2));
     }
 public:
     OriginPage(AudioEngine& a,fx::Effect& e):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -99,6 +108,22 @@ public:
             b->onClick=[this,i]{corners[size_t(i)]=readPatch();store[i]->setButtonText("Guardado "+juce::String(i+1));};
             addChildComponent(b);
         }
+        for(auto* b:{&frameA,&frameB,&tableSave,&record,&useRecording,&patchOpen,&patchSave}) addChildComponent(b);
+        for(int j=0;j<64;++j)
+        {
+            frames[0][size_t(j)]=std::sin(juce::MathConstants<float>::twoPi*j/64);
+            frames[1][size_t(j)]=1-std::abs(4.f*j/64-2);
+        }
+        frameA.onClick=[this]{selectedFrame=0;repaint();};
+        frameB.onClick=[this]{selectedFrame=1;repaint();};
+        frameA.setRadioGroupId(101);frameB.setRadioGroupId(101);
+        frameA.setClickingTogglesState(true);frameB.setClickingTogglesState(true);
+        frameA.setToggleState(true,juce::dontSendNotification);
+        record.onClick=[this]{engine.recordOriginTake();};
+        tableSave.onClick=[this]{saveSource(true);};
+        useRecording.onClick=[this]{saveSource(false);};
+        patchOpen.onClick=[this]{choosePatch(false);};
+        patchSave.onClick=[this]{choosePatch(true);};
         setSize(1000,712);
         refresh();startTimerHz(30);
     }
@@ -129,6 +154,14 @@ public:
                 for(auto* b:store)b->setBounds(row.removeFromLeft(134).reduced(3,0));
                 variation.setBounds(row.removeFromRight(110));
             }
+            area.removeFromTop(6);
+        }
+        if(page==10)
+        {
+            auto row=area.removeFromTop(34);
+            int size=row.getWidth()/7;
+            for(auto* b:{&frameA,&frameB,&tableSave,&record,&useRecording,&patchOpen,&patchSave})
+                b->setBounds(row.removeFromLeft(size).reduced(2,0));
             area.removeFromTop(6);
         }
         const int rows=std::max(1,(controls.size()+columns-1)/columns);
@@ -164,12 +197,13 @@ public:
         auto& scope=engine.displayState();
         const auto pos=(scope.scopePos.load(std::memory_order_acquire)+3u)>>2;
         juce::Path path;
-        const int steps=page==3?16:511;
+        const int steps=page==10?64:(page==3?16:511);
         for(int i=0;i<=steps;++i)
         {
             const float x=area.getX()+area.getWidth()*i/steps;
             float y=page==3?engine.getParam(point(i%16)).getCurrentValue()*.01f:
                 scope.scope[(pos+unsigned(i))&511u].load(std::memory_order_relaxed);
+            if(page==10)y=frames[selectedFrame][size_t(i%64)];
             const float py=area.getCentreY()-area.getHeight()*.49f*juce::jlimit(-1.f,1.f,y);
             if(i==0)path.startNewSubPath(x,py);else path.lineTo(x,py);
             if(page==3){g.setColour(juce::Colour(0xffebbc92));g.fillEllipse(x-4,py-4,8,8);}
@@ -184,6 +218,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==10 && plot.contains(e.getPosition())){lastNode=-1;drawCycle(e);return;}
         if(page==9 && plot.contains(e.getPosition()))
         {
             engine.getUndoManager()->beginNewTransaction("Origin Morph");
@@ -200,6 +235,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override
     {
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==10){drawCycle(e);return;}
         if(page==9)
         {
             auto xy=plot.toFloat().reduced(12,9);

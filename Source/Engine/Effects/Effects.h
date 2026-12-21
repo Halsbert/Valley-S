@@ -62,6 +62,10 @@ namespace valley::fx
         double getLatencySeconds() override      { const int n = latencyInSamples(); return n > 0 && rate > 0.0 ? n / rate : 0.0; }
 
         /** Efectos con entrada de sidechain (compresores): otra pista controla el detector. */
+        virtual void clearOriginSource() {}
+        virtual void recordOriginTake() {}
+        virtual int originTakeState() const { return 0; }
+        virtual bool copyOriginTake (std::vector<float>&,int&) { return false; }
         virtual bool importSource (const juce::File&) { return false; }
         virtual bool wantsSidechain() const      { return false; }
         /** Efectos que enseñan cuánto están reduciendo (compresores). */
