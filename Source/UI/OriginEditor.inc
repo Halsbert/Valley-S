@@ -41,13 +41,16 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginMatrix.inc"
     #include "OriginLive.inc"
     #include "OriginBodyView.inc"
+    #include "OriginCompare.inc"
+    #include "OriginBrowser.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
     void refresh()
     {
         controls.clear();
-        const bool direct=page==consolePage||page==reactorPage||page==16||page==12||page==7||page==10||page==bodyPage;
+        showBrowserControls();
+        const bool direct=page==consolePage||page==reactorPage||page==16||page==12||page==7||page==10||page==bodyPage||page==browserPage;
         sections.setSelectedId(direct?0:page+1,juce::dontSendNotification);
         for(auto* item:forgeTools())item->setVisible(page==16);
         for(auto* item:sliceTools()) item->setVisible(page==14);
@@ -92,6 +95,13 @@ class OriginPage final : public juce::Component, private juce::Timer
     void timerCallback() override
     {
         if(!isShowing()) return;
+        if(lastName!=currentSound() || lastSide!=onB())
+        {
+            lastName=currentSound();
+            lastSide=onB();
+            syncComparison();
+        }
+        if(page==browserPage)return;
         if(page==14){tickSlice();return;}
         if(page==15)sampleOrbit();
         if(page==10)
@@ -157,6 +167,8 @@ public:
         setupForge();
         setupConsole(bank);
         setupLive();
+        setupBrowser();
+        setupComparison();
         refresh();
         setSize(1000,712);
         startTimerHz(30);
@@ -167,6 +179,7 @@ public:
         auto area=getLocalBounds().reduced(16);
         layoutNavigation(area.removeFromTop(34));
         layoutLive(area);
+        if(page==browserPage){plot=area.withTrimmedTop(12);layoutBrowser();return;}
         area.removeFromTop(8);
         if(page==consolePage){plot=area;layoutConsole();return;}
         if(page==bodyPage){layoutBody(area);return;}
@@ -214,6 +227,7 @@ public:
     void paint(juce::Graphics& g) override
     {
         g.fillAll(Colours::panelLight);
+        if(page==browserPage){paintBrowser(g);return;}
         if(page==consolePage){paintConsole(g);return;}
         if(page==bodyPage){paintBody(g);return;}
         if(page==reactorPage){paintReactor(g);return;}

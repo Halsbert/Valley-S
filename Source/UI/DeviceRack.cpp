@@ -1665,7 +1665,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital", "Estrato", "Pátina", "Duna" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital", "Estrato", txt("Pátina"), "Duna" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1870,6 +1870,7 @@ struct DeviceRack::Box  : public juce::Component
                         break;
                     case 8: set(6,1);for(int i:{0,2,3,4,13,19,26,28,29,38,53}) set(i,0);set(35,0);set(24,9500);break;
                 }
+                instrument->state.setProperty("originSoundName",presets.getText(),instrument->getUndoManager());
                 presets.setSelectedId(0,juce::dontSendNotification);
                 for(auto* control:controls) control->sync(true);
             };

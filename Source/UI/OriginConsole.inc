@@ -19,11 +19,11 @@ void setupConsole(juce::ComboBox& bank)
             repaint();
         }
     };
-    addAndMakeVisible(sounds);
+
     for(int i=0;i<tabs.size();++i)
     {
         tabs[i]->setVisible(false);
-        sections.addItem(tabs[i]->getButtonText(),i+1);
+        if(i!=browserPage)sections.addItem(tabs[i]->getButtonText(),i+1);
     }
     sections.setTextWhenNothingSelected(txt("Más módulos"));
     sections.onChange=[this]{
@@ -33,8 +33,10 @@ void setupConsole(juce::ComboBox& bank)
 }
 void layoutNavigation(juce::Rectangle<int> row)
 {
-    brand.setBounds(row.removeFromLeft(106));
-    sounds.setBounds(row.removeFromLeft(148).reduced(3,1));
+    brand.setBounds(row.removeFromLeft(80));
+    browseSounds.setBounds(row.removeFromLeft(106).reduced(2,1));
+    compareA.setBounds(row.removeFromLeft(34).reduced(2,1));
+    compareB.setBounds(row.removeFromLeft(34).reduced(2,1));
     sections.setBounds(row.removeFromRight(138).reduced(3,1));
     const int width=row.getWidth()/7;
     for(int i:{consolePage,reactorPage,bodyPage,16,12,7,10})

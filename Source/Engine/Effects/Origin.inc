@@ -213,6 +213,11 @@ public:
     void restorePluginStateFromValueTree (const juce::ValueTree& tree) override
     {
         Effect::restorePluginStateFromValueTree(tree);
+        for(const auto* key:{"originSoundName","originAlternate","originSideB"})
+        {
+            if(tree.hasProperty(key))state.setProperty(key,tree.getProperty(key),nullptr);
+            else state.removeProperty(key,nullptr);
+        }
         auto path=tree.getProperty ("originFile").toString();
         if (juce::File::isAbsolutePath(path) && importSource(juce::File(path))) return;
         Source old;

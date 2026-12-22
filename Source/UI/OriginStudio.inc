@@ -66,6 +66,7 @@ void choosePatch(bool saving)
             synth.getUndoManager()->beginNewTransaction("Origin preset");
             for(int i=0;i<synth.getNumParams();++i)
                 synth.getParam(i).setParameter(values[size_t(i)],juce::sendNotificationSync);
+            synth.state.setProperty("originSoundName",path.getFileNameWithoutExtension(),synth.getUndoManager());
             weak->patchOpen.setButtonText("Abrir");
         }
     });
