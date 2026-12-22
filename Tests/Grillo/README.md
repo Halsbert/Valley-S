@@ -60,4 +60,6 @@ los demás cambian justo por estos fallos:
 
 El primero rehace las tablas de mandos, filtros, moduladores, efectos y punch-in
 (`GrilloTables.cpp` y `GrilloIds.h`); el segundo, el proyecto con el que arranca.
-Lo que cambie en el motor hay que traducirlo a mano y volver a comparar.
+Lo que cambie en el motor hay que traducirlo a mano y volver a comparar. Si la
+página deja poner valores mayores que antes (tempo, largos, desplazamientos…),
+sube también sus topes en `GrilloProject.cpp`: lo que pase de ahí se recorta.

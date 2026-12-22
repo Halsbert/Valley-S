@@ -247,6 +247,32 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         const auto before = g->getPart (0);
         const bool taken = g->setPart (0, "{\"p\":" + juce::String::repeatedString ("[", 20000) + juce::String::repeatedString ("]", 20000) + "}");
         check (! taken && g->getPart (0) == before, txt ("Grillo: un proyecto dañado con miles de niveles se rechaza"));
+
+        const auto valid = [] (const char* number) { grillo::json::Value v; return grillo::json::parse (std::string ("[") + number + "]", v); };
+        bool strict = valid ("-0") && valid ("0.25") && valid ("1E-5") && valid ("-12e3");
+        for (auto* n : { "nan", "inf", "-inf", "0x10", "+1", ".5" }) strict = strict && ! valid (n);
+        check (strict, txt ("Grillo: lee los números como JavaScript (sin «nan», «inf» ni «0x10»)"));
+    }
+
+    {
+        // Números imposibles: antes, un tempo o un largo así dejaban al motor repartiendo pasos sin fin
+        Reference broken (project (hat ({}, "\"vol\":1e999,\"cut\":-1e300").replace ("\"root\":60", "\"root\":-1e300").replace ("\"slices\":[0]", "\"slices\":[1e300,-5]"),
+                                   pattern ({ 0, 3, 5, 8 }).replace ("\"len\":0", "\"len\":1e-300").replace ("\"l\":1,", "\"l\":1e300,").replace ("\"u\":0", "\"u\":-1e300"),
+                                   "\"cur\":-7,\"chain\":[0,1e9],\"chainMode\":true").replace ("\"bpm\":120", "\"bpm\":1e300").replace ("\"swing\":0", "\"swing\":-1e300"));
+        broken.engine.play();
+        const auto a = broken.run (0.5);
+        bool finite = true;
+        for (int i = 0; i < a.getNumSamples(); ++i) finite = finite && std::isfinite (a.getSample (0, i)) && std::isfinite (a.getSample (1, i));
+
+        // Una muestra de audio suelta no se puede tocar: el motor lee también las de al lado
+        grillo::json::Value sound;
+        grillo::json::parse (bell().toStdString(), sound);
+        const auto tiny = std::make_shared<grillo::Sample>();
+        tiny->left = { 0.5f };
+        const auto compiled = broken.compiler.sound (1, sound, [&tiny] (const std::string&) -> grillo::SamplePtr { return tiny; });
+
+        check (finite && a.getMagnitude (0, a.getNumSamples()) <= 1.0f && compiled->zones.size() == 1 && compiled->zones[0].sample == nullptr,
+               txt ("Grillo: con números imposibles y audios de una sola muestra, ni se bloquea ni se sale de la memoria"));
     }
 
     check (g->getSoundName (0) == "BAJO" && g->getSoundName (8) == "BREAK" && g->getAllSamples().size() == 11 && ! g->isPatternEmpty (0),

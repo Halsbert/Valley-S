@@ -67,7 +67,9 @@ namespace
 {
     using json::Value;
 
-    double num (const Value* v, double def)             { return v != nullptr && v->isNumber() && ! std::isnan (v->num) ? v->num : def; }
+    // Un archivo dañado puede traer infinitos o cosas como 1e300, y con eso el motor no acabaría nunca de repartir los
+    // pasos. Todos los topes de aquí quedan por encima de lo que deja poner la página
+    double num (const Value* v, double def)             { return v != nullptr && v->isNumber() && std::isfinite (v->num) ? clamp (v->num, -1e6, 1e6) : def; }
     double num (const Value& o, const char* key, double def)  { return num (o.get (key), def); }
 
     /** «x || def» de JavaScript: el 0 también cuenta como que no está. */
@@ -96,7 +98,7 @@ namespace
 
         for (auto& p : items (v))
             if (p.isArray() && p.arr.size() >= 2)
-                pts.push_back ({ num (&p.arr[0], 0), num (&p.arr[1], 0), p.arr.size() > 2 ? num (&p.arr[2], 0) : 0 });
+                pts.push_back ({ num (&p.arr[0], 0), clamp (num (&p.arr[1], 0), -1, 1), p.arr.size() > 2 ? num (&p.arr[2], 0) : 0 });
 
         return pts;
     }
@@ -123,6 +125,8 @@ namespace
         return typeOf (v, ids, n);
     }
 
+    constexpr double maxLength = 4096;                  // semicorcheas
+
     std::vector<Lane> readLanes (const Value* v, bool master)
     {
         std::vector<Lane> lanes;
@@ -132,9 +136,9 @@ namespace
         {
             Lane l;
             l.id = parseParamId (id, master);
-            l.length = num (lane, "len", 16);
+            l.length = jmin (num (lane, "len", 16), maxLength);
             l.points = readPoints (lane.get ("pts"));
-            if (l.id.kind != ParamId::none && l.length > 0 && ! l.points.empty()) lanes.push_back (std::move (l));
+            if (l.id.kind != ParamId::none && l.length >= 1 && ! l.points.empty()) lanes.push_back (std::move (l));
         }
 
         return lanes;
@@ -151,12 +155,20 @@ std::unique_ptr<Sound> Compiler::sound (int track, const Value& s, const SampleF
     cs->chop = s.stringOr ("mode", "") == "chop";
     cs->mute = truthy (s.get ("mute")); cs->solo = truthy (s.get ("solo"));
 
+    // El motor lee también las muestras de al lado: con menos de cuatro no hay nada que tocar
+    const auto playable = [&find] (const std::string& id) -> SamplePtr
+    {
+        auto smp = find != nullptr ? find (id) : nullptr;
+        return smp != nullptr && smp->length() >= 4 ? smp : nullptr;
+    };
+
     for (auto& z : items (s.get ("zones")))
-        cs->zones.push_back ({ find != nullptr ? find (z.stringOr ("sid", "")) : nullptr, num (z, "root", 60), num (z, "cents", 0),
+        cs->zones.push_back ({ playable (z.stringOr ("sid", "")), clamp (num (z, "root", 60), 0, 127), clamp (num (z, "cents", 0), -1200, 1200),
                                clampInt (num (z, "lo", 0), -999, 999), clampInt (num (z, "hi", 127), -999, 999), clampInt (num (z, "vlo", 0), -999, 999), clampInt (num (z, "vhi", 127), -999, 999) });
 
     if (auto slices = readNumbers (s.get ("slices")); ! slices.empty())
     {
+        for (auto& x : slices) x = clamp (x, 0, 1);
         std::sort (slices.begin(), slices.end());
         cs->slices = std::move (slices);
     }
@@ -228,7 +240,7 @@ std::unique_ptr<Sound> Compiler::sound (int track, const Value& s, const SampleF
         {
             Route r;
             if (! cs->resolve (parseParamId (rt.stringOr ("to", ""), track < 0), r)) continue;
-            r.depth = num (rt, "d", 0);
+            r.depth = clamp (num (rt, "d", 0), -4, 4);
             const auto& list = r.kind == ParamId::sound ? cs->params : r.kind == ParamId::fx ? cs->fx[(size_t) r.index].params() : cs->mods[(size_t) r.index].params();
             if (list[r.param].modable()) cs->mods[i].routes.push_back (r);
         }
@@ -261,17 +273,17 @@ std::unique_ptr<Pattern> Compiler::pattern (const Value& v)
             for (auto& n : items (s.get ("n")))
                 if (st.numNotes < maxStepNotes) st.notes[st.numNotes++] = (int16_t) clampInt (num (&n, 60), -1000, 1000);
 
-            st.velocity = num (s, "v", 0.8);
-            st.length = numOr (s, "l", 1);
+            st.velocity = clamp (num (s, "v", 0.8), 0, 1);
+            st.length = clamp (numOr (s, "l", 1), 0, maxLength);
             st.probability = num (s, "p", 1);
             st.repeats = clampInt (num (s, "r", 1), 1, 64);
-            st.shift = num (s, "u", 0);
+            st.shift = clamp (num (s, "u", 0), -1, 1);
             st.condition = clampInt (num (s, "c", 0), 0, 11);
             st.firstLock = (int) pat->locks.size();
 
             if (auto* locks = s.get ("k"); locks != nullptr && locks->isObject())
                 for (auto& [id, value] : locks->obj)
-                    if (const auto pid = parseParamId (id, false); pid.kind != ParamId::none && value.isNumber()) pat->locks.push_back ({ pid, (float) value.num });
+                    if (const auto pid = parseParamId (id, false); pid.kind != ParamId::none && value.isNumber()) pat->locks.push_back ({ pid, (float) clamp (num (&value, 0), 0, 1) });
 
             st.numLocks = (int) pat->locks.size() - st.firstLock;
         }
@@ -291,17 +303,18 @@ std::unique_ptr<Pattern> Compiler::pattern (const Value& v)
     {
         double longest = 0;
         for (auto& tr : pat->tracks) longest = jmax (longest, tr.length / SPEEDS[tr.speed]);
-        pat->length = jmax (1, jsRound (longest * 1000) / 1000);
+        pat->length = jsRound (longest * 1000) / 1000;
     }
 
+    pat->length = clamp (pat->length, 1, maxLength);
     return pat;
 }
 
 Engine::Global Compiler::global (const Value& p)
 {
     Engine::Global g;
-    g.bpm = numOr (p, "bpm", 120);
-    g.swing = num (p, "swing", 0);
+    g.bpm = clamp (numOr (p, "bpm", 120), 10, 1000);
+    g.swing = clamp (num (p, "swing", 0), 0, 1);
     g.chainMode = truthy (p.get ("chainMode"));
     g.current = clampInt (num (p, "cur", 0), 0, numPatterns - 1);
     const auto chain = readNumbers (p.get ("chain"));

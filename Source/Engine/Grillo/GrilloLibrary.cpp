@@ -21,6 +21,14 @@ namespace
     }
 
     juce::String text (const json::Value* v)            { return v != nullptr ? utf8 (toText (*v)) : juce::String(); }
+
+    /** Un WAV en coma flotante dañado puede traer infinitos y valores no válidos. */
+    void clean (Sample& s)
+    {
+        for (auto* channel : { &s.left, &s.right })
+            for (auto& x : *channel)
+                if (! std::isfinite (x)) x = 0;
+    }
 }
 
 Library& Library::get()
@@ -111,7 +119,7 @@ SamplePtr Library::load (const juce::String& id, const juce::File& projectFolder
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
 
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->lengthInSamples > (juce::int64) 1 << 28)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->lengthInSamples > (juce::int64) 1 << 28 || ! (reader->sampleRate > 0))
         return {};
 
     auto s = std::make_shared<Sample>();
@@ -126,6 +134,7 @@ SamplePtr Library::load (const juce::String& id, const juce::File& projectFolder
     if (! reader->read (channels, s->right.empty() ? 1 : 2, 0, n))
         return {};
 
+    clean (*s);
     analyse (*s);
     loaded[id] = s;
     return s;
@@ -142,10 +151,7 @@ bool Library::add (const juce::String& id, const juce::String& info, std::vector
     s->left = std::move (left);
     s->right = std::move (right);
 
-    for (auto* channel : { &s->left, &s->right })
-        for (auto& x : *channel)
-            if (! std::isfinite (x)) x = 0;
-
+    clean (*s);
     analyse (*s);
 
     // En 32 bits de coma flotante: exactamente lo que suena. Primero a un archivo aparte, por si algo falla a medias

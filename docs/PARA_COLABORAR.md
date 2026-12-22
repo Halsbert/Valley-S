@@ -196,6 +196,9 @@ Al revés que Bombo, no se puede calcular por adelantado: suena en directo en el
   - Valley manda en reproducir, posición, bucle y tempo (el metrónomo de Grillo no está). Las notas MIDI tocan el sonido elegido.
   - Desde Valley se automatizan los 17 volúmenes, el patrón, los punch-in y 16 macros. Lo demás, en los carriles de Grillo.
   - El motor trabaja en bloques de 128. Con un búfer que no sea múltiplo de 128 suena igual, salvo los sonidos con azar.
+  - Los números de un proyecto se acotan al cargarlo (`GrilloProject.cpp`): con un infinito o un largo de 1e-300, un archivo
+    dañado dejaba al motor repartiendo pasos sin fin. Los topes están por encima de lo que deja poner la página; si añades
+    un valor, ponle el suyo.
 - **Muestras** (`GrilloLibrary`): una biblioteca común en `Documentos/Valley S/Grillo` (WAV y ficha). Al guardar, las que usa el
   proyecto se copian a «<proyecto> - Audio/Grillo». Las de fábrica no ocupan sitio: se sintetizan.
 - **Ventana** (`UI/GrilloEditor.cpp`): Grillo.html tal cual, con `GrilloBridge.js` al final, que cambia su motor, su base de datos

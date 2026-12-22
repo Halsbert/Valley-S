@@ -214,11 +214,12 @@ namespace valley::kick::json
             if (literal ("false")) { v.type = Value::Type::boolean; v.b = false; return true; }
             if (literal ("null"))  { v.type = Value::Type::null; return true; }
 
-            // Número: strtod da el mismo double que JavaScript
+            // Número: strtod da el mismo double que JavaScript, pero también admite «nan», «inf» y «0x10», que no son JSON
             const char* start = s.c_str() + pos;
             char* end = nullptr;
             const double d = std::strtod (start, &end);
-            if (end == start) return false;
+            const size_t last = s.find_first_not_of ("+-.0123456789eE", pos);
+            if (end == start || *start == '+' || *start == '.' || end > s.c_str() + (last == std::string::npos ? s.size() : last)) return false;
             pos += (size_t) (end - start);
             v.type = Value::Type::number;
             v.num = d;
