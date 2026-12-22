@@ -227,6 +227,28 @@ if (VALLEY_BUILD_KICK_COMPARE)
     endif()
 endif()
 
+# Comparador del motor de Grillo con el original (Tests/Grillo/README.md)
+option(VALLEY_BUILD_GRILLO_COMPARE "Compilar el comparador del motor de Grillo" ON)
+
+if (VALLEY_BUILD_GRILLO_COMPARE)
+    add_executable(GrilloCompare
+        Tests/Grillo/grillo_compare.cpp
+        Source/Engine/Grillo/GrilloCore.cpp
+        Source/Engine/Grillo/GrilloEngine.cpp
+        Source/Engine/Grillo/GrilloFilters.cpp
+        Source/Engine/Grillo/GrilloFx.cpp
+        Source/Engine/Grillo/GrilloProject.cpp
+        Source/Engine/Grillo/GrilloPunch.cpp
+        Source/Engine/Grillo/GrilloSamples.cpp
+        Source/Engine/Grillo/GrilloScript.cpp
+        Source/Engine/Grillo/GrilloTables.cpp
+        Source/Engine/Grillo/GrilloVoice.cpp)
+
+    if (MSVC)
+        target_compile_options(GrilloCompare PRIVATE /utf-8)
+    endif()
+endif()
+
 # Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)
 option(VALLEY_BUILD_TEST_PLUGIN "Compilar el plugin VST3 de prueba" ON)
 

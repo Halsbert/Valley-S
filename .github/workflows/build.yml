@@ -40,7 +40,7 @@ jobs:
         run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($env:RUNNER_TEMP -replace '\\','/')/webview2"
 
       - name: Compilar
-        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare --parallel
+        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare --parallel
 
       - name: Kickopotamus suena igual que Bombo (el motor en C++ contra el JavaScript original)
         shell: pwsh
@@ -51,6 +51,17 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
           & $exe.FullName "$env:RUNNER_TEMP\kref"
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Kickopotamus no suena igual que Bombo"; exit 1 }
+
+      - name: Grillo suena igual que el original (el motor en C++ contra el JavaScript original)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          # Uno de cada tres casos: motores, filtros, efectos, punch-in, secuenciador… y la demostración
+          node Tests/Grillo/make_reference.js Resources/Grillo/Grillo.html "$env:RUNNER_TEMP\gref" "-" 3
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor original de Grillo no ha podido generar las referencias"; exit 1 }
+          $exe = Get-ChildItem build -Recurse -Filter GrilloCompare.exe | Select-Object -First 1
+          & $exe.FullName "$env:RUNNER_TEMP\gref"
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Grillo no suena igual que el original"; exit 1 }
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
