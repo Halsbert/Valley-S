@@ -62,6 +62,7 @@ struct Movement
 
     #include "OriginMod.inc"
     #include "OriginColour.inc"
+    #include "OriginBody.inc"
     static std::vector<ParamSpec> settings (bool grains)
     {
         std::vector<ParamSpec> s {
@@ -245,6 +246,7 @@ public:
     }
     void clear() override
     {
+        bodyStage={};
         commonMotion={};
         resetKeys(); serial=1; wobblePhase=ringPhase=0;
         for(auto& lane:colour) lane.reset();
@@ -483,6 +485,7 @@ private:
         const double glide=a[55]>0?1-std::exp(-4600/(rate*a[55])):1;
         const float* fx=a+origin::effects;
         const double echoTime=rate*60*fx[3]/std::clamp(bi.bpm,30.,320.);
+        bodyStage.configure(a+origin::body,rate);
         const bool activeFX=fx[0]+fx[1]+fx[2]+fx[6]+fx[8]+fx[10]+fx[12]>0;
         const float* org=a+origin::organism;
         const float orgSlew=float(1.-std::exp(-140./rate));
@@ -686,6 +689,7 @@ private:
                 if((tracePos&3u)==0)
                     for(int i=0;i<3;++i)
                         display.oscTrace[i][(tracePos>>2)&255u].store(trace[i],std::memory_order_relaxed);
+                bodyStage.advance();
                 const float volume=a[5]*.011f;
                 wobblePhase+=fx[13]/rate;ringPhase+=fx[7]/rate;
                 const float ring=activeFX?float(std::sin(twoPi*ringPhase)):0;
@@ -695,7 +699,7 @@ private:
                     auto& d=line[size_t(head)%line.size()];
                     float tone=dry+(ch==0?side:-side)+d*a[3]*.009f;
                     if(activeFX) tone=colour[ch].apply(tone,fx,rate,std::sin(twoPi*wobblePhase+ch*1.7),ring,echoTime);
-                    (ch==0?L:R)[cursor]=std::tanh(volume*(sub+tone));
+                    (ch==0?L:R)[cursor]=bodyStage.render(ch,tone,sub,volume);
                     d=d*.51f+dry*.6f;
                 }
                 head=(head+1)%1000000000;
@@ -707,6 +711,8 @@ private:
             if (pos>=0 && pos<n) {renderTo(pos);event(m);}
         }
         renderTo(n);
+        for(int band=0;band<3;++band)
+            display.bodyPeak[band].store(bodyStage.peaks[band],std::memory_order_relaxed);
         const Voice* lead=nullptr;
         for(const auto& voice:voices)
             if(voice.note>=0 && (!lead || voice.age<lead->age)) lead=&voice;

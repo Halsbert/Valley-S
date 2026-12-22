@@ -1665,7 +1665,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital" },1);
+            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital", "Estrato", "Pátina", "Duna" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1678,6 +1678,41 @@ struct DeviceRack::Box  : public juce::Component
                 set(6,0);set(12,0);set(18,1);set(35,-24);
                 switch(id)
                 {
+                    case 29: case 30: case 31:
+                    {
+                        const bool bass=id==29;
+                        const bool hit=id==30;
+                        const int body=origin::body;
+                        set(body,bass?115:165);
+                        set(body+1,bass?2:-2);
+                        set(body+3,bass?68:(hit?52:31));
+                        set(body+4,hit?67:38);
+                        set(body+5,bass?29:(hit?17:4));
+                        set(body+6,bass?2100:3800);
+                        set(body+7,hit?24:8);
+                        set(body+8,bass?-6:-3);
+                        set(body+9,90);
+                        set(body+11,-1);
+                        set(0,bass?82:27);
+                        set(35,bass?-24:-12);
+                        set(24,bass?1100:(hit?3700:1750));
+                        set(25,bass?37:16);
+                        set(3,bass?6:34);
+                        set(30,bass?4:(hit?1:520));
+                        set(31,hit?580:1400);
+                        set(32,hit?4:78);
+                        set(33,bass?160:(hit?780:3500));
+                        set(origin::reactor,bass?75:(hit?64:24));
+                        set(origin::reactor+1,bass?46:33);
+                        set(origin::operators+6,hit?2.73f:2);
+                        set(origin::operators+11,hit?270:0);
+                        set(origin::links+1,bass?66:39);
+                        set(134,1);set(135,28);set(136,bass?34:9);
+                        set(137,13);set(138,0);set(139,42);
+                        set(103,bass?1:8);
+                        if(bass){set(54,2);set(55,63);}
+                        break;
+                    }
                     case 26: case 27: case 28:
                     {
                         const int rx=origin::reactor;

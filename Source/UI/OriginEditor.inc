@@ -40,13 +40,14 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginConsole.inc"
     #include "OriginMatrix.inc"
     #include "OriginLive.inc"
+    #include "OriginBodyView.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
     void refresh()
     {
         controls.clear();
-        const bool direct=page==consolePage||page==reactorPage||page==16||page==12||page==7||page==10;
+        const bool direct=page==consolePage||page==reactorPage||page==16||page==12||page==7||page==10||page==bodyPage;
         sections.setSelectedId(direct?0:page+1,juce::dontSendNotification);
         for(auto* item:forgeTools())item->setVisible(page==16);
         for(auto* item:sliceTools()) item->setVisible(page==14);
@@ -67,6 +68,7 @@ class OriginPage final : public juce::Component, private juce::Timer
         switch(page)
         {
             case consolePage:populateConsole();break;
+            case bodyPage:addRange(origin::body,12);break;
             case reactorPage:addRange(origin::operators+6*opIndex,6);addRange(origin::reactor,6);break;
             case 0:addRange(0,6);addRange(origin::performance,6);addRange(30,6);break;
             case 1:addRange(6,18);addRange(origin::stack,18);break;
@@ -105,7 +107,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e,juce::ComboBox& bank):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge","Principal","Reactor"})
+        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge","Principal","Reactor","Cuerpo"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -167,6 +169,7 @@ public:
         layoutLive(area);
         area.removeFromTop(8);
         if(page==consolePage){plot=area;layoutConsole();return;}
+        if(page==bodyPage){layoutBody(area);return;}
         if(page==reactorPage){plot=area;layoutReactor();return;}
         if(page==3)
         {
@@ -212,6 +215,7 @@ public:
     {
         g.fillAll(Colours::panelLight);
         if(page==consolePage){paintConsole(g);return;}
+        if(page==bodyPage){paintBody(g);return;}
         if(page==reactorPage){paintReactor(g);return;}
         g.setColour(graphite);
         g.fillRoundedRectangle(plot.toFloat(),9);
@@ -273,6 +277,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(page==bodyPage){moveSplit(e.position,true);return;}
         if(livePage() && beginLive(e.position))return;
         if(page==consolePage){moveConsole(e.position,true);return;}
         if(page==reactorPage){startLink(e);return;}
@@ -354,6 +359,7 @@ public:
             return;
         }
         if(!plot.contains(e.getMouseDownPosition()))return;
+        if(page==bodyPage){moveSplit(e.position,false);return;}
         if(page==consolePage){moveConsole(e.position,false);return;}
         if(page==reactorPage)
         {

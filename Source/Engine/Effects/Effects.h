@@ -87,6 +87,7 @@ namespace valley::fx
             std::atomic<float> motion { 0 }, secondary { 0 }, input { 0 }, left { 0 }, right { 0 };
             std::atomic<unsigned> frame { 0 };
             std::atomic<float> modPosition[8] {};
+            std::atomic<float> bodyPeak[3] {};
             std::atomic<float> originDepth[32] {};
             std::atomic<float> organismXYZ[3] {};
             std::atomic<float> modalPower[12] {};

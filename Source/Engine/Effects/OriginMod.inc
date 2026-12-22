@@ -124,6 +124,19 @@ static void expand (std::vector<ParamSpec>& s)
     }
     for(int i=0;i<64;++i)
         add(p("rxLink","Enlace",-100,100,i==1?35:0,Unit::percent),i);
+
+    s.push_back(p("bodyLowHz","Cruce grave",55,320,125,Unit::hz,125));
+    s.push_back(p("bodySub","Sub limpio",-24,6,0,Unit::dB));
+    s.push_back(p("bodyBass","Graves",-12,6,0,Unit::dB));
+    s.push_back(p("bodyDrive","Empuje",0,100,32,Unit::percent));
+    s.push_back(p("bodyBias","Asimetría",0,100,22,Unit::percent));
+    s.push_back(p("bodyFold","Pliegue",0,100,0,Unit::percent));
+    s.push_back(p("bodyHighHz","Cruce alto",700,12000,3200,Unit::hz,3200));
+    s.push_back(p("bodyAir","Saturación",0,100,8,Unit::percent));
+    s.push_back(p("bodyTreble","Agudos",-24,6,0,Unit::dB));
+    s.push_back(p("bodyMix","Mezcla",0,100,0,Unit::percent));
+    s.push_back(choice("bodySolo","Escucha",{"Todo","Graves","Medios","Agudos","Sub limpio"},0));
+    s.push_back(p("bodyTrim","Salida",-18,6,0,Unit::dB));
 }
 
 void modulate (Voice& v,const Channel& c,const float* a,double bpm)

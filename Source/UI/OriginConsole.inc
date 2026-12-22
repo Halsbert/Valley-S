@@ -36,8 +36,8 @@ void layoutNavigation(juce::Rectangle<int> row)
     brand.setBounds(row.removeFromLeft(106));
     sounds.setBounds(row.removeFromLeft(148).reduced(3,1));
     sections.setBounds(row.removeFromRight(138).reduced(3,1));
-    const int width=row.getWidth()/6;
-    for(int i:{consolePage,reactorPage,16,12,7,10})
+    const int width=row.getWidth()/7;
+    for(int i:{consolePage,reactorPage,bodyPage,16,12,7,10})
     {
         tabs[i]->setBounds(row.removeFromLeft(width).reduced(2,1));
         tabs[i]->setVisible(true);
