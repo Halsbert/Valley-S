@@ -39,6 +39,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     #include "OriginForge.inc"
     #include "OriginConsole.inc"
     #include "OriginMatrix.inc"
+    #include "OriginLive.inc"
     std::array<Patch,4> corners {};
     juce::OwnedArray<juce::TextButton> store;
     float morphX=.5f, morphY=.5f;
@@ -97,6 +98,7 @@ class OriginPage final : public juce::Component, private juce::Timer
             record.setButtonText(state==1 || state==2?"Grabando...":"Grabar 4 s");
             useRecording.setEnabled(state==3);
         }
+        syncLive();
         for(auto* c:controls)c->sync();
         repaint(plot.expanded(2));
     }
@@ -152,6 +154,7 @@ public:
         setupSlices();
         setupForge();
         setupConsole(bank);
+        setupLive();
         refresh();
         setSize(1000,712);
         startTimerHz(30);
@@ -161,6 +164,7 @@ public:
         if(getWidth()==0 || getHeight()==0)return;
         auto area=getLocalBounds().reduced(16);
         layoutNavigation(area.removeFromTop(34));
+        layoutLive(area);
         area.removeFromTop(8);
         if(page==consolePage){plot=area;layoutConsole();return;}
         if(page==reactorPage){plot=area;layoutReactor();return;}
@@ -269,6 +273,7 @@ public:
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if(livePage() && beginLive(e.position))return;
         if(page==consolePage){moveConsole(e.position,true);return;}
         if(page==reactorPage){startLink(e);return;}
         if(page==16){editForge(e.position,true);return;}
@@ -318,6 +323,15 @@ public:
     }
     void mouseUp(const juce::MouseEvent& e) override
     {
+        if(liveDrag)
+        {
+            const int target=targetAt(e.position);
+            if(target>=0)connectRoute(liveDrag,target);
+            liveDrag=0;
+            hoverTarget=-1;
+            repaint();
+            return;
+        }
         if(page==14 && waveBox(false).contains(e.getMouseDownPosition().toFloat()))
         {
             if(e.getDistanceFromDragStartX()!=0){selectSlice(e.position.x);updateSlice();}
@@ -333,6 +347,12 @@ public:
     }
     void mouseDrag(const juce::MouseEvent& e) override
     {
+        if(liveDrag)
+        {
+            hoverTarget=targetAt(e.position);
+            repaint(plot);
+            return;
+        }
         if(!plot.contains(e.getMouseDownPosition()))return;
         if(page==consolePage){moveConsole(e.position,false);return;}
         if(page==reactorPage)

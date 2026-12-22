@@ -511,6 +511,8 @@ private:
         const float biasDC=std::tanh(bias);
         const auto* midi=context->bufferForMidiMessages;
         const auto scopeStart=display.scopePos.load(std::memory_order_relaxed);
+        // Publish the first sounding voice once per block for the editor.
+        bool sentDepth=false;
         int cursor=0;
         auto renderTo=[&](int end)
         {
@@ -551,6 +553,12 @@ private:
                         v.motion.clock=0;
                     }
                     const auto* depth=v.motion.depth;
+                    if(!sentDepth)
+                    {
+                        for(int d=0;d<origin::destinations;++d)
+                            display.originDepth[d].store(depth[d],std::memory_order_relaxed);
+                        sentDepth=true;
+                    }
                     v.pitch+=(v.note-v.pitch)*glide;
                     const double hz=440*std::exp2 ((v.pitch+a[origin::tuning+v.note]*.01+depth[11]*12-69+a[35]+c.bend*a[41]+(v.note%2)*a[40]*.01)/12);
                     v.age+=1/rate;
@@ -714,6 +722,8 @@ private:
             }
             display.modalPower[i].store(peak,std::memory_order_relaxed);
         }
+        if(!sentDepth)
+            for(auto& d:display.originDepth)d.store(0.f,std::memory_order_relaxed);
         offset+=n;
         if(takeState.load()==1)
         {

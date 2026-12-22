@@ -6,6 +6,8 @@ float renderReactor(Voice& voice,const ReactorConfig& config,const float* rx,dou
     const int algorithm=int(rx[5]);
     const double pm=algorithm==1?0.:(algorithm==0?.86:.43);
     const double fm=algorithm==0?0.:(algorithm==1?5.:2.5);
+    const float drive=std::clamp(rx[3]+100.f*depth[30],0.f,100.f);
+    const float fold=std::clamp(rx[4]*.01f+depth[31],0.f,1.f);
     float gain[8];
     for(int i=0;i<8;++i)
     {
@@ -37,8 +39,8 @@ float renderReactor(Voice& voice,const ReactorConfig& config,const float* rx,dou
             sum+=next[i]*op.out;
         }
         std::copy_n(next,8,state.previous);
-        const float driven=std::tanh(sum*(1.f+.035f*rx[3]));
-        const float colour=rx[4]*.01f;
+        const float driven=std::tanh(sum*(1.f+.035f*drive));
+        const float colour=fold;
         const float sample=colour>0?driven+colour*(std::sin(driven*(1+4*colour))-driven):driven;
         filtered+=.25f*(state.last+sample);
         state.last=sample;

@@ -46,7 +46,7 @@ static void expand (std::vector<ParamSpec>& s)
             "Velocidad","Nota","Presion","CC74","Rueda","Seguidor","Azar","Amp ENV","Org X","Org Y","Org Z"},0),i);
         add(choice("routeOut","Destino",{"Corte","Resonancia","Vocal","FM","Forma A","Forma B","Forma C",
             "Nivel A","Nivel B","Nivel C","Pan","Pitch","Drive","Filtro B","Warp A","Warp B","Warp C",
-            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza","Indice FM","Reactor"},0),i);
+            "Ciclo LFO 1","Ciclo LFO 2","Ciclo LFO 3","Ciclo LFO 4","Ciclo LFO 5","Ciclo LFO 6","Ciclo LFO 7","Ciclo LFO 8","Materia","Contacto","Dureza","Indice FM","Reactor","Empuje","Pliegue"},0),i);
         add(p("routeDepth","Profundidad",-100,100,0,Unit::percent),i);
     }
     s.push_back(p("tape","Cinta",0,100,0,Unit::percent));

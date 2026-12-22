@@ -68,6 +68,7 @@ void connectRoute(int from,int to)
     }
     if(slot<0)
     {
+        routesFull=true;
         routeMessage=txt("12 rutas ocupadas. Libera una fuente en Rutas.");
         return;
     }
