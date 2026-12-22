@@ -1,0 +1,295 @@
+enum class ProcessKind { Rift, Morph, Flux, Abyss, Horizon, Mutation, Strata, Granite, Spectra, Vortex };
+template<ProcessKind mode>
+class Atelier : public Effect
+{
+    struct Lane
+    {
+        DelayLine memory;
+        Svf crossover, tone;
+        std::array<Svf,24> source, carrier;
+        std::array<float,24> analysis {}, reference {};
+        float env=0, previous=0, transient=0, decay=0, hold=0, filtered=0;
+        double phase=0;
+    };
+    Lane lanes[2];
+    double cycle=0;
+    int tick=0;
+public:
+    Atelier (te::PluginCreationInfo info,std::vector<ParamSpec> specs):Effect(info,std::move(specs)){}
+    bool wantsSidechain() const override { return mode==ProcessKind::Morph; }
+    bool canSleep() const override { return mode!=ProcessKind::Spectra; }
+    double tailSeconds() const override { return 12; }
+    bool noTail() override { return false; }
+    double getTailLength() const override { return 12; }
+    void prepare (double sr,int) override
+    {
+        for (auto& lane:lanes)
+        {
+            lane.memory.setMaxSamples(int(sr*2));
+            for (size_t j=0;j<24;++j)
+            {
+                double hz=55*std::exp2(j/3.0);
+                lane.source[j].set(hz,sr,.24f);
+                lane.carrier[j].set(hz,sr,.24f);
+            }
+        }
+        clear();
+    }
+    void clear() override
+    {
+        cycle=0; tick=0;
+        for (auto& lane:lanes)
+        {
+            lane.memory.clear(); lane.memory.write=0;
+            lane.crossover.clear();lane.tone.clear();
+            for(auto& f:lane.source) f.clear();
+            for(auto& f:lane.carrier) f.clear();
+            lane.analysis={};lane.reference={};lane.phase=0;
+            lane.env=lane.previous=lane.transient=lane.decay=lane.hold=lane.filtered=0;
+        }
+    }
+    void process (float* L,float* R,int n,const BlockInfo& bi) override
+    {
+        using K=ProcessKind;
+        const float a=value(0),b=value(1),c=value(2),d=value(3),mix=value(4)*.01f;
+        const double tempo=std::clamp(bi.bpm,30.,320.);
+        const double speed=(mode==K::Flux || mode==K::Rift)?tempo/(60*a):1.0;
+        const double ratio=std::exp2(b/12.);
+        const float follow=float(1-std::exp(-80/rate));
+        const float fall=float(std::exp(-4600/(rate*std::max(1.f,b))));
+        for (auto& lane:lanes)
+        {
+            lane.crossover.set(mode==K::Strata?a:150,rate,1.414f);
+            lane.tone.set(mode==K::Mutation?c:(mode==K::Strata?d:5100),rate,1.414f);
+        }
+        for (int i=0;i<n;++i)
+        {
+            cycle+=speed/rate;
+            cycle-=std::floor(cycle);
+            const float lfo=float(.5-.5*std::cos(twoPi*cycle));
+            const float dry[2]={L[i],R[i]};
+            for(int ch=0;ch<2;++ch)
+            {
+                auto& s=lanes[ch];
+                auto& line=s.memory;
+                const float x=dry[ch];
+                float y=x;
+                if constexpr(mode==K::Strata)
+                {
+                    float low=s.crossover.process(x,0);
+                    const float drive=1+b*.09f;
+                    y=low*(1+c*.008f)+s.tone.process(std::tanh((x-low)*drive)/std::sqrt(drive),0);
+                }
+                if constexpr(mode==K::Mutation)
+                {
+                    if(tick%std::max(1,int(d))==0) s.hold=x;
+                    float echo=line.read(rate*(.154+.018*ch+.004*lfo));
+                    float folded=std::sin((s.hold+echo*b*.009f)*(1+a*.047f));
+                    y=s.tone.process(folded,0)*.62f+.4f*s.crossover.process(x,0);
+                    line.push(std::tanh(y));
+                }
+                if constexpr(mode==K::Abyss)
+                {
+                    s.env+=follow*(std::abs(x)-s.env);
+                    if(s.env>c*.01f && s.previous<=c*.01f) {s.decay=1;s.phase=0;}
+                    s.previous=s.env;
+                    s.phase+=a*(1+s.decay*s.decay*d*.023)/rate;
+                    s.decay*=fall;
+                    y=x+float(.53*s.decay*std::sin(twoPi*s.phase));
+                }
+                if constexpr(mode==K::Flux)
+                {
+                    if((tick&15)==0)s.tone.set(b*std::exp2(lfo*c*.05),rate,1.25f);
+                    y=s.tone.process(x,0)*(1-d*.01f*(1-lfo));
+                }
+                if constexpr(mode==K::Rift)
+                {
+                    const double period=rate/speed;
+                    float low=s.crossover.process(x,0);
+                    line.push(x-low);
+                    double step=std::floor(cycle*b);
+                    double phase=cycle*b-step;
+                    double delay=(step<1?0:step*period/b)+phase*period/b*d*.01;
+                    float edge=float(std::min(1.,std::min(phase,1-phase)*period/b/64));
+                    y=low+(x-low)*(1-edge)+edge*line.read(std::min(rate*1.95,delay))*(1-c*.01f*float(phase));
+                }
+                if constexpr(mode==K::Granite)
+                {
+                    line.push(x);
+                    s.phase+=1000/(a*rate);s.phase-=std::floor(s.phase);
+                    y=0;
+                    for(int g=0;g<2;++g)
+                    {
+                        double u=s.phase+g*.5;u-=std::floor(u);
+                        double ms=4+c*(ch?.65:1)+d*lfo+a*(ratio>1?(ratio-1)*(1-u):(1-ratio)*u);
+                        y+=float(.5-.5*std::cos(twoPi*u))*line.read(rate*.001*ms);
+                    }
+                }
+                if constexpr(mode==K::Vortex || mode==K::Horizon)
+                {
+                    double time=mode==K::Vortex?1/(a*std::exp2((ch?1:-1)*d/1200.)):a*.001*(ch?1.13:1);
+                    float tap=line.read(std::max(2.,time*rate-1));
+                    if constexpr(mode==K::Horizon)
+                        tap=.55f*tap+.26f*line.read(time*.617*rate)+.19f*line.read(time*.391*rate);
+                    s.filtered+=(tap-s.filtered)*(1-.0096f*c);
+                    float input=x;
+                    if constexpr(mode==K::Horizon) input+=dry[1-ch]*d*.006f;
+                    line.push(std::tanh(input+s.filtered*b*.0098f));
+                    y=s.filtered;
+                }
+                if constexpr(mode==K::Morph || mode==K::Spectra)
+                {
+                    const float* aux=ch==0?scL:scR;
+                    float carrier=aux?aux[i]:dry[1-ch];
+                    s.phase+=a/rate;
+                    float sum=0;
+                    for(int j=0;j<24;++j)
+                    {
+                        auto k=size_t(j);
+                        const float src=s.source[k].process(x,2);
+                        const float alt=s.carrier[k].process(carrier,2);
+                        if constexpr(mode==K::Morph)
+                        {
+                            s.analysis[k]+=follow*(std::abs(src)-s.analysis[k]);
+                            s.reference[k]+=follow*(std::abs(alt)-s.reference[k]);
+                        }
+                        else if (c<.5f || s.analysis[k]<1.e-7f)
+                            s.analysis[k]+=float(1-std::exp(-1000/(b*rate)))*(std::abs(src)-s.analysis[k]);
+                        if constexpr(mode==K::Morph)
+                        {
+                            int target=std::clamp(j+int(std::round(b)),0,23);
+                            float amount=std::min(6.f,s.analysis[size_t(target)]/(s.reference[k]+.0001f+c*.0001f));
+                            sum+=alt*(1+a*.01f*(amount-1))+src*d*.01f;
+                        }
+                        else sum+=float(std::sin(twoPi*s.phase*std::exp2(j/3.)))*s.analysis[k]*(1+d*.009f*(j/12.f-1));
+                    }
+                    y=sum;
+                }
+                (ch==0?L:R)[i]=x+mix*(y-x);
+            }
+            tick=(tick+1)%1000000000;
+        }
+        display.capture (L,R,n);
+        display.motion.store(float(cycle));
+    }
+};
+
+class Rift final : public Atelier<ProcessKind::Rift>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Rift", "valleyRift")
+    explicit Rift (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atCiclo", "Ciclo", .25, 1, 1, Unit::plain),
+        p ("atPasos", "Pasos", 2, 16, 4, Unit::bits),
+        p ("atPuerta", "Puerta", 0, 100, 38, Unit::percent),
+        p ("atReversa", "Reversa", 0, 100, 0, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 65, Unit::percent) }) {}
+};
+
+class Morph final : public Atelier<ProcessKind::Morph>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Morph", "valleyMorph")
+    explicit Morph (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atCruce", "Cruce", 0, 100, 80, Unit::percent),
+        p ("atBandas", "Bandas", -8, 8, 1, Unit::plain),
+        p ("atUmbral", "Umbral", 0, 100, 10, Unit::percent),
+        p ("atFuente", "Fuente", 0, 100, 10, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 68, Unit::percent) }) {}
+};
+
+class Flux final : public Atelier<ProcessKind::Flux>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Flux", "valleyFlux")
+    explicit Flux (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atCiclo", "Ciclo", .125, 8, 1, Unit::plain),
+        p ("atCorte", "Corte", 60, 5000, 270, Unit::hz),
+        p ("atBarrido", "Barrido", 0, 100, 72, Unit::percent),
+        p ("atPuerta", "Puerta", 0, 100, 38, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 85, Unit::percent) }) {}
+};
+
+class Abyss final : public Atelier<ProcessKind::Abyss>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Abyss", "valleyAbyss")
+    explicit Abyss (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atTono", "Tono", 25, 95, 48, Unit::hz),
+        p ("atCaida", "Caida", 40, 2000, 450, Unit::ms),
+        p ("atUmbral", "Umbral", 1, 60, 7, Unit::plain),
+        p ("atAtaque", "Ataque", 0, 100, 57, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 70, Unit::percent) }) {}
+};
+
+class Horizon final : public Atelier<ProcessKind::Horizon>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Horizon", "valleyHorizon")
+    explicit Horizon (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atTiempo", "Tiempo", 20, 500, 143, Unit::ms),
+        p ("atRetorno", "Retorno", 0, 93, 77, Unit::plain),
+        p ("atAbsorcion", "Absorcion", 0, 100, 47, Unit::percent),
+        p ("atCruce", "Cruce", 0, 100, 40, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 34, Unit::percent) }) {}
+};
+
+class Mutation final : public Atelier<ProcessKind::Mutation>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Mutation", "valleyMutation")
+    explicit Mutation (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atPlegado", "Plegado", 0, 100, 23, Unit::percent),
+        p ("atRetorno", "Retorno", 0, 90, 19, Unit::plain),
+        p ("atCorte", "Corte", 240, 16000, 2850, Unit::hz),
+        p ("atSubmuestreo", "Submuestreo", 1, 16, 1, Unit::bits),
+        p ("atMezcla", "Mezcla", 0, 100, 53, Unit::percent) }) {}
+};
+
+class Strata final : public Atelier<ProcessKind::Strata>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Strata", "valleyStrata")
+    explicit Strata (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atCruce", "Cruce", 50, 700, 160, Unit::hz),
+        p ("atCalor", "Calor", 0, 100, 48, Unit::percent),
+        p ("atCuerpo", "Cuerpo", 0, 100, 31, Unit::percent),
+        p ("atCorte", "Corte", 600, 16000, 4700, Unit::hz),
+        p ("atMezcla", "Mezcla", 0, 100, 65, Unit::percent) }) {}
+};
+
+class Granite final : public Atelier<ProcessKind::Granite>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Granite", "valleyGranite")
+    explicit Granite (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atVentana", "Ventana", 15, 400, 120, Unit::ms),
+        p ("atTono", "Tono", -24, 24, 7, Unit::plain),
+        p ("atEstereo", "Estereo", 0, 155, 52, Unit::plain),
+        p ("atBarrido", "Barrido", 0, 100, 12, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 43, Unit::percent) }) {}
+};
+
+class Spectra final : public Atelier<ProcessKind::Spectra>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Spectra", "valleySpectra")
+    explicit Spectra (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atBase", "Base", 24, 110, 55, Unit::hz),
+        p ("atSuavidad", "Suavidad", 5, 700, 65, Unit::ms),
+        p ("atCongelar", "Congelar", 0, 1, 0, Unit::toggle),
+        p ("atBrillo", "Brillo", -100, 100, 0, Unit::percent),
+        p ("atMezcla", "Mezcla", 0, 100, 49, Unit::percent) }) {}
+};
+
+class Vortex final : public Atelier<ProcessKind::Vortex>
+{
+public:
+    VALLEY_EFFECT_NAMES ("Vortex", "valleyVortex")
+    explicit Vortex (te::PluginCreationInfo info) : Atelier (info, {
+        p ("atTono", "Tono", 42, 1200, 147, Unit::hz),
+        p ("atRetorno", "Retorno", 0, 97, 84, Unit::plain),
+        p ("atAbsorcion", "Absorcion", 0, 100, 24, Unit::percent),
+        p ("atCents", "Cents", 0, 45, 9, Unit::plain),
+        p ("atMezcla", "Mezcla", 0, 100, 47, Unit::percent) }) {}
+};

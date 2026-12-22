@@ -1203,6 +1203,17 @@ void BrowserPanel::rebuildItems()
             if (matches (synth.name))
                 items.add (synth);
 
+            for (auto type : { "valleyOrigin", "valleyGraniteKeys" })
+            {
+                Item instrument;
+                instrument.xmlType = type;
+                instrument.name = instrument.xmlType == "valleyOrigin" ? "ORIGIN" : "Granite Keys";
+                instrument.detail = txt ("Valley S. · instrumento híbrido");
+                instrument.isValleySynth = true;
+                instrument.key = juce::String ("synth:") + type;
+                if (matches (instrument.name)) items.add (instrument);
+            }
+
             Item kick;
             kick.name = txt ("Kickopotamus · Bombos");
             kick.detail = txt ("Valley S. · el constructor de bombos Bombo");

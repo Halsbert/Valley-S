@@ -1541,7 +1541,7 @@ juce::Array<te::Plugin*> AudioEngine::getEffects (te::PluginList& list)
     juce::Array<te::Plugin*> result;
 
     for (auto* p : list.getPlugins())
-        if ((dynamic_cast<fx::Effect*> (p) != nullptr && ! fx::isInternal (*p)) || (isExternal (*p) && ! p->isSynth()))
+        if ((dynamic_cast<fx::Effect*> (p) != nullptr && ! p->isSynth() && ! fx::isInternal (*p)) || (isExternal (*p) && ! p->isSynth()))
             result.add (p);
 
     return result;

@@ -1,3 +1,4 @@
+#include "OriginLayout.h"
 #include "Effects.h"
 #include "FastMath.h"
 #include <complex>
@@ -1061,6 +1062,8 @@ namespace
         juce::SmoothedValue<float> gain { 1.0f };
     };
 
+#include "Origin.inc"
+#include "Atelier.inc"
 #include "MixEffects.inc"
 
     template <typename T>
@@ -1386,6 +1389,17 @@ const std::vector<EffectType>& getEffectTypes()
         { Saturator::xmlTypeName,      "Saturator",       txt ("Saturación y distorsión con varias curvas") },
         { Transient::xmlTypeName,      "Transient",       txt ("Realza o suaviza el ataque y la cola") },
         { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador") },
+        { Rift::xmlTypeName, "Rift", "Repeticiones sincronizadas con grave directo" },
+        { Morph::xmlTypeName, "Morph", "Cruce de envolventes por bandas con sidechain" },
+        { Flux::xmlTypeName, "Flux", "Filtro y puerta sincronizados" },
+        { Abyss::xmlTypeName, "Abyss", "Impactos subgraves por envolvente" },
+        { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas" },
+        { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo" },
+        { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce" },
+        { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion" },
+        { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas" },
+        { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo" },
+
     };
 
     return types;
@@ -1393,6 +1407,18 @@ const std::vector<EffectType>& getEffectTypes()
 
 void registerEffects (te::Engine& e)
 {
+    registerOne<Origin> (e);
+    registerOne<GraniteKeys> (e);
+    registerOne<Rift> (e);
+    registerOne<Morph> (e);
+    registerOne<Flux> (e);
+    registerOne<Abyss> (e);
+    registerOne<Horizon> (e);
+    registerOne<Mutation> (e);
+    registerOne<Strata> (e);
+    registerOne<Granite> (e);
+    registerOne<Spectra> (e);
+    registerOne<Vortex> (e);
     registerOne<Utility> (e);
     registerOne<AutoFilter> (e);
     registerOne<Redux> (e);

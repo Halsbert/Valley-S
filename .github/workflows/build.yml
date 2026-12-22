@@ -97,6 +97,23 @@ jobs:
           if-no-files-found: error
           retention-days: 3   # solo los de los últimos días: el espacio gratuito es pequeño
 
+      - name: Validar ORIGIN con automatización, presets y comparación A/B
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          $failed = $false
+          foreach ($size in 128,256,512) {
+            $env:VALLEY_PERFIL = "OriginValidation$size"
+            $log = "$env:RUNNER_TEMP\origin-$size.log"
+            $err = "$env:RUNNER_TEMP\origin-$size.err"
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList "--origin-test","--virtual","$size" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
+            Get-Content $log
+            Get-Content $err
+            if ($p.ExitCode -ne 0 -or -not (Select-String -Path $log -SimpleMatch "ORIGIN_OK" -Quiet)) { $failed = $true }
+          }
+          if ($failed) { throw "Falló la prueba de ORIGIN" }
+
       - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
         shell: pwsh
         timeout-minutes: 8
