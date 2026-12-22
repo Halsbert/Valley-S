@@ -1636,7 +1636,7 @@ struct DeviceRack::Box  : public juce::Component
             addAndMakeVisible (expandOrigin);
             expandOrigin.onClick=[this,instrument]
             {
-                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument,presets);
+                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument,presets,owner.computerKeyboard);
                 if(auto* track=owner.audio.getSelectedTrack())
                     originWindow->setName(instrument->getName()+"  /  "+track->getName()+"  /  Valley S");
                 originWindow->setVisible(true);
@@ -2224,7 +2224,8 @@ struct DeviceRack::Box  : public juce::Component
 };
 
 //==============================================================================
-DeviceRack::DeviceRack (AudioEngine& a)  : audio (a)
+DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
+    : audio (a), computerKeyboard (keyboard)
 {
     header.setFont (juce::Font (Fonts::ui (11.0f, true)));
     header.setColour (juce::Label::textColourId, Colours::textDim);

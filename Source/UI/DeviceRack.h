@@ -14,7 +14,7 @@ namespace valley
                         private juce::Timer
     {
     public:
-        explicit DeviceRack (AudioEngine&);
+        explicit DeviceRack (AudioEngine&, juce::MidiKeyboardComponent* computerKeyboard = nullptr);
         ~DeviceRack() override;
 
         /** Muestra la pista seleccionada (por defecto) o los efectos del máster. */
@@ -36,6 +36,7 @@ namespace valley
 
     private:
         AudioEngine& audio;
+        juce::MidiKeyboardComponent* computerKeyboard;
         bool master = false;
 
         juce::Label header;

@@ -10,7 +10,7 @@ DevicePanel::DevicePanel (AudioEngine& a)
       keyboard (a.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard),
       pianoRoll (a),
       audioClipEditor (a),
-      rack (a),
+      rack (a, &keyboard),
       mixer (a)
 {
     for (auto* b : { &instrumentTab, &mixerTab, &pianoRollTab, &audioClipTab })

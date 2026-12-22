@@ -408,11 +408,16 @@ public:
     }
 };
 
-struct OriginWindow final : juce::DocumentWindow
+struct OriginWindow final : juce::DocumentWindow, private juce::FocusChangeListener
 {
-    OriginWindow(AudioEngine& audio,fx::Effect& synth,juce::ComboBox& bank)
-        :DocumentWindow(synth.getName()+"  /  Valley S",pearl,juce::DocumentWindow::closeButton | juce::DocumentWindow::maximiseButton)
+    OriginWindow(AudioEngine& audio,fx::Effect& synth,juce::ComboBox& bank,
+                 juce::MidiKeyboardComponent* keyboard = nullptr)
+        :DocumentWindow(synth.getName()+"  /  Valley S",pearl,juce::DocumentWindow::closeButton | juce::DocumentWindow::maximiseButton),
+         computerKeyboard(keyboard)
     {
+        setWantsKeyboardFocus(true);
+        if(computerKeyboard!=nullptr)
+            juce::Desktop::getInstance().addFocusChangeListener(this);
         setUsingNativeTitleBar(true);
         setContentOwned(new OriginPage(audio,synth,bank),true);
         setResizable(true,true);
@@ -421,5 +426,65 @@ struct OriginWindow final : juce::DocumentWindow
         const auto bounds=display?display->userArea:juce::Rectangle<int>(1280,800);
         centreWithSize(std::clamp(bounds.getWidth()-64,900,1280),std::clamp(bounds.getHeight()-60,620,850));
     }
+    ~OriginWindow() override
+    {
+        if(computerKeyboard!=nullptr)
+            juce::Desktop::getInstance().removeFocusChangeListener(this);
+        releaseComputerKeys();
+    }
+
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        if(canPlayFrom(juce::Component::getCurrentlyFocusedComponent()) &&
+           !key.getModifiers().isCtrlDown() && !key.getModifiers().isAltDown() &&
+           !key.getModifiers().isCommandDown() && computerKeyboard->keyPressed(key))
+            return true;
+        return DocumentWindow::keyPressed(key);
+    }
+
+    bool keyStateChanged(bool isKeyDown) override
+    {
+        const auto modifiers=juce::ModifierKeys::getCurrentModifiers();
+        if(!canPlayFrom(juce::Component::getCurrentlyFocusedComponent()) ||
+           modifiers.isCtrlDown() || modifiers.isAltDown() || modifiers.isCommandDown())
+        {
+            releaseComputerKeys();
+            return DocumentWindow::keyStateChanged(isKeyDown);
+        }
+
+        const bool changed=computerKeyboard->keyStateChanged(isKeyDown);
+        playingComputerKeys=playingComputerKeys || changed;
+        return changed || DocumentWindow::keyStateChanged(isKeyDown);
+    }
+
+    void visibilityChanged() override
+    {
+        DocumentWindow::visibilityChanged();
+        if(!isVisible())releaseComputerKeys();
+    }
+
     void closeButtonPressed() override {setVisible(false);}
+
+private:
+    juce::Component::SafePointer<juce::MidiKeyboardComponent> computerKeyboard;
+    bool playingComputerKeys=false;
+
+    bool canPlayFrom(juce::Component* focused) const
+    {
+        return computerKeyboard!=nullptr && isShowing() &&
+               (focused==this || (focused!=nullptr && isParentOf(focused))) &&
+               dynamic_cast<juce::TextEditor*>(focused)==nullptr;
+    }
+
+    void globalFocusChanged(juce::Component* focused) override
+    {
+        if(!canPlayFrom(focused))releaseComputerKeys();
+    }
+
+    void releaseComputerKeys()
+    {
+        if(playingComputerKeys && computerKeyboard!=nullptr)
+            computerKeyboard->focusLost(juce::Component::focusChangedDirectly);
+        playingComputerKeys=false;
+    }
 };
