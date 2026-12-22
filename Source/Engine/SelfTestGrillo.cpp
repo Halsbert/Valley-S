@@ -242,6 +242,13 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
     if (g == nullptr)
         return;
 
+    {
+        // Un archivo dañado, con miles de niveles, se rechaza sin agotar la pila y se queda lo que había
+        const auto before = g->getPart (0);
+        const bool taken = g->setPart (0, "{\"p\":" + juce::String::repeatedString ("[", 20000) + juce::String::repeatedString ("]", 20000) + "}");
+        check (! taken && g->getPart (0) == before, txt ("Grillo: un proyecto dañado con miles de niveles se rechaza"));
+    }
+
     check (g->getSoundName (0) == "BAJO" && g->getSoundName (8) == "BREAK" && g->getAllSamples().size() == 11 && ! g->isPatternEmpty (0),
            fmt ("Grillo: empieza con el proyecto de demostración del original (%d muestras)", g->getAllSamples().size()));
 

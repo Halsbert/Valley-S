@@ -74,6 +74,10 @@ namespace valley::kick::json
     private:
         const std::string& s;
         size_t pos = 0;
+        int depth = 0;
+
+        // Un archivo dañado con miles de corchetes anidados agotaría la pila y cerraría Valley
+        static constexpr int maxDepth = 100;
 
         void skip()  { while (pos < s.size() && (s[pos] == ' ' || s[pos] == '\n' || s[pos] == '\r' || s[pos] == '\t')) ++pos; }
 
@@ -151,6 +155,15 @@ namespace valley::kick::json
         }
 
         bool value (Value& v)
+        {
+            if (depth >= maxDepth) return false;
+            ++depth;
+            const bool ok = anyValue (v);
+            --depth;
+            return ok;
+        }
+
+        bool anyValue (Value& v)
         {
             if (pos >= s.size()) return false;
             const char c = s[pos];
