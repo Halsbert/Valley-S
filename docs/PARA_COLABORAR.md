@@ -24,6 +24,7 @@ Source/
       Effects.h/.cpp    Clase base fx::Effect (parámetros automatizables, sidechain, medidor) y registro
       MixEffects.inc    EQ Eight, compresores, Delay, Saturator, Transient
     Kick/               Kickopotamus: el motor de Bombo en C++ (KickCore, KickEngines, KickFx, KickRender) y el instrumento
+    Grillo/             Grillo: su motor en C++ (GrilloEngine, GrilloVoice, GrilloFx…), la biblioteca de muestras y el instrumento
     Stretch/            Warp propio: Beats, Tones, Texture y Complex Pro
       TracktionStretchHook.h   Enganche al TimeStretcher de Tracktion (lo inserta cmake/PatchTracktion.cmake)
       ComplexPro.cpp    Vocoder de fase (PGHI) con conservación de formantes
@@ -31,9 +32,13 @@ Source/
   UI/                   Interfaz (pistas, mezclador, piano roll, editor de clip, inspector, navegador…)
     KickView.cpp        Kickopotamus en la fila de dispositivos (pantalla de Bombo con el hipopótamo)
     KickEditor.cpp      Ventana de Kickopotamus: Bombo.html dentro de Valley (WebView2 / WebKitGTK)
+    GrilloView.cpp      Grillo en la fila de dispositivos
+    GrilloEditor.cpp    Ventana de Grillo: Grillo.html dentro de Valley (WebPage.h: lo común a las dos ventanas)
 Resources/Kick/         Bombo.html (tal cual), KickBridge.js (lo conecta con Valley) y los presets desempaquetados
+Resources/Grillo/       Grillo.html (tal cual), GrilloBridge.js (lo conecta con Valley) y su proyecto de demostración
 Tests/TestPlugin/       Plugin VST3 de prueba (ganancia con 10 ms de latencia)
 Tests/Kick/             Comparador del motor de Kickopotamus con el JavaScript de Bombo
+Tests/Grillo/           Comparador del motor de Grillo con el JavaScript original
 cmake/PatchTracktion.cmake   Parches que se aplican a Tracktion al configurar
 libs/tracktion_engine   Submódulo (incluye JUCE)
 ```
@@ -53,7 +58,7 @@ cmake --build build --config Release --target ValleyS
 ```
 
 - Windows: el .exe queda en `build/ValleyS_artefacts/Release/`.
-- GitHub Actions (`.github/workflows/build.yml`) compila en Windows en cada push a `main`, pasa la autoprueba y deja el .exe en *Actions → Artifacts → ValleyS-Windows* (se guarda 3 días). Los cambios solo en `.md` o `extras/` no compilan. También compara el motor de Kickopotamus con el de Bombo.
+- GitHub Actions (`.github/workflows/build.yml`) compila en Windows en cada push a `main`, pasa la autoprueba y deja el .exe en *Actions → Artifacts → ValleyS-Windows* (se guarda 3 días). Los cambios solo en `.md` o `extras/` no compilan. También compara los motores de Kickopotamus y de Grillo con sus originales.
 
 ---
 
@@ -62,7 +67,7 @@ cmake --build build --config Release --target ValleyS
 - **Autoprueba** (lo que se ejecuta en CI):
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
-  Con `VALLEY_SELFTEST_SOLO=kick|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
+  Con `VALLEY_SELFTEST_SOLO=kick|grillo|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
   Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
   Crea proyectos, graba, exporta y mide el audio. Unas 440 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
 - **Rendimiento del warp**: `--bench-stretch` (porcentaje de tiempo real y peor bloque de cada modo).
@@ -176,3 +181,32 @@ Bombo (el constructor de bombos de Alberto, `Resources/Kick/Bombo.html`) es ahor
   en un contenedor, además `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`.
 - **Pendiente:** las capas MUESTRA (audio propio) aún no: la ventana avisa y no las ofrece. El diseño del dispositivo
   (`KickView.cpp`) imita a Bombo; si ChatGPT lo retoca, que no toque `Hippo.h` sin avisar (lo usan la ventana y el dispositivo).
+
+## Grillo (sesión 4)
+Grillo (la caja de ritmos y sampler de Alberto, `Resources/Grillo/Grillo.html`) es ahora un instrumento de Valley S.
+Al revés que Bombo, no se puede calcular por adelantado: suena en directo en el hilo de audio.
+- **Motor** (`Source/Engine/Grillo/`): el del original traducido a C++. `GrilloEngine` (secuenciador y mezcla), `GrilloVoice`
+  (los 8 motores de sonido), `GrilloFilters`, `GrilloFx`, `GrilloPunch`, `GrilloScript` (el modulador SCRIPT: compila su
+  fórmula, sin JavaScript), `GrilloSamples` (análisis de muestras y las 11 de fábrica) y `GrilloTables` (generado: no se edita).
+  Se compara con el JavaScript original (`Tests/Grillo/README.md`): 509 casos, el peor a −128,6 dB. La CI lo repite en cada
+  push con uno de cada tres. Ahí están también los cinco fallos del original que aquí no se copian.
+- **Instrumento** (`Grillo.*`): su proyecto va en el de Valley, en el mismo JSON que un `.grillo`, partido en 34 trozos
+  (16 sonidos, 16 patrones, máster y lo general) para que deshacer solo cambie lo que cambió. Fuera del hilo de audio se
+  prepara lo nuevo y se deja en un buzón por trozo; el audio lo recoge sin esperar a nadie.
+  - Valley manda en reproducir, posición, bucle y tempo (el metrónomo de Grillo no está). Las notas MIDI tocan el sonido elegido.
+  - Desde Valley se automatizan los 17 volúmenes, el patrón, los punch-in y 16 macros. Lo demás, en los carriles de Grillo.
+  - El motor trabaja en bloques de 128. Con un búfer que no sea múltiplo de 128 suena igual, salvo los sonidos con azar.
+- **Muestras** (`GrilloLibrary`): una biblioteca común en `Documentos/Valley S/Grillo` (WAV y ficha). Al guardar, las que usa el
+  proyecto se copian a «<proyecto> - Audio/Grillo». Las de fábrica no ocupan sitio: se sintetizan.
+- **Ventana** (`UI/GrilloEditor.cpp`): Grillo.html tal cual, con `GrilloBridge.js` al final, que cambia su motor, su base de datos
+  y su MIDI por los de Valley. La distribución compacta (1422×760) cabe entera en un portátil: efectos y moduladores lado a
+  lado, la automatización en una pestaña y el editor de paso al elegir uno. En pantallas más pequeñas se encoge. En
+  AJUSTES → Distribución se vuelve a la original. Dibuja a 72 imágenes por segundo como mucho.
+- **Fila de dispositivos** (`UI/GrilloView.cpp`, con JUCE, sin navegador): pantalla, 16 sonidos, 16 patrones, cadena, 8 mandos,
+  GRABAR y ABRIR. Cabe desde 178 px de alto.
+- **Probar:** `VALLEY_SELFTEST_SOLO=grillo "Valley S" --selftest <carpeta>` (la entrada de audio solo se prueba con
+  `VALLEY_PERFIL`, porque cambia la tarjeta que recuerda Valley). `--demo-grillo --virtual` abre una pista con Grillo sonando y
+  su ventana (`--sin-ventana`, solo la fila; `--parado`, sin reproducir). En la prueba de estrés, `VALLEY_ESTRES_VENTANAS=1`
+  abre y cierra también su ventana, y `VALLEY_ESTRES_MAS=grillo` hace que la mitad de los cambios sean suyos.
+- **Si cambia Grillo.html:** los pasos están en `Tests/Grillo/README.md`.
+- **Sin probar:** con un teclado MIDI y una tarjeta de verdad, y en Linux y Mac.
