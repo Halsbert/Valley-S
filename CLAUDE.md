@@ -53,6 +53,7 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Rendimiento:** optimización de efectos y del sinte 4OSC, autoajuste del reparto de hilos, congelar pistas, monitor de CPU.
 - **Kickopotamus:** Bombo (`Resources/Kick/Bombo.html`) como instrumento nativo: motor en C++ idéntico al original, su interfaz tal cual en una ventana y un hipopótamo que golpea con cada nota.
 - **Grillo:** la caja de ritmos de Alberto (`Resources/Grillo/Grillo.html`) como instrumento nativo: motor en C++ comparado con el original (509 casos, el peor a −128,6 dB), su página en una ventana compacta (1422×760) y una vista propia en la fila. Suena en directo, al tempo y en la posición de Valley.
+- **Suricaja (fase 1 de 4):** constructor de cajas de la familia de Bombo, de momento como página suelta (`Resources/Caja/Suricaja.html`, aún no está en Valley): capas PARCHE, BORDONERA, BAQUETA y PALMADA, pestaña TOQUE (velocidad, variantes y CORTAR) y 10 estilos de música electrónica con 50 presets cada uno, que genera `Tests/Caja/build_presets.js`. Plan y fases en `docs/SURICAJA.md`.
 - **Arreglo:** arrastrar pistas para reordenarlas o meterlas y sacarlas de un Track Stack. Fundidos y crossfades como en Ableton (`Source/Engine/Fades.h`): en la interfaz, los bordes de un clip son `fades::getLogicalRange`. Dividir (Ctrl+E) y unir (Ctrl+J) por tramos de tiempo (`Source/UI/TrackAreaEdit.cpp`).
 - **Warp:** Tones propio con Grain Size, y en cada modo los mandos de Live. Faltan por confirmar con Live varios rangos (lista en `docs/PARA_COLABORAR.md`, §5).
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
@@ -66,3 +67,4 @@ Pendiente, por prioridad:
 6. Kickopotamus: capas MUESTRA (audio propio) dentro de Valley.
 7. Grillo: que Alberto lo pruebe con su teclado MIDI y su tarjeta (medido solo con la tarjeta virtual).
 8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).
+9. Suricaja: que Alberto escuche la página; después, fases 2 a 4 (motor en C++, instrumento en Valley y guía). Con la misma base irá Percuspín, el de percusiones.
