@@ -819,7 +819,7 @@ float PianoRoll::yToAutomationValue (te::AutomatableParameter& p, float y) const
     auto area = getAutomationArea().reduced (0, 8);
     auto norm = juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / (float) juce::jmax (1, area.getHeight()));
     auto r = p.getValueRange();
-    return r.getStart() + norm * r.getLength();
+    return p.snapToState (r.getStart() + norm * r.getLength());
 }
 
 int PianoRoll::automationPointAt (juce::Point<int> pos) const
@@ -1165,7 +1165,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
             if (autoPointIndex < 0)
             {
                 auto t = tempo.toTime (te::BeatPosition::fromBeats (snap (beat, allowSnap)));
-                autoPointIndex = p->getCurve().addPoint (t, yToAutomationValue (*p, (float) e.y), 0.0f, um());
+                autoPointIndex = p->getCurve().addPoint (t, yToAutomationValue (*p, (float) e.y), AutomationCurves::startingCurve (*p), um());
             }
 
             drag = Drag::autoPoint;

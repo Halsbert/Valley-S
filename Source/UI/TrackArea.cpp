@@ -1139,7 +1139,7 @@ float TrackArea::autoYToValue (te::AutomatableParameter& p, float y, juce::Recta
 {
     auto norm = juce::jlimit (0.0f, 1.0f, (area.getBottom() - y) / (float) juce::jmax (1, area.getHeight()));
     auto r = p.getValueRange();
-    return r.getStart() + norm * r.getLength();
+    return p.snapToState (r.getStart() + norm * r.getLength());
 }
 
 int TrackArea::autoPointAt (const AutoLane& lane, juce::Point<int> pos) const
@@ -2727,9 +2727,9 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
             auto value = autoYToValue (*lane.param, (float) e.y, lane.area);
 
             audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir punto de automatización"));
-            lane.param->getCurve().addPoint (time, value, 0.0f, &audio.getEdit().getUndoManager());
+            lane.param->getCurve().addPoint (time, value, AutomationCurves::startingCurve (*lane.param), &audio.getEdit().getUndoManager());
             selectedPoints.clear();
-            selectedPoints.add ({ lane.param, time.inSeconds(), value });
+            selectedPoints.add ({ lane.param, time.inSeconds(), value, AutomationCurves::startingCurve (*lane.param) });
 
             for (auto* h : headers)
                 h->refreshParams();   // el ● del selector

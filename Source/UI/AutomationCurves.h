@@ -11,6 +11,9 @@
 */
 namespace valley::AutomationCurves
 {
+    /** Curva con la que nace un punto: recta, salvo en los mandos que van por números enteros, que saltan de uno a otro. */
+    inline float startingCurve (const te::AutomatableParameter& p)      { return p.isDiscrete() ? 1.0f : 0.0f; }
+
     /** Tramo (índice de su primer punto) que contiene el instante t, o -1. */
     inline int segmentAt (const te::AutomationCurve& curve, te::TimePosition t)
     {
