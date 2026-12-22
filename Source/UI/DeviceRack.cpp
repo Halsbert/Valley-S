@@ -2,6 +2,9 @@
 #include "Engine/Effects/OriginSlices.h"
 #include "Engine/Effects/OriginLayout.h"
 #include "DeviceRack.h"
+#include "Engine/Benchmark.h"
+#include "Engine/VirtualDevice.h"
+#include <iostream>
 #include <array>
 #include "PluginWindow.h"
 #include "Icons.h"
@@ -11,6 +14,7 @@
 
 namespace valley
 {
+struct OriginValidation;
 namespace
 {
     //==============================================================================
@@ -2585,4 +2589,6 @@ void DeviceRack::timerCallback()
         if (visible.intersects (b->getBounds()) && ! b->isFolded())
             b->sync();
 }
+
+#include "OriginValidation.inc"
 }

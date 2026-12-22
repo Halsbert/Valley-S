@@ -1,6 +1,7 @@
 // Owned by the rack box. Reuse the host's parameter gestures and colour palette.
 class OriginPage final : public juce::Component, private juce::Timer
 {
+    friend struct valley::OriginValidation;
     AudioEngine& audio;
     fx::Effect& engine;
     juce::OwnedArray<ParamControl> controls;

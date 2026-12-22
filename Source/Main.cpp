@@ -11,6 +11,7 @@ namespace valley
 {
     void startSelfTest (const juce::File&);
     void stopSelfTest();
+    std::shared_ptr<void> validateOrigin(AudioEngine&,VirtualAudioDriver&,std::function<void(bool)>);
 
     class MainWindow  : public juce::DocumentWindow
     {
@@ -181,6 +182,23 @@ namespace valley
                 return;
             }
 
+            if (commandLine.contains ("--origin-test"))
+            {
+                createAudio (commandLine);
+                if (!driver)
+                {
+                    setApplicationReturnValue (1);
+                    quit();
+                    return;
+                }
+                originTest = validateOrigin (*audio, *driver, [this] (bool ok)
+                {
+                    setApplicationReturnValue (ok ? 0 : 1);
+                    quit();
+                });
+                return;
+            }
+
             // Prueba de estrés: Valley S.exe --stress [segundos] [--seed N] [--virtual [búfer]] [--sin-ventana]
             if (commandLine.contains ("--stress"))
             {
@@ -315,6 +333,7 @@ namespace valley
 
         void shutdown() override
         {
+            originTest.reset();
             stopSelfTest();
             stress.reset();
             benchmark.reset();
@@ -337,6 +356,7 @@ namespace valley
 
     private:
         std::unique_ptr<AudioEngine> audio;
+        std::shared_ptr<void> originTest;
         std::unique_ptr<VirtualAudioDriver> driver;
         std::unique_ptr<Benchmark> benchmark;
         std::unique_ptr<StressTest> stress;
