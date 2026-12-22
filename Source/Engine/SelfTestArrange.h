@@ -17,4 +17,7 @@ namespace valley
 
     /** Autoprueba: dividir (Ctrl+E) y unir (Ctrl+J) clips, con el ratón y las teclas. */
     void runCutTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: Grillo como instrumento (suena como su motor, sigue a Valley, se guarda, se deshace y se automatiza). */
+    void runGrilloTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }

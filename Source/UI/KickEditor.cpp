@@ -8,80 +8,21 @@
 */
 #include "Engine/Kick/Kickopotamus.h"
 #include "UI/Hippo.h"
+#include "UI/WebPage.h"
 #include "BinaryData.h"
 
 namespace valley::kick
 {
 namespace
 {
-    /** Bombo.html con el puente de Valley antes de </body>. */
+    const juce::Colour background (0xff1b1f22);
+
+    /** Bombo.html con el puente de Valley. */
     const juce::String& pageHtml()
     {
-        static const juce::String html = []
-        {
-            auto bombo = juce::String::fromUTF8 (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize);
-            const auto bridge = juce::String::fromUTF8 (BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
-            const auto script = "<script id=\"valley\">\n" + bridge + "\n</script>\n";
-            const int at = bombo.lastIndexOf ("</body>");
-            return at >= 0 ? bombo.substring (0, at) + script + bombo.substring (at) : bombo + script;
-        }();
-
+        static const auto html = webpage::withScript (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
         return html;
     }
-
-    /** El mismo JSON con los acentos como \u00da: así pasa entero por cualquier puente (WebKitGTK lee Latin-1). */
-    juce::String asciiJson (const juce::String& s)
-    {
-        juce::String out;
-        out.preallocateBytes (s.getNumBytesAsUTF8() + 64);
-
-        for (auto p = s.getCharPointer(); ! p.isEmpty();)
-        {
-            auto c = (uint32_t) p.getAndAdvance();
-
-            auto unit = [&out] (uint32_t u)  { out << "\\u" << juce::String::toHexString ((int) u).paddedLeft ('0', 4); };
-
-            if (c < 0x7f)            out << juce::String::charToString ((juce::juce_wchar) c);
-            else if (c < 0x10000)    unit (c);
-            else                     { c -= 0x10000; unit (0xd800 + (c >> 10)); unit (0xdc00 + (c & 0x3ff)); }
-        }
-
-        return out;
-    }
-
-   #if JUCE_WEB_BROWSER
-    juce::WebBrowserComponent::Options browserOptions()
-    {
-        using Options = juce::WebBrowserComponent::Options;
-        const auto data = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                            .getChildFile (appFolderName()).getChildFile ("Kickopotamus");
-
-        return Options{}
-           #if JUCE_WINDOWS
-            .withBackend (Options::Backend::webview2)   // Edge; el de por defecto en Windows sería el viejo Internet Explorer
-           #endif
-            .withWinWebView2Options (Options::WinWebView2{}
-                                        .withUserDataFolder (data)   // los presets propios y ajustes de Bombo se quedan aquí
-                                        .withBackgroundColour (juce::Colour (0xff1b1f22))
-                                        .withStatusBarDisabled())
-            .withNativeIntegrationEnabled()
-            .withKeepPageLoadedWhenBrowserIsHidden();
-    }
-   #endif
-
-   #if JUCE_WEB_BROWSER
-    /** El navegador, con un aviso en el registro si la página no carga. */
-    struct KickBrowser  : public juce::WebBrowserComponent
-    {
-        using juce::WebBrowserComponent::WebBrowserComponent;
-
-        bool pageLoadHadNetworkError (const juce::String& error) override
-        {
-            juce::Logger::writeToLog (txt ("Kickopotamus: la página no carga: ") + error);
-            return true;
-        }
-    };
-   #endif
 
     //==============================================================================
     class KickEditor  : public te::Plugin::EditorComponent,
@@ -94,7 +35,7 @@ namespace
             setOpaque (true);
 
            #if JUCE_WEB_BROWSER
-            auto options = browserOptions();
+            auto options = webpage::options ("Kickopotamus", background);   // ahí se quedan los presets propios y los ajustes de Bombo
 
             if (juce::WebBrowserComponent::areOptionsSupported (options))
             {
@@ -106,19 +47,9 @@ namespace
                         if (path != "/" && path != "/index.html")
                             return std::nullopt;
 
-                        // Con la marca BOM delante: si no, WebKit lee la página como Latin-1 (se lo salta el <meta charset>)
-                        // y una expresión regular con acentos deja a Bombo sin arrancar
-                        const auto utf8 = pageHtml().toRawUTF8();
-                        const auto size = std::strlen (utf8);
-                        const unsigned char bom[] = { 0xef, 0xbb, 0xbf };
-                        juce::WebBrowserComponent::Resource r;
-                        r.data.resize (size + 3);
-                        std::memcpy (r.data.data(), bom, 3);
-                        std::memcpy (r.data.data() + 3, utf8, size);
-                        r.mimeType = "text/html; charset=utf-8";
-                        return r;
+                        return webpage::html (pageHtml());
                     })
-                    .withInitialisationData ("kick", asciiJson (pageState))
+                    .withInitialisationData ("kick", webpage::asciiJson (pageState))
                     .withInitialisationData ("preset", plugin.getPresetIndex())
                     .withInitialisationData ("tempo", plugin.getBpm())
                     .withInitialisationData ("hippo", hippo::asVar())
@@ -148,7 +79,7 @@ namespace
                         juce::Logger::writeToLog ("Kickopotamus: ventana de Bombo lista");
                     });
 
-                browser = std::make_unique<KickBrowser> (options);
+                browser = std::make_unique<webpage::Browser> (options, "Kickopotamus");
                 addAndMakeVisible (*browser);
                 browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
             }
@@ -156,10 +87,7 @@ namespace
 
             if (browser == nullptr)
             {
-                message.setText (txt ("No se puede abrir la interfaz de Kickopotamus en este ordenador: falta el componente "
-                                      "Microsoft Edge WebView2 Runtime (viene con Windows 10 y 11 actualizados; también se "
-                                      "puede instalar gratis desde la web de Microsoft).\n\nEl instrumento suena igual: los "
-                                      "presets se pueden elegir en su dispositivo, abajo."),
+                message.setText (webpage::missingEngineText ("Kickopotamus", txt ("El instrumento suena igual: los presets se pueden elegir en su dispositivo, abajo.")),
                                  juce::dontSendNotification);
                 message.setJustificationType (juce::Justification::centred);
                 message.setColour (juce::Label::textColourId, juce::Colour (0xffebe6d6));
@@ -170,13 +98,8 @@ namespace
             lastTempo = plugin.getBpm();
             lastFollow = plugin.followsNotes();
 
-            // 1280 × 820 si cabe; en pantallas pequeñas (o con mucho zoom de Windows), lo que quepa
-            auto area = juce::Rectangle<int> (1600, 1000);
-
-            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-                area = d->userArea;
-
-            setSize (juce::jlimit (900, 1280, area.getWidth() - 40), juce::jlimit (560, 820, area.getHeight() - 90));
+            const auto size = webpage::sizeOnScreen ({ 1280, 820 }, { 900, 560 }, { 40, 90 });
+            setSize (size.x, size.y);
             startTimerHz (60);
         }
 
@@ -190,7 +113,7 @@ namespace
         bool isEditorResizable() override                            { return true; }
         juce::ComponentBoundsConstrainer* getBoundsConstrainer() override  { return &constrainer; }
 
-        void paint (juce::Graphics& g) override   { g.fillAll (juce::Colour (0xff1b1f22)); }
+        void paint (juce::Graphics& g) override   { g.fillAll (background); }
 
         void resized() override
         {
@@ -206,7 +129,7 @@ namespace
         Kickopotamus& plugin;
         te::Plugin::Ptr keep;
        #if JUCE_WEB_BROWSER
-        std::unique_ptr<KickBrowser> browser;
+        std::unique_ptr<webpage::Browser> browser;
        #else
         std::unique_ptr<juce::Component> browser;
        #endif
@@ -271,7 +194,7 @@ namespace
             {
                 pageState = json;
                 auto* o = new juce::DynamicObject();
-                o->setProperty ("json", asciiJson (json));
+                o->setProperty ("json", webpage::asciiJson (json));
                 o->setProperty ("preset", plugin.getPresetIndex());
                 emit ("kick:setK", juce::var (o));
             }

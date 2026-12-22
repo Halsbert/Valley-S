@@ -82,6 +82,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTest.cpp
     Source/Engine/SelfTestArrange.cpp
     Source/Engine/SelfTestWarp.cpp
+    Source/Engine/SelfTestGrillo.cpp
     Source/Engine/Fades.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
@@ -100,6 +101,18 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Kick/KickFx.cpp
     Source/Engine/Kick/KickRender.cpp
     Source/Engine/Kick/Kickopotamus.cpp
+    Source/Engine/Grillo/Grillo.cpp
+    Source/Engine/Grillo/GrilloCore.cpp
+    Source/Engine/Grillo/GrilloEngine.cpp
+    Source/Engine/Grillo/GrilloFilters.cpp
+    Source/Engine/Grillo/GrilloFx.cpp
+    Source/Engine/Grillo/GrilloLibrary.cpp
+    Source/Engine/Grillo/GrilloProject.cpp
+    Source/Engine/Grillo/GrilloPunch.cpp
+    Source/Engine/Grillo/GrilloSamples.cpp
+    Source/Engine/Grillo/GrilloScript.cpp
+    Source/Engine/Grillo/GrilloTables.cpp
+    Source/Engine/Grillo/GrilloVoice.cpp
     Source/Engine/Stretch/Transients.cpp
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp
@@ -123,7 +136,9 @@ target_sources(ValleyS PRIVATE
     Source/UI/TrackAreaMaster.cpp
     Source/UI/Panels.cpp
     Source/UI/KickView.cpp
-    Source/UI/KickEditor.cpp)
+    Source/UI/KickEditor.cpp
+    Source/UI/GrilloEditor.cpp
+    Source/UI/GrilloView.cpp)
 
 target_include_directories(ValleyS PRIVATE Source)
 
@@ -149,15 +164,19 @@ elseif (APPLE)
     target_compile_definitions(ValleyS PRIVATE JUCE_WEB_BROWSER=0)
 endif()
 
-# Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL), logo y Kickopotamus
-# (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js)
+# Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL), logo, Kickopotamus
+# (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js) y Grillo
+# (la página del original, el puente con Valley y su proyecto de demostración: Tests/Grillo/make_demo.js)
 juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
     Resources/Fonts/JetBrainsMono-Regular.ttf
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
-    Resources/Kick/KickPresets.json.gz)
+    Resources/Kick/KickPresets.json.gz
+    Resources/Grillo/Grillo.html
+    Resources/Grillo/GrilloBridge.js
+    Resources/Grillo/GrilloDemo.json)
 
 target_link_libraries(ValleyS PRIVATE
     ValleySData

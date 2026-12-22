@@ -5,6 +5,8 @@
 #include "Fades.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Grillo/Grillo.h"
+#include "Grillo/GrilloLibrary.h"
 #include <cstdio>
 #include <cstdlib>
 #include <csignal>
@@ -252,6 +254,84 @@ void StressTest::addAudioClips (te::AudioTrack& t, int count)
         }
 }
 
+/** Lo que se puede hacer con un Grillo: tocar mandos, pasos, moduladores y efectos, tocar en directo, grabar… */
+void StressTest::changeGrillo (grillo::Grillo& g)
+{
+    static const juce::StringArray things { "elegir", "mando", "punch-in", "nota", "silenciar", "pasos", txt ("módulo"), "quitar", "escuchar", "remuestrear", "grabar", "demo", "entrada", "ventana" };
+    // Abrir y cerrar su ventana es lento (arranca un navegador): solo si se pide
+    static const bool windows = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_VENTANAS", {}).isNotEmpty();
+
+    const int what = rnd.nextInt (windows ? things.size() : things.size() - 1);
+    const int sound = rnd.nextInt (grillo::numTracks);
+    note ("grillo: " + things[what] + " " + juce::String (sound + 1));
+
+    const auto change = [&g] (int part, auto&& f)
+    {
+        auto json = juce::JSON::parse (g.getPart (part));
+        f (json);
+        g.beginChange (txt ("estrés"));
+        g.setPart (part, juce::JSON::toString (json, true));
+    };
+
+    const auto object = [] (std::initializer_list<std::pair<const char*, juce::var>> values)
+    {
+        auto* o = new juce::DynamicObject();
+        for (auto& [name, value] : values) o->setProperty (name, value);
+        return juce::var (o);
+    };
+
+    switch (what)
+    {
+        case 0:  g.setSelected (rnd.nextInt (grillo::numTracks + 1) - 1); g.setPattern (rnd.nextInt (grillo::numPatterns)); break;
+        case 1:  g.setParam ({ sound, grillo::soundParams[rnd.nextInt (grillo::soundParams.n)].id }, rnd.nextDouble()); break;
+        case 2:  g.setPunch (rnd.nextBool() ? rnd.nextInt (33) : 0); break;
+        case 3:  { const int n = 48 + rnd.nextInt (24); g.noteOn (sound, n, 0.3f + 0.7f * rnd.nextFloat()); if (rnd.nextInt (4) != 0) g.noteOff (sound, n); break; }
+        case 4:  g.setMuted (sound, ! g.isMuted (sound)); break;
+
+        case 5:
+            change (grillo::Grillo::patternPart + g.getPattern(), [&] (juce::var& p)
+            {
+                auto track = p["tracks"][sound];
+                const int length = 1 + rnd.nextInt (64);
+                track.getDynamicObject()->setProperty ("len", length);
+
+                for (int k = rnd.nextInt (8); --k >= 0;)
+                {
+                    juce::Array<juce::var> n;
+                    for (int i = 1 + rnd.nextInt (3); --i >= 0;) n.add (48 + rnd.nextInt (24));
+                    track["steps"].getArray()->set (rnd.nextInt (length), rnd.nextInt (4) == 0 ? juce::var()
+                        : object ({ { "n", n }, { "v", rnd.nextDouble() }, { "l", 1 + rnd.nextInt (6) }, { "p", rnd.nextDouble() }, { "r", 1 + rnd.nextInt (4) }, { "u", 0 }, { "c", 0 }, { "k", object ({}) } }));
+                }
+            });
+            break;
+
+        case 6:
+            change (grillo::Grillo::soundPart + sound, [&] (juce::var& s)
+            {
+                const int id = (int) s["nid"];
+                s.getDynamicObject()->setProperty ("nid", id + 1);
+
+                if (rnd.nextBool() && s["fx"].size() < 5)
+                    s["fx"].getArray()->add (object ({ { "id", id }, { "type", juce::String (grillo::fxTypes[rnd.nextInt (grillo::numFxTypes)].id) }, { "on", true }, { "p", object ({}) } }));
+                else if (s["mods"].size() < 5)
+                    s["mods"].getArray()->add (object ({ { "id", id }, { "type", juce::String (grillo::modTypes[rnd.nextInt (grillo::numModTypes)].id) }, { "on", true }, { "p", object ({}) },
+                                                { "routes", juce::Array<juce::var> { object ({ { "to", juce::String (grillo::soundParams[rnd.nextInt (grillo::soundParams.n)].id) }, { "d", rnd.nextDouble() * 2 - 1 } }) } } }));
+            });
+            break;
+
+        case 7:
+            change (grillo::Grillo::soundPart + sound, [&] (juce::var& s) { s[rnd.nextBool() ? "fx" : "mods"].getArray()->clear(); });
+            break;
+
+        case 8:  { const auto all = g.getAllSamples(); g.audition (all.isEmpty() || rnd.nextBool() ? juce::String() : all[rnd.nextInt (all.size())]); break; }
+        case 9:  { std::vector<float> l, r; if (g.readSampled (l, r)) g.stopSampling(); else g.startSampling (rnd.nextBool(), rnd.nextBool() ? 0.0 : 0.05); break; }
+        case 10: g.setRecording (! g.isRecording()); break;
+        case 11: g.beginChange ("demo"); g.setProject (juce::JSON::toString (juce::JSON::parse (grillo::Library::getDemoProject())["project"], true)); break;
+        case 12: if (g.isInputOpen()) g.closeInput(); else g.openInput(); break;
+        default: if (g.windowState->isWindowShowing()) g.windowState->closeWindowExplicitly(); else g.showWindowExplicitly(); break;
+    }
+}
+
 //==============================================================================
 void StressTest::timerCallback()
 {
@@ -338,23 +418,25 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 } };
+        { "kickopotamus", 3 }, { "grillo", 6 } };
 
+    // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
+    static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
     int total = 0;
 
     for (auto& o : ops)
         total += o.weight;
 
     int pick = rnd.nextInt (total);
-    juce::String op;
+    juce::String op = favourite.isNotEmpty() && rnd.nextBool() ? favourite : juce::String();
 
     for (auto& o : ops)
     {
-        if (pick < o.weight)
-        {
-            op = juce::String::fromUTF8 (o.name);
+        if (op.isNotEmpty())
             break;
-        }
+
+        if (pick < o.weight)
+            op = juce::String::fromUTF8 (o.name);
 
         pick -= o.weight;
     }
@@ -697,13 +779,32 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const bool kick = rnd.nextBool();
-        note (op + (kick ? txt (" (Kickopotamus): ") : txt (" (4OSC): ")) + t->getName());
+        const int which = rnd.nextInt (3);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo" }[which] + "): " + t->getName());
 
-        if (kick)
-            audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+        if (which == 0)  audio.setInstrument (*t, nullptr);
+        else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName : grillo::Grillo::xmlTypeName);
+    }
+    else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+    {
+        juce::Array<te::AudioTrack*> grillos;
+
+        for (auto* tr : audio.getTracks())
+            if (dynamic_cast<grillo::Grillo*> (AudioEngine::getInstrumentOf (*tr)) != nullptr)
+                grillos.add (tr);
+
+        if (! grillos.isEmpty() && (grillos.size() > 5 || rnd.nextInt (6) != 0))
+            t = grillos[rnd.nextInt (grillos.size())];
+
+        if (auto* g = dynamic_cast<grillo::Grillo*> (AudioEngine::getInstrumentOf (*t)))
+        {
+            changeGrillo (*g);
+        }
         else
-            audio.setInstrument (*t, nullptr);
+        {
+            note (txt ("grillo (poner): ") + t->getName());
+            audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName);
+        }
     }
     else if (op == "kickopotamus" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {

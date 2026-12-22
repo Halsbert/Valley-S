@@ -27,7 +27,7 @@ jobs:
       - name: Instalar el codificador de MP3 (LAME)
         run: vcpkg install mp3lame:x64-windows-static
 
-      - name: Descargar WebView2 (la ventana de Kickopotamus usa el motor de Edge)
+      - name: Descargar WebView2 (las ventanas de Kickopotamus y de Grillo usan el motor de Edge)
         shell: pwsh
         run: |
           # Paquete oficial de Microsoft en NuGet: trae WebView2LoaderStatic.lib, así el .exe no necesita ninguna DLL más
@@ -70,6 +70,8 @@ jobs:
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
           # Plugin VST3 de prueba: la autoprueba lo busca, lo carga y comprueba su latencia
           $env:VALLEY_TEST_VST3 = (Resolve-Path "build/ValleyTestPlugin_artefacts/Release/VST3/Valley Test Gain.vst3").Path
+          # Con un perfil de datos aparte se prueba también la entrada de audio de Grillo (cambia la tarjeta que recuerda Valley)
+          $env:VALLEY_PERFIL = "ci"
           $log = "$env:RUNNER_TEMP\selftest.log"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log
           Get-Content $log

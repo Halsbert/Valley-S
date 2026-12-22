@@ -5,6 +5,7 @@
 namespace valley
 {
     class VirtualAudioDriver;
+    namespace grillo { class Grillo; }
 
     /**
         Prueba de estrés: mientras el proyecto suena, hace cambios al azar sin parar —añadir y
@@ -50,6 +51,7 @@ namespace valley
         te::AutomatableParameter* randomParameter();
         void addMidiClip (te::AudioTrack&);
         void addAudioClips (te::AudioTrack&, int count);
+        void changeGrillo (grillo::Grillo&);
 
         AudioEngine& audio;
         VirtualAudioDriver* driver = nullptr;

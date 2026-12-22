@@ -3,6 +3,7 @@
 #include "Engine/StressTest.h"
 #include "Engine/VirtualDevice.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Grillo/Grillo.h"
 #include "UI/MainComponent.h"
 
 namespace valley::stretch { void runBench(); }
@@ -240,6 +241,32 @@ namespace valley
 
                     te::Plugin::Ptr keep (k);
                     juce::Timer::callAfterDelay (1500, [keep] { keep->showWindowExplicitly(); });
+                });
+                return;
+            }
+
+            // Para ver Grillo funcionando (y hacer capturas): Valley S.exe --demo-grillo [--parado] [--sin-ventana] [--virtual]
+            // Pista con Grillo y su proyecto de demostración, sonando en bucle, con su dispositivo a la vista y su ventana abierta
+            if (commandLine.contains ("--demo-grillo"))
+            {
+                createAudio (commandLine);
+                window = std::make_unique<MainWindow> (*audio);
+
+                juce::Timer::callAfterDelay (1500, [this, play = ! commandLine.contains ("--parado"), showWindow = ! commandLine.contains ("--sin-ventana")]
+                {
+                    auto* t = audio->addInstrumentTrack();
+                    auto* g = t != nullptr ? audio->setNativeInstrument (*t, grillo::Grillo::xmlTypeName) : nullptr;
+
+                    if (g == nullptr)
+                        return;
+
+                    audio->selectTrack (t);
+                    audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (16.0) });
+                    audio->setCycleOn (true);
+                    if (play) audio->getTransport().play (false);
+
+                    if (showWindow)
+                        juce::Timer::callAfterDelay (1500, [keep = te::Plugin::Ptr (g)] { keep->showWindowExplicitly(); });
                 });
                 return;
             }

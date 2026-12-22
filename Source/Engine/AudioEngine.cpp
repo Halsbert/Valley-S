@@ -1,6 +1,7 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
 #include "Comping.h"
 #include "Fades.h"
@@ -906,6 +907,7 @@ AudioEngine::AudioEngine()
     // Efectos e instrumentos propios de Valley S.
     fx::registerEffects (engine);
     kick::registerKickopotamus (engine);
+    grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);
 
@@ -1055,6 +1057,9 @@ bool AudioEngine::saveProject (std::function<void (bool)> onDone)
     if (edit == nullptr || untitled)
         return false;
 
+    if (edit->editFileRetriever)
+        grillo::Grillo::saveSamplesWith (*edit, edit->editFileRetriever());
+
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
         if (onDone)
@@ -1085,6 +1090,8 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
 
         edit->setTempDirectory (processed);
     }
+
+    grillo::Grillo::saveSamplesWith (*edit, file);
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
@@ -1485,6 +1492,9 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
         auto bus = p->edit.getAuxBusName (send->getBusNumber());
         return txt ("Envío ") + (bus.isNotEmpty() ? bus : "Bus " + juce::String (send->getBusNumber() + 1));
     }
+
+    if (auto* g = dynamic_cast<grillo::Grillo*> (p))
+        return p->getName() + ": " + g->getHostParamName (param);
 
     static const std::pair<const char*, const char*> names[] = {
         { "filterFreq", "Corte del filtro" }, { "filterResonance", "Resonancia" },

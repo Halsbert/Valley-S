@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Grillo/Grillo.h"
 #include "Engine/Effects/Effects.h"
 
 namespace valley
@@ -1211,6 +1212,16 @@ void BrowserPanel::rebuildItems()
 
             if (matches (kick.name + " bombo kick"))
                 items.add (kick);
+
+            Item grilloItem;
+            grilloItem.name = txt ("Grillo · Caja de ritmos y sampler");
+            grilloItem.detail = txt ("Valley S. · secuenciador, sonidos y efectos de Grillo");
+            grilloItem.isValleySynth = true;
+            grilloItem.xmlType = grillo::Grillo::xmlTypeName;
+            grilloItem.key = "synth:grillo";
+
+            if (matches (grilloItem.name + txt (" groovebox secuenciador batería")))
+                items.add (grilloItem);
 
             for (auto& d : audio.getExternalPlugins (true))
             {

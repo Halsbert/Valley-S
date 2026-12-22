@@ -4,7 +4,9 @@
 #include "Icons.h"
 #include "Engine/Effects/Effects.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Grillo/Grillo.h"
 #include "KickView.h"
+#include "GrilloView.h"
 
 namespace valley
 {
@@ -1608,6 +1610,17 @@ struct DeviceRack::Box  : public juce::Component
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
             }
+            else if (auto* g = dynamic_cast<grillo::Grillo*> (&p))
+            {
+                kickView = createGrilloView (owner.audio, *g);
+                kickViewWidth = 900;
+                addAndMakeVisible (*kickView);
+                detail.setVisible (false);
+                open.setTooltip (txt ("Abrir Grillo: la interfaz completa"));
+                open.onClick = [this] { plugin->showWindowExplicitly(); };
+                open.setWantsKeyboardFocus (false);
+                addAndMakeVisible (open);
+            }
             else if (! eqDisplay && ! tuner && controls.size() >= 2)
             {
                 live = std::make_unique<LivePlot> (owner.audio, controls, p, landscape);
@@ -1678,7 +1691,7 @@ struct DeviceRack::Box  : public juce::Component
             return 300;
 
         if (kickView != nullptr)
-            return 560;
+            return kickViewWidth;
 
         int w = 16 + (tuner != nullptr ? 220 : 0) + 0
                    + (reduction != nullptr ? 40 : 0) + (sidechainBox != nullptr ? 0 : 0);
@@ -1889,7 +1902,8 @@ struct DeviceRack::Box  : public juce::Component
     std::unique_ptr<EqDisplay> eqDisplay;
     std::unique_ptr<LivePlot> live;
     std::unique_ptr<SynthView> synthView;
-    std::unique_ptr<juce::Component> kickView;
+    std::unique_ptr<juce::Component> kickView;      // la vista propia de Kickopotamus o la de Grillo
+    int kickViewWidth = 560;
     std::unique_ptr<ReductionMeter> reduction;
     std::unique_ptr<juce::ComboBox> sidechainBox;
 };
@@ -2040,6 +2054,8 @@ namespace
         m.addSubMenu (maker, sub);
         return m;
     }
+
+    constexpr int grilloItem = 994;
 }
 
 void DeviceRack::showAddMenu()
@@ -2104,6 +2120,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     auto instruments = audio.getExternalPlugins (true);
     m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
     m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
+    m.addItem (grilloItem, "Grillo (caja de ritmos y sampler)");
     m.addSeparator();
     m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
     m.addItem (scanItem, txt ("Buscar plugins..."));
@@ -2135,6 +2152,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
             p = audio.setInstrument (*t, nullptr);
         else if (r == kickItem)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+        else if (r == grilloItem)
+            p = audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName);
         else if (r >= externalBase && r - externalBase < instruments.size())
             p = audio.setInstrument (*t, &instruments.getReference (r - externalBase));
 
