@@ -2,6 +2,7 @@
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Engine/Effects/Effects.h"
+#include <algorithm>
 
 namespace valley
 {
@@ -1260,18 +1261,72 @@ void BrowserPanel::rebuildItems()
         }
 
         case Category::effects:
-            for (auto& t : fx::getEffectTypes())
+        {
+            // Search names, families and tags using the same accent folding.
+            const auto fold = [] (const juce::String& value)
             {
-                Item it;
-                it.name = t.name;
-                it.detail = t.description;
-                it.xmlType = t.xmlType;
-                it.key = juce::String ("fx:") + t.xmlType;
+                return value.toLowerCase().replaceCharacters (txt ("áéíóúüñ"), "aeiouun");
+            };
+            auto words = juce::StringArray::fromTokens (fold (q), " \t", {});
+            words.removeEmptyStrings();
+            const auto addHeading = [this] (const juce::String& name)
+            {
+                Item header;
+                header.name = name;
+                header.isHeader = true;
+                items.add (header);
+            };
 
-                if (matches (t.name))
+            juce::Array<Item> starred;
+            for (int group = 0; group < (int) fx::EffectFamily::count; ++group)
+            {
+                const auto family = (fx::EffectFamily) group;
+                const auto familyName = fx::effectFamilyName (family);
+                bool hasHeading = false;
+
+                for (const auto& t : fx::getEffectTypes())
+                {
+                    if (t.family != family)
+                        continue;
+
+                    const auto collection = t.ergoMods ? juce::String (fx::ergoModsName) : juce::String();
+                    const auto searchable = fold (t.name + " " + familyName + " " + collection + " " + t.keywords + " " + t.description);
+                    if (std::any_of (words.begin(), words.end(), [&] (const auto& word) { return ! searchable.contains (word); }))
+                        continue;
+
+                    Item it;
+                    it.name = t.name;
+                    it.detail = collection.isNotEmpty() ? collection + txt (" · ") + t.description : t.description;
+                    it.xmlType = t.xmlType;
+                    it.key = juce::String ("fx:") + t.xmlType;
+                    it.favourite = favourites.contains (it.key);
+
+                    if (it.favourite)
+                    {
+                        starred.add (it);
+                        continue;
+                    }
+
+                    if (!hasHeading)
+                    {
+                        addHeading (familyName);
+                        hasHeading = true;
+                    }
                     items.add (it);
+                }
+            }
+
+            if (!starred.isEmpty())
+            {
+                Item header;
+                header.name = txt ("FAVORITOS");
+                header.isHeader = true;
+                items.insert (0, header);
+                for (int i = 0; i < starred.size(); ++i)
+                    items.insert (i + 1, starred[i]);
             }
             break;
+        }
 
         case Category::plugins:
             for (bool inst : { false, true })
@@ -1316,7 +1371,8 @@ void BrowserPanel::rebuildItems()
             break;
     }
 
-    sortFavouritesFirst();
+    if (category != Category::effects)
+        sortFavouritesFirst();
 
     for (int i = 0; i < categoryButtons.size(); ++i)
         if (auto* cb = dynamic_cast<CategoryButton*> (categoryButtons[i]))
