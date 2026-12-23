@@ -1,6 +1,8 @@
 #pragma once
 
-// Motor de Kickopotamus: traducción a C++ del motor de BOMBO (Resources/Kick/Bombo.html, <script id="dsp">).
+// Motor de Kickopotamus y Suricaja: traducción a C++ del motor de BOMBO (Resources/Kick/Bombo.html, <script id="dsp">)
+// y de lo que le añade SURICAJA (Resources/Caja/Suricaja.html): las capas de caja (Source/Engine/Caja), el ECO y el TOQUE.
+// Suricaja comparte con Bombo todo lo demás, así que un bombo es una caja sin TOQUE y las dos usan el mismo render.
 // Cada función sigue a la original línea a línea para que el sonido sea el mismo: las cuentas se hacen en double
 // (como los números de JavaScript) y se guardan en float donde el original usa Float32Array.
 // Sin JUCE: se compila también solo, para compararlo con el original (Tests/Kick).
@@ -112,6 +114,7 @@ namespace valley::kick
         std::string type;
         int id = 0;
         double vol = 0, pit = 0, str = 1, off = 0, fi = 0, end = 2, fo = 6, fs = 0, pol = 1, seed = 0;
+        double vel = 1;      // (Suricaja) cuánto depende la capa de la velocidad
         bool mute = false, solo = false, kt = true;
         Params p, c;
         int smpId = 0;       // muestra propia (capa MUESTRA)
@@ -133,7 +136,19 @@ namespace valley::kick
         std::vector<FxSlot> fx;
         double outGain = 0, outCeil = -0.3, outFade = 5;
         bool outAuto = true;
+
+        /** TOQUE de Suricaja (B.TOQUE): dinámica y variación. Un bombo de Bombo lleva los de fábrica y, como
+            siempre se toca al nivel 1 y en la variante 0, no cambian nada. */
+        double rango = 24, curva = 0, brillo = 0.3, ten = 0.5, vari = 0.4;
+        bool cut = false;    // (Suricaja) CORTAR: una nota corta la anterior
     };
+
+    /** Lo que cambia cada variante de un golpe en una capa (B.variant): tono, tiempos, grano y nivel. */
+    struct Variant { double dt = 0, tk = 1, vs = 0, dg = 0; };
+    Variant variant (double partSeed, int k, double amt);
+
+    /** Velocidad (0..1) → nivel del golpe según la CURVA (B.velLevel). */
+    double velLevel (double vel, double curva);
 
     /** Lee un bombo en el formato completo de BOMBO (el que guarda la app, no el comprimido de los presets). */
     bool parseKick (const json::Value&, Kick&);
@@ -145,6 +160,12 @@ namespace valley::kick
         double sr = 48000.0;
         int tr = 0;                                   // transposición (notas del teclado)
         const std::map<int, Sample>* samples = nullptr;
+
+        // (Suricaja) nivel del golpe (1 = el más fuerte), variante (0..3) y ganancias del golpe de referencia
+        double lvl = 1;
+        int vari = 0;
+        bool hasRef = false;
+        double refGIn = 1, refAg = 1, refL = 0;
     };
 
     struct RenderResult
@@ -153,6 +174,7 @@ namespace valley::kick
         int n = 0, clips = 0;
         bool loop = true;
         F32 outL, outR;
+        double refGIn = 1, refAg = 1, refL = 0;       // para los golpes flojos y las variantes (opt.ref)
     };
 
     /** El bombo entero (B.renderKick): capas → suma → efectos → salida. */
@@ -246,7 +268,7 @@ namespace valley::kick
     // Motores de las capas y efectos
     struct EngineContext
     {
-        double sr = 48000, beat = 0, lenBeats = 1, ts = 1, f0 = 0, seed = 0, pit = 0, f0key = 0;
+        double sr = 48000, beat = 0, lenBeats = 1, ts = 1, f0 = 0, seed = 0, pit = 0, f0key = 0, vs = 0;
         int n = 0, off = 0, smpId = 0;
         bool loop = true;
         const std::map<int, Sample>* samples = nullptr;
@@ -261,6 +283,10 @@ namespace valley::kick
     };
 
     bool renderEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
+    /** Las capas de Suricaja: parche, bordonera, baqueta y palmada (Source/Engine/Caja/CajaEngines.cpp). */
+    bool renderCajaEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
+    /** Sonoridad de un golpe: RMS de los primeros 150 ms de (L+R)/2 (B.loud). */
+    double loudness (const F32& L, const F32& R, double sr);
 
     struct FxContext { double sr = 48000, beat = 0, f0 = 0; int per = 0; };
     void fxChain (F32& L, F32& R, const std::vector<FxSlot>& chain, const FxContext&);

@@ -52,6 +52,17 @@ jobs:
           & $exe.FullName "$env:RUNNER_TEMP\kref"
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Kickopotamus no suena igual que Bombo"; exit 1 }
 
+      - name: Suricaja suena igual que su página (el motor en C++ contra el JavaScript original)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          # Uno de cada tres presets de Suricaja, cada uno a un nivel, con una variante, a 44,1 o 96 kHz, transpuesto o en bucle
+          node Tests/Caja/make_reference.js Resources/Caja/Suricaja.html "$env:RUNNER_TEMP\cref" 0 500 3
+          if ($LASTEXITCODE -ne 0) { Write-Error "La página de Suricaja no ha podido generar las referencias"; exit 1 }
+          $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
+          & $exe.FullName "$env:RUNNER_TEMP\cref" -120
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Suricaja no suena igual que su página"; exit 1 }
+
       - name: Grillo suena igual que el original (el motor en C++ contra el JavaScript original)
         shell: pwsh
         timeout-minutes: 8

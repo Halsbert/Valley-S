@@ -7,21 +7,38 @@ namespace
 {
     const juce::Identifier kickId ("kick"), presetId ("preset"), notesId ("notes");
 
-    constexpr int hatTr = 100;                // el charles de la previsualización va en su propia ranura
+    constexpr int hatTr = 100, accTr = 101;   // el charles y el bombo de la previsualización van en sus propias ranuras
     constexpr int maxEvents = 128;            // por trozo de 1024 muestras
+    const int rollVel[8] = { 24, 38, 52, 66, 80, 94, 110, 127 };   // REDOBLE de Suricaja, de flojo a fuerte
 
     double roundBpm (double bpm)              { return std::round (juce::jlimit (20.0, 999.0, bpm) * 1000.0) / 1000.0; }
-    int slotOf (int tr)                       { return tr == hatTr ? 25 : juce::jlimit (0, 24, tr + 12); }
     juce::String utf8 (const std::string& s)  { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
+
+    /** El bombo de acompañamiento de la escucha de Suricaja (Player.mkKick): un TONO grave con un clic de BAQUETA. */
+    Kick accompanimentKick()
+    {
+        Kick K;
+        K.bpm = 120; K.key = 33; K.len = 0;
+        Part g, c;
+        g.type = "golpe"; g.id = 1;
+        g.p.num = { { "pA", 34 }, { "pT", 32 }, { "aD", 280 }, { "aC", 1.5 }, { "forma", 0.2 } };
+        c.type = "baqueta"; c.id = 2; c.vol = -14;
+        c.p.num = { { "tipo", 0 }, { "freq", 4200 }, { "dec", 4 }, { "ruido", 0.25 }, { "nDec", 3 } };
+        K.parts = { g, c };
+        return K;
+    }
 }
 
+constexpr double Kickopotamus::levels[];
+
 //==============================================================================
-const PresetLibrary& PresetLibrary::get()
+const PresetLibrary& PresetLibrary::get (Family family)
 {
-    static const PresetLibrary lib = []
+    auto load = [] (const void* data, int size, const char* firstStyle)
     {
         PresetLibrary l;
-        juce::MemoryInputStream raw (BinaryData::KickPresets_json_gz, (size_t) BinaryData::KickPresets_json_gzSize, false);
+        l.firstStyle = firstStyle;
+        juce::MemoryInputStream raw (data, (size_t) size, false);
         juce::GZIPDecompressorInputStream gz (&raw, false, juce::GZIPDecompressorInputStream::gzipFormat);
         juce::MemoryBlock mb;
         gz.readIntoMemoryBlock (mb);
@@ -47,9 +64,16 @@ const PresetLibrary& PresetLibrary::get()
         }
 
         return l;
-    }();
+    };
 
-    return lib;
+    if (family == Family::caja)
+    {
+        static const PresetLibrary caja = load (BinaryData::CajaPresets_json_gz, BinaryData::CajaPresets_json_gzSize, "dnb");
+        return caja;
+    }
+
+    static const PresetLibrary bombo = load (BinaryData::KickPresets_json_gz, BinaryData::KickPresets_json_gzSize, "rumble");
+    return bombo;
 }
 
 juce::String PresetLibrary::styleName (const juce::String& id) const
@@ -64,7 +88,7 @@ juce::String PresetLibrary::styleName (const juce::String& id) const
 int PresetLibrary::defaultIndex() const
 {
     for (size_t i = 0; i < presets.size(); ++i)
-        if (presets[i].style == "rumble")
+        if (presets[i].style == firstStyle)
             return (int) i;
 
     return presets.empty() ? -1 : 0;
@@ -81,17 +105,19 @@ public:
     {
         while (! threadShouldExit())
         {
-            int tr = 0;
+            int slot = 0;
             Desired d;
 
-            if (! owner.nextJob (tr, d))
+            if (! owner.nextJob (slot, d))
             {
                 wait (1000);
                 continue;
             }
 
-            if (auto r = owner.renderOne (tr, d))
+            if (auto r = owner.renderOne (slot, d))
                 owner.publish (std::move (r));
+
+            owner.jobDone (slot);
         }
     }
 
@@ -100,15 +126,24 @@ private:
 };
 
 //==============================================================================
-Kickopotamus::Kickopotamus (te::PluginCreationInfo info)  : te::Plugin (info)
+Kickopotamus::Kickopotamus (te::PluginCreationInfo info, Family f)
+    : te::Plugin (info),
+      family (f),
+      golpes (f == Family::caja ? numLevels * numVariants : 1),
+      refG (f == Family::caja ? (numLevels - 1) * numVariants : 0),
+      numSlots (25 * golpes + 2), hatSlot (25 * golpes), accSlot (25 * golpes + 1),
+      voicesUsed (f == Family::caja ? maxVoices : 4)
 {
-    for (auto& s : slots)  s.store (nullptr);
+    slots.reset (new std::atomic<Rendered*>[(size_t) numSlots]);
+    busy.assign ((size_t) numSlots, 0);
+
+    for (int s = 0; s < numSlots; ++s)  slots[(size_t) s].store (nullptr);
     for (auto& u : inUse)  u.store (nullptr);
 
-    // Nuevo: el bombo con el que arranca Bombo la primera vez
+    // Nuevo: el bombo (o la caja) con el que arranca la página la primera vez
     if (state.getProperty (kickId).toString().isEmpty())
     {
-        const auto& lib = PresetLibrary::get();
+        const auto& lib = presets();
         const int i = lib.defaultIndex();
 
         if (i >= 0)
@@ -127,10 +162,21 @@ Kickopotamus::~Kickopotamus()
 {
     notifyListenersOfDeletion();
     stopTimer();
-    renderThread.reset();
 
-    for (auto& s : slots)
-        delete s.exchange (nullptr);
+    // Primero se avisa a todos los hilos y después se paran: mientras tanto, uno puede estar avisando a los demás
+    for (auto& t : renderThreads)
+    {
+        t->signalThreadShouldExit();
+        t->notify();
+    }
+
+    for (auto& t : renderThreads)
+        t->stopThread (20000);
+
+    renderThreads.clear();
+
+    for (int s = 0; s < numSlots; ++s)
+        delete slots[(size_t) s].exchange (nullptr);
 
     deleteRetired (true);
 }
@@ -138,6 +184,16 @@ Kickopotamus::~Kickopotamus()
 void registerKickopotamus (te::Engine& e)
 {
     e.getPluginManager().createBuiltInType<Kickopotamus>();
+    e.getPluginManager().createBuiltInType<Suricaja>();
+}
+
+juce::String Kickopotamus::getPluginType()   { return isCaja() ? Suricaja::xmlTypeName : xmlTypeName; }
+
+int Kickopotamus::trOfSlot (int s) const
+{
+    if (s == hatSlot) return hatTr;
+    if (s == accSlot) return accTr;
+    return s / golpes - 12;
 }
 
 //==============================================================================
@@ -190,7 +246,7 @@ bool Kickopotamus::setKickJson (const juce::String& text, int preset, bool undoa
 
 void Kickopotamus::loadPreset (int index)
 {
-    const auto& lib = PresetLibrary::get();
+    const auto& lib = presets();
 
     if (index >= 0 && index < (int) lib.presets.size())
         setKickJson (lib.presets[(size_t) index].json, index, true);
@@ -199,6 +255,55 @@ void Kickopotamus::loadPreset (int index)
 void Kickopotamus::setFollowNotes (bool on)
 {
     state.setProperty (notesId, on, getUndoManager());
+}
+
+void Kickopotamus::setCutNotes (bool on)
+{
+    // CORTAR va dentro de la caja (su «cut», como en Suricaja). Se cambia en el texto, sin tocar ni un decimal del resto
+    auto text = getKickJson();
+    const juce::String from = on ? "\"cut\":false" : "\"cut\":true", to = on ? "\"cut\":true" : "\"cut\":false";
+
+    if (text.contains (from))
+        text = text.replace (from, to);
+    else if (! text.contains (to) && text.trimEnd().endsWithChar ('}'))
+        text = text.trimEnd().dropLastCharacters (1) + "," + to + "}";
+    else
+        return;
+
+    setKickJson (text, getPresetIndex(), true);
+}
+
+std::pair<int, float> Kickopotamus::hitFor (float velocity, int variant) const
+{
+    // El timbre, del nivel más cercano; el volumen, exacto: RANGO·(nivel − nivel calculado) dB
+    const double L = velLevel (velocity, toqueCurva.load (std::memory_order_relaxed));
+    int li = 0;
+
+    for (int i = 1; i < numLevels; ++i)
+        if (std::abs (levels[i] - L) < std::abs (levels[li] - L))
+            li = i;
+
+    const float gain = (float) db2g (toqueRango.load (std::memory_order_relaxed) * (L - levels[li]));
+    return { li * numVariants + (variant & (numVariants - 1)), gain };
+}
+
+int Kickopotamus::variantAt (double beats)
+{
+    // La semicorchea donde cae la nota, revuelta: dos golpes seguidos casi nunca repiten variante
+    auto x = (uint32_t) (int64_t) std::floor (beats * 4.0 + 0.5);
+    x ^= x >> 16; x *= 0x85ebca6bu; x ^= x >> 13; x *= 0xc2b2ae35u; x ^= x >> 16;
+    return (int) (x & 3u);
+}
+
+size_t Kickopotamus::getMemoryUsage() const
+{
+    size_t bytes = 0;
+
+    for (int s = 0; s < numSlots; ++s)
+        if (auto* r = slots[(size_t) s].load())
+            bytes += (r->L.capacity() + r->R.capacity()) * sizeof (float);
+
+    return bytes;
 }
 
 int Kickopotamus::transpositionFor (int midiNote) const
@@ -255,6 +360,9 @@ void Kickopotamus::parseCurrentKick()
 
     parsedText = text;
     keyNote.store ((int) std::lround (k->key));
+    toqueRango.store (k->rango);
+    toqueCurva.store (k->curva);
+    cutOn.store (isCaja() && k->cut);
 
     {
         std::lock_guard<std::mutex> l (desiredLock);
@@ -269,39 +377,48 @@ void Kickopotamus::parseCurrentKick()
 
 //==============================================================================
 // Cálculo en segundo plano
-bool Kickopotamus::isStale (const Rendered* r, const Desired& d, int tr)
+bool Kickopotamus::isStale (const Rendered* r, const Desired& d, int slot) const
 {
     if (r == nullptr || r->sr != d.sr)
         return true;
 
-    if (tr == hatTr)
-        return false;   // el charles solo depende de la frecuencia de muestreo
+    if (slot == hatSlot || slot == accSlot)
+        return false;   // el charles y el bombo de acompañamiento solo dependen de la frecuencia de muestreo
 
     return r->version != d.version || std::abs (r->bpm - d.bpm) > 1.0e-6;
 }
 
-bool Kickopotamus::nextJob (int& tr, Desired& d)
+bool Kickopotamus::nextJob (int& slot, Desired& d)
 {
     std::lock_guard<std::mutex> l (desiredLock);
 
     if (desired.kick == nullptr || desired.sr <= 0 || desired.bpm <= 0)
         return false;
 
-    // Primero el bombo tal cual, después el charles y luego las notas, la última tocada primero
+    // Primero el golpe tal cual, después el charles (y el bombo de acompañamiento) y luego las notas, la última tocada
+    // primero. En Suricaja, de cada nota primero el golpe de referencia: de él salen las ganancias de los demás
     int best = -1;
-    uint32_t bestPriority = 0;
+    uint64_t bestPriority = 0;
 
     for (int s = 0; s < numSlots; ++s)
     {
-        if ((desired.wanted & (1u << s)) == 0)
+        const int bit = bitOfSlot (s);
+
+        if ((desired.wanted & (1u << bit)) == 0 || busy[(size_t) s] != 0 || ! isStale (slots[(size_t) s].load(), desired, s))
             continue;
 
-        const int t = s == hatSlot ? hatTr : s - 12;
+        const int g = s < hatSlot ? s % golpes : refG;   // el charles y el bombo de acompañamiento no tienen referencia
 
-        if (! isStale (slots[(size_t) s].load(), desired, t))
-            continue;
+        if (g != refG)
+        {
+            const int ref = s - g + refG;
 
-        const uint32_t priority = s == 12 ? 0xffffffffu : s == hatSlot ? 0xfffffffeu : lastPlayed[(size_t) s];
+            if (busy[(size_t) ref] != 0 || isStale (slots[(size_t) ref].load(), desired, ref))
+                continue;   // primero la referencia
+        }
+
+        const uint64_t noteP = bit == 12 ? 0xffffffffu : s == hatSlot ? 0xfffffffeu : s == accSlot ? 0xfffffffdu : lastPlayed[(size_t) bit];
+        const uint64_t priority = (noteP << 8) | (uint64_t) (g == refG ? 255 : 200 - g);
 
         if (best < 0 || priority > bestPriority)
         {
@@ -313,15 +430,31 @@ bool Kickopotamus::nextJob (int& tr, Desired& d)
     if (best < 0)
         return false;
 
-    tr = best == hatSlot ? hatTr : best - 12;
+    slot = best;
+    busy[(size_t) best] = 1;
     d = desired;
     return true;
 }
 
-std::unique_ptr<Rendered> Kickopotamus::renderOne (int tr, const Desired& d) const
+void Kickopotamus::jobDone (int slot)
 {
+    {
+        std::lock_guard<std::mutex> l (desiredLock);
+        busy[(size_t) slot] = 0;
+    }
+
+    // Al acabar una referencia, los demás golpes de esa nota ya se pueden calcular
+    for (auto& t : renderThreads)
+        t->notify();
+}
+
+std::unique_ptr<Rendered> Kickopotamus::renderOne (int slot, const Desired& d) const
+{
+    const int tr = trOfSlot (slot);
     auto r = std::make_unique<Rendered>();
     r->tr = tr;
+    r->slot = slot;
+    r->g = slot < hatSlot ? slot % golpes : refG;
     r->sr = d.sr;
     r->bpm = d.bpm;
     r->version = d.version;
@@ -344,6 +477,19 @@ std::unique_ptr<Rendered> Kickopotamus::renderOne (int tr, const Desired& d) con
             return r;
         }
 
+        if (tr == accTr)
+        {
+            RenderOptions o;
+            o.sr = d.sr;
+            auto res = renderKick (accompanimentKick(), o);
+            gain (res.outL, 0.6);
+            gain (res.outR, 0.6);
+            r->n = juce::jmax (0, juce::jmin (res.n, (int) res.outL.size(), (int) res.outR.size()));
+            r->L = std::move (res.outL);
+            r->R = std::move (res.outR);
+            return r;
+        }
+
         if (d.kick == nullptr)
             return {};
 
@@ -353,7 +499,23 @@ std::unique_ptr<Rendered> Kickopotamus::renderOne (int tr, const Desired& d) con
         RenderOptions o;
         o.sr = d.sr;
         o.tr = tr;
+
+        if (r->g != refG)
+        {
+            // Suricaja: un golpe flojo o una variante, con las ganancias del golpe de referencia
+            const Rendered* ref = slots[(size_t) (slot - r->g + refG)].load();
+
+            if (isStale (ref, d, slot - r->g + refG))
+                return {};
+
+            o.lvl = levels[r->g / numVariants];
+            o.vari = r->g % numVariants;
+            o.hasRef = true;
+            o.refGIn = ref->refGIn; o.refAg = ref->refAg; o.refL = ref->refL;
+        }
+
         auto res = renderKick (k, o);
+        r->refGIn = res.refGIn; r->refAg = res.refAg; r->refL = res.refL;
 
         r->n = juce::jmax (0, juce::jmin (res.n, (int) res.outL.size(), (int) res.outR.size()));
         r->L = std::move (res.outL);
@@ -371,7 +533,7 @@ std::unique_ptr<Rendered> Kickopotamus::renderOne (int tr, const Desired& d) con
 
 void Kickopotamus::publish (std::unique_ptr<Rendered> r)
 {
-    auto& slot = slots[(size_t) slotOf (r->tr)];
+    auto& slot = slots[(size_t) r->slot];
     Rendered* fresh = r.release();
     Rendered* current = slot.load();
 
@@ -393,7 +555,7 @@ void Kickopotamus::publish (std::unique_ptr<Rendered> r)
     }
 }
 
-const Rendered* Kickopotamus::renderNow (int tr, double bpm)
+const Rendered* Kickopotamus::renderNow (int slot, double bpm)
 {
     Desired d;
 
@@ -405,10 +567,15 @@ const Rendered* Kickopotamus::renderNow (int tr, double bpm)
     d.bpm = bpm;
     d.sr = sampleRate;
 
-    if (auto r = renderOne (tr, d))
+    // Suricaja: antes, su golpe de referencia
+    if (const int g = slot < hatSlot ? slot % golpes : refG; g != refG)
+        if (const int ref = slot - g + refG; isStale (slots[(size_t) ref].load(), d, ref))
+            renderNow (ref, bpm);
+
+    if (auto r = renderOne (slot, d))
         publish (std::move (r));
 
-    return slots[(size_t) slotOf (tr)].load();
+    return slots[(size_t) slot].load();
 }
 
 void Kickopotamus::deleteRetired (bool all)
@@ -450,13 +617,21 @@ void Kickopotamus::deleteRetired (bool all)
 
 void Kickopotamus::wakeRenderer()
 {
-    if (renderThread == nullptr)
+    if (renderThreads.empty())
     {
-        renderThread = std::make_unique<RenderThread> (*this);
-        renderThread->startThread (juce::Thread::Priority::normal);
+        // Suricaja calcula 20 golpes por nota: varios hilos (sin quitarle al audio los núcleos que necesita)
+        const int n = isCaja() ? juce::jlimit (1, 4, juce::SystemStats::getNumCpus() / 4) : 1;
+
+        // La lista se llena entera antes de arrancar ninguno: los hilos la recorren para avisarse
+        for (int i = 0; i < n; ++i)
+            renderThreads.push_back (std::make_unique<RenderThread> (*this));
+
+        for (auto& t : renderThreads)
+            t->startThread (juce::Thread::Priority::normal);
     }
 
-    renderThread->notify();
+    for (auto& t : renderThreads)
+        t->notify();
 }
 
 bool Kickopotamus::isCalculating() const
@@ -467,7 +642,7 @@ bool Kickopotamus::isCalculating() const
         return false;
 
     for (int s = 0; s < numSlots; ++s)
-        if ((desired.wanted & (1u << s)) != 0 && isStale (slots[(size_t) s].load(), desired, s == hatSlot ? hatTr : s - 12))
+        if ((desired.wanted & (1u << bitOfSlot (s))) != 0 && isStale (slots[(size_t) s].load(), desired, s))
             return true;
 
     return false;
@@ -498,7 +673,7 @@ uint32_t Kickopotamus::scanClipNotes() const
         for (auto* c : t->getClips())
             if (auto* mc = dynamic_cast<te::MidiClip*> (c))
                 for (auto* n : mc->getSequence().getNotes())
-                    mask |= 1u << slotOf (transpositionFor (n->getNoteNumber()));
+                    mask |= 1u << (transpositionFor (n->getNoteNumber()) + 12);
 
     return mask;
 }
@@ -512,7 +687,7 @@ void Kickopotamus::timerCallback()
 
     bpm = roundBpm (edit.tempoSequence.getBpmAt (edit.getTransport().getPosition()));
 
-    uint32_t wanted = (1u << 12) | (1u << hatSlot);
+    uint32_t wanted = (1u << 12) | (1u << hatBit) | (isCaja() ? 1u << accBit : 0u);
     const uint32_t played = playedMask.exchange (0);
 
     if (follow.load())
@@ -565,15 +740,16 @@ void Kickopotamus::timerCallback()
         }
     }
 
-    if (changed || (renderThread == nullptr && desired.kick != nullptr))
+    if (changed || (renderThreads.empty() && desired.kick != nullptr))
         wakeRenderer();
-    else if (renderThread != nullptr && isCalculating())
-        renderThread->notify();
+    else if (! renderThreads.empty() && isCalculating())
+        for (auto& t : renderThreads)
+            t->notify();
 }
 
 double Kickopotamus::getTailLength() const
 {
-    if (auto* r = slots[12].load(); r != nullptr && r->sr > 0)
+    if (auto* r = slots[(size_t) slotIndex (0, refG)].load(); r != nullptr && r->sr > 0)
         return r->n / r->sr;
 
     return 1.0;
@@ -582,7 +758,7 @@ double Kickopotamus::getTailLength() const
 std::vector<float> Kickopotamus::getOverview (int points) const
 {
     std::vector<float> out ((size_t) juce::jmax (0, points), 0.0f);
-    auto* r = slots[12].load();
+    auto* r = slots[(size_t) slotIndex (0, refG)].load();
 
     if (r == nullptr || r->n <= 0 || points <= 0)
         return out;
@@ -622,16 +798,38 @@ void Kickopotamus::pushCommand (const Command& c)
     commandFifo.finishedWrite (n1 + n2);
 }
 
-void Kickopotamus::auditionHit (int tr)
+void Kickopotamus::auditionHit (int tr, float velocity)
 {
     tr = juce::jlimit (-12, 12, tr);
-    playedMask.fetch_or (1u << slotOf (tr));
+    playedMask.fetch_or (1u << (tr + 12));
     timerCallback();   // que se ponga a calcular esa nota ya
 
     Command c;
     c.type = cmdHit;
     c.tr = tr;
+    c.vel = juce::jlimit (0.0f, 1.0f, velocity);
     c.version = kickVersion.load();
+    pushCommand (c);
+}
+
+void Kickopotamus::setPreviewPattern (bool on, uint32_t snareSteps, uint32_t kickSteps, bool kick, bool withHat, float velocity)
+{
+    previewLoopUi.store (on);
+    Command c;
+    c.type = cmdPattern;
+    c.a = on ? 1.0f : 0.0f;
+    c.b = withHat ? 1.0f : 0.0f;
+    c.snare = snareSteps;
+    c.kick = kickSteps;
+    c.kickOn = kick;
+    c.vel = juce::jlimit (0.0f, 1.0f, velocity);
+    pushCommand (c);
+}
+
+void Kickopotamus::auditionRoll()
+{
+    Command c;
+    c.type = cmdRoll;
     pushCommand (c);
 }
 
@@ -681,38 +879,59 @@ void Kickopotamus::initialise (const te::PluginInitialisationInfo&)
 void Kickopotamus::reset()      { panic.store (true); }
 void Kickopotamus::midiPanic()  { panic.store (true); }
 
-const Rendered* Kickopotamus::rendererFor (int tr, bool offline, double bpm)
+const Rendered* Kickopotamus::rendererFor (int tr, int g, bool offline, double bpm)
 {
-    const int s = slotOf (tr);
+    const int s = slotIndex (tr, g);
     const Rendered* r = slots[(size_t) s].load (std::memory_order_acquire);
 
     if (offline)
     {
-        // Exportar o congelar: el bombo exacto, aunque haya que calcularlo aquí (no es tiempo real)
+        // Exportar o congelar: el golpe exacto, aunque haya que calcularlo aquí (no es tiempo real)
         if (r == nullptr || r->version != kickVersion.load() || std::abs (r->bpm - bpm) > 1.0e-6 || r->sr != sampleRate)
-            r = renderNow (tr, bpm);
+            r = renderNow (s, bpm);
 
         return r;
     }
 
-    playedMask.fetch_or (1u << s, std::memory_order_relaxed);
+    playedMask.fetch_or (1u << (juce::jlimit (-12, 12, tr) + 12), std::memory_order_relaxed);
 
-    // Mientras se calcula esa nota, suena el bombo tal cual
-    if (r == nullptr && tr != 0)
-        r = slots[12].load (std::memory_order_acquire);
+    // Mientras se calcula, suena lo más parecido: la referencia de esa nota, el mismo golpe sin transponer o su referencia
+    if (r == nullptr && g != refG) r = slots[(size_t) slotIndex (tr, refG)].load (std::memory_order_acquire);
+    if (r == nullptr && tr != 0)   r = slots[(size_t) slotIndex (0, g)].load (std::memory_order_acquire);
+    if (r == nullptr && tr != 0)   r = slots[(size_t) slotIndex (0, refG)].load (std::memory_order_acquire);
 
     return r;
 }
 
-void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int tr)
+void Kickopotamus::startHit (int tr, float velocity, int variant, bool preview, bool offline, double bpm)
+{
+    if (! isCaja())
+    {
+        startVoice (rendererFor (tr, 0, offline, bpm), preview ? 1.0f : velocity, preview, tr, velocity);
+        return;
+    }
+
+    auto [g, gain] = hitFor (velocity, variant);
+    const Rendered* r = rendererFor (tr, g, offline, bpm);
+
+    // Si suena otro golpe mientras se calcula el suyo, el volumen se corrige con el nivel de ese golpe
+    if (r != nullptr && r->g != g)
+        gain = (float) db2g (toqueRango.load (std::memory_order_relaxed)
+                             * (velLevel (velocity, toqueCurva.load (std::memory_order_relaxed)) - levels[r->g / numVariants]));
+
+    startVoice (r, gain, preview, tr, velocity);
+}
+
+void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int tr, float velocity)
 {
     if (r == nullptr || r->n <= 0)
         return;
 
-    // La nota nueva corta las que suenan con el fundido final del bombo
+    // La nota nueva corta las que suenan con el fundido final (siempre en Bombo; en Suricaja, con CORTAR)
+    const bool cut = ! isCaja() || cutOn.load (std::memory_order_relaxed);
     int free = -1;
 
-    for (int i = 0; i < maxVoices; ++i)
+    for (int i = 0; i < voicesUsed; ++i)
     {
         auto& v = voices[(size_t) i];
 
@@ -724,7 +943,7 @@ void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int 
             continue;
         }
 
-        if (v.fadeLeft < 0)
+        if (cut && v.fadeLeft < 0)
         {
             v.fadeTotal = juce::jmax (1, r->fadeSamples);
             v.fadeLeft = v.fadeTotal;
@@ -733,12 +952,17 @@ void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int 
 
     if (free < 0)
     {
-        // Redoble rapidísimo: se sustituye la que antes acaba de apagarse
+        // Redoble rapidísimo: se sustituye la que antes acaba de apagarse o, si ninguna se apaga, la más antigua
         free = 0;
 
-        for (int i = 1; i < maxVoices; ++i)
-            if (voices[(size_t) i].fadeLeft >= 0 && voices[(size_t) i].fadeLeft < voices[(size_t) free].fadeLeft)
+        for (int i = 1; i < voicesUsed; ++i)
+        {
+            const auto& a = voices[(size_t) i];
+            const auto& b = voices[(size_t) free];
+
+            if (a.fadeLeft >= 0 ? (b.fadeLeft < 0 || a.fadeLeft < b.fadeLeft) : (b.fadeLeft < 0 && a.pos > b.pos))
                 free = i;
+        }
     }
 
     auto& v = voices[(size_t) free];
@@ -750,7 +974,7 @@ void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int 
     v.preview = preview;
     inUse[(size_t) free].store (r, std::memory_order_release);
 
-    hitVelocity.store (gain, std::memory_order_relaxed);
+    hitVelocity.store (velocity, std::memory_order_relaxed);
     hitTr.store (tr, std::memory_order_relaxed);
     hitSeconds.store (r->n / r->sr, std::memory_order_relaxed);
     hitCount.fetch_add (1, std::memory_order_release);
@@ -758,6 +982,8 @@ void Kickopotamus::startVoice (const Rendered* r, float gain, bool preview, int 
 
 void Kickopotamus::fadeAllVoices()
 {
+    rollStep = -1;
+
     for (auto& v : voices)
         if (v.r != nullptr && v.fadeLeft < 0)
         {
@@ -768,7 +994,7 @@ void Kickopotamus::fadeAllVoices()
 
 void Kickopotamus::renderVoices (float* L, float* R, int from, int to)
 {
-    for (int vi = 0; vi < maxVoices; ++vi)
+    for (int vi = 0; vi < voicesUsed; ++vi)
     {
         auto& v = voices[(size_t) vi];
 
@@ -826,6 +1052,24 @@ void Kickopotamus::renderVoices (float* L, float* R, int from, int to)
             inUse[(size_t) maxVoices].store (nullptr, std::memory_order_release);
         }
     }
+
+    // Y el bombo de acompañamiento de Suricaja
+    if (acc.r != nullptr)
+    {
+        const float vol = monitorVolume;
+
+        for (int i = from; i < to && acc.pos < acc.r->n; ++i, ++acc.pos)
+        {
+            L[i] += vol * acc.r->L[(size_t) acc.pos];
+            R[i] += vol * acc.r->R[(size_t) acc.pos];
+        }
+
+        if (acc.pos >= acc.r->n)
+        {
+            acc.r = nullptr;
+            inUse[(size_t) maxVoices + 1].store (nullptr, std::memory_order_release);
+        }
+    }
 }
 
 void Kickopotamus::processChunk (float* L, float* R, int num, const Event* events, int numEvents, bool offline, double bpm)
@@ -848,14 +1092,11 @@ void Kickopotamus::processChunk (float* L, float* R, int num, const Event* event
         switch (ev.type)
         {
             case noteOn:
-            {
-                const int tr = transpositionFor (ev.note);
-                startVoice (rendererFor (tr, offline, bpm), ev.vel, false, tr);
+                startHit (transpositionFor (ev.note), ev.vel, ev.vari, false, offline, bpm);
                 break;
-            }
 
             case previewHit:
-                startVoice (rendererFor (ev.note, false, bpm), 1.0f, true, ev.note);
+                startHit (ev.note, ev.vel, ev.vari, true, false, bpm);
                 break;
 
             case hatHit:
@@ -864,6 +1105,15 @@ void Kickopotamus::processChunk (float* L, float* R, int num, const Event* event
                     hat.r = h;
                     hat.pos = 0;
                     inUse[(size_t) maxVoices].store (h, std::memory_order_release);
+                }
+                break;
+
+            case accHit:
+                if (auto* h = slots[(size_t) accSlot].load (std::memory_order_acquire))
+                {
+                    acc.r = h;
+                    acc.pos = 0;
+                    inUse[(size_t) maxVoices + 1].store (h, std::memory_order_release);
                 }
                 break;
 
@@ -940,6 +1190,7 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
             {
                 pendingHit = true;
                 pendingTr = c.tr;
+                pendingVel = c.vel;
                 pendingVersion = c.version;
                 pendingWait = (int) (sampleRate * 0.6);   // si tarda más, suena lo que haya
             }
@@ -952,6 +1203,29 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
 
                 previewLoop = on;
                 previewHat = c.b > 0.5f;
+            }
+            else if (c.type == cmdPattern)
+            {
+                const bool on = c.a > 0.5f;
+
+                if (on && ! previewLoop)
+                {
+                    loopNext = 0;   // el primer paso, ya
+                    loopStep = 0;
+                    loopHits = 0;
+                }
+
+                previewLoop = on;
+                previewHat = c.b > 0.5f;
+                loopSnare = c.snare;
+                loopKick = c.kick;
+                loopKickOn = c.kickOn;
+                loopVel = c.vel;
+            }
+            else if (c.type == cmdRoll)
+            {
+                rollStep = 0;
+                rollNext = 0;
             }
             else if (c.type == cmdMonitor)
             {
@@ -974,7 +1248,8 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
     float monoR[chunk];
 
     const auto* midi = fc.bufferForMidiMessages;
-    const Rendered* r0 = slots[12].load (std::memory_order_acquire);
+    const Rendered* r0 = slots[(size_t) slotIndex (0, refG)].load (std::memory_order_acquire);
+    const bool byPosition = fc.isPlaying || offline;   // Suricaja: variante según dónde cae la nota
     const double beatSamples = sampleRate * 60.0 / bpm;
     const double period = beatSamples * (r0 != nullptr && r0->lenBeats == 2 ? 2.0 : 1.0);   // como Player.tick
 
@@ -984,10 +1259,10 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
         Event events[maxEvents];
         int numEvents = 0;
 
-        auto add = [&] (int pos, int type, int note, float vel)
+        auto add = [&] (int pos, int type, int note, float vel, int vari = 0)
         {
             if (numEvents < maxEvents)
-                events[numEvents++] = { pos, type, note, vel };
+                events[numEvents++] = { pos, type, note, vel, vari };
         };
 
         if (c0 == 0 && midi != nullptr && midi->isAllNotesOff)
@@ -1004,7 +1279,19 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
                     continue;
 
                 if (m.isNoteOn())
-                    add (pos, noteOn, m.getNoteNumber(), m.getFloatVelocity());
+                {
+                    int vari = 0;
+
+                    if (isCaja())
+                    {
+                        if (byPosition)
+                            vari = variantAt (tempo.toBeats (t0 + te::TimeDuration::fromSeconds ((c0 + pos) / sampleRate)).inBeats());
+                        else
+                            vari = roundRobin = (roundRobin + 1) & (numVariants - 1);
+                    }
+
+                    add (pos, noteOn, m.getNoteNumber(), m.getFloatVelocity(), vari);
+                }
                 else if (m.isAllNotesOff() || m.isAllSoundOff())
                     add (pos, fadeAll, 0, 0);
             }
@@ -1013,11 +1300,12 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
         // Previsualización (nunca al exportar: no va en el archivo)
         if (! offline && pendingHit && c0 == 0)
         {
-            auto* r = slots[(size_t) slotOf (pendingTr)].load (std::memory_order_acquire);
+            const int g = isCaja() ? hitFor (pendingVel, 0).first : 0;
+            auto* r = slots[(size_t) slotIndex (pendingTr, g)].load (std::memory_order_acquire);
 
             if ((r != nullptr && r->version >= pendingVersion) || pendingWait <= 0)
             {
-                add (0, previewHit, pendingTr, 1.0f);
+                add (0, previewHit, pendingTr, pendingVel);
                 pendingHit = false;
             }
             else
@@ -1026,7 +1314,36 @@ void Kickopotamus::applyToBuffer (const te::PluginRenderContext& fc)
             }
         }
 
-        if (! offline && previewLoop && period > 1.0)
+        if (! offline && isCaja() && previewLoop && beatSamples > 4.0)
+        {
+            // Como el Player de Suricaja: un compás en semicorcheas con el ritmo del estilo; cada caja, la variante siguiente
+            const double s16 = beatSamples / 4.0;
+
+            for (; loopNext < num; loopNext += s16, ++loopStep)
+            {
+                const int st = loopStep % 16, at = juce::jlimit (0, num - 1, (int) loopNext);
+                if ((loopSnare >> st) & 1u)              add (at, previewHit, 0, loopVel, loopHits++ % numVariants);
+                if (loopKickOn && ((loopKick >> st) & 1u)) add (at, accHit, 0, 1.0f);
+                if (previewHat && st % 4 == 2)           add (at, hatHit, 0, 1.0f);
+            }
+
+            loopNext -= num;
+        }
+
+        if (! offline && isCaja() && rollStep >= 0 && beatSamples > 4.0)
+        {
+            // REDOBLE: ocho semicorcheas de flojo a fuerte, cada una con su variante
+            for (; rollStep >= 0 && rollNext < num; rollNext += beatSamples / 4.0)
+            {
+                add (juce::jlimit (0, num - 1, (int) rollNext), previewHit, 0, rollVel[rollStep] / 127.0f, rollStep % numVariants);
+                rollStep = rollStep + 1 < 8 ? rollStep + 1 : -1;
+            }
+
+            if (rollStep >= 0)
+                rollNext -= num;
+        }
+
+        if (! offline && ! isCaja() && previewLoop && period > 1.0)
         {
             // Como Player.tick: un golpe por vuelta y el charles en los contratiempos
             const double p = previewPhase;

@@ -11,6 +11,11 @@ namespace
                        ink { 0xff1a211b }, silk { 0xffebe6d6 }, key1 { 0xfff2eee2 }, key2 { 0xffd6d0bf },
                        accent { 0xffff5a1f };
 
+    // La suricata de Suricaja (su ICON.suricata, viewBox 84 × 60): trazos, ojo y nariz
+    const char* meerkat[] = { "M35 13c0-5 4-8 9-8 5 0 9 3 15 8-4 2-9 4-13 4-5 0-11-1-11-4z", "M39 8c-1-2-3-2-4 0",
+                              "M45 17c2 6 6 14 6 24 0 7-2 12-5 16M36 15c-3 8-6 18-6 27 0 7 2 11 4 15", "M46 25c3 1 6 3 7 6l-2 2",
+                              "M34 57h13M32 50c-4 3-8 5-12 8" };
+
     const char* noteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
     juce::String noteName (int midi)
@@ -55,22 +60,26 @@ namespace
                       private juce::Timer
     {
     public:
-        explicit KickView (kick::Kickopotamus& k)  : plugin (k), keep (&k)
+        explicit KickView (kick::Kickopotamus& k)  : plugin (k), keep (&k), caja (k.isCaja())
         {
             for (int i = 0; i < 5; ++i)
             {
-                idle[i] = juce::Drawable::parseSVGPath (hippo::idle[i]);
-                hit[i] = juce::Drawable::parseSVGPath (hippo::hit[i]);
+                idle[i] = juce::Drawable::parseSVGPath (caja ? meerkat[i] : hippo::idle[i]);
+                hit[i] = caja ? idle[i] : juce::Drawable::parseSVGPath (hippo::hit[i]);
             }
 
             lines = juce::Drawable::parseSVGPath (hippo::lines);
+            const juce::String what = caja ? txt ("la caja") : txt ("el bombo");
 
             prev.setTooltip (txt ("Preset anterior del estilo"));
             next.setTooltip (txt ("Preset siguiente del estilo"));
-            name.setTooltip (txt ("Elegir un preset de Bombo (por estilos)"));
-            keys.setTooltip (txt ("TECLADO: la nota MIDI afina el bombo. Apagado, todas las notas tocan el bombo tal cual"));
-            open.setTooltip (txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
+            name.setTooltip (caja ? txt ("Elegir un preset de Suricaja (por estilos)") : txt ("Elegir un preset de Bombo (por estilos)"));
+            keys.setTooltip (txt ("TECLADO: la nota MIDI afina ") + what + txt (". Apagado, todas las notas tocan ") + what + txt (" tal cual"));
+            open.setTooltip (caja ? txt ("Abrir Suricaja: la interfaz completa") : txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
+            cut.setTooltip (txt ("CORTAR: cada nota corta la anterior con un fundido corto. Apagado, las colas se solapan (redobles)"));
             keys.setClickingTogglesState (false);
+            cut.setClickingTogglesState (false);
+            if (caja) open.setButtonText (txt ("ABRIR SURICAJA"));
 
             prev.onClick = [this] { step (-1); };
             next.onClick = [this] { step (1); };
@@ -78,14 +87,24 @@ namespace
             keys.onClick = [this]
             {
                 if (auto* um = plugin.getUndoManager())
-                    um->beginNewTransaction (txt ("TECLADO de Kickopotamus"));
+                    um->beginNewTransaction (txt ("TECLADO de ") + plugin.getName());
 
                 plugin.setFollowNotes (! plugin.followsNotes());
+            };
+            cut.onClick = [this]
+            {
+                if (auto* um = plugin.getUndoManager())
+                    um->beginNewTransaction (txt ("CORTAR de Suricaja"));
+
+                plugin.setCutNotes (! plugin.cutsNotes());
             };
             open.onClick = [this] { plugin.showWindowExplicitly(); };
 
             for (auto* b : { &prev, &name, &next, &keys, &open })
                 addAndMakeVisible (b);
+
+            if (caja)
+                addAndMakeVisible (cut);
 
             refresh();
             startTimerHz (30);
@@ -104,6 +123,13 @@ namespace
             row.removeFromRight (6);
             keys.setBounds (row.removeFromRight (82));
             row.removeFromRight (6);
+
+            if (caja)
+            {
+                cut.setBounds (row.removeFromRight (78));
+                row.removeFromRight (6);
+            }
+
             next.setBounds (row.removeFromRight (26));
             row.removeFromRight (4);
             name.setBounds (row);
@@ -133,6 +159,39 @@ namespace
             const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
             const bool kicking = hitTime > 0 && now - hitTime < 0.16;
 
+            if (caja)
+            {
+                // La suricata se asoma de su madriguera con cada golpe, más cuanto más fuerte (como en la página)
+                const double x = now - hitTime;
+                const float pop = hitTime > 0 && x >= 0 && x < 0.5 ? hitVel * (float) (x < 0.03 ? x / 0.03 : std::pow (1.0 - (x - 0.03) / 0.47, 2.0)) : 0.0f;
+                auto box = screen.removeFromLeft (juce::jmin (128.0f, screen.getHeight() * 1.15f)).reduced (6.0f, 8.0f);
+                const float sc = juce::jmin (box.getWidth() / 84.0f, box.getHeight() / 62.0f);
+                const float ox = box.getX() + (box.getWidth() - 84.0f * sc) * 0.5f;
+                const float burrow = box.getY() + 60.0f * sc;
+                const float oy = box.getY() + 30.0f * sc * (1.0f - pop);
+
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (box.withBottom (burrow).toNearestInt());
+
+                for (int pass = 0; pass < 2; ++pass)
+                {
+                    const auto t = juce::AffineTransform::scale (sc).translated (ox + (pass == 0 ? 1.6f : 0.0f), oy + (pass == 0 ? 2.0f : 0.0f));
+                    const juce::PathStrokeType stroke (4.4f * sc * 0.42f + 1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+                    g.setColour (ink.withAlpha (pass == 0 ? 0.15f : 0.92f));
+
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        auto p = idle[i];
+                        p.applyTransform (t);
+                        g.strokePath (p, stroke);
+                    }
+
+                    g.fillEllipse (juce::Rectangle<float> (4.4f * sc, 3.6f * sc).withCentre (juce::Point<float> (47.5f, 9.5f).transformedBy (t)));
+                    g.fillEllipse (juce::Rectangle<float> (3.4f * sc, 3.4f * sc).withCentre (juce::Point<float> (59.0f, 13.0f).transformedBy (t)));
+                }
+            }
+            else
+            {
             // El hipopótamo (la tinta proyecta una sombra tenue, como en Bombo)
             auto hippoBox = screen.removeFromLeft (juce::jmin (128.0f, screen.getHeight() * 1.15f)).reduced (6.0f, 8.0f);
             const float s = juce::jmin (hippoBox.getWidth() / 84.0f, hippoBox.getHeight() / 62.0f);
@@ -160,6 +219,7 @@ namespace
                     l.applyTransform (t);
                     g.strokePath (l, stroke);
                 }
+            }
             }
 
             // Cabecera: estilo y nombre; debajo, nota, tempo y largo
@@ -213,8 +273,10 @@ namespace
     private:
         kick::Kickopotamus& plugin;
         te::Plugin::Ptr keep;
+        const bool caja;
         juce::Path idle[5], hit[5], lines;
-        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "TECLADO" }, open { "ABRIR BOMBO" };
+        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "TECLADO" }, cut { "CORTAR" }, open { "ABRIR BOMBO" };
+        float hitVel = 1.0f;
         juce::Rectangle<int> lcdArea;
         juce::Rectangle<float> waveArea;
         juce::String header, subline;
@@ -225,16 +287,18 @@ namespace
 
         void refresh()
         {
-            const auto& lib = kick::PresetLibrary::get();
+            const auto& lib = plugin.presets();
             const int preset = plugin.getPresetIndex();
             header = lib.styleName (plugin.getStyleId()) + txt (" · ") + plugin.getKickName() + (preset < 0 ? " *" : "");
             const double len = plugin.getLengthBeats();
             subline = "NOTA " + noteName (plugin.getKey())
                     + fmt (" · %.0f BPM · ", plugin.getBpm())
                     + (len == 0 ? txt ("COLA") : len == 2 ? txt ("2 TIEMPOS") : txt ("1 TIEMPO"))
-                    + (plugin.followsNotes() ? txt (" · TECLADO") : juce::String());
+                    + (plugin.followsNotes() ? txt (" · TECLADO") : juce::String())
+                    + (plugin.cutsNotes() ? txt (" · CORTAR") : juce::String());
             name.setButtonText (plugin.getKickName() + txt ("  ▾"));
             keys.setToggleState (plugin.followsNotes(), juce::dontSendNotification);
+            cut.setToggleState (plugin.cutsNotes(), juce::dontSendNotification);
             overviewDirty = true;
             repaint();
         }
@@ -266,11 +330,12 @@ namespace
                 hitCount = h.count;
                 hitTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
                 hitSeconds = h.seconds;
+                hitVel = juce::jlimit (0.15f, 1.0f, h.velocity);
             }
 
             const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
-            if (hitTime > 0 && now - hitTime < juce::jmax (0.2, hitSeconds + 0.05))
+            if (hitTime > 0 && now - hitTime < juce::jmax (caja ? 0.55 : 0.2, hitSeconds + 0.05))
                 needsRepaint = true;
 
             if (needsRepaint)
@@ -279,7 +344,7 @@ namespace
 
         void step (int delta)
         {
-            const auto& lib = kick::PresetLibrary::get();
+            const auto& lib = plugin.presets();
             const auto style = plugin.getStyleId();
             std::vector<int> list;
 
@@ -303,14 +368,14 @@ namespace
         void choose (int index)
         {
             if (auto* um = plugin.getUndoManager())
-                um->beginNewTransaction (txt ("Preset de Kickopotamus"));
+                um->beginNewTransaction (txt ("Preset de ") + plugin.getName());
 
             plugin.loadPreset (index);
         }
 
         void showPresetMenu()
         {
-            const auto& lib = kick::PresetLibrary::get();
+            const auto& lib = plugin.presets();
             const int current = plugin.getPresetIndex();
             juce::PopupMenu m;
 
@@ -330,7 +395,7 @@ namespace
             }
 
             m.addSeparator();
-            m.addItem (-1, txt ("Más (aleatorio, capas, efectos...): abrir Bombo"));
+            m.addItem (-1, caja ? txt ("Más (aleatorio, capas, efectos, TOQUE...): abrir Suricaja") : txt ("Más (aleatorio, capas, efectos...): abrir Bombo"));
 
             juce::Component::SafePointer<KickView> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name), [safe] (int r)

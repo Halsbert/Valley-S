@@ -286,9 +286,29 @@ ronda de escucha.
 
 En total son unas 6–8 h, en 2 o 3 sesiones, sin contar tus escuchas. Es una estimación.
 
-**Estado (22 de diciembre de 2026):** fase 1 hecha. La página está en `Resources/Caja/Suricaja.html`, con 500 presets
-(10 estilos × 50) que salen de `node Tests/Caja/build_presets.js Resources/Caja/Suricaja.html --hilos 10`. Falta tu
-escucha.
+**Estado (23 de diciembre de 2026):** fases 1, 2 y 3 hechas. Falta que la escuches y la pruebes en Valley con tu
+teclado; después, la fase 4.
+
+- **Fase 1:** la página está en `Resources/Caja/Suricaja.html`, con 500 presets (10 estilos × 50) que salen de
+  `node Tests/Caja/build_presets.js Resources/Caja/Suricaja.html --hilos 10`.
+- **Fase 2:** el motor en C++ es el de Kickopotamus más lo que añade Suricaja: las cuatro capas en
+  `Source/Engine/Caja/CajaEngines.cpp`, y el ECO y el TOQUE en `Source/Engine/Kick/`. Los 500 presets, con
+  niveles, variantes, 44,1 y 96 kHz, transpuestos y en bucle, salen iguales que en la página: el peor caso, a
+  −173 dB. Lo pasa la CI (`Tests/Caja/README.md`). Bombo sigue igual (peor caso, −134,7 dB).
+- **Fase 3:** Suricaja es el mismo instrumento que Kickopotamus (`Kickopotamus.h`, familia `caja`):
+  - en el navegador, «Suricaja · Cajas», y en el menú de instrumentos del rack;
+  - su módulo lleva la suricata, los presets por estilo, TECLADO, CORTAR y ABRIR SURICAJA;
+  - su ventana es la página con `Resources/Caja/CajaBridge.js`, y GOLPE, BUCLE (con el ritmo del estilo, el bombo
+    y el charles) y REDOBLE suenan por Valley;
+  - los niveles son 0,2, 0,4, 0,6, 0,8 y 1. El volumen se corrige con RANGO, así que no tiene escalones;
+  - con el transporte en marcha o al exportar, la variante sale de la semicorchea donde cae la nota (revuelta, para
+    que no se repita). Tocando con el transporte parado, van una detrás de otra;
+  - hay 16 voces que se solapan; con CORTAR, la nueva corta las anteriores con el fundido final;
+  - medido en el PC de Alberto con la tarjeta virtual (`--demo-caja --virtual`): los 20 golpes de una nota, en
+    865 ms con 4 hilos y 10,9 MB. Mientras se calculan, suena el golpe más parecido que ya esté listo;
+  - autoprueba `VALLEY_SELFTEST_SOLO=caja`: golpes exactos con su nivel y su variante, colas solapadas, CORTAR,
+    bloques de 512, 256 y 441, TECLADO, guardar y reabrir. Estrés de 90 s con `VALLEY_ESTRES_MAS=suricaja`: bien.
+- **Sin medir:** con tu teclado MIDI y tu tarjeta, y cuánto se oye el salto de timbre entre niveles.
 
 ## 11. Límites (lo que no se promete)
 

@@ -1,4 +1,5 @@
-// Motores de las capas de Kickopotamus: traducción de B.ENG (golpe, crunch, trans, rumble, realce, muestra)
+// Motores de las capas de Kickopotamus: traducción de B.ENG (golpe, crunch, trans, rumble, realce, muestra).
+// Las de Suricaja están en Engine/Caja/CajaEngines.cpp.
 
 #include "KickCore.h"
 
@@ -406,7 +407,7 @@ namespace
         const double sr = c.sr, bt = c.beat * c.ts;
         const int n = c.n;
         const long long tipo = iround (ptipo);
-        const double seed = (double) (iround (vari) * 31 + 5);
+        const double seed = (double) (iround (vari) * 31 + 5) + c.vs;   // vs: el grano de cada variante (Suricaja)
         const int per = c.loop ? (int) iround (c.beat * c.lenBeats) : 0;
         const double q = 0.7 + pq * pq * 9;
 
@@ -613,7 +614,7 @@ bool renderEngine (const std::string& type, const EngineContext& c, const Params
     if (type == "rumble")  { rumble (c, p, o);  return true; }
     if (type == "realce")  { realce (c, p, o);  return true; }
     if (type == "muestra") { muestra (c, p, o); return true; }
-    return false;
+    return renderCajaEngine (type, c, p, o);
 }
 
 }

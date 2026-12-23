@@ -1903,7 +1903,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickView = createKickView (owner.audio, *k);
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
-                open.setTooltip (txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
+                open.setTooltip (k->isCaja() ? txt ("Abrir Suricaja: la interfaz completa") : txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2394,7 +2394,7 @@ namespace
         return m;
     }
 
-    constexpr int grilloItem = 994;
+    constexpr int grilloItem = 994, cajaItem = 993;
 }
 
 void DeviceRack::showAddMenu()
@@ -2461,6 +2461,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     m.addItem (originItem, "ORIGIN");
     m.addItem (graniteItem, "Granite Keys");
     m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
+    m.addItem (cajaItem, txt ("Suricaja (cajas)"));
     m.addItem (grilloItem, "Grillo (caja de ritmos y sampler)");
     m.addSeparator();
     m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
@@ -2495,6 +2496,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
             p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : "valleyGraniteKeys");
         else if (r == kickItem)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+        else if (r == cajaItem)
+            p = audio.setNativeInstrument (*t, kick::Suricaja::xmlTypeName);
         else if (r == grilloItem)
             p = audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName);
         else if (r >= externalBase && r - externalBase < instruments.size())

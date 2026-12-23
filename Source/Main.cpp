@@ -263,6 +263,70 @@ namespace valley
                 return;
             }
 
+            // Para ver Suricaja funcionando (y hacer capturas): Valley S.exe --demo-caja [--virtual]
+            // Pista con Suricaja, un ritmo de drum and bass con notas fantasma en bucle, su dispositivo a la vista y su
+            // ventana abierta. Escribe en la consola cuánto tarda en tener calculados los 20 golpes de la nota
+            if (commandLine.contains ("--demo-caja"))
+            {
+                createAudio (commandLine);
+                window = std::make_unique<MainWindow> (*audio);
+
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    audio->setBpm (174.0);
+                    auto* t = audio->addInstrumentTrack();
+                    auto* k = t != nullptr ? dynamic_cast<kick::Kickopotamus*> (audio->setNativeInstrument (*t, kick::Suricaja::xmlTypeName)) : nullptr;
+
+                    if (k == nullptr)
+                        return;
+
+                    auto& tempo = audio->getEdit().tempoSequence;
+
+                    if (auto clip = t->insertMIDIClip ("caja", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (8.0))), nullptr))
+                        for (auto [beat, vel] : std::initializer_list<std::pair<double, int>> { { 1.0, 120 }, { 2.75, 40 }, { 3.0, 124 }, { 3.5, 55 },
+                                                                                                 { 5.0, 118 }, { 6.25, 45 }, { 7.0, 127 }, { 7.5, 70 }, { 7.75, 90 } })
+                            clip->getSequence().addNote (60, te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (0.2), vel, 0, nullptr);
+
+                    audio->selectTrack (t);
+                    audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (8.0) });
+                    audio->setCycleOn (true);
+                    audio->getTransport().play (false);
+
+                    te::Plugin::Ptr keep (k);
+                    juce::Timer::callAfterDelay (1500, [keep] { keep->showWindowExplicitly(); });
+
+                    // Cuánto tarda en tener todos los golpes (se mide desde que se crea el instrumento)
+                    struct Watch  : juce::Timer
+                    {
+                        te::Plugin::Ptr p;
+                        double t0 = juce::Time::getMillisecondCounterHiRes();
+                        bool started = false;
+
+                        void timerCallback() override
+                        {
+                            auto* k = dynamic_cast<kick::Kickopotamus*> (p.get());
+                            const bool calc = k != nullptr && k->isCalculating();
+                            started = started || calc;
+
+                            if (k != nullptr && started && ! calc)
+                            {
+                                const auto line = "Suricaja: 20 golpes listos en " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
+                                                + " ms, " + juce::String (k->getMemoryUsage() / 1048576.0, 1) + " MB";
+                                std::cout << line << std::endl;
+                                juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("suricaja-demo.txt").replaceWithText (line);
+                                stopTimer();
+                                delete this;
+                            }
+                        }
+                    };
+
+                    auto* w = new Watch();
+                    w->p = keep;
+                    w->startTimer (5);
+                });
+                return;
+            }
+
             // Para ver Grillo funcionando (y hacer capturas): Valley S.exe --demo-grillo [--parado] [--sin-ventana] [--virtual]
             // Pista con Grillo y su proyecto de demostración, sonando en bucle, con su dispositivo a la vista y su ventana abierta
             if (commandLine.contains ("--demo-grillo"))

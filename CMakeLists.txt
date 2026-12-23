@@ -83,6 +83,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestArrange.cpp
     Source/Engine/SelfTestWarp.cpp
     Source/Engine/SelfTestGrillo.cpp
+    Source/Engine/SelfTestCaja.cpp
     Source/Engine/Fades.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
@@ -100,6 +101,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Kick/KickEngines.cpp
     Source/Engine/Kick/KickFx.cpp
     Source/Engine/Kick/KickRender.cpp
+    Source/Engine/Caja/CajaEngines.cpp
     Source/Engine/Kick/Kickopotamus.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
@@ -165,7 +167,8 @@ elseif (APPLE)
 endif()
 
 # Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL), logo, Kickopotamus
-# (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js) y Grillo
+# (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js), Suricaja
+# (lo mismo con su página: también Tests/Kick/make_presets.js) y Grillo
 # (la página del original, el puente con Valley y su proyecto de demostración: Tests/Grillo/make_demo.js)
 juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
@@ -174,6 +177,9 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
     Resources/Kick/KickPresets.json.gz
+    Resources/Caja/Suricaja.html
+    Resources/Caja/CajaBridge.js
+    Resources/Caja/CajaPresets.json.gz
     Resources/Grillo/Grillo.html
     Resources/Grillo/GrilloBridge.js
     Resources/Grillo/GrilloDemo.json)
@@ -230,7 +236,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(ValleyS PRIVATE "-latomic")
 endif()
 
-# Comparador del motor de Kickopotamus con el original de Bombo (Tests/Kick/README.md)
+# Comparador del motor de Kickopotamus y Suricaja con los originales de Bombo y Suricaja (Tests/Kick/README.md y Tests/Caja/README.md)
 option(VALLEY_BUILD_KICK_COMPARE "Compilar el comparador del motor de Kickopotamus" ON)
 
 if (VALLEY_BUILD_KICK_COMPARE)
@@ -239,7 +245,8 @@ if (VALLEY_BUILD_KICK_COMPARE)
         Source/Engine/Kick/KickCore.cpp
         Source/Engine/Kick/KickEngines.cpp
         Source/Engine/Kick/KickFx.cpp
-        Source/Engine/Kick/KickRender.cpp)
+        Source/Engine/Kick/KickRender.cpp
+        Source/Engine/Caja/CajaEngines.cpp)
 
     if (MSVC)
         target_compile_options(KickCompare PRIVATE /utf-8)

@@ -1,6 +1,7 @@
-// Presets de fábrica de Bombo, ya desempaquetados (con todos sus valores), para Kickopotamus.
+// Presets de fábrica de Bombo, ya desempaquetados (con todos sus valores), para Kickopotamus. Sirve igual para Suricaja.
 // Uso: node Tests/Kick/make_presets.js Resources/Kick/Bombo.html Resources/Kick/KickPresets.json.gz
-// Hay que volver a ejecutarlo si cambia Bombo.html. Cada preset va como texto JSON (el mismo que guarda Bombo),
+//      node Tests/Kick/make_presets.js Resources/Caja/Suricaja.html Resources/Caja/CajaPresets.json.gz
+// Hay que volver a ejecutarlo si cambia la página. Cada preset va como texto JSON (el mismo que guarda Bombo),
 // para que Valley S. lo guarde y se lo pase a la ventana de Bombo sin tocar ni un decimal.
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib');
 const [,, htmlPath, outPath] = process.argv;

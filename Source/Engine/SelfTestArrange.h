@@ -20,4 +20,7 @@ namespace valley
 
     /** Autoprueba: Grillo como instrumento (suena como su motor, sigue a Valley, se guarda, se deshace y se automatiza). */
     void runGrilloTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: Suricaja como instrumento (golpes exactos con su nivel y variante, CORTAR, TECLADO, guardar). */
+    void runCajaTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }

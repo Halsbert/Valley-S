@@ -1224,6 +1224,16 @@ void BrowserPanel::rebuildItems()
             if (matches (kick.name + " bombo kick"))
                 items.add (kick);
 
+            Item caja;
+            caja.name = txt ("Suricaja · Cajas");
+            caja.detail = txt ("Valley S. · el constructor de cajas de la familia de Bombo");
+            caja.isValleySynth = true;
+            caja.xmlType = kick::Suricaja::xmlTypeName;
+            caja.key = "synth:suricaja";
+
+            if (matches (caja.name + txt (" caja snare clap palmada")))
+                items.add (caja);
+
             Item grilloItem;
             grilloItem.name = txt ("Grillo · Caja de ritmos y sampler");
             grilloItem.detail = txt ("Valley S. · secuenciador, sonidos y efectos de Grillo");

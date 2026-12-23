@@ -1,5 +1,7 @@
-// Compara el motor de Kickopotamus (C++) con el original de BOMBO (JavaScript).
+// Compara el motor de Kickopotamus y Suricaja (C++) con los originales de BOMBO y SURICAJA (JavaScript).
 // Uso: kick_compare <carpeta con cases.json y los .f32 de make_reference.js> [umbral dB]
+// Los casos de Suricaja llevan nivel y variante: como en la página, primero se calcula el golpe de referencia
+// (el más fuerte, variante 0) y de él salen las ganancias del golpe que se compara.
 #include "../../Source/Engine/Kick/KickCore.h"
 
 #include <chrono>
@@ -34,8 +36,19 @@ int main (int argc, char** argv)
         opt.sr = c.numberOr ("sr", 48000);
         opt.tr = (int) c.numberOr ("tr", 0);
 
+        const double lvl = c.numberOr ("lvl", 1);
+        const int vari = (int) c.numberOr ("vari", 0);
+
         const auto t0 = std::chrono::steady_clock::now();
-        const auto r = renderKick (K, opt);
+        auto r = renderKick (K, opt);
+
+        if (lvl < 1 || vari != 0)
+        {
+            opt.lvl = lvl; opt.vari = vari;
+            opt.hasRef = true; opt.refGIn = r.refGIn; opt.refAg = r.refAg; opt.refL = r.refL;
+            r = renderKick (K, opt);
+        }
+
         const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
         sumMs += ms; maxMs = std::max (maxMs, ms);
 

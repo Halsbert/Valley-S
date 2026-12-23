@@ -1,5 +1,6 @@
 /*
-    Ventana de Kickopotamus: la interfaz de Bombo (Bombo.html, tal cual) dentro de Valley S.
+    Ventana de Kickopotamus: la interfaz de Bombo (Bombo.html, tal cual) dentro de Valley S. La de Suricaja es la misma
+    con su página (Suricaja.html) y su puente (Resources/Caja/CajaBridge.js).
 
     La página va en el programa y se sirve desde dentro (sin internet). Al final se le añade
     Resources/Kick/KickBridge.js, que la conecta con Valley: el bombo que se edita va al instrumento de la
@@ -17,11 +18,12 @@ namespace
 {
     const juce::Colour background (0xff1b1f22);
 
-    /** Bombo.html con el puente de Valley. */
-    const juce::String& pageHtml()
+    /** Bombo.html (o Suricaja.html) con el puente de Valley. */
+    const juce::String& pageHtml (bool caja)
     {
-        static const auto html = webpage::withScript (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
-        return html;
+        static const auto bombo = webpage::withScript (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
+        static const auto suricaja = webpage::withScript (BinaryData::Suricaja_html, BinaryData::Suricaja_htmlSize, BinaryData::CajaBridge_js, BinaryData::CajaBridge_jsSize);
+        return caja ? suricaja : bombo;
     }
 
     //==============================================================================
@@ -35,19 +37,21 @@ namespace
             setOpaque (true);
 
            #if JUCE_WEB_BROWSER
-            auto options = webpage::options ("Kickopotamus", background);   // ahí se quedan los presets propios y los ajustes de Bombo
+            const bool caja = plugin.isCaja();
+            const juce::String title = plugin.getName();
+            auto options = webpage::options (title, background);   // ahí se quedan los presets propios y los ajustes de la página
 
             if (juce::WebBrowserComponent::areOptionsSupported (options))
             {
                 pageState = plugin.getKickJson();
 
                 options = options
-                    .withResourceProvider ([] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
+                    .withResourceProvider ([caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
                         if (path != "/" && path != "/index.html")
                             return std::nullopt;
 
-                        return webpage::html (pageHtml());
+                        return webpage::html (pageHtml (caja));
                     })
                     .withInitialisationData ("kick", webpage::asciiJson (pageState))
                     .withInitialisationData ("preset", plugin.getPresetIndex())
@@ -60,7 +64,14 @@ namespace
                         pageState = json;
                         plugin.setKickJson (json, (int) v.getProperty ("preset", -1), false);
                     })
-                    .withEventListener ("kick:hit", [this] (const juce::var& v)   { plugin.auditionHit ((int) v.getProperty ("tr", 0)); })
+                    .withEventListener ("kick:hit", [this] (const juce::var& v)   { plugin.auditionHit ((int) v.getProperty ("tr", 0), (float) (double) v.getProperty ("vel", 1.0)); })
+                    .withEventListener ("kick:roll", [this] (const juce::var&)    { plugin.auditionRoll(); })
+                    .withEventListener ("kick:pattern", [this] (const juce::var& v)
+                    {
+                        plugin.setPreviewPattern ((bool) v.getProperty ("on", false), (uint32_t) (int) v.getProperty ("snare", 0),
+                                                  (uint32_t) (int) v.getProperty ("kickSteps", 0), (bool) v.getProperty ("kick", false),
+                                                  (bool) v.getProperty ("hat", false), (float) (double) v.getProperty ("vel", 1.0));
+                    })
                     .withEventListener ("kick:loop", [this] (const juce::var& v)  { plugin.setPreviewLoop ((bool) v.getProperty ("on", false), (bool) v.getProperty ("hat", false)); })
                     .withEventListener ("kick:keys", [this] (const juce::var& v)
                     {
@@ -76,10 +87,10 @@ namespace
                     .withEventListener ("kick:ready", [this] (const juce::var&)
                     {
                         ready = true;
-                        juce::Logger::writeToLog ("Kickopotamus: ventana de Bombo lista");
+                        juce::Logger::writeToLog (plugin.getName() + ": ventana lista");
                     });
 
-                browser = std::make_unique<webpage::Browser> (options, "Kickopotamus");
+                browser = std::make_unique<webpage::Browser> (options, title);
                 addAndMakeVisible (*browser);
                 browser->goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
             }
@@ -87,7 +98,7 @@ namespace
 
             if (browser == nullptr)
             {
-                message.setText (webpage::missingEngineText ("Kickopotamus", txt ("El instrumento suena igual: los presets se pueden elegir en su dispositivo, abajo.")),
+                message.setText (webpage::missingEngineText (plugin.getName(), txt ("El instrumento suena igual: los presets se pueden elegir en su dispositivo, abajo.")),
                                  juce::dontSendNotification);
                 message.setJustificationType (juce::Justification::centred);
                 message.setColour (juce::Label::textColourId, juce::Colour (0xffebe6d6));

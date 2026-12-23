@@ -390,6 +390,43 @@ namespace
     }
 }
 
+namespace
+{
+    //==============================================================================
+    // ECO (Suricaja): retardo al tempo con realimentación, filtros dentro del bucle y rebote entre lados
+    const double ECODIV[] = { 1.0 / 6, 0.25, 1.0 / 3, 0.375, 0.5, 2.0 / 3, 0.75, 1, 1.5, 2 };
+
+    Pair eco (const F32& L, const F32& R, const Params& p, const FxContext& c)
+    {
+        const size_t n = L.size();
+        const long long di = std::clamp (iround (p ("div", 4)), 0LL, 9LL);
+        const int d = (int) std::max (1LL, iround (ECODIV[di] * c.beat));
+        const double fb = p ("fb", 0.4), pp = p ("ancho", 0.6);
+        F32 wL (n), wR (n);
+        const Bq ch = bq::hp (c.sr, p ("hp", 300), 0.7071), cl = bq::lp (c.sr, p ("lp", 6000), 0.7071);
+        double z[8] = {};
+
+        // Paso alto y paso bajo en serie, con su estado (forma directa II traspuesta)
+        auto run = [&] (double v, int k)
+        {
+            double y = ch.b0 * v + z[k]; z[k] = ch.b1 * v - ch.a1 * y + z[k + 1]; z[k + 1] = ch.b2 * v - ch.a2 * y; v = y;
+            y = cl.b0 * v + z[k + 2]; z[k + 2] = cl.b1 * v - cl.a1 * y + z[k + 3]; z[k + 3] = cl.b2 * v - cl.a2 * y;
+            return y;
+        };
+
+        for (size_t i = (size_t) d; i < n; ++i)
+        {
+            const size_t j = i - (size_t) d;
+            const double l = L[j], r = R[j], m = (l + r) * 0.5, il = (1 - pp) * l + pp * m, ir = (1 - pp) * r;
+            const double a = run (il + fb * ((1 - pp) * (double) wL[j] + pp * (double) wR[j]), 0);
+            wL[i] = f32 (a);
+            wR[i] = f32 (run (ir + fb * ((1 - pp) * (double) wR[j] + pp * (double) wL[j]), 4));
+        }
+
+        return { std::move (wL), std::move (wR) };
+    }
+}
+
 //==============================================================================
 void fxChain (F32& L, F32& R, const std::vector<FxSlot>& chain, const FxContext& c)
 {
@@ -409,6 +446,7 @@ void fxChain (F32& L, F32& R, const std::vector<FxSlot>& chain, const FxContext&
         else if (f.type == "multi") o = multi (L, R, f.p, c);
         else if (f.type == "filtro") o = filtro (L, R, f.p, c);
         else if (f.type == "sala") { o = sala (L, R, f.p, c); wetOnly = true; }
+        else if (f.type == "eco") { o = eco (L, R, f.p, c); wetOnly = true; }
         else continue;
 
         const double mix = clamp (f.mix, 0, 1);

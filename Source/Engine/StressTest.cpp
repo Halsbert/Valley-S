@@ -418,7 +418,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "grillo", 6 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "grillo", 6 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -779,11 +779,12 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (3);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (4);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
-        else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName : grillo::Grillo::xmlTypeName);
+        else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
+                                                         : which == 2 ? grillo::Grillo::xmlTypeName : kick::Suricaja::xmlTypeName);
     }
     else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
@@ -806,38 +807,49 @@ void StressTest::step()
             audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName);
         }
     }
-    else if (op == "kickopotamus" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+    else if ((op == "kickopotamus" || op == "suricaja") && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        // Cambiar el bombo mientras suena: se calcula en segundo plano y el audio cambia de golpe sin esperar.
-        // Si ya hay pistas con Kickopotamus, casi siempre se toca una de ellas
+        // Cambiar el bombo (o la caja) mientras suena: se calcula en segundo plano y el audio cambia de golpe sin esperar.
+        // Si ya hay pistas con ese instrumento, casi siempre se toca una de ellas
+        const bool caja = op == "suricaja";
+        auto ofThisKind = [caja] (te::AudioTrack& tr)
+        {
+            auto* k = dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (tr));
+            return k != nullptr && k->isCaja() == caja ? k : nullptr;
+        };
+
         juce::Array<te::AudioTrack*> kicks;
 
         for (auto* tr : audio.getTracks())
-            if (dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (*tr)) != nullptr)
+            if (ofThisKind (*tr) != nullptr)
                 kicks.add (tr);
 
         if (! kicks.isEmpty() && rnd.nextInt (5) != 0)
             t = kicks[rnd.nextInt (kicks.size())];
 
-        auto* k = dynamic_cast<kick::Kickopotamus*> (AudioEngine::getInstrumentOf (*t));
+        auto* k = ofThisKind (*t);
 
         if (k == nullptr)
         {
-            note (txt ("kickopotamus (poner): ") + t->getName());
-            audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
+            note (op + txt (" (poner): ") + t->getName());
+            audio.setNativeInstrument (*t, caja ? kick::Suricaja::xmlTypeName : kick::Kickopotamus::xmlTypeName);
         }
         else
         {
-            const int what = rnd.nextInt (5);
-            const int presets = (int) kick::PresetLibrary::get().presets.size();
-            note (txt ("kickopotamus: ") + juce::StringArray { "preset", "teclado", "golpe", "bucle", "editar" }[what] + ": " + t->getName());
+            const int what = rnd.nextInt (caja ? 8 : 5);
+            const int presets = (int) k->presets().presets.size();
+            note (op + ": " + juce::StringArray { "preset", "teclado", "golpe", "bucle", "editar", "cortar", "redoble", "ritmo" }[what] + ": " + t->getName());
 
             switch (what)
             {
                 case 0:  if (presets > 0) k->loadPreset (rnd.nextInt (presets)); break;
                 case 1:  k->setFollowNotes (! k->followsNotes()); break;
-                case 2:  k->auditionHit (rnd.nextInt (13) - 6); break;
+                case 2:  k->auditionHit (rnd.nextInt (13) - 6, rnd.nextFloat()); break;
                 case 3:  k->setPreviewLoop (! k->isPreviewLooping(), rnd.nextBool()); break;
+                case 5:  k->setCutNotes (! k->cutsNotes()); break;
+                case 6:  k->auditionRoll(); break;
+                case 7:  k->setPreviewPattern (! k->isPreviewLooping(), (uint32_t) rnd.nextInt (65536), (uint32_t) rnd.nextInt (65536),
+                                               rnd.nextBool(), rnd.nextBool(), rnd.nextFloat()); break;
                 default:
                 {
                     // Como un mando de la ventana de Bombo: otro volumen para la primera capa
