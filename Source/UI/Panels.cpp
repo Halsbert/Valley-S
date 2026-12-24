@@ -2,6 +2,7 @@
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Engine/Effects/Effects.h"
+#include <algorithm>
 
 namespace valley
 {
@@ -1260,18 +1261,76 @@ void BrowserPanel::rebuildItems()
         }
 
         case Category::effects:
-            for (auto& t : fx::getEffectTypes())
+        {
+            // Search names, families and tags using the same accent folding.
+            const auto fold = [] (const juce::String& value)
             {
-                Item it;
-                it.name = t.name;
-                it.detail = t.description;
-                it.xmlType = t.xmlType;
-                it.key = juce::String ("fx:") + t.xmlType;
+                return value.toLowerCase().replaceCharacters (txt ("áéíóúüñ"), "aeiouun");
+            };
+            auto words = juce::StringArray::fromTokens (fold (q), " \t", {});
+            words.removeEmptyStrings();
+            const auto addHeading = [this] (const juce::String& name, int group, bool expanded)
+            {
+                Item header;
+                header.name = name;
+                header.isHeader = true;
+                header.effectGroup = group;
+                header.expanded = expanded;
+                items.add (header);
+            };
 
-                if (matches (t.name))
-                    items.add (it);
+            juce::Array<Item> starred;
+            for (int group = 0; group < (int) fx::EffectFamily::count; ++group)
+            {
+                const auto family = (fx::EffectFamily) group;
+                const auto familyName = fx::effectFamilyName (family);
+                bool hasHeading = false;
+                const bool expanded = !words.isEmpty() || expandedEffectGroups[group];
+
+                for (const auto& t : fx::getEffectTypes())
+                {
+                    if (t.family != family)
+                        continue;
+
+                    const auto collection = t.ergoMods ? juce::String (fx::ergoModsName) : juce::String();
+                    const auto searchable = fold (t.name + " " + familyName + " " + collection + " " + t.keywords + " " + t.description);
+                    if (std::any_of (words.begin(), words.end(), [&] (const auto& word) { return ! searchable.contains (word); }))
+                        continue;
+
+                    Item it;
+                    it.name = t.name;
+                    it.detail = collection.isNotEmpty() ? collection + txt (" · ") + t.description : t.description;
+                    it.xmlType = t.xmlType;
+                    it.key = juce::String ("fx:") + t.xmlType;
+                    it.favourite = favourites.contains (it.key);
+
+                    if (it.favourite)
+                    {
+                        starred.add (it);
+                        continue;
+                    }
+
+                    if (!hasHeading)
+                    {
+                        addHeading (familyName, group, expanded);
+                        hasHeading = true;
+                    }
+                    if (expanded)
+                        items.add (it);
+                }
+            }
+
+            if (!starred.isEmpty())
+            {
+                Item header;
+                header.name = txt ("FAVORITOS");
+                header.isHeader = true;
+                items.insert (0, header);
+                for (int i = 0; i < starred.size(); ++i)
+                    items.insert (i + 1, starred[i]);
             }
             break;
+        }
 
         case Category::plugins:
             for (bool inst : { false, true })
@@ -1316,7 +1375,8 @@ void BrowserPanel::rebuildItems()
             break;
     }
 
-    sortFavouritesFirst();
+    if (category != Category::effects)
+        sortFavouritesFirst();
 
     for (int i = 0; i < categoryButtons.size(); ++i)
         if (auto* cb = dynamic_cast<CategoryButton*> (categoryButtons[i]))
@@ -1383,12 +1443,35 @@ void BrowserPanel::toggleFavourite (const juce::String& key)
     rebuildItems();
 }
 
+bool BrowserPanel::toggleEffectGroup (int row)
+{
+    if (!juce::isPositiveAndBelow (row, items.size()))
+        return false;
+
+    const int group = items[row].effectGroup;
+    if (group < 0 || search.getText().trim().isNotEmpty())
+        return false;
+
+    expandedEffectGroups.setBit (group, !expandedEffectGroups[group]);
+    const int scroll = list.getViewport()->getViewPositionY();
+    rebuildItems();
+    list.getViewport()->setViewPosition (0, scroll);
+    list.selectRow (row, true);
+    return true;
+}
+
 void BrowserPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
-    if (! juce::isPositiveAndBelow (row, items.size()) || items[row].isHeader)
+    if (! juce::isPositiveAndBelow (row, items.size()))
         return;
 
     auto it = items[row];
+    if (it.isHeader)
+    {
+        if (!e.mods.isPopupMenu() && e.getNumberOfClicks() == 1)
+            toggleEffectGroup (row);
+        return;
+    }
 
     // La estrella de la derecha marca o quita el favorito
     if (it.key.isNotEmpty() && e.x >= list.getVisibleRowWidth() - 26 && ! e.mods.isPopupMenu())
@@ -1422,6 +1505,31 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
 
     if (it.isHeader)
     {
+        if (it.effectGroup >= 0)
+        {
+            g.setColour (Colours::accent.withAlpha (selected ? 0.20f : 0.08f));
+            g.fillRoundedRectangle (r.toFloat(), 3.0f);
+            auto icon = r.removeFromLeft (21).toFloat().getCentre();
+            juce::Path chevron;
+            if (it.expanded)
+            {
+                chevron.startNewSubPath (icon.x - 3.5f, icon.y - 2.0f);
+                chevron.lineTo (icon.x, icon.y + 1.5f);
+                chevron.lineTo (icon.x + 3.5f, icon.y - 2.0f);
+            }
+            else
+            {
+                chevron.startNewSubPath (icon.x - 2.0f, icon.y - 3.5f);
+                chevron.lineTo (icon.x + 1.5f, icon.y);
+                chevron.lineTo (icon.x - 2.0f, icon.y + 3.5f);
+            }
+            g.setColour (Colours::text);
+            g.strokePath (chevron, juce::PathStrokeType (1.3f));
+            g.setFont (juce::Font (Fonts::ui (11.0f, true)));
+            g.drawText (it.name, r.withTrimmedRight (5), juce::Justification::centredLeft, true);
+            return;
+        }
+
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.5f, true)));
         g.drawText (it.name, r.withTrimmedLeft (8).withTrimmedTop (4), juce::Justification::centredLeft, true);
@@ -1454,6 +1562,8 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
     }
 
     r.reduce (8, 0);
+    if (category == Category::effects && !it.favourite)
+        r.removeFromLeft (13);
     g.setColour (selected ? Colours::text : Colours::textDim);
     g.setFont (juce::Font (Fonts::ui (11.5f)));
     g.drawText (it.name, r, juce::Justification::centredLeft, true);
@@ -1471,7 +1581,8 @@ void BrowserPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
 
 void BrowserPanel::returnKeyPressed (int row)
 {
-    activate (row);
+    if (!toggleEffectGroup (row))
+        activate (row);
 }
 
 void BrowserPanel::activate (int row)

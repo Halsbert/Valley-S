@@ -1370,35 +1370,54 @@ void Effect::restorePluginStateFromValueTree (const juce::ValueTree& v)
 }
 
 //==============================================================================
+juce::String effectFamilyName (EffectFamily family)
+{
+    switch (family)
+    {
+        case EffectFamily::filter: return txt ("EQ y filtros");
+        case EffectFamily::dynamics: return txt ("Dinámica");
+        case EffectFamily::drive: return txt ("Saturación y distorsión");
+        case EffectFamily::modulation: return txt ("Modulación y estéreo");
+        case EffectFamily::space: return txt ("Delay y espacio");
+        case EffectFamily::rhythm: return txt ("Ritmo y cortes");
+        case EffectFamily::spectral: return txt ("Espectral y granular");
+        case EffectFamily::resonance: return txt ("Subgrave y resonancia");
+        case EffectFamily::utility: return txt ("Utilidades y análisis");
+        case EffectFamily::count: break;
+    }
+
+    return {};
+}
+
 const std::vector<EffectType>& getEffectTypes()
 {
     static const std::vector<EffectType> types {
-        { Utility::xmlTypeName,        "Utility",         txt ("Ganancia, panorama, anchura estéreo, mono e invertir fase") },
-        { AutoFilter::xmlTypeName,     "Auto Filter",     txt ("Filtro con LFO y seguidor de envolvente") },
-        { ChorusEnsemble::xmlTypeName, "Chorus-Ensemble", txt ("Chorus, ensemble y vibrato") },
-        { PhaserFlanger::xmlTypeName,  "Phaser-Flanger",  txt ("Phaser, flanger y doubler") },
-        { AutoPan::xmlTypeName,        "Auto Pan",        txt ("Panorama o trémolo con LFO, sincronizable al tempo") },
-        { Overdrive::xmlTypeName,      "Overdrive",       txt ("Distorsión tipo pedal") },
-        { Redux::xmlTypeName,          "Redux",           txt ("Reductor de bits y de muestreo") },
-        { Gate::xmlTypeName,           "Gate",            txt ("Puerta de ruido") },
-        { Limiter::xmlTypeName,        "Limiter",         txt ("Limitador (para el máster)") },
-        { EqEight::xmlTypeName,        "EQ Eight",        txt ("Ecualizador de 8 bandas con analizador") },
-        { Compressor::xmlTypeName,     "Compressor",      txt ("Compresor con sidechain") },
-        { GlueCompressor::xmlTypeName, "Glue Compressor", txt ("Compresor de bus para «pegar» la mezcla") },
-        { StereoDelay::xmlTypeName,    "Delay",           txt ("Delay estéreo sincronizado al tempo, con ping-pong") },
-        { Saturator::xmlTypeName,      "Saturator",       txt ("Saturación y distorsión con varias curvas") },
-        { Transient::xmlTypeName,      "Transient",       txt ("Realza o suaviza el ataque y la cola") },
-        { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador") },
-        { Rift::xmlTypeName, "Rift", "Repeticiones sincronizadas con grave directo" },
-        { Morph::xmlTypeName, "Morph", "Cruce de envolventes por bandas con sidechain" },
-        { Flux::xmlTypeName, "Flux", "Filtro y puerta sincronizados" },
-        { Abyss::xmlTypeName, "Abyss", "Impactos subgraves por envolvente" },
-        { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas" },
-        { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo" },
-        { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce" },
-        { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion" },
-        { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas" },
-        { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo" },
+        { Utility::xmlTypeName,        "Utility",         txt ("Ganancia, panorama, anchura estéreo, mono e invertir fase"), EffectFamily::utility },
+        { AutoFilter::xmlTypeName,     "Auto Filter",     txt ("Filtro con LFO y seguidor de envolvente"), EffectFamily::filter },
+        { ChorusEnsemble::xmlTypeName, "Chorus-Ensemble", txt ("Chorus, ensemble y vibrato"), EffectFamily::modulation },
+        { PhaserFlanger::xmlTypeName,  "Phaser-Flanger",  txt ("Phaser, flanger y doubler"), EffectFamily::modulation },
+        { AutoPan::xmlTypeName,        "Auto Pan",        txt ("Panorama o trémolo con LFO, sincronizable al tempo"), EffectFamily::modulation },
+        { Overdrive::xmlTypeName,      "Overdrive",       txt ("Distorsión tipo pedal"), EffectFamily::drive },
+        { Redux::xmlTypeName,          "Redux",           txt ("Reductor de bits y de muestreo"), EffectFamily::drive },
+        { Gate::xmlTypeName,           "Gate",            txt ("Puerta de ruido"), EffectFamily::dynamics },
+        { Limiter::xmlTypeName,        "Limiter",         txt ("Limitador (para el máster)"), EffectFamily::dynamics },
+        { EqEight::xmlTypeName,        "EQ Eight",        txt ("Ecualizador de 8 bandas con analizador"), EffectFamily::filter },
+        { Compressor::xmlTypeName,     "Compressor",      txt ("Compresor con sidechain"), EffectFamily::dynamics },
+        { GlueCompressor::xmlTypeName, "Glue Compressor", txt ("Compresor de bus para «pegar» la mezcla"), EffectFamily::dynamics },
+        { StereoDelay::xmlTypeName,    "Delay",           txt ("Delay estéreo sincronizado al tempo, con ping-pong"), EffectFamily::space },
+        { Saturator::xmlTypeName,      "Saturator",       txt ("Saturación y distorsión con varias curvas"), EffectFamily::drive },
+        { Transient::xmlTypeName,      "Transient",       txt ("Realza o suaviza el ataque y la cola"), EffectFamily::dynamics },
+        { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador"), EffectFamily::utility },
+        { Rift::xmlTypeName, "Rift", "Repeticiones sincronizadas con grave directo", EffectFamily::rhythm, true, txt ("rítmico repetición loop reversa") },
+        { Morph::xmlTypeName, "Morph", "Cruce de envolventes por bandas con sidechain", EffectFamily::spectral, true, txt ("bandas sidechain vocoder") },
+        { Flux::xmlTypeName, "Flux", "Filtro y puerta sincronizados", EffectFamily::modulation, true, txt ("rítmico LFO puerta filtro") },
+        { Abyss::xmlTypeName, "Abyss", "Impactos subgraves por envolvente", EffectFamily::resonance, true, txt ("sub bajo impacto envolvente") },
+        { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas", EffectFamily::space, true, txt ("reverb reflexiones ambiente") },
+        { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo", EffectFamily::drive, true, txt ("plegado wavefolding lo-fi feedback") },
+        { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce", EffectFamily::drive, true, txt ("multibanda calor medios") },
+        { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion", EffectFamily::spectral, true, txt ("granular granos transposición") },
+        { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
+        { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
 
     };
 

@@ -2407,11 +2407,17 @@ void DeviceRack::showAddMenuAt (juce::Component& target)
     juce::PopupMenu m;
     const auto& types = fx::getEffectTypes();
 
-    for (size_t i = 0; i < types.size(); ++i)
+    for (int group = 0; group < (int) fx::EffectFamily::count; ++group)
     {
-        juce::PopupMenu::Item item (types[i].name);
-        item.itemID = (int) i + 1;
-        m.addItem (item);
+        const auto family = (fx::EffectFamily) group;
+        juce::PopupMenu submenu;
+
+        for (size_t i = 0; i < types.size(); ++i)
+            if (types[i].family == family)
+                submenu.addItem ((int) i + 1, types[i].name);
+
+        if (submenu.getNumItems() > 0)
+            m.addSubMenu (fx::effectFamilyName (family), submenu);
     }
 
     auto externals = audio.getExternalPlugins (false);

@@ -121,6 +121,8 @@ namespace valley
             juce::File file;
             juce::String key;                  // para favoritos
             bool isHeader = false, favourite = false;
+            int effectGroup = -1;
+            bool expanded = false;
         };
 
         // Favoritos (instrumentos, efectos y plugins), guardados en los ajustes
@@ -134,6 +136,8 @@ namespace valley
         juce::ListBox list;
         Category category = Category::effects;
         juce::Array<Item> items;
+        juce::BigInteger expandedEffectGroups;
+        bool toggleEffectGroup (int row);
         juce::Array<juce::File> sampleCache;
         bool samplesScanned = false;
         juce::Rectangle<int> librarySection, listSection, detailBounds;
