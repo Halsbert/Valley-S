@@ -13,7 +13,8 @@
       Triturado  sin osciladores: la propia batería, afinada por el peine, a volumen constante, por los filtros
                  de vocal y la distorsión
 
-      Monstruo   una garganta: tres formantes que van de una vocal a otra en cada golpe, una voz una octava por debajo,
+      Monstruo   una garganta: cada golpe dice tres vocales seguidas (tres formantes, antes y después de distorsionar:
+                 la distorsión sola las emborrona), una voz una octava por debajo,
                  tono y aspereza irregulares (azar suavizado), más grito cuanto más fuerte el golpe y medios en estéreo
 
     AFINAR elige entre NOTA (fija) y TONO LIBRE (Hz, continuo): para automatizar caídas y subidas.
@@ -98,7 +99,7 @@ public:
         for (auto* f : { &midCut, &midTop, &vowel1, &vowel2, &notch, &notch2, &lowRing, &decimator[0], &decimator[1], &decimator[2], &decimator[3] })
             f->clear();
 
-        for (auto* f : { &vowel3, &sideCut, &sideTurn1, &sideTurn2 })
+        for (auto* f : { &vowel3, &mouth1, &mouth2, &mouth3, &sideCut, &sideTurn1, &sideTurn2 })
             f->clear();
 
         beast[0] = 0.0; beast[1] = 0.23; beast[2] = 0.58;
@@ -294,7 +295,7 @@ public:
                     float voice = 0.45f * source + 1.5f * vowel1.process (source, 2) + 1.2f * vowel2.process (source, 2);
 
                     if (w6 > 0.0005f)   // más garganta y menos zumbido directo
-                        voice += w6 * (1.0f * vowel3.process (source, 2) - 0.25f * source);
+                        voice += w6 * (1.3f * vowel3.process (source, 2) - 0.33f * source);
 
                     const float dirty = saturate (midDrive * (1.0f + 0.7f * w3 + (0.9f + 0.8f * scream) * beastDrive * w6) * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
                     float mids = notch.process (dirty, 3);
@@ -308,7 +309,11 @@ public:
                     }
 
                     if (w6 > 0.0005f)
+                    {
+                        const float said = 0.22f * mids + 1.7f * mouth1.process (mids, 2) + 1.7f * mouth2.process (mids, 2) + 1.2f * mouth3.process (mids, 2);
+                        mids += w6 * (said - mids);
                         mids *= 1.0f + w6 * (0.25f - 0.45f * move * grit);
+                    }
 
                     v += 0.6f * level * mids;
                 }
@@ -433,7 +438,7 @@ private:
         neuroDepth = depthScale * (0.8 + 3.0 * x);
 
         if (weight[monstruo] > 0.0005f)
-            updateThroat (move, x, sr);
+            updateThroat (move, sr);
 
         const double cents = 16.0 * move;
         spread[0] = std::exp2 (-cents / 1200.0);
@@ -441,10 +446,10 @@ private:
     }
 
     /** La garganta de Monstruo: formantes de una vocal a otra, y el tono y la aspereza, que nunca están quietos. */
-    void updateThroat (float move, double x, double sr)
+    void updateThroat (float move, double sr)
     {
         static constexpr double vowels[5][3] = { { 300, 870, 2240 }, { 730, 1090, 2440 }, { 570, 840, 2410 }, { 270, 2290, 3010 }, { 530, 1840, 2480 } };   // u a o i e
-        static constexpr int paths[4][2] = { { 1, 0 }, { 3, 2 }, { 1, 2 }, { 4, 0 } };   // empieza en..., acaba en...
+        static constexpr int paths[4][3] = { { 0, 1, 3 }, { 3, 1, 0 }, { 2, 4, 0 }, { 1, 3, 2 } };   // u-a-i, i-a-u, o-e-u, a-i-o
         const float n = weight[monstruo];
 
         // Azar suavizado (unos 12 ms), llevado a una amplitud de alrededor de 1
@@ -460,19 +465,28 @@ private:
         beastRate[2] = std::exp2 ((0.8 * shaky + 11.0 * move) / 1200.0);
 
         const double size = 0.82 * (1.0 + 0.45 * move * scream);   // garganta grande; al gritar se abre
+        const double said = juce::jmin (1.999, 2.0 * sinceHit / (0.24 * rate));   // las tres vocales, en 240 ms
+        const int syllable = (int) said;
+        const double glide = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (said - syllable));
+        const double wide = 0.2 + 1.0 * move;   // MOVIMIENTO: de una "o" casi quieta a vocales exageradas
         const double pull = 1.0 - std::exp (-controlStep / (0.007 * rate));
 
         for (int f = 0; f < 3; ++f)
         {
-            const double from = vowels[paths[path][0]][f], to = vowels[paths[path][1]][f];
-            throat[f] += pull * (size * (to + juce::jlimit (0.0, 1.0, x) * (from - to)) - throat[f]);
+            const double from = vowels[paths[path][syllable]][f], to = vowels[paths[path][syllable + 1]][f];
+            const double here = from * std::pow (to / from, glide), rest = vowels[2][f];
+            throat[f] += pull * (size * rest * std::pow (here / rest, wide) - throat[f]);
         }
 
         // Al cambiar de estilo, los filtros van de una posición a otra con el fundido
-        const double y = 260.0 * std::exp2 (1.9 * x), z = 900.0 * std::exp2 (1.7 * x);
-        vowel1.set (y + n * (throat[0] - y), sr, 0.35f - 0.17f * n);
-        vowel2.set (z + n * (throat[1] - z), sr, 0.3f - 0.14f * n);
-        vowel3.set (throat[2], sr, 0.2f);
+        const double x = 0.25 + move * 0.25, y = 260.0 * std::exp2 (1.9 * x), z = 900.0 * std::exp2 (1.7 * x);
+        vowel1.set (y + n * (throat[0] - y), sr, 0.35f - 0.22f * n);
+        vowel2.set (z + n * (throat[1] - z), sr, 0.3f - 0.18f * n);
+
+        vowel3.set (throat[2], sr, 0.14f);
+        mouth1.set (throat[0], sr, 0.28f);
+        mouth2.set (throat[1], sr, 0.2f);
+        mouth3.set (throat[2], sr, 0.18f);
     }
 
     void updatePitch (float target, double fall)
@@ -516,7 +530,7 @@ private:
     static constexpr int over = 4;           // sobremuestreo de la distorsión
 
     // Monstruo
-    Svf vowel3, sideCut, sideTurn1, sideTurn2;
+    Svf vowel3, mouth1, mouth2, mouth3, sideCut, sideTurn1, sideTurn2;
     double beast[3] {}, beastRate[3] { 1.0, 1.0, 1.0 }, throat[3] { 300.0, 870.0, 2240.0 };
     float beastDrive = 1.0f, wander = 0.0f, grit = 0.0f, scream = 0.0f;
     uint32_t seed = 0x2545f491u;
