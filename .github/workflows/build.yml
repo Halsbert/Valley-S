@@ -112,6 +112,10 @@ jobs:
           $log = "$env:RUNNER_TEMP\selftest.log"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--selftest", "$env:RUNNER_TEMP\selftest" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log
           Get-Content $log
+          # Lo que falla, como aviso en la página de la compilación (se lee sin abrir el registro); si se ha cerrado, el final del registro
+          $bad = @(Select-String -Path $log -Pattern "^  FALLO " -Encoding utf8 | Select-Object -First 9 | ForEach-Object { $_.Line.Trim() })
+          if ($p.ExitCode -ne 0 -and $bad.Count -eq 0) { $bad = @((Get-Content $log -Tail 25 -Encoding utf8) -join "%0A") }
+          foreach ($b in $bad) { Write-Host "::error title=Autoprueba::$b" }
           # Si la autoprueba falla (o no llega al final), la compilación falla: nada de dar por bueno un cambio roto
           if ($p.ExitCode -ne 0) { Write-Error "La autoprueba ha fallado (codigo $($p.ExitCode))"; exit 1 }
           if (-not (Select-String -Path $log -SimpleMatch "== TODO BIEN ==" -Quiet)) { Write-Error "La autoprueba no ha terminado con TODO BIEN"; exit 1 }

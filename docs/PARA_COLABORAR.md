@@ -68,6 +68,7 @@ cmake --build build --config Release --target ValleyS
 - **Autoprueba** (lo que se ejecuta en CI):
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
+  Si falla solo en GitHub, `VALLEY_PANTALLA=1024x728`, `VALLEY_SIN_TARJETA=1` y un `VALLEY_PERFIL` nuevo imitan su máquina (pantalla pequeña, sin tarjeta y con las páginas sin caché).
   Con `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
   Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
   Crea proyectos, graba, exporta y mide el audio. Unas 440 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.

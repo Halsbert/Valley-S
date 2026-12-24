@@ -231,6 +231,18 @@ namespace
         void up (juce::Point<float> p)      { target.mouseUp (event (p, true, false)); }
     };
 
+    /** La pantalla para las pruebas con ventanas. VALLEY_PANTALLA=1024x728 las hace como en GitHub, que tiene una de 1024 × 768. */
+    juce::Rectangle<int> testScreen()
+    {
+        auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+        const auto size = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("VALLEY_PANTALLA", {}), "x", {});
+
+        if (size.size() == 2)
+            area = area.withSize (juce::jmin (area.getWidth(), size[0].getIntValue()), juce::jmin (area.getHeight(), size[1].getIntValue()));
+
+        return area;
+    }
+
     /** El sistema dice qué hay debajo del ratón: si alguien tiene otra ventana encima, la prueba no vale. Se pone la
         nuestra delante y, si no hay manera, se dice cuál estorba. */
     bool bringToFront (juce::Component& c, juce::Point<int> localPoint)
@@ -266,7 +278,8 @@ namespace
     }
 
    #if JUCE_WEB_BROWSER
-    /** El centro de un pad de la página de Percuspín, en la ventana: se lo pregunta a la página. */
+    /** El centro de un pad de la página de Percuspín, en la ventana: se lo pregunta a la página, que antes baja hasta él
+        (en una pantalla pequeña, los pads quedan fuera de la vista). */
     juce::Point<int> padInPage (juce::Component& editor, int pad)
     {
         auto place = editor.getLocalBounds().getCentre();
@@ -274,7 +287,7 @@ namespace
 
         if (auto* web = findChild<juce::WebBrowserComponent> (editor))
         {
-            web->evaluateJavascript ("(() => { const r = document.querySelectorAll('#kitbar .pad')[" + juce::String (pad) + "].getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]; })()",
+            web->evaluateJavascript ("(() => { const p = document.querySelectorAll('#kitbar .pad')[" + juce::String (pad) + "]; p.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = p.getBoundingClientRect(); return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]; })()",
                                      [&] (juce::WebBrowserComponent::EvaluationResult r)
                                      {
                                          if (auto* v = r.getResult())
@@ -453,7 +466,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent (a), true);
-            const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+            const auto screen = testScreen();
             setBounds (screen.withSizeKeepingCentre (juce::jmin (1500, screen.getWidth()), juce::jmin (900, screen.getHeight())));
             setAlwaysOnTop (true);
             setVisible (true);
@@ -578,9 +591,13 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
 
         if (editor != nullptr)
         {
+            const auto screen = testScreen();
+            editor->setSize (juce::jmin (editor->getWidth(), screen.getWidth() - 40), juce::jmin (editor->getHeight(), screen.getHeight() - 90));
             editor->getTopLevelComponent()->setAlwaysOnTop (true);
             editor->getTopLevelComponent()->setTopLeftPosition (0, 30);   // en pantallas pequeñas no cabe entera
-            say (waitFor ([&] { return (bool) editor->getProperties()["pageReady"]; }, 30000), name + txt ("su página carga"));   // la primera vez tarda más
+            const auto opened = juce::Time::getMillisecondCounter();
+            const bool loaded = waitFor ([&] { return (bool) editor->getProperties()["pageReady"]; }, 30000);
+            say (loaded, name + fmt ("su página carga (%d ms)", (int) (juce::Time::getMillisecondCounter() - opened)));   // la primera vez tarda más
             pump (700);
             s.clip->setGainDB (-3.0f);                              // otro trozo: otro identificador
             AudioPiece other;

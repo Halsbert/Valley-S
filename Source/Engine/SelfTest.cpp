@@ -52,6 +52,10 @@ namespace
             std::cout << "== Autoprueba de Valley S. ==" << std::endl;
             audio = std::make_unique<AudioEngine>();
 
+            // VALLEY_SIN_TARJETA=1: como en GitHub, que no tiene tarjeta de sonido
+            if (juce::SystemStats::getEnvironmentVariable ("VALLEY_SIN_TARJETA", {}).isNotEmpty())
+                audio->getDeviceManager().closeAudioDevice();
+
             // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp o cortar: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
 
