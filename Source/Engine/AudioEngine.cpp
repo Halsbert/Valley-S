@@ -1058,7 +1058,10 @@ bool AudioEngine::saveProject (std::function<void (bool)> onDone)
         return false;
 
     if (edit->editFileRetriever)
+    {
         grillo::Grillo::saveSamplesWith (*edit, edit->editFileRetriever());
+        kick::Kickopotamus::saveSamplesWith (*edit, edit->editFileRetriever());
+    }
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
@@ -1092,6 +1095,7 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
     }
 
     grillo::Grillo::saveSamplesWith (*edit, file);
+    kick::Kickopotamus::saveSamplesWith (*edit, file);
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {

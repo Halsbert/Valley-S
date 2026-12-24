@@ -1,0 +1,520 @@
+// Autopruebas de llevar audio del arreglo a Kickopotamus, Suricaja y Grillo: que entre justo el trozo que se ve del
+// clip, que suene como el motor suelto (que Tests/ compara con las páginas), que el proyecto no cambie ni se pare, que se
+// guarde con él y se deshaga; y el gesto entero con el ratón, en la ventana principal y en las de los instrumentos.
+#include "SelfTestArrange.h"
+#include "ClipAudio.h"
+#include "Fades.h"
+#include "Grillo/Grillo.h"
+#include "Kick/KickSamples.h"
+#include "Kick/Kickopotamus.h"
+#include "../UI/AudioDrop.h"
+#include "../UI/MainComponent.h"
+
+namespace valley
+{
+namespace
+{
+    using kick::Kickopotamus;
+    using grillo::Grillo;
+
+    constexpr double fileRate = 44100.0;
+
+    void pump (int ms = 60)   { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+
+    bool waitFor (const std::function<bool()>& done, int ms)
+    {
+        const auto limit = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+        while (! done() && juce::Time::getMillisecondCounter() < limit) pump (20);
+        return done();
+    }
+
+    /** Cuatro segundos en estéreo, sin nada que se repita: así se sabe qué trozo ha entrado. */
+    AudioPiece makeSource()
+    {
+        AudioPiece p;
+        p.sampleRate = fileRate;
+        juce::Random rnd (5);
+
+        for (int i = 0; i < (int) (4 * fileRate); ++i)
+        {
+            const double t = i / fileRate;
+            p.left.push_back ((float) (0.3 * std::sin (juce::MathConstants<double>::twoPi * (90.0 + 40.0 * t) * t)) + 0.05f * (rnd.nextFloat() - 0.5f));
+            p.right.push_back ((float) (0.2 * std::sin (juce::MathConstants<double>::twoPi * 330.0 * t)) + 0.05f * (rnd.nextFloat() - 0.5f));
+        }
+
+        return p;
+    }
+
+    /** La mayor diferencia entre el trozo y la fuente desde esa muestra. */
+    double difference (const AudioPiece& piece, const AudioPiece& source, int from, int count)
+    {
+        if (piece.length() != count || piece.right.empty())
+            return 1.0;
+
+        double d = 0;
+
+        for (int i = 0; i < count; ++i)
+            d = std::max ({ d, (double) std::abs (piece.left[(size_t) i] - source.left[(size_t) (from + i)]),
+                               (double) std::abs (piece.right[(size_t) i] - source.right[(size_t) (from + i)]) });
+
+        return d;
+    }
+
+    struct Scene
+    {
+        te::AudioTrack* clips = nullptr, * instrument = nullptr;
+        te::WaveAudioClip* clip = nullptr;
+        te::Plugin* plugin = nullptr;
+    };
+
+    /** A 120: una pista con el audio recortado (de los tiempos 1 a 3 de los 8 que dura) y otra con el instrumento. */
+    Scene makeScene (AudioEngine& audio, const juce::File& wav, const char* instrumentType)
+    {
+        audio.newProject();
+        audio.setBpm (120.0);
+        Scene s;
+        s.clips = audio.addAudioTrack();
+        s.instrument = audio.addInstrumentTrack();
+        s.plugin = audio.setNativeInstrument (*s.instrument, instrumentType);
+
+        for (auto* t : audio.getTracks())
+            if (t != s.clips && t != s.instrument)
+                audio.deleteTrack (t);
+
+        s.clip = audio.importAudio (wav, *s.clips, te::BeatPosition());
+
+        if (s.clip != nullptr)
+        {
+            s.clip->setAutoTempo (false);
+            s.clip->setStart (te::TimePosition::fromSeconds (0.5), true, false);
+            s.clip->setEnd (te::TimePosition::fromSeconds (1.5), true);
+            s.clip->setFadeIn ({});
+            s.clip->setFadeOut ({});
+        }
+
+        pump (700);                                              // lo que el motor deja para después de crear pistas y clips
+        audio.getEdit().getUndoManager().clearUndoHistory();
+        return s;
+    }
+
+    juce::String stateOf (AudioEngine& audio)    { return audio.getEdit().state.toXmlString(); }
+
+    template <typename Type>
+    Type* findInstrument (AudioEngine& audio, te::AudioTrack** track = nullptr)
+    {
+        for (auto* t : audio.getTracks())
+            if (auto* p = dynamic_cast<Type*> (AudioEngine::getInstrumentOf (*t)))
+            {
+                if (track != nullptr) *track = t;
+                return p;
+            }
+
+        return nullptr;
+    }
+
+    kick::Kick parsed (const Kickopotamus& k)
+    {
+        kick::Kick K;
+        kick::parseKick (k.getKickJson().toStdString(), K);
+        return K;
+    }
+
+    /** El golpe más fuerte con el motor suelto. */
+    kick::RenderResult hit (const Kickopotamus& k, const juce::File& samplesFolder)
+    {
+        auto K = parsed (k);
+        K.bpm = 120.0;                                           // el tempo del proyecto, no el del preset
+        kick::SampleMap samples;
+
+        for (auto& p : K.parts)
+            if (! p.smpId.empty())
+                if (auto s = kick::SampleStore::get().load (juce::String::fromUTF8 (p.smpId.c_str()), samplesFolder))
+                    samples[p.smpId] = s;
+
+        kick::RenderOptions o;
+        o.samples = &samples;
+        return kick::renderKick (K, o);
+    }
+
+    /** Lo que suena de verdad en la pista con una nota fuerte al principio, contra el motor suelto. */
+    double playedDifference (Kickopotamus& k, te::AudioTrack& track, const juce::File& folder)
+    {
+        auto& tempo = track.edit.tempoSequence;
+        for (auto* c : track.getClips()) c->removeFromParent();
+
+        if (auto clip = track.insertMIDIClip ("nota", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+            clip->getSequence().addNote (k.getKey(), te::BeatPosition(), te::BeatDuration::fromBeats (0.5), 127, 0, nullptr);
+
+        k.waitUntilReady (120000);
+        const auto file = folder.getChildFile ("muestra_sonando.wav");
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        te::Renderer::Parameters p (track.edit);
+        p.destFile = file;
+        p.audioFormat = &wav;
+        p.bitDepth = 32;
+        p.sampleRateForAudio = 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = { te::TimePosition(), te::TimePosition::fromSeconds (0.45) };
+        p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &track });
+        p.usePlugins = true;
+        p.useMasterPlugins = false;
+        p.canRenderInMono = false;
+        p.checkNodesForAudio = false;
+        p.ditheringEnabled = false;
+        te::Renderer::renderToFile ("muestra", p);
+
+        std::vector<float> l, r;
+        double sr = 0;
+        const auto ref = hit (k, k.getSamplesFolder());
+
+        if (! clipaudio::readWav (file, l, r, sr) || l.empty())
+            return 1.0;
+
+        double d = 0;
+
+        for (size_t i = 0; i < l.size(); ++i)
+        {
+            const double a = i < ref.outL.size() ? ref.outL[i] : 0.0, b = i < ref.outR.size() ? ref.outR[i] : 0.0;
+            d = std::max ({ d, std::abs (l[i] - a), std::abs ((r.empty() ? l[i] : r[i]) - b) });
+        }
+
+        return d;
+    }
+
+    /** Ratón simulado: los avisos que recibiría el componente que se ha pulsado (no mueve el cursor del usuario). */
+    struct Hand
+    {
+        juce::Component& target;
+        juce::Point<float> downAt {};
+
+        juce::MouseEvent event (juce::Point<float> p, bool moved, bool pressed) const
+        {
+            const auto now = juce::Time::getCurrentTime();
+            return { juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys (pressed ? juce::ModifierKeys::leftButtonModifier : 0),
+                     juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &target, &target, now, downAt, now, 1, moved };
+        }
+
+        void down (juce::Point<float> p)    { downAt = p; target.mouseDown (event (p, false, true)); }
+        void drag (juce::Point<float> p)    { target.mouseDrag (event (p, true, true)); }
+        void up (juce::Point<float> p)      { target.mouseUp (event (p, true, false)); }
+    };
+
+    template <typename Type>
+    Type* findChild (juce::Component& c)
+    {
+        for (auto* child : c.getChildren())
+        {
+            if (auto* found = dynamic_cast<Type*> (child); found != nullptr && child->isShowing()) return found;
+            if (auto* found = findChild<Type> (*child)) return found;
+        }
+
+        return nullptr;
+    }
+
+    void picture (juce::Component& c, const juce::File& f)
+    {
+        f.deleteFile();
+        if (auto os = f.createOutputStream())
+            juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds()), *os);
+    }
+}
+
+void runSampleTests (AudioEngine& audio, const juce::File& folder, const SelfTestCheck& check)
+{
+    std::cout << txt ("  ..    Audio del arreglo en los instrumentos").toStdString() << std::endl;
+    const auto source = makeSource();
+    const auto wav = folder.getChildFile ("arrastrar.wav");
+    check (clipaudio::writeWav (wav, source.left, source.right, source.sampleRate), "arrastrar audio: crear el archivo");
+    const auto say = [&] (bool ok, const juce::String& what)    { check (ok, txt ("arrastrar audio: ") + what); };
+    const int from = (int) (0.5 * fileRate), count = (int) fileRate;
+
+    //--- 1. El trozo
+    AudioPiece piece;
+    {
+        auto s = makeScene (audio, wav, Kickopotamus::xmlTypeName);
+        say (s.clip != nullptr && s.plugin != nullptr, "preparar el proyecto");
+        if (s.clip == nullptr || s.plugin == nullptr) return;
+
+        s.clips->setMute (true);
+        const auto before = stateOf (audio);
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        const bool ok = clipaudio::readClip (*s.clip, piece);
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0, d = difference (piece, source, from, count);
+        say (ok && d < 1.0e-6, fmt ("solo el trozo que se ve, aunque la pista esté silenciada (%d muestras de %d, diferencia %.1e, %.0f ms)", piece.length(), count, d, ms));
+        say (stateOf (audio) == before && ! audio.getEdit().getUndoManager().canUndo(), txt ("sacarlo no cambia el proyecto"));
+
+        AudioPiece again, half;
+        clipaudio::readClip (*s.clip, again);
+        say (again.makeId() == piece.makeId(), txt ("el mismo trozo tiene siempre el mismo identificador"));
+        say (clipaudio::readClip (*s.clip, half, 0.25) && std::abs (half.length() - count / 4) <= 1 && half.makeId() != piece.makeId(), txt ("con un máximo de segundos"));
+
+        s.clip->setGainDB (-6.0f);
+        s.clip->setFadeOut (te::TimeDuration::fromSeconds (0.5));
+        AudioPiece quiet;
+        clipaudio::readClip (*s.clip, quiet);
+        const double g = quiet.length() == count ? quiet.left[1000] / piece.left[1000] : 0.0;
+        say (std::abs (g - 0.5012) < 0.001 && std::abs (quiet.left.back()) < 0.002f, fmt ("con la ganancia y los fundidos del clip (%.4f)", g));
+
+        auto midi = s.instrument->insertMIDIClip ("midi", { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, nullptr);
+        say (! clipaudio::canRead (midi.get()), txt ("de un clip MIDI no se saca nada"));
+    }
+
+    //--- 2. Kickopotamus y Suricaja
+    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName })
+    {
+        auto s = makeScene (audio, wav, type);
+        auto* k = dynamic_cast<Kickopotamus*> (s.plugin);
+        if (k == nullptr) { say (false, "crear el instrumento"); continue; }
+        const auto name = k->getName() + ": ";
+        k->loadPreset (3);
+        audio.getEdit().getUndoManager().clearUndoHistory();
+        const auto before = k->getKickJson();
+        const auto layers = parsed (*k).parts.size();
+        juce::String error;
+        const bool added = k->addSampleLayer (piece, error);
+        const auto K = parsed (*k);
+        say (added && K.parts.size() == layers + 1 && K.parts.back().type == "muestra" && K.parts.back().smpId == piece.makeId().toStdString()
+               && k->getSampleIds().size() == 1 && ! k->isMissingSamples(), name + "una capa MUESTRA más");
+
+        const double d = playedDifference (*k, *s.instrument, folder);
+        const auto with = hit (*k, {});
+        k->setKickJson (before, 3, false);
+        const auto without = hit (*k, {});
+        double change = 0;
+        for (size_t i = 0; i < std::min (with.outL.size(), without.outL.size()); ++i) change = std::max (change, (double) std::abs (with.outL[i] - without.outL[i]));
+        say (d < 1.0e-5 && change > 0.01, name + fmt ("suena como el motor suelto, con la capa (diferencia %.1e; la capa cambia %.2f)", d, change));
+
+        // Deshacer de una vez (después de un render, el motor vuelve a apuntar sus entradas de audio: se le deja acabar)
+        pump (700);
+        audio.getEdit().getUndoManager().clearUndoHistory();
+        k->addSampleLayer (piece, error);
+        const auto json = k->getKickJson();
+        audio.getEdit().getUndoManager().undo();
+        pump();
+        const bool undone = k->getKickJson() == before;
+        audio.getEdit().getUndoManager().redo();
+        pump();
+        say (undone && k->getKickJson() == json, name + "deshacer y rehacer, de una vez");
+
+        // Guardar, mover la carpeta del proyecto a otro sitio y quitar el audio de la biblioteca, como en otro ordenador
+        const auto home = folder.getChildFile ("proyecto_muestra"), moved = folder.getChildFile ("proyecto_movido");
+        home.deleteRecursively();
+        moved.deleteRecursively();
+        home.createDirectory();
+        bool saved = false, finished = false;
+        audio.saveProjectAs (home.getChildFile ("con muestra" + juce::String (projectExtension)), [&] (bool ok) { saved = ok; finished = true; });
+        waitFor ([&] { return finished; }, 5000);
+        const auto inProject = kick::SampleStore::projectSamples (home.getChildFile ("con muestra" + juce::String (projectExtension))).getChildFile (piece.makeId() + ".wav");
+        say (saved && inProject.existsAsFile(), name + "al guardar, el audio va a la carpeta del proyecto");
+        const auto reference = hit (*k, {});
+        audio.newProject();
+        kick::SampleStore::get().getFolder().getChildFile (piece.makeId() + ".wav").deleteFile();
+        say (home.moveFileTo (moved) && audio.openProject (moved.getChildFile ("con muestra" + juce::String (projectExtension))), name + "abrirlo desde otra carpeta");
+        te::AudioTrack* track = nullptr;
+        auto* again = findInstrument<Kickopotamus> (audio, &track);
+
+        if (again != nullptr)
+        {
+            const double d2 = playedDifference (*again, *track, folder);
+            const auto now = hit (*again, again->getSamplesFolder());
+            say (again->getKickJson() == json && ! again->isMissingSamples() && now.outL == reference.outL && d2 < 1.0e-5, name + fmt ("vuelve igual y suena igual (diferencia %.1e)", d2));
+
+            // Diez capas como mucho
+            int n = 0;
+            while (n < 20 && again->addSampleLayer (piece, error)) ++n;
+            say ((int) parsed (*again).parts.size() == Kickopotamus::maxLayers && error.contains ("10"), name + "no pasa de 10 capas, y dice por qué");
+        }
+        else
+            say (false, name + "vuelve al abrirlo");
+    }
+
+    //--- 3. Grillo
+    {
+        auto s = makeScene (audio, wav, Grillo::xmlTypeName);
+        auto* g = dynamic_cast<Grillo*> (s.plugin);
+        if (g == nullptr) { say (false, "crear Grillo"); return; }
+        audio.getEdit().getUndoManager().clearUndoHistory();
+        const auto before = g->getProject();
+        const auto soundNow = [&] (int i) { return juce::JSON::parse (g->getProject())["sounds"][i]; };
+        juce::String error;
+        const bool added = g->setSampleOf (4, piece, error);
+        const auto id = piece.makeId();
+        const auto smp = grillo::Library::get().load (id, {});
+        say (added && soundNow (4)["zones"][0]["sid"].toString() == id && g->getAllSamples().contains (id), "Grillo: entra en el sonido elegido");
+        say (smp != nullptr && smp->left == piece.left && smp->right == piece.right && smp->sampleRate == piece.sampleRate, "Grillo: el audio de la biblioteca es exactamente el del clip");
+
+        const auto info = juce::JSON::parse (grillo::Library::get().getFolder().getChildFile (id + ".json").loadFileAsString());
+        say (info["id"].toString() == id && (double) info["dur"] == piece.seconds() && info["mini"].size() == 128 && info["feat"]["cat"].toString().isNotEmpty() && info["slices"].size() > 0,
+             "Grillo: con su ficha (" + info["feat"]["cat"].toString() + ", " + juce::String (info["slices"].size()) + " cortes)");
+
+        const auto after = g->getProject();
+        audio.getEdit().getUndoManager().undo();
+        pump();
+        const bool undone = g->getProject() == before;
+        audio.getEdit().getUndoManager().redo();
+        pump();
+        say (undone && g->getProject() == after, "Grillo: deshacer y rehacer, de una vez");
+    }
+}
+
+void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestCheck& check)
+{
+    std::cout << txt ("  ..    Arrastrar un clip a los instrumentos, con el ratón").toStdString() << std::endl;
+    const auto say = [&] (bool ok, const juce::String& what)    { check (ok, txt ("arrastrar un clip: ") + what); };
+    const auto source = makeSource();
+    const auto wav = folder.getChildFile ("arrastrar.wav");
+    clipaudio::writeWav (wav, source.left, source.right, source.sampleRate);
+
+    // La ventana de verdad (se ve un momento): qué hay debajo del ratón lo dice el sistema
+    struct Window  : juce::DocumentWindow
+    {
+        explicit Window (AudioEngine& a)  : DocumentWindow ("Valley S. (autoprueba)", juce::Colours::black, 0)
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (new MainComponent (a), true);
+            const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+            setBounds (screen.withSizeKeepingCentre (juce::jmin (1500, screen.getWidth()), juce::jmin (900, screen.getHeight())));
+            setAlwaysOnTop (true);
+            setVisible (true);
+        }
+    };
+
+    audio.newProject();
+    Window window (audio);
+    pump (300);
+    auto* area = findChild<TrackArea> (window);
+    say (area != nullptr, txt ("la ventana principal, con su arreglo"));
+    if (area == nullptr) return;
+
+    const auto inArea = [&] (juce::Component& c, juce::Point<int> p) { return area->getLocalPoint (&c, p).toFloat(); };
+    const auto clipCentre = [&] (Scene& s) { return juce::Point<float> (area->getXForBeat (2.0), area->getRowCentre (*s.clips)); };
+
+    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Grillo::xmlTypeName })
+    {
+        auto s = makeScene (audio, wav, type);
+        if (s.clip == nullptr || s.plugin == nullptr) { say (false, "preparar el proyecto"); continue; }
+        const auto name = s.plugin->getName() + ": ";
+        const te::Plugin::Ptr keep (s.plugin);
+        auto* k = dynamic_cast<Kickopotamus*> (s.plugin);
+        auto* g = dynamic_cast<Grillo*> (s.plugin);
+        // Las muestras propias (en Grillo, la nueva sustituye a la de fábrica de ese sonido)
+        const auto own = [&]
+        {
+            auto ids = k != nullptr ? k->getSampleIds() : g->getAllSamples();
+            for (int i = ids.size(); --i >= 0;) if (ids[i].startsWith ("fabrica")) ids.remove (i);
+            return ids;
+        };
+        const auto count = [&] { return own().size(); };
+        const auto clipPlace = [&] { return s.clip->state.toXmlString() + s.clip->getTrack()->itemID.toString(); };
+        AudioPiece expected;
+        clipaudio::readClip (*s.clip, expected);
+
+        // Desde la pista del instrumento: al pulsar el clip se va su módulo; al bajar del arreglo, vuelve
+        audio.selectTrack (s.instrument);
+        pump (150);
+        say (findChild<AudioDropTarget> (window) != nullptr, name + txt ("su módulo está a la vista"));
+        const int before = count();
+        const auto place = clipPlace();
+        Hand hand { *area };
+        const auto start = clipCentre (s);
+        hand.down (start);
+        pump (150);
+        say (audio.getSelectedTrack() == s.clips && findChild<AudioDropTarget> (window) == nullptr, name + "pulsar el clip elige su pista");
+        hand.drag (start + juce::Point<float> (90.0f, 0.0f));
+        say (clipPlace() != place, name + "dentro del arreglo, el clip se mueve");
+        const juce::Point<float> below (start.x, (float) area->getHeight() + 60.0f);
+        hand.drag (below);
+        pump (200);
+        auto* target = findChild<AudioDropTarget> (window);
+        auto* module = dynamic_cast<juce::Component*> (target);
+        say (module != nullptr && audio.getSelectedTrack() == s.instrument, name + txt ("al salir del arreglo se ve el módulo"));
+
+        if (module != nullptr)
+        {
+            const auto over = inArea (*module, { module->getWidth() / 5, module->getHeight() / 2 });
+            hand.drag (over);
+            say (clipPlace() == place, name + "encima del módulo, el clip vuelve a su sitio");
+            picture (window, folder.getChildFile ("arrastrar_" + s.plugin->getName() + ".png"));
+            hand.up (over);
+            pump (100);
+            const auto ids = own();
+            say (count() == before + 1 && ids.contains (expected.makeId()) && clipPlace() == place, name + "al soltarlo entra su audio, y el clip sigue igual");
+            audio.getEdit().getUndoManager().undo();
+            pump (100);
+            say (count() == before && clipPlace() == place, name + "un solo paso para deshacerlo");
+        }
+        else
+            hand.up (start);
+
+        // Sobre la cabecera de la pista del instrumento
+        hand.down (start);
+        hand.drag (start + juce::Point<float> (40.0f, 0.0f));
+        const juce::Point<float> header (60.0f, area->getRowCentre (*s.instrument));
+        hand.drag (header);
+        hand.up (header);
+        pump (100);
+        say (count() == before + 1 && clipPlace() == place && audio.getSelectedTrack() == s.instrument, name + "soltado en la cabecera de su pista");
+
+        // Pasar por encima y volver: es un movimiento normal
+        hand.down (start);
+        hand.drag (start + juce::Point<float> (40.0f, 0.0f));
+        hand.drag (header);
+        hand.drag (start + juce::Point<float> (0.5f, 0.0f));
+        const auto end = start + juce::Point<float> (area->getXForBeat (4.0) - area->getXForBeat (2.0), 0.0f);
+        hand.drag (end);
+        hand.up (end);
+        pump (100);
+        say (count() == before + 1 && std::abs (s.clip->getPosition().getStart().inSeconds() - 1.5) < 1.0e-6 && s.clip->getTrack() == s.clips,
+             name + fmt ("si vuelve al arreglo, solo se mueve (a %.3f s)", s.clip->getPosition().getStart().inSeconds()));
+        s.clip->setStart (te::TimePosition::fromSeconds (0.5), false, true);
+        pump();
+
+       #if JUCE_WEB_BROWSER
+        // En su ventana, con la página abierta
+        keep->showWindowExplicitly();
+        juce::Component* editor = nullptr;
+        waitFor ([&]
+        {
+            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+                if (auto* c = juce::Desktop::getInstance().getComponent (i); c != &window && c->isShowing())
+                    if (auto* t = findChild<AudioDropTarget> (*c))
+                        editor = dynamic_cast<juce::Component*> (t);
+            return editor != nullptr;
+        }, 3000);
+
+        if (editor != nullptr)
+        {
+            editor->getTopLevelComponent()->setAlwaysOnTop (true);
+            editor->getTopLevelComponent()->setTopLeftPosition (0, 30);   // en pantallas pequeñas no cabe entera
+            pump (4000);                                             // que la página termine de cargar
+            s.clip->setGainDB (-3.0f);                              // otro trozo: otro identificador
+            AudioPiece other;
+            clipaudio::readClip (*s.clip, other);
+            // En la de Grillo, sobre su pad 10 (está a la izquierda): entra ahí y no en el sonido elegido
+            const auto over = inArea (*editor, g != nullptr ? juce::Point<int> (juce::roundToInt (editor->getWidth() * 0.1), juce::roundToInt (editor->getHeight() * 0.63))
+                                                            : editor->getLocalBounds().getCentre());
+            hand.down (start);
+            hand.drag (start + juce::Point<float> (40.0f, 0.0f));
+            hand.drag (over);
+            pump (300);
+            hand.up (over);
+            waitFor ([&] { return own().contains (other.makeId()); }, 3000);
+            const auto ids = own();
+            say (ids.contains (other.makeId()), name + "soltado en su ventana");
+
+            // La página recibe la capa nueva y no la pisa con lo que tenía
+            pump (1500);
+            say (own().contains (other.makeId()), name + txt ("su página se queda con ella"));
+            if (g != nullptr)
+                say (juce::JSON::parse (g->getProject())["sounds"][9]["zones"][0]["sid"].toString() == other.makeId() && g->getSelected() == 9, name + txt ("en el pad de debajo del ratón"));
+
+            keep->windowState->closeWindowExplicitly();
+            pump (200);
+        }
+        else
+            say (false, name + txt ("abrir su ventana"));
+       #endif
+    }
+}
+}

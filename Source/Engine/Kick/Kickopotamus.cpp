@@ -1,4 +1,5 @@
 #include "Kickopotamus.h"
+#include "KickSamples.h"
 #include "BinaryData.h"
 
 namespace valley::kick
@@ -358,6 +359,8 @@ void Kickopotamus::parseCurrentKick()
     if (! parseKick (text.toStdString(), *k))
         return;   // se queda el anterior
 
+    auto samples = findSamples (*k);
+
     parsedText = text;
     keyNote.store ((int) std::lround (k->key));
     toqueRango.store (k->rango);
@@ -367,12 +370,138 @@ void Kickopotamus::parseCurrentKick()
     {
         std::lock_guard<std::mutex> l (desiredLock);
         desired.kick = std::move (k);
+        desired.samples = std::move (samples);
         desired.version = ++versionCounter;
         kickVersion.store (desired.version);
     }
 
     ++revision;
     wakeRenderer();
+}
+
+//==============================================================================
+// Capas MUESTRA
+juce::File Kickopotamus::getSamplesFolder() const
+{
+    return edit.editFileRetriever ? SampleStore::projectSamples (edit.editFileRetriever()) : juce::File();
+}
+
+std::shared_ptr<const SampleMap> Kickopotamus::findSamples (const Kick& k)
+{
+    auto found = std::make_shared<SampleMap>();
+    auto& store = SampleStore::get();
+    samplesMissing = false;
+    samplesRevision = store.getRevision();
+
+    for (auto& p : k.parts)
+    {
+        if (p.type != "muestra" || p.smpId.empty() || found->count (p.smpId) != 0)
+            continue;
+
+        if (auto s = store.load (utf8 (p.smpId), getSamplesFolder()))
+            (*found)[p.smpId] = std::move (s);
+        else
+            samplesMissing = true;
+    }
+
+    return found;
+}
+
+void Kickopotamus::retrySamples()
+{
+    // El audio puede llegar después que el bombo (lo manda la ventana a trozos) o aparecer en la carpeta
+    if (! samplesMissing || (SampleStore::get().getRevision() == samplesRevision && --samplesCountdown > 0))
+        return;
+
+    samplesCountdown = 60;
+    std::shared_ptr<const Kick> k;
+    size_t had = 0;
+
+    {
+        std::lock_guard<std::mutex> l (desiredLock);
+        k = desired.kick;
+        had = desired.samples != nullptr ? desired.samples->size() : 0;
+    }
+
+    if (k == nullptr)
+        return;
+
+    auto samples = findSamples (*k);
+
+    if (samples->size() == had)
+        return;
+
+    {
+        std::lock_guard<std::mutex> l (desiredLock);
+        desired.samples = std::move (samples);
+        desired.version = ++versionCounter;
+        kickVersion.store (desired.version);
+    }
+
+    ++revision;
+    wakeRenderer();
+}
+
+juce::StringArray Kickopotamus::getSampleIds() const
+{
+    std::lock_guard<std::mutex> l (desiredLock);
+    juce::StringArray ids;
+
+    if (desired.kick != nullptr)
+        for (auto& p : desired.kick->parts)
+            if (p.type == "muestra" && ! p.smpId.empty())
+                ids.addIfNotAlreadyThere (utf8 (p.smpId));
+
+    return ids;
+}
+
+bool Kickopotamus::addSampleLayer (const AudioPiece& piece, juce::String& error)
+{
+    if (piece.isEmpty())
+    {
+        error = txt ("No se ha podido leer ese audio.");
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex> l (desiredLock);
+
+        if (desired.kick != nullptr && (int) desired.kick->parts.size() >= maxLayers)
+        {
+            error = getName() + txt (" ya tiene ") + juce::String (maxLayers) + txt (" capas, que es el máximo. Quita una para añadir este audio.");
+            return false;
+        }
+    }
+
+    const auto id = piece.makeId();
+    const auto json = withSampleLayer (getKickJson(), id, piece.name.toUpperCase().substring (0, 28), isCaja());
+
+    if (json.isEmpty())
+    {
+        error = txt ("No se ha podido añadir el audio.");
+        return false;
+    }
+
+    if (! SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate))
+        juce::Logger::writeToLog (getName() + txt (": la muestra no se ha podido guardar en ") + SampleStore::get().getFolder().getFullPathName());
+
+    if (auto* um = getUndoManager())
+        um->beginNewTransaction (txt ("Añadir audio a ") + getName());
+
+    return setKickJson (json, -1, true);
+}
+
+void Kickopotamus::saveSamplesWith (te::Edit& e, const juce::File& project)
+{
+    juce::StringArray ids;
+
+    for (auto* p : te::getAllPlugins (e, false))
+        if (auto* k = dynamic_cast<Kickopotamus*> (p))
+            ids.mergeArray (k->getSampleIds());
+
+    if (! ids.isEmpty())
+        if (const int failed = SampleStore::get().copyTo (SampleStore::projectSamples (project), ids); failed > 0)
+            juce::Logger::writeToLog (juce::String (failed) + txt (" muestras no se han podido copiar con el proyecto"));
 }
 
 //==============================================================================
@@ -499,6 +628,7 @@ std::unique_ptr<Rendered> Kickopotamus::renderOne (int slot, const Desired& d) c
         RenderOptions o;
         o.sr = d.sr;
         o.tr = tr;
+        o.samples = d.samples.get();
 
         if (r->g != refG)
         {
@@ -681,6 +811,7 @@ uint32_t Kickopotamus::scanClipNotes() const
 void Kickopotamus::timerCallback()
 {
     deleteRetired (false);
+    retrySamples();
 
     // Se calcula con el tempo del proyecto donde está el cursor y a la frecuencia de la tarjeta
     double bpm = 0.0;

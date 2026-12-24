@@ -1,0 +1,74 @@
+#include "AudioDrop.h"
+#include "Engine/Grillo/Grillo.h"
+#include "Engine/Kick/KickSamples.h"
+#include "Engine/Kick/Kickopotamus.h"
+
+namespace valley::audiodrop
+{
+juce::Component* findTargetAt (juce::Point<int> screenPosition)
+{
+    for (auto* c = juce::Desktop::getInstance().findComponentAt (screenPosition); c != nullptr; c = c->getParentComponent())
+        if (dynamic_cast<AudioDropTarget*> (c) != nullptr)
+            return c;
+
+    return nullptr;
+}
+
+bool canTakeAudio (te::Plugin* p)
+{
+    return dynamic_cast<kick::Kickopotamus*> (p) != nullptr || dynamic_cast<grillo::Grillo*> (p) != nullptr;
+}
+
+double getMaxSeconds (te::Plugin& p)
+{
+    return dynamic_cast<kick::Kickopotamus*> (&p) != nullptr ? kick::SampleStore::maxSeconds : 0.0;
+}
+
+bool give (te::Plugin& p, const AudioPiece& piece, juce::String& error)
+{
+    if (auto* k = dynamic_cast<kick::Kickopotamus*> (&p))
+        return k->addSampleLayer (piece, error);
+
+    if (auto* g = dynamic_cast<grillo::Grillo*> (&p))
+        return g->setSampleOf (juce::jmax (0, g->getSelected()), piece, error);
+
+    return false;
+}
+
+bool hasAudioFiles (const juce::StringArray& files)
+{
+    return std::any_of (files.begin(), files.end(), [] (auto& f) { return AudioEngine::isAudioFile (juce::File (f)); });
+}
+
+void dropFiles (AudioDropTarget& target, const juce::StringArray& files, std::function<juce::Point<int> (int)> at)
+{
+    int n = 0;
+
+    for (auto& f : files)
+    {
+        const juce::File file (f);
+
+        if (! AudioEngine::isAudioFile (file))
+            continue;
+
+        AudioPiece piece;
+        juce::String error;
+
+        if (! clipaudio::readFile (file, piece, target.getMaxSeconds()))
+            error = txt ("No se ha podido leer ") + file.getFileName() + ".";
+
+        if (error.isNotEmpty() || ! target.audioDropped (piece, at (n++), error))
+        {
+            showError (txt ("Añadir audio"), error);
+            return;
+        }
+    }
+}
+
+void showError (const juce::String& instrument, const juce::String& message)
+{
+    // Con función de vuelta: sin ella, en Windows abre un bucle modal
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, instrument, message, {}, nullptr,
+                                            juce::ModalCallbackFunction::create ([] (int) {}));
+}
+}

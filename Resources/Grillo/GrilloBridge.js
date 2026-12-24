@@ -227,7 +227,12 @@
   let queue = Promise.resolve();
   const later = (f) => { queue = queue.then(f).catch(fail); };
   const samplesOf = (b64) => { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Float32Array(a.buffer); };
+  /* Un clip de Valley encima de la ventana: en qué pad está (-1: en ninguno) */
+  const padAt = (m) => { const el = document.elementFromPoint(m.x * innerWidth, m.y * innerHeight), p = el && el.closest('.pad'); return p ? +p.dataset.i : -1; };
+  const showPad = (i) => { for (const p of $$('.pad')) p.classList.toggle('drop', +p.dataset.i === i); };
   const on = {
+    over: (m) => showPad(m.on ? padAt(m) : -1),
+    drop: (m) => { showPad(-1); App.commit(); send('dropat', { i: padAt(m) }); },
     parts: (m) => later(() => takeParts(m.list)),
     lib: () => later(async () => {
       App.lib = await (await get('/muestras.json')).json();

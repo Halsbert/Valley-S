@@ -428,6 +428,7 @@ void TrackArea::cancelClipEdit()
         dragOriginals.clear();
     }
 
+    clipDrop.reset();
     clipEditActive = false;
     editPairs.clear();
     hoverFade = selectedFade = {};

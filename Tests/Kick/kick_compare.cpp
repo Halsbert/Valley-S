@@ -23,6 +23,36 @@ int main (int argc, char** argv)
     if (! json::parse (ss.str(), cases) || ! cases.isArray()) { std::printf ("no se puede leer cases.json\n"); return 2; }
 
     int bad = 0, total = 0;
+
+    // Audios de las capas MUESTRA (sample_cases.js): su tono y su pico también tienen que salir como en la página
+    SampleMap samples;
+    std::ifstream sampleFile (dir + "/samples.json");
+
+    if (sampleFile)
+    {
+        std::stringstream text; text << sampleFile.rdbuf();
+        json::Value list;
+        if (! json::parse (text.str(), list) || ! list.isArray()) { std::printf ("no se puede leer samples.json\n"); return 2; }
+
+        for (auto& v : list.arr)
+        {
+            auto s = std::make_shared<Sample>();
+            const auto id = v.stringOr ("id", "");
+            const auto n = (size_t) v.numberOr ("n", 0);
+            s->sr = v.numberOr ("sr", 48000);
+            s->L.resize (n);
+            std::ifstream f (dir + "/" + id + ".smp", std::ios::binary);
+            f.read ((char*) s->L.data(), (std::streamsize) (n * 4));
+            if (v.boolOr ("stereo", false)) { s->R.resize (n); f.read ((char*) s->R.data(), (std::streamsize) (n * 4)); }
+            measure (*s);
+            const double f0 = v.numberOr ("f0", 0), peak = v.numberOr ("peak", 0);
+            const bool same = f.good() && std::abs (s->f0 - f0) < 1e-6 && std::abs (s->peak - peak) < 1e-9;
+            std::printf ("audio %-10s tono %.6f (original %.6f), pico %.6f (original %.6f)%s\n", id.c_str(), s->f0, f0, s->peak, peak, same ? "" : "  DISTINTO");
+            if (! same) ++bad;
+            samples[id] = std::move (s);
+        }
+    }
+
     double worst = -400, sumMs = 0, maxMs = 0;
     std::string worstName;
 
@@ -35,6 +65,7 @@ int main (int argc, char** argv)
         RenderOptions opt;
         opt.sr = c.numberOr ("sr", 48000);
         opt.tr = (int) c.numberOr ("tr", 0);
+        opt.samples = &samples;
 
         const double lvl = c.numberOr ("lvl", 1);
         const int vari = (int) c.numberOr ("vari", 0);

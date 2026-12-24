@@ -1,4 +1,6 @@
 #include "KickView.h"
+#include "AudioDrop.h"
+#include "Engine/Kick/KickSamples.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "UI/Hippo.h"
 
@@ -57,6 +59,8 @@ namespace
 
     //==============================================================================
     class KickView  : public juce::Component,
+                      public AudioDropTarget,
+                      public juce::FileDragAndDropTarget,
                       private juce::Timer
     {
     public:
@@ -270,6 +274,34 @@ namespace
 
         void mouseDoubleClick (const juce::MouseEvent&) override   { plugin.showWindowExplicitly(); }
 
+        // Un clip del arreglo o un archivo de Windows encima: al soltarlo, una capa MUESTRA más
+        double getMaxSeconds() const override                       { return kick::SampleStore::maxSeconds; }
+        void audioOver (juce::Point<int>, bool on) override         { if (std::exchange (dropping, on) != on) repaint(); }
+        bool audioDropped (const AudioPiece& piece, juce::Point<int>, juce::String& error) override  { return plugin.addSampleLayer (piece, error); }
+
+        bool isInterestedInFileDrag (const juce::StringArray& files) override    { return audiodrop::hasAudioFiles (files); }
+        void fileDragEnter (const juce::StringArray&, int, int) override         { audioOver ({}, true); }
+        void fileDragExit (const juce::StringArray&) override                    { audioOver ({}, false); }
+        void filesDropped (const juce::StringArray& files, int, int) override
+        {
+            audioOver ({}, false);
+            audiodrop::dropFiles (*this, files, [] (int) { return juce::Point<int>(); });
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (! dropping)
+                return;
+
+            const auto r = lcdArea.toFloat().reduced (2.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.65f));
+            g.fillRoundedRectangle (r, 5.0f);
+            g.setColour (juce::Colours::white);
+            g.drawRoundedRectangle (r, 5.0f, 2.0f);
+            g.setFont (juce::Font (Fonts::ui (13.0f, true)));
+            g.drawText (txt ("Soltar: una capa más con este audio"), r, juce::Justification::centred, false);
+        }
+
     private:
         kick::Kickopotamus& plugin;
         te::Plugin::Ptr keep;
@@ -281,7 +313,7 @@ namespace
         juce::Rectangle<float> waveArea;
         juce::String header, subline;
         std::vector<float> overview;
-        bool overviewDirty = true, wasCalculating = false;
+        bool overviewDirty = true, wasCalculating = false, dropping = false;
         uint32_t revision = 0, hitCount = 0;
         double hitTime = 0, hitSeconds = 0;
 

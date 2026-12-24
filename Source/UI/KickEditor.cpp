@@ -8,6 +8,8 @@
     En Windows usa WebView2 (el motor de Edge); en Linux, WebKitGTK.
 */
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Kick/KickSamples.h"
+#include "UI/AudioDrop.h"
 #include "UI/Hippo.h"
 #include "UI/WebPage.h"
 #include "BinaryData.h"
@@ -21,13 +23,21 @@ namespace
     /** Bombo.html (o Suricaja.html) con el puente de Valley. */
     const juce::String& pageHtml (bool caja)
     {
-        static const auto bombo = webpage::withScript (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
-        static const auto suricaja = webpage::withScript (BinaryData::Suricaja_html, BinaryData::Suricaja_htmlSize, BinaryData::CajaBridge_js, BinaryData::CajaBridge_jsSize);
+        auto build = [] (const char* page, int size, const char* bridge, int bridgeSize)
+        {
+            // Primero lo que comparten (las muestras) y después el puente de cada uno
+            const auto scripts = juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n" + juce::String::fromUTF8 (bridge, bridgeSize);
+            return webpage::withScript (page, size, scripts.toRawUTF8(), (int) scripts.getNumBytesAsUTF8());
+        };
+
+        static const auto bombo = build (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
+        static const auto suricaja = build (BinaryData::Suricaja_html, BinaryData::Suricaja_htmlSize, BinaryData::CajaBridge_js, BinaryData::CajaBridge_jsSize);
         return caja ? suricaja : bombo;
     }
 
     //==============================================================================
     class KickEditor  : public te::Plugin::EditorComponent,
+                        public AudioDropTarget,
                         private juce::Timer
     {
     public:
@@ -46,8 +56,11 @@ namespace
                 pageState = plugin.getKickJson();
 
                 options = options
-                    .withResourceProvider ([caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
+                    .withResourceProvider ([this, caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
+                        if (path.startsWith ("/muestra/"))
+                            return sample (juce::URL::removeEscapeChars (path.fromFirstOccurrenceOf ("/muestra/", false, false)));
+
                         if (path != "/" && path != "/index.html")
                             return std::nullopt;
 
@@ -84,6 +97,15 @@ namespace
                     {
                         plugin.setPreviewMonitor ((int) v.getProperty ("band", 0), (float) (double) v.getProperty ("vol", 1.0));
                     })
+                    .withEventListener ("kick:upload", [this] (const juce::var& v)
+                    {
+                        auto u = std::make_unique<Upload>();
+                        u->sampleRate = v.getProperty ("sr", 0.0);
+                        u->stereo = v.getProperty ("stereo", false);
+                        u->size = (juce::int64) (double) v.getProperty ("size", 0.0);
+                        uploads[v.getProperty ("id", {}).toString()] = std::move (u);
+                    })
+                    .withEventListener ("kick:data", [this] (const juce::var& v)   { receiveData (v.getProperty ("id", {}).toString(), v.getProperty ("b64", {}).toString()); })
                     .withEventListener ("kick:ready", [this] (const juce::var&)
                     {
                         ready = true;
@@ -126,6 +148,25 @@ namespace
 
         void paint (juce::Graphics& g) override   { g.fillAll (background); }
 
+        // Un clip del arreglo soltado en la ventana: una capa más, como al soltar un archivo en la página
+        double getMaxSeconds() const override                        { return SampleStore::maxSeconds; }
+
+        void audioOver (juce::Point<int>, bool over) override
+        {
+            if (over != std::exchange (showingDrop, over))
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("on", over);
+                emit ("kick:over", juce::var (o));
+            }
+        }
+
+        bool audioDropped (const AudioPiece& piece, juce::Point<int>, juce::String& error) override
+        {
+            selectLast = plugin.addSampleLayer (piece, error);
+            return selectLast;
+        }
+
         void resized() override
         {
            #if JUCE_WEB_BROWSER
@@ -151,6 +192,51 @@ namespace
         double lastTempo = 0;
         bool lastFollow = false;
         bool ready = false;
+        bool showingDrop = false, selectLast = false;   // selectLast: enseñar la capa recién añadida
+
+        /** Audio que llega de la página, a trozos. */
+        struct Upload { double sampleRate = 0; bool stereo = false; juce::int64 size = 0; juce::MemoryOutputStream data; };
+        std::map<juce::String, std::unique_ptr<Upload>> uploads;
+
+        void receiveData (const juce::String& id, const juce::String& base64)
+        {
+            const auto it = uploads.find (id);
+
+            if (it == uploads.end() || ! juce::Base64::convertFromBase64 (it->second->data, base64)
+                 || (juce::int64) it->second->data.getDataSize() < it->second->size)
+                return;
+
+            const auto u = std::move (it->second);
+            uploads.erase (it);
+            const auto total = u->data.getDataSize() / sizeof (float), n = u->stereo ? total / 2 : total;
+            const auto* x = static_cast<const float*> (u->data.getData());
+            std::vector<float> left (x, x + n), right;
+            if (u->stereo) right.assign (x + n, x + 2 * n);
+
+            if (! SampleStore::get().add (id, std::move (left), std::move (right), u->sampleRate))
+                juce::Logger::writeToLog (plugin.getName() + txt (": la muestra no se ha podido guardar"));
+        }
+
+       #if JUCE_WEB_BROWSER
+        /** Frecuencia, tono y pico (double), duración y canales (uint32) y el audio en float32, un canal detrás de otro. */
+        std::optional<webpage::Resource> sample (const juce::String& id) const
+        {
+            const auto s = SampleStore::get().load (id, plugin.getSamplesFolder());
+
+            if (s == nullptr)
+                return std::nullopt;
+
+            juce::MemoryOutputStream out;
+            out.writeDouble (s->sr);
+            out.writeDouble (s->f0);
+            out.writeDouble (s->peak);
+            out.writeInt ((int) s->L.size());
+            out.writeInt (s->R.empty() ? 1 : 2);
+            out.write (s->L.data(), s->L.size() * sizeof (float));
+            out.write (s->R.data(), s->R.size() * sizeof (float));
+            return webpage::resource (out.getData(), out.getDataSize(), "application/octet-stream");
+        }
+       #endif
 
         void emit (const char* id, const juce::var& v)
         {
@@ -207,6 +293,7 @@ namespace
                 auto* o = new juce::DynamicObject();
                 o->setProperty ("json", webpage::asciiJson (json));
                 o->setProperty ("preset", plugin.getPresetIndex());
+                o->setProperty ("sel", std::exchange (selectLast, false));
                 emit ("kick:setK", juce::var (o));
             }
         }

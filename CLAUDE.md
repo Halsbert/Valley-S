@@ -24,7 +24,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - Tracktion va fijado a una versión concreta, con parches propios que se aplican en `cmake/PatchTracktion.cmake`. Antes de tocarlos, lee `docs/TRACKTION.md`.
 - Compilar: `cmake -B build` y después `cmake --build build --config Release --target ValleyS`.
 - **Autoprueba:** `"Valley S.exe" --selftest <carpeta>`. Tiene que acabar en `== TODO BIEN ==`. Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` también prueba un plugin, incluido uno que falla a propósito.
-- Para ir más rápido: `VALLEY_SELFTEST_SOLO=kick|caja|grillo|calidad|pistas|fundidos|warp|cortar` hace solo esa parte, y `VALLEY_PERFIL=<nombre>` usa datos aparte (hace falta si Alberto tiene su Valley S. abierta).
+- Para ir más rápido: `VALLEY_SELFTEST_SOLO=kick|caja|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar` hace solo esa parte, y `VALLEY_PERFIL=<nombre>` usa datos aparte (hace falta si Alberto tiene su Valley S. abierta).
 - **Prueba de estrés:** `--stress 90 --virtual [--seed N]`. Tiene que acabar en `STRESS OK`. Si falla, imprime la semilla y las pilas de todos los hilos; con la misma semilla se repite. `VALLEY_ESTRES_MAS=<cambio>` (p. ej. `grillo`) hace que ese cambio salga la mitad de las veces.
 - **Rendimiento:** `--benchmark-gui informe.txt --virtual`, igual que Ayuda → Prueba de rendimiento. En el PC de Alberto, mejor con su tarjeta real (sin `--virtual`).
 - `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
@@ -46,7 +46,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
   - Si un efecto tiene latencia, la declara en `latencyInSamples()` y debe ser un número entero de muestras.
   - Nunca recibe más muestras de las que preparó.
 
-## Estado (22 de diciembre de 2026)
+## Estado (24 de diciembre de 2026)
 Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Resistencia:** prueba de estrés y protección contra plugins que fallan (SEH en Windows). Informes de fallo con la pila de llamadas y el .pdb al lado del exe.
 - **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.
@@ -55,6 +55,7 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Grillo:** la caja de ritmos de Alberto (`Resources/Grillo/Grillo.html`) como instrumento nativo: motor en C++ comparado con el original (509 casos, el peor a −128,6 dB), su página en una ventana compacta (1422×760) y una vista propia en la fila. Suena en directo, al tempo y en la posición de Valley.
 - **Suricaja (fases 1 a 3 de 4):** constructor de cajas de la familia de Bombo (`Resources/Caja/Suricaja.html`, presets de `Tests/Caja/build_presets.js`). Ya es instrumento de Valley: es Kickopotamus con la familia `caja` (`kick::Suricaja`), capas en `Source/Engine/Caja/`, comparado con la página (500 presets, el peor a −173 dB, `Tests/Caja/README.md`). Por nota calcula 5 niveles × 4 variantes; la variante sale de la semicorchea; CORTAR opcional. `VALLEY_SELFTEST_SOLO=caja` y `--demo-caja --virtual`. Detalles en `docs/SURICAJA.md`.
 - **Percuspín (fase 1 de 4):** constructor de percusiones de la misma familia, también como página suelta (`Resources/Percu/Percuspin.html`, aún no está en Valley): capas METAL, SACUDIDA, CAMPANA y MADERA, MANO en la BAQUETA, kit de 8 pads con grupos de corte y un ritmo por pad, y 10 estilos con 50 sonidos y 5 kits cada uno, que genera `Tests/Percu/build_presets.js`. Plan, fases y lo medido en `docs/PERCUSPIN.md`.
+- **Audio del arreglo en los instrumentos:** un clip de audio (solo el trozo que se ve) se arrastra a Kickopotamus, Suricaja (capa MUESTRA, comparada con la página: 100 casos, el peor a −144 dB) o Grillo (al pad), en su módulo, su ventana o la cabecera de su pista. También archivos de Windows. Se guarda con el proyecto. Detalles en `docs/PARA_COLABORAR.md`.
 - **Arreglo:** arrastrar pistas para reordenarlas o meterlas y sacarlas de un Track Stack. Fundidos y crossfades como en Ableton (`Source/Engine/Fades.h`): en la interfaz, los bordes de un clip son `fades::getLogicalRange`. Dividir (Ctrl+E) y unir (Ctrl+J) por tramos de tiempo (`Source/UI/TrackAreaEdit.cpp`).
 - **Warp:** Tones propio con Grain Size, y en cada modo los mandos de Live. Faltan por confirmar con Live varios rangos (lista en `docs/PARA_COLABORAR.md`, §5).
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
@@ -65,9 +66,8 @@ Pendiente, por prioridad:
 3. Búfer automático: pequeño al grabar y grande al mezclar.
 4. Que el informe de rendimiento separe los cortes del controlador de los del motor.
 5. Mac sin compilar.
-6. Kickopotamus: capas MUESTRA (audio propio) dentro de Valley.
+6. Arrastrar clips a los instrumentos: que Alberto lo pruebe a mano (medido con ratón simulado y la tarjeta virtual).
 7. Grillo: que Alberto lo pruebe con su teclado MIDI y su tarjeta (medido solo con la tarjeta virtual).
 8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).
 9. Suricaja: que Alberto la escuche y la pruebe en Valley con su teclado; después, la fase 4 (guía).
-10. Percuspín: ALEATORIO y CAOS ya hacen cosas distintas (falta que Alberto lo escuche); después, sus fases 2 a 4 como las de Suricaja, con el arrastre de audios a cada pad.
-11. Arrastrar clips del arreglo (solo el trozo recortado) y archivos a Kickopotamus, Suricaja (capa MUESTRA; el motor ya la tiene, falta llevarle el audio, guardarlo con el proyecto y compararla con la página) y Grillo. Lo ha pedido Alberto; va antes que Percuspín en Valley.
+10. Percuspín: ALEATORIO y CAOS ya hacen cosas distintas (falta que Alberto lo escuche); después, sus fases 2 a 4 como las de Suricaja, con el arrastre de audios a cada pad (`AudioDropTarget` y `ClipAudio` ya sirven). Es lo siguiente.

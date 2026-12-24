@@ -109,6 +109,14 @@ namespace valley::kick
         double sr = 48000.0, f0 = 0.0, peak = 0.0;
     };
 
+    /** Las muestras de un bombo por su identificador (el de la página: «s…»; las que añade Valley: «v…»). */
+    using SampleMap = std::map<std::string, std::shared_ptr<const Sample>>;
+
+    /** Tono de una muestra entre lo y hi Hz, 0 si no lo hay (B.detectF0). */
+    double detectF0 (const F32& x, double sr, double lo = 28, double hi = 140);
+    /** Rellena el tono y el pico, como la página al cargar un audio (IO.loadSample). */
+    void measure (Sample&);
+
     struct Part
     {
         std::string type;
@@ -117,7 +125,7 @@ namespace valley::kick
         double vel = 1;      // (Suricaja) cuánto depende la capa de la velocidad
         bool mute = false, solo = false, kt = true;
         Params p, c;
-        int smpId = 0;       // muestra propia (capa MUESTRA)
+        std::string smpId;   // muestra propia (capa MUESTRA)
     };
 
     struct FxSlot
@@ -159,7 +167,7 @@ namespace valley::kick
     {
         double sr = 48000.0;
         int tr = 0;                                   // transposición (notas del teclado)
-        const std::map<int, Sample>* samples = nullptr;
+        const SampleMap* samples = nullptr;
 
         // (Suricaja) nivel del golpe (1 = el más fuerte), variante (0..3) y ganancias del golpe de referencia
         double lvl = 1;
@@ -269,9 +277,10 @@ namespace valley::kick
     struct EngineContext
     {
         double sr = 48000, beat = 0, lenBeats = 1, ts = 1, f0 = 0, seed = 0, pit = 0, f0key = 0, vs = 0;
-        int n = 0, off = 0, smpId = 0;
+        int n = 0, off = 0;
+        std::string smpId;
         bool loop = true;
-        const std::map<int, Sample>* samples = nullptr;
+        const SampleMap* samples = nullptr;
     };
 
     struct EngineOutput

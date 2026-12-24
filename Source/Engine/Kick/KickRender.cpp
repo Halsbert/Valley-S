@@ -41,7 +41,7 @@ namespace
         double sr, beat, lenBeats;
         int n, tr;
         bool loop;
-        const std::map<int, Sample>* samples;
+        const SampleMap* samples;
     };
 
     /** Una capa (sin volumen): motor → color → desplazar → fundidos → polaridad. R vacío = mono. */
@@ -177,6 +177,45 @@ double loudness (const F32& L, const F32& R, double sr)
 }
 
 //==============================================================================
+double detectF0 (const F32& x, double sr, double lo, double hi)
+{
+    // B.spectrum de lo que queda al quitar el ataque (el primer 18 %), con ventana de Hann
+    const int n = 1 << 17, a = (int) std::floor ((double) x.size() * 0.18), L = std::min ((int) x.size() - a, n);
+    if (L < 2) return 0;
+
+    F64 re ((size_t) n), im ((size_t) n);
+    for (int i = 0; i < L; ++i) re[(size_t) i] = (double) x[(size_t) (a + i)] * (0.5 - 0.5 * std::cos (TAU * i / (L - 1)));
+    fft (re, im, false);
+
+    const double k = 4.0 / L;
+    const auto m = [&] (int i) -> double { return f32 (std::sqrt (re[(size_t) i] * re[(size_t) i] + im[(size_t) i] * im[(size_t) i]) * k); };
+
+    int bi = 0;
+    double bv = 0;
+    const int i0 = (int) std::ceil (lo * n / sr), i1 = std::min (n / 2 - 2, (int) std::floor (hi * n / sr));
+    for (int i = i0; i <= i1; ++i) if (const double v = m (i); v > bv) { bv = v; bi = i; }
+    if (bi == 0) return 0;
+
+    const double y0 = m (bi - 1), y1 = m (bi), y2 = m (bi + 1), den = 2 * (y0 - 2 * y1 + y2), d = (y0 - y2) / (den != 0 ? den : 1);
+    return (bi + clamp (d, -0.5, 0.5)) * sr / n;
+}
+
+void measure (Sample& s)
+{
+    F32 m = s.L;
+    s.peak = 0;
+
+    for (size_t i = 0; i < m.size(); ++i)
+    {
+        const double l = s.L[i], r = s.R.empty() ? l : (double) s.R[i];
+        m[i] = f32 ((l + r) * 0.5);
+        s.peak = std::max ({ s.peak, std::abs (l), std::abs (r) });
+    }
+
+    s.f0 = detectF0 (m, s.sr);
+}
+
+//==============================================================================
 bool parseKick (const json::Value& v, Kick& k)
 {
     if (! v.isObject()) return false;
@@ -212,7 +251,7 @@ bool parseKick (const json::Value& v, Kick& k)
             pt.kt = pv.boolOr ("kt", false);          // como en JavaScript: si falta, no sigue la nota
             readParams (pv.get ("p"), pt.p);
             readParams (pv.get ("c"), pt.c);
-            if (auto* smp = pv.get ("smp"); smp != nullptr && smp->isObject()) pt.smpId = (int) smp->numberOr ("id", 0);
+            if (auto* smp = pv.get ("smp"); smp != nullptr && smp->isObject()) pt.smpId = smp->stringOr ("id", "");
             k.parts.push_back (std::move (pt));
         }
     }

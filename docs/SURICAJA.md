@@ -148,9 +148,10 @@ mismos mandos que en Bombo: BARRIDO, TIEMPO, CHASQUIDO, T.CHASQ, FASE, ATAQUE, M
 Tiene los cinco tipos de Bombo: AIRE, SALA, SCHRANZ, SOPLO y METAL, con los mismos mandos. Sirve para colas de
 ruido, una sala propia, texturas rotas y metales.
 
-### MUESTRA · tu audio (más adelante)
+### MUESTRA · tu audio
 
-Igual que en Kickopotamus, donde también está pendiente. Se hará una vez para los dos instrumentos.
+Igual que en Kickopotamus. Se arrastra un clip del arreglo o un archivo de Windows al módulo o a la ventana, y entra como
+una capa más. Los detalles están en `docs/PARA_COLABORAR.md`, «Audio del arreglo en los instrumentos».
 
 ### Mandos comunes de todas las capas
 
@@ -312,7 +313,7 @@ teclado; después, la fase 4.
 
 ## 11. Límites (lo que no se promete)
 
-- **Lo acústico:** sonará a caja sintetizada creíble, no a una grabación. Para eso hará falta la capa MUESTRA.
+- **Lo acústico:** sonará a caja sintetizada creíble, no a una grabación. Para eso está la capa MUESTRA.
 - **Escobillas:** quedan fuera, porque necesitan otro modelo.
 - **Velocidad por niveles:** de entrada son 5. Si se oyen los saltos de timbre, se suben, a cambio de más memoria.
 - **Caja al revés:** la nota tiene que ir antes, porque un golpe no puede empezar antes de que llegue su nota.

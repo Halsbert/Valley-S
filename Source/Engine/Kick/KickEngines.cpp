@@ -565,9 +565,9 @@ namespace
         F32 L ((size_t) n), R ((size_t) n);
         const Sample* sm = nullptr;
 
-        if (c.samples != nullptr && c.smpId != 0)
+        if (c.samples != nullptr && ! c.smpId.empty())
             if (auto it = c.samples->find (c.smpId); it != c.samples->end())
-                sm = &it->second;
+                sm = it->second.get();
 
         if (sm == nullptr || sm->L.empty()) { o.L = std::move (L); o.R = std::move (R); return; }
 

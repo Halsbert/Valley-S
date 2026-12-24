@@ -51,6 +51,10 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
           & $exe.FullName "$env:RUNNER_TEMP\kref"
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Kickopotamus no suena igual que Bombo"; exit 1 }
+          # Capas MUESTRA (audio propio)
+          node Tests/Kick/make_reference.js Resources/Kick/Bombo.html "$env:RUNNER_TEMP\kmref" muestra
+          & $exe.FullName "$env:RUNNER_TEMP\kmref" -120
+          if ($LASTEXITCODE -ne 0) { Write-Error "Las capas MUESTRA de Kickopotamus no suenan igual que en Bombo"; exit 1 }
 
       - name: Suricaja suena igual que su página (el motor en C++ contra el JavaScript original)
         shell: pwsh
@@ -62,6 +66,10 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
           & $exe.FullName "$env:RUNNER_TEMP\cref" -120
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Suricaja no suena igual que su página"; exit 1 }
+          # Capas MUESTRA (audio propio)
+          node Tests/Caja/make_reference.js Resources/Caja/Suricaja.html "$env:RUNNER_TEMP\cmref" muestra
+          & $exe.FullName "$env:RUNNER_TEMP\cmref" -120
+          if ($LASTEXITCODE -ne 0) { Write-Error "Las capas MUESTRA de Suricaja no suenan igual que en su página"; exit 1 }
 
       - name: Grillo suena igual que el original (el motor en C++ contra el JavaScript original)
         shell: pwsh
@@ -73,6 +81,10 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter GrilloCompare.exe | Select-Object -First 1
           & $exe.FullName "$env:RUNNER_TEMP\gref"
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Grillo no suena igual que el original"; exit 1 }
+          # El análisis de un audio nuevo (cortes, tempo, tonalidad y categoría)
+          node Tests/Grillo/make_analysis.js Resources/Grillo/Grillo.html "$env:RUNNER_TEMP\garef"
+          & $exe.FullName --analisis "$env:RUNNER_TEMP\garef"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Grillo no analiza los audios igual que el original"; exit 1 }
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh

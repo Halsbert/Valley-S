@@ -3,10 +3,12 @@
 #include "Benchmark.h"
 #include "MidiFunctions.h"
 #include "Fades.h"
+#include "ClipAudio.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
 #include "Grillo/Grillo.h"
 #include "Grillo/GrilloLibrary.h"
+#include "../UI/AudioDrop.h"
 #include <cstdio>
 #include <cstdlib>
 #include <csignal>
@@ -418,7 +420,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "grillo", 6 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "grillo", 6 }, { "arrastrar audio", 2 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -868,6 +870,28 @@ void StressTest::step()
                     break;
                 }
             }
+        }
+    }
+    else if (op == "arrastrar audio")
+    {
+        // Un clip de audio soltado en un Kickopotamus, una Suricaja o un Grillo, como con el ratón
+        juce::Array<te::Plugin*> targets;
+
+        for (auto* tr : audio.getTracks())
+            if (auto* p = AudioEngine::getInstrumentOf (*tr); audiodrop::canTakeAudio (p))
+                targets.add (p);
+
+        auto* c = randomClip();
+
+        if (! targets.isEmpty() && clipaudio::canRead (c))
+        {
+            const te::Plugin::Ptr p (targets[rnd.nextInt (targets.size())]);
+            note (op + ": " + c->getName() + " -> " + p->getName());
+            AudioPiece piece;
+            juce::String error;
+
+            if (clipaudio::readClip (*c, piece, juce::jmin (8.0, audiodrop::getMaxSeconds (*p) > 0 ? audiodrop::getMaxSeconds (*p) : 8.0)))
+                audiodrop::give (*p, piece, error);
         }
     }
     else if (op == "metrónomo")

@@ -21,6 +21,14 @@ de Bombo (`Resources/Kick/Bombo.html`). Esta prueba demuestra que suena igual.
    Con CMake también se compila como `KickCompare` (la CI de Windows lo pasa en
    cada push, con `[paso]` 3: uno de cada tres presets).
 
+3. Las capas MUESTRA (audio propio) van aparte: 5 audios inventados (`sample_cases.js`) y 50 bombos que los tocan
+   con todos los mandos de la capa. También se comparan el tono y el pico que se detectan en cada audio.
+
+       node Tests/Kick/make_reference.js Resources/Kick/Bombo.html /tmp/kmref muestra
+       KickCompare /tmp/kmref -120
+
+   Resultado del 24-12-2026: los 50 coinciden; el peor, en -144 dB.
+
 Resultado del 21-12-2026: los 650 casos coinciden; el peor queda en -138 dB
 (ruido de redondeo de coma flotante). También pasa con AddressSanitizer y
 UBSan. El C++ tarda de media 25 ms por bombo; el original, unos 150 ms.

@@ -84,7 +84,9 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestWarp.cpp
     Source/Engine/SelfTestGrillo.cpp
     Source/Engine/SelfTestCaja.cpp
+    Source/Engine/SelfTestSamples.cpp
     Source/Engine/Fades.cpp
+    Source/Engine/ClipAudio.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
     Source/Engine/Stretch/Beats.cpp
@@ -102,6 +104,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Kick/KickFx.cpp
     Source/Engine/Kick/KickRender.cpp
     Source/Engine/Caja/CajaEngines.cpp
+    Source/Engine/Kick/KickSamples.cpp
     Source/Engine/Kick/Kickopotamus.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
@@ -112,6 +115,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Grillo/GrilloProject.cpp
     Source/Engine/Grillo/GrilloPunch.cpp
     Source/Engine/Grillo/GrilloSamples.cpp
+    Source/Engine/Grillo/GrilloAnalysis.cpp
     Source/Engine/Grillo/GrilloScript.cpp
     Source/Engine/Grillo/GrilloTables.cpp
     Source/Engine/Grillo/GrilloVoice.cpp
@@ -120,6 +124,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp
+    Source/UI/TrackAreaDrop.cpp
+    Source/UI/AudioDrop.cpp
     Source/UI/DevicePanel.cpp
     Source/UI/PianoRoll.cpp
     Source/UI/ExportWindow.cpp
@@ -176,6 +182,7 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/JetBrainsMono-Regular.ttf
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
+    Resources/Kick/SampleBridge.js
     Resources/Kick/KickPresets.json.gz
     Resources/Caja/Suricaja.html
     Resources/Caja/CajaBridge.js
@@ -266,6 +273,7 @@ if (VALLEY_BUILD_GRILLO_COMPARE)
         Source/Engine/Grillo/GrilloProject.cpp
         Source/Engine/Grillo/GrilloPunch.cpp
         Source/Engine/Grillo/GrilloSamples.cpp
+        Source/Engine/Grillo/GrilloAnalysis.cpp
         Source/Engine/Grillo/GrilloScript.cpp
         Source/Engine/Grillo/GrilloTables.cpp
         Source/Engine/Grillo/GrilloVoice.cpp)

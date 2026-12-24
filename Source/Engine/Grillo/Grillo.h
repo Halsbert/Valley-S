@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "Engine/ClipAudio.h"
 #include "GrilloLibrary.h"
 
 #include <array>
@@ -81,6 +82,9 @@ namespace valley::grillo
         /** Sus muestras (identificadores de la biblioteca). */
         juce::StringArray getSamplesOf (int sound) const;
         juce::StringArray getAllSamples() const;
+        /** Pone ese audio en un sonido, como al soltar un archivo en su pad: va a la biblioteca y sustituye a su
+            primera muestra. Se deshace de una vez. Si no puede, cuenta por qué. */
+        bool setSampleOf (int sound, const AudioPiece&, juce::String& error);
         /** Los pasos con notas de un sonido (un bit por paso) y cuántos pasos tiene su pista. */
         struct Steps { uint64_t notes = 0; int length = 16; };
         Steps getSteps (int sound, int pattern) const;

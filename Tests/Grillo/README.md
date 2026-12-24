@@ -25,6 +25,16 @@ que suena igual.
 El azar del original (`Math.random`) se cambia por uno con semilla, igual en los
 dos lados.
 
+## El análisis de un audio nuevo
+
+Al arrastrar un clip a Grillo, los cortes, el tempo, la tonalidad y la categoría los calcula Valley
+(`GrilloAnalysis.cpp`), no la página. Se comparan con 26 audios:
+
+    node Tests/Grillo/make_analysis.js Resources/Grillo/Grillo.html /tmp/garef
+    GrilloCompare --analisis /tmp/garef
+
+Resultado del 24-12-2026: los 26 salen iguales (diferencia máxima, 2e-13).
+
 ## Resultado del 22-12-2026
 
 | Qué | Diferencia |

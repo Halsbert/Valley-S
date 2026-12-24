@@ -23,4 +23,10 @@ namespace valley
 
     /** Autoprueba: Suricaja como instrumento (golpes exactos con su nivel y variante, CORTAR, TECLADO, guardar). */
     void runCajaTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: audio del arreglo en Kickopotamus, Suricaja y Grillo (el trozo, cómo suena, guardar, deshacer). */
+    void runSampleTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: lo mismo con el ratón, en la ventana principal (se ve un momento) y en las de los instrumentos. */
+    void runDropTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }
