@@ -1065,6 +1065,7 @@ namespace
 #include "Origin.inc"
 #include "Atelier.inc"
 #include "MixEffects.inc"
+#include "Topobajo.inc"
 
     template <typename T>
     void registerOne (te::Engine& e)   { e.getPluginManager().createBuiltInType<T>(); }
@@ -1418,6 +1419,7 @@ const std::vector<EffectType>& getEffectTypes()
         { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion", EffectFamily::spectral, true, txt ("granular granos transposición") },
         { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
         { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
+        { Topobajo::xmlTypeName, "Topobajo", txt ("Convierte una batería en un bajo afinado: resonador, sub o growl"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl") },
 
     };
 
@@ -1438,6 +1440,7 @@ void registerEffects (te::Engine& e)
     registerOne<Granite> (e);
     registerOne<Spectra> (e);
     registerOne<Vortex> (e);
+    registerOne<Topobajo> (e);
     registerOne<Utility> (e);
     registerOne<AutoFilter> (e);
     registerOne<Redux> (e);

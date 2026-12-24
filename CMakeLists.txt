@@ -84,6 +84,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestWarp.cpp
     Source/Engine/SelfTestGrillo.cpp
     Source/Engine/SelfTestCaja.cpp
+    Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/Fades.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
