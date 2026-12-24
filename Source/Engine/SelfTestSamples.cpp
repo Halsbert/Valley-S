@@ -200,6 +200,28 @@ namespace
         void up (juce::Point<float> p)      { target.mouseUp (event (p, true, false)); }
     };
 
+    /** El sistema dice qué hay debajo del ratón: si alguien tiene otra ventana encima, la prueba no vale. Se pone la
+        nuestra delante y, si no hay manera, se dice cuál estorba. */
+    bool bringToFront (juce::Component& c, juce::Point<int> localPoint)
+    {
+        auto* top = c.getTopLevelComponent();
+        const auto seen = [&]
+        {
+            auto* under = juce::Desktop::getInstance().findComponentAt (c.localPointToGlobal (localPoint));
+            return under != nullptr && under->getTopLevelComponent() == top;
+        };
+
+        for (int i = 0; i < 30 && ! seen(); ++i)
+        {
+            top->setAlwaysOnTop (false);
+            top->setAlwaysOnTop (true);
+            top->toFront (false);
+            pump (100);
+        }
+
+        return seen();
+    }
+
     template <typename Type>
     Type* findChild (juce::Component& c)
     {
@@ -432,7 +454,9 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
 
         if (module != nullptr)
         {
-            const auto over = inArea (*module, { module->getWidth() / 5, module->getHeight() / 2 });
+            const juce::Point<int> inside (module->getWidth() / 5, module->getHeight() / 2);
+            say (bringToFront (*module, inside), name + txt ("ninguna otra ventana tapa el módulo"));
+            const auto over = inArea (*module, inside);
             hand.drag (over);
             say (clipPlace() == place, name + "encima del módulo, el clip vuelve a su sitio");
             picture (window, folder.getChildFile ("arrastrar_" + s.plugin->getName() + ".png"));
@@ -492,8 +516,15 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
             AudioPiece other;
             clipaudio::readClip (*s.clip, other);
             // En la de Grillo, sobre su pad 10 (está a la izquierda): entra ahí y no en el sonido elegido
-            const auto over = inArea (*editor, g != nullptr ? juce::Point<int> (juce::roundToInt (editor->getWidth() * 0.1), juce::roundToInt (editor->getHeight() * 0.63))
-                                                            : editor->getLocalBounds().getCentre());
+            const auto inside = g != nullptr ? juce::Point<int> (juce::roundToInt (editor->getWidth() * 0.1), juce::roundToInt (editor->getHeight() * 0.63))
+                                             : editor->getLocalBounds().getCentre();
+            say (bringToFront (*editor, inside), name + txt ("ninguna otra ventana tapa la suya"));
+            const auto over = inArea (*editor, inside);
+
+            // Mientras se suelta, la página no deja de mandar cambios de su bombo: no deben borrar la capa nueva
+            if (k != nullptr)
+                if (auto* web = findChild<juce::WebBrowserComponent> (*editor))
+                    web->evaluateJavascript ("(() => { let i = 0; const t = setInterval(() => { App.K.parts[0].vol = -3 - (++i % 50) / 100; App.touch(); if (i > 400) clearInterval(t); }, 5); })()");
             hand.down (start);
             hand.drag (start + juce::Point<float> (40.0f, 0.0f));
             hand.drag (over);
@@ -504,7 +535,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
             say (ids.contains (other.makeId()), name + "soltado en su ventana");
 
             // La página recibe la capa nueva y no la pisa con lo que tenía
-            pump (1500);
+            pump (2500);
             say (own().contains (other.makeId()), name + txt ("su página se queda con ella"));
             if (g != nullptr)
                 say (juce::JSON::parse (g->getProject())["sounds"][9]["zones"][0]["sid"].toString() == other.makeId() && g->getSelected() == 9, name + txt ("en el pad de debajo del ratón"));

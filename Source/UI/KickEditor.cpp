@@ -73,6 +73,11 @@ namespace
                     .withInitialisationData ("follow", plugin.followsNotes())
                     .withEventListener ("kick:k", [this] (const juce::var& v)
                     {
+                        // Si mientras tanto ha cambiado en Valley (una capa soltada, deshacer), la página aún no lo sabía:
+                        // su cambio lleva el bombo de antes y lo borraría. Se queda el de Valley, que ya le llega o le llegará
+                        if ((int) v.getProperty ("n", 0) != sentTurn || plugin.getKickJson() != pageState)
+                            return;
+
                         const auto json = v.getProperty ("json", {}).toString();
                         pageState = json;
                         plugin.setKickJson (json, (int) v.getProperty ("preset", -1), false);
@@ -188,6 +193,7 @@ namespace
         juce::Label message;
         juce::ComponentBoundsConstrainer constrainer;
         juce::String pageState;   // el bombo que tiene la página (lo último que mandó o que se le mandó)
+        int sentTurn = 0;         // cuántos se le han mandado: la página contesta con el último que ha puesto
         uint32_t lastHit = 0;
         double lastTempo = 0;
         bool lastFollow = false;
@@ -294,6 +300,7 @@ namespace
                 o->setProperty ("json", webpage::asciiJson (json));
                 o->setProperty ("preset", plugin.getPresetIndex());
                 o->setProperty ("sel", std::exchange (selectLast, false));
+                o->setProperty ("n", ++sentTurn);
                 emit ("kick:setK", juce::var (o));
             }
         }

@@ -47,12 +47,12 @@
   });
 
   /* 3. Cada cambio del bombo va a Valley (como mucho cada 80 ms) */
-  let lastSent = '', lastMon = '', lastHat = false, lastKeys = follow0, ready = false;
+  let lastSent = '', lastMon = '', lastHat = false, lastKeys = follow0, ready = false, turn = 0;   // turn: el último bombo que ha llegado de Valley
   function sync() {
     const K = App.K; if (!ready || !K) return;
     if (K.bpm !== tempo) { K.bpm = tempo; App.touch(); UI.top(); UI.transport(); LCD.dirty = true; }
     const js = JSON.stringify(K);
-    if (js !== lastSent) { lastSent = js; send('kick:k', { json: ascii(js), preset: App.cur && App.cur.src === 'f' && !App.dirty ? App.cur.i : -1 }); }
+    if (js !== lastSent) { lastSent = js; send('kick:k', { n: turn, json: ascii(js), preset: App.cur && App.cur.src === 'f' && !App.dirty ? App.cur.i : -1 }); }
     const band = App.set.monBand ? App.view.band : 0, mon = band + '|' + App.set.vol;
     if (mon !== lastMon) { lastMon = mon; send('kick:monitor', { band, vol: App.set.vol }); }
     if (Player.playing && lastHat !== !!App.set.hat) { lastHat = !!App.set.hat; send('kick:loop', { on: true, hat: lastHat }); }
@@ -68,8 +68,9 @@
     const now = clock.currentTime; Player.last = now; Player.lastDur = (h && h.dur) || Player.lastDur || 0.4; LCD.kickAt = now;
   });
   J.backend.addEventListener('kick:setK', (m) => {
-    let K = null; try { K = JSON.parse(m.json); } catch (e) { return; }
+    let K = null; try { K = JSON.parse(m.json); } catch (e) { turn = m.n; return; }
     samples.when(K, () => {
+      turn = m.n;
       K.bpm = tempo; App.cur = m.preset >= 0 ? { src: 'f', i: m.preset } : null;
       if (STYLE_ALL.includes(K.style)) App.style = K.style;
       App.setK(K, { silent: true, keepSel: !!m.sel }); App.dirty = false; lastSent = JSON.stringify(App.K);
