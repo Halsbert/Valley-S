@@ -210,8 +210,15 @@ Hay LIBRE y los mismos 10 estilos que Suricaja. Cada estilo tiene:
 - **50 sonidos**, repartidos entre las familias que pegan con él;
 - **5 kits** hechos con esos sonidos.
 
-Todos se generan con las reglas del estilo y se equilibran solos. ALEATORIO y CAOS funcionan con un sonido o con el
-kit entero.
+Todos se generan con las reglas del estilo y se equilibran solos. Los botones de azar:
+
+- **ALEATORIO** (`R`): sonidos nuevos en los 8 pads, cada uno de su misma familia. Los ritmos y la mezcla se quedan.
+- **CAOS** (`C`): sonidos nuevos y, además, ritmos inventados (`B.genPats`). Cada familia toca a su manera: los
+  charles y los shakers llevan el pulso, el abierto va a contratiempo, el crash marca el principio y las percusiones
+  llenan los huecos sin pisar la caja casi nunca. El cerrado calla donde suena el abierto. A algunos sonidos (el 40 %)
+  les cambia también la afinación, el largo y los efectos.
+- **Dado de cada pad** (`Mayús+R`, el del pad elegido): otro sonido solo para ese pad.
+- **Candado de cada pad:** ninguno de los tres lo toca. Las capas también tienen el suyo.
 
 **Familias de sonido:** CERRADO, ABIERTO, RIDE, CRASH, SHAKER, PANDERETA, PARCHES (congas, bongós y toms), CAMPANA,
 MADERA y PERC (golpes afinados y metales).

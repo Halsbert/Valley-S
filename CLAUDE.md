@@ -69,4 +69,5 @@ Pendiente, por prioridad:
 7. Grillo: que Alberto lo pruebe con su teclado MIDI y su tarjeta (medido solo con la tarjeta virtual).
 8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).
 9. Suricaja: que Alberto la escuche y la pruebe en Valley con su teclado; después, la fase 4 (guía).
-10. Percuspín: Alberto quiere hacerle cambios (está por decir cuáles); después, sus fases 2 a 4 como las de Suricaja.
+10. Percuspín: ALEATORIO y CAOS ya hacen cosas distintas (falta que Alberto lo escuche); después, sus fases 2 a 4 como las de Suricaja, con el arrastre de audios a cada pad.
+11. Arrastrar clips del arreglo (solo el trozo recortado) y archivos a Kickopotamus, Suricaja (capa MUESTRA; el motor ya la tiene, falta llevarle el audio, guardarlo con el proyecto y compararla con la página) y Grillo. Lo ha pedido Alberto; va antes que Percuspín en Valley.

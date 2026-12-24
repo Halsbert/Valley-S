@@ -204,7 +204,7 @@ html[data-theme="hueso"] .knob .ptr { stroke: #ebe6d6; }
 .pad .led { width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4); flex: none; }
 .pad .led.lit { background: var(--pc); box-shadow: 0 0 7px 1px var(--pc); }
 .pad .fm { font-size: 8px; letter-spacing: 0.1em; color: var(--pc); font-weight: 700; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pad .bt { display: flex; gap: 2px; }
+.pad .bt { display: flex; gap: 2px; } .pad .bt .key.xs { padding: 0 3px; min-width: 16px; }
 .pad .bt .key.on { background: linear-gradient(180deg, #fff, var(--pc)); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); color: #111; }
 .pad .nm { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pad .kn { display: flex; justify-content: space-between; cursor: default; }
@@ -1980,6 +1980,77 @@ B.wav = function (L, R, sr, bits) {
   B.patList = function (sid, fam) { const st = S[sid], a = (st && st.pat && st.pat[fam]) || [], b = B.PATDEF[fam] || ['x---x---x---x---']; return a.concat(b.filter((x) => !a.includes(x))); };
   B.patFor = function (sid, fam, nth) { const l = B.patList(sid, fam); return l[(nth || 0) % l.length]; };
 
+  /* ─────────────── ritmos inventados (CAOS) ───────────────
+     Cada familia tiene su manera de tocar: los charles y los shakers llevan el pulso, el abierto va a contratiempo, el crash
+     marca el principio y las percusiones llenan los huecos sin pisar la caja ni pisarse entre ellas.
+     dens: cuántos golpes dan las percusiones · tres: cada cuánto los charles van a tresillos */
+  B.PATGEN = {
+    techno: { dens: 1, tres: 0.04 }, hard: { dens: 1.1, tres: 0.04 }, dnb: { dens: 1, tres: 0.04 }, neuro: { dens: 1.05, tres: 0.1 }, jumpup: { dens: 0.95, tres: 0.1 }, jungle: { dens: 1.25, tres: 0.08 },
+    dubstep: { dens: 0.7, tres: 0.35 }, riddim: { dens: 0.6, tres: 0.4 }, halftime: { dens: 0.75, tres: 0.35 }, experimental: { dens: 1.15, tres: 0.3 }, libre: { dens: 1, tres: 0.15 },
+  };
+  const hits = (s) => /[^-|]/.test(s), isHit = (c) => c !== undefined && c !== '-';
+  const pulse = (r, N) => { /* charles y ride: llevan el pulso */
+    const bt = N / 4, half = bt % 2 ? 1 : bt / 2, acc = r.pick([0, bt % 2 ? bt - 1 : half]), modo = N === 16 ? r.pick(['ocho', 'ocho', 'todo', 'todo', 'tres']) : N === 24 ? 'ocho' : 'todo', a = [];
+    for (let k = 0; k < N; k++) {
+      const sb = k % bt, on = k % half === 0;
+      if (modo === 'tres') a.push(k % 3 === 0 ? 'X' : r.chance(0.6) ? 'o' : '-');
+      else if (modo === 'ocho') a.push(sb === acc ? 'X' : N === 24 ? (k % 2 === 0 ? 'x' : '-') : on ? 'x' : r.chance(0.16) ? 'o' : '-');
+      else a.push(sb === acc ? 'X' : r.chance(0.12) ? '-' : on && half > 1 ? 'x' : 'o');
+    }
+    if (r.chance(0.3)) { const q = r.int(0, 3) * bt; for (let k = q + 1; k < q + bt; k++) a[k] = '-'; } /* un hueco */
+    for (let i = r.pick([0, 0, 1, 1, 2]); i > 0; i--) a[r.pick([N - 1, N - 2, N / 2 - 1, N / 2 + 1, N - bt])] = r.pick(['r', 'r', 't']);
+    return a;
+  };
+  /* las percusiones: golpes bien repartidos (euclídeos) o síncopas; gana el intento que menos pisa a los demás */
+  const perc = (r, fam, dens, used, snare) => {
+    let best = null, bs = 1e9;
+    for (let t = 0; t < 5; t++) {
+      const N = 16, n = B.clamp(Math.round(r.int(2, 6) * dens), 1, 8), a = new Array(N).fill('-');
+      if (r.chance(0.5)) { const rot = r.int(0, 15); for (let k = 0; k < N; k++) if (((k + rot) * n) % N < n) a[k] = 'x'; }
+      else for (let i = 0; i < n; i++) a[r.pick([1, 3, 3, 6, 6, 7, 9, 10, 10, 11, 13, 14, 14, 15, 2, 8])] = 'x';
+      for (const k of snare) if (a[k] !== '-' && r.chance(0.8)) a[k] = '-';
+      const on = a.map((c, k) => (c === '-' ? -1 : k)).filter((k) => k >= 0); if (!on.length) continue;
+      a[r.pick(on)] = 'X'; for (const k of on) if (a[k] === 'x' && r.chance(0.3)) a[k] = 'o';
+      if (fam === 'PARCHES') for (const k of on) if (a[(k + 1) % N] === '-' && r.chance(0.35)) a[(k + 1) % N] = 'o';
+      if (r.chance(0.3)) a[r.pick(on)] = r.pick(['r', 'r', 't']);
+      let sc = 0; a.forEach((c, k) => { if (c !== '-') sc += used[k]; }); if (sc < bs) { bs = sc; best = a; }
+    }
+    best = best || '------x---------'.split(''); best.forEach((c, k) => { if (c !== '-') used[k]++; }); return best;
+  };
+  /* el segundo compás: el primero con un remate al final */
+  const vary = (r, a) => {
+    const b = a.slice(), N = b.length;
+    for (let g = 0; g < 12; g++) {
+      for (let i = r.int(1, 3); i > 0; i--) { const k = r.int(N >> 1, N - 1); b[k] = isHit(b[k]) ? r.pick(['-', 'X', 'r', 'o']) : r.pick(['x', 'o', 'r']); }
+      if (b.join('') !== a.join('') && hits(b.join(''))) return b;
+    }
+    return b;
+  };
+  /* ritmos nuevos para un kit. fams: familia de cada pad · keep[i]: ritmo que no se toca (o null). Devuelve uno por pad */
+  B.genPats = function (sid, fams, seed, keep) {
+    keep = keep || []; const r = B.rng(seed), G = B.PATGEN[sid] || B.PATGEN.libre, snare = (B.PATTERNS[sid] || B.PATTERNS.libre).snare, used = new Array(16).fill(0), tres = r.chance(G.tres), out = [];
+    const fixed = (i) => typeof keep[i] === 'string';
+    fams.forEach((f, i) => { if (fixed(i) && !/CERRADO|RIDE|SHAKER/.test(f)) for (const b of keep[i].split('|')) for (let k = 0; k < b.length; k++) if (isHit(b[k])) used[Math.floor(k * 16 / b.length)]++; });
+    fams.forEach((fam, i) => {
+      if (fixed(i)) { out.push(keep[i]); return; }
+      let a, dos = r.chance(0.6);
+      if (fam === 'CERRADO' || fam === 'RIDE') a = pulse(r, tres ? r.pick([12, 12, 24]) : 16);
+      else if (fam === 'SHAKER') { const N = tres ? 12 : 16, c = tres ? 3 : r.pick([2, 3, 4, 4]), o = r.int(0, c - 1); a = Array.from({ length: N }, (_, k) => (k % c === o ? 'X' : r.chance(0.1) ? '-' : r.chance(0.35) ? 'x' : 'o')); }
+      else if (fam === 'ABIERTO') { a = new Array(16).fill('-'); const m = r.int(0, 3); if (m === 0) for (const k of [2, 6, 10, 14]) a[k] = r.chance(0.75) ? 'X' : 'x'; else for (const k of m === 1 ? r.pick([[2, 10], [6, 14], [2, 14], [6, 10]]) : m === 2 ? [r.pick([6, 10, 14]), r.pick([3, 7, 11, 15])] : [r.pick([2, 6, 10, 14, 15])]) a[k] = r.chance(0.6) ? 'X' : 'x'; }
+      else if (fam === 'CRASH') { a = new Array(16).fill('-'); a[0] = 'X'; const b = new Array(16).fill('-'); if (r.chance(0.35)) b[r.pick([6, 8, 10, 12, 14])] = 'x'; out.push(a.join('') + '|' + b.join('')); return; }
+      else if (fam === 'PANDERETA') { const m = r.int(0, 2); a = Array.from({ length: 16 }, (_, k) => (m === 0 ? (snare.includes(k) ? 'X' : r.chance(0.14) ? 'o' : '-') : m === 1 ? (k % 4 === 2 ? 'X' : k % 2 === 0 && r.chance(0.4) ? 'x' : '-') : k % 2 === 0 ? (snare.includes(k) ? 'X' : 'x') : r.chance(0.2) ? 'o' : '-')); }
+      else {
+        a = perc(r, fam, G.dens, used, snare);
+        if (r.chance(0.18)) { out.push('----------------|' + a.join('')); return; } /* contesta un compás sí y otro no */
+      }
+      if (!hits(a.join(''))) a[0] = 'x';
+      out.push(dos ? a.join('') + '|' + vary(r, a).join('') : a.join(''));
+    });
+    /* donde suena el abierto, el cerrado calla: comparten grupo y se cortarían */
+    const op = new Set(); fams.forEach((f, i) => { if (f === 'ABIERTO') for (const b of out[i].split('|')) for (let k = 0; k < b.length; k++) if (isHit(b[k])) op.add(Math.round(k / b.length * 48)); });
+    return out.map((s, i) => { if (fams[i] !== 'CERRADO' || fixed(i) || !op.size) return s; const q = s.split('|').map((b) => b.split('').map((c, k) => (op.has(Math.round(k / b.length * 48)) ? '-' : c)).join('')).join('|'); return hits(q) ? q : s; });
+  };
+
   /* ─────────────── modificadores ─────────────── */
   const each = (K, type, fn) => { for (const p of K.parts) if (p.type === type) fn(p); };
   const fxOf = (K, type) => K.fx.find((f) => f.type === type);
@@ -2060,7 +2131,7 @@ B.wav = function (L, R, sr, bits) {
 
   /* ─────────────── kits ─────────────── */
   /* un pad del kit: sonido, nota que lo dispara, grupo de corte, volumen, panorama, afinación, silencio, solo, familia y ritmo */
-  B.newPad = function (K, p, sid, nth) { const fam = K.fam || 'PERC'; return { snd: K, note: 36 + p, grp: B.FAMGRP[fam] || 0, vol: B.FAMVOL[fam] === undefined ? -4 : B.FAMVOL[fam], pan: (B.FAMPAN[fam] || 0) * (nth % 2 ? -1 : 1), tune: 0, mute: false, solo: false, fam, pat: B.patFor(sid, fam, nth) }; };
+  B.newPad = function (K, p, sid, nth) { const fam = K.fam || 'PERC'; return { snd: K, note: 36 + p, grp: B.FAMGRP[fam] || 0, vol: B.FAMVOL[fam] === undefined ? -4 : B.FAMVOL[fam], pan: (B.FAMPAN[fam] || 0) * (nth % 2 ? -1 : 1), tune: 0, mute: false, solo: false, lock: false, fam, pat: B.patFor(sid, fam, nth) }; };
   /* kit aleatorio con la disposición de pads del estilo */
   B.genKit = function (styleId, seed, opt) {
     opt = opt || {}; const r = B.rng(seed), sid = S[styleId] ? styleId : S[opt.from] ? opt.from : r.pick(B.STYLE_IDS), st = S[sid], kit = { name: 'KIT', style: styleId, bpm: st.bpm, pads: [] }, seen = {};
@@ -2116,7 +2187,7 @@ B.wav = function (L, R, sr, bits) {
     if (a.crest < 6) { if (f && f.p.emp > 0) { f.p.emp = Math.max(0, f.p.emp - 1.5); ch = true; } for (const m of K.fx) if (m.type === 'multi' && (m.p.prof > 0 || m.p.arriba > 0)) { m.p.prof = Math.max(0, m.p.prof - 0.15); m.p.arriba = Math.max(0, m.p.arriba - 0.1); ch = true; } }
     return ch;
   };
-  /* genera, alinea y equilibra: lo que usan ALEATORIO y el generador de presets. render = función que renderiza K */
+  /* genera, alinea y equilibra: lo que usan ALEATORIO, CAOS, el dado y el generador de presets. render = función que renderiza K */
   B.finish = function (K, render) {
     B.tidy(K); let r = render(K); const al = B.align(K, r); if (al.length) r = render(K);
     for (let i = 0; i < 5; i++) { const a = B.analyze(r.outL, r.outR, r.sr); if (!B.balance(K, a)) break; B.tidy(K); r = render(K); if (i === 1 && B.align(K, r).length) r = render(K); }
@@ -2126,8 +2197,8 @@ B.wav = function (L, R, sr, bits) {
 
 /* ── kits empaquetados: cada pad con su sonido; los de fábrica apuntan a la lista de sonidos ── */
 (function () {
-  const padOf = (K, d, i, sid) => { const fam = (d && d.f) || K.fam || 'PERC'; return { snd: K, note: d && d.t !== undefined ? d.t : 36 + i, grp: (d && d.g) || 0, vol: d && d.v !== undefined ? d.v : -4, pan: (d && d.p) || 0, tune: (d && d.a) || 0, mute: !!(d && d.m), solo: !!(d && d.o), fam, pat: d && typeof d.r === 'string' ? d.r : B.patFor(sid, fam, 0) }; };
-  B.packKit = function (kit) { return { v: 1, n: kit.name, s: kit.style, b: kit.bpm, d: kit.pads.map((pd) => ({ k: B.pack(pd.snd), t: pd.note, g: pd.grp, v: pd.vol, p: pd.pan, a: pd.tune, m: pd.mute ? 1 : 0, o: pd.solo ? 1 : 0, r: pd.pat, f: pd.fam })) }; };
+  const padOf = (K, d, i, sid) => { const fam = (d && d.f) || K.fam || 'PERC'; return { snd: K, note: d && d.t !== undefined ? d.t : 36 + i, grp: (d && d.g) || 0, vol: d && d.v !== undefined ? d.v : -4, pan: (d && d.p) || 0, tune: (d && d.a) || 0, mute: !!(d && d.m), solo: !!(d && d.o), lock: !!(d && d.l), fam, pat: d && typeof d.r === 'string' ? d.r : B.patFor(sid, fam, 0) }; };
+  B.packKit = function (kit) { return { v: 1, n: kit.name, s: kit.style, b: kit.bpm, d: kit.pads.map((pd) => Object.assign({ k: B.pack(pd.snd), t: pd.note, g: pd.grp, v: pd.vol, p: pd.pan, a: pd.tune, m: pd.mute ? 1 : 0, o: pd.solo ? 1 : 0, r: pd.pat, f: pd.fam }, pd.lock ? { l: 1 } : null)) }; };
   /* P: kit empaquetado (con los sonidos dentro) o de fábrica (d[i].i: índice en «sounds») */
   B.unpackKit = function (P, sounds) {
     const kit = { name: P.n || 'KIT', style: P.s || 'libre', bpm: P.b || 174, pads: [] }, sid = B.STYLES[kit.style] ? kit.style : 'dnb';
@@ -2442,19 +2513,30 @@ const App = {
 
   /* ── aleatorio ── */
   libOpt() { return this.style === 'libre' ? { from: this.set.libA, tail: this.set.libB } : {}; },
-  /* sonido nuevo en el pad elegido, de la misma familia */
-  random(chaos) {
-    const seed = (Math.random() * 1e9) | 0, old = this.K, fam = old.fam || 'PERC', K = B.generate(this.style, seed, Object.assign({ fam }, this.libOpt()));
-    const locked = old.parts.map((p, i) => (p.lock ? [i, p] : null)).filter(Boolean);
-    if (locked.length) { const lt = locked.map((x) => x[1].type); K.parts = K.parts.filter((p) => !lt.includes(p.type)); for (const [i, p] of locked) K.parts.splice(Math.min(i, K.parts.length), 0, p); }
+  /* sonido nuevo para el pad i, de su misma familia y con las reglas del estilo. Respeta las capas con candado */
+  newFor(i, seed, chaos) {
+    const old = this.kit.pads[i].snd, fam = old.fam || 'PERC', K = B.generate(this.style, seed, Object.assign({ fam }, this.libOpt()));
+    const locked = old.parts.map((p, j) => (p.lock ? [j, p] : null)).filter(Boolean);
+    if (locked.length) { const lt = locked.map((x) => x[1].type); K.parts = K.parts.filter((p) => !lt.includes(p.type)); for (const [j, p] of locked) K.parts.splice(Math.min(j, K.parts.length), 0, p); }
     K.out = old.out; if (chaos) B.chaos(K, seed + 7);
-    K.name = (chaos ? 'CAOS · ' : '') + (K.arch || 'ALEATORIO'); this.cur = null; this.setSound(this.pad, K, { undo: true, finish: true, keepSel: false }); UI.presets();
+    K.fam = fam; K.name = K.arch || 'ALEATORIO'; return K;
   },
-  /* kit nuevo con la disposición del estilo */
-  randomKit() {
-    const seed = (Math.random() * 1e9) | 0, kit = B.genKit(this.style, seed, this.libOpt()), old = this.kit;
-    if (old && !this.set.styleBpm) { kit.bpm = old.bpm; for (const p of kit.pads) p.snd.bpm = kit.bpm; }
-    kit.name = 'KIT ALEATORIO'; this.cur = null; this.setKit(kit, { undo: true, finish: true, dirty: true }); UI.presets();
+  /* el dado de un pad: otro sonido solo para él, sin tocar su ritmo ni su mezcla */
+  randomPad(i) {
+    if (this.kit.pads[i].lock) { UI.toast('EL PAD ' + (i + 1) + ' TIENE EL CANDADO PUESTO'); return; }
+    this.selectPad(i); this.cur = null; this.setSound(i, this.newFor(i, (Math.random() * 1e9) | 0, false), { undo: true, finish: true, keepSel: false }); UI.presets();
+  },
+  /* ALEATORIO: sonidos nuevos en los 8 pads; los ritmos y la mezcla se quedan. CAOS: además inventa los ritmos y a algunos sonidos
+     les da otra afinación, otro largo y otros efectos. Los pads con candado no cambian; los demás siguen sonando hasta que llega el nuevo */
+  randomAll(chaos) {
+    const kit = this.kit, P = kit.pads, seed = (Math.random() * 1e9) | 0, r = B.rng(seed); if (P.every((p) => p.lock)) { UI.toast('TODOS LOS PADS TIENEN EL CANDADO PUESTO'); return; }
+    this.begin(); let all = false;
+    if (kit.style !== this.style) { kit.style = this.style; const st = B.STYLES[this.style]; if (st && this.set.styleBpm && st.bpm !== kit.bpm) { kit.bpm = st.bpm; all = true; } this.renderCaja(); }
+    P.forEach((p, i) => { if (!p.lock) p.snd = this.newFor(i, r.int(1, 1e9), chaos && r.chance(0.4)); p.snd.bpm = kit.bpm; });
+    if (chaos) B.genPats(this.style, P.map((p) => p.snd.fam || 'PERC'), seed + 1, P.map((p) => (p.lock ? p.pat : null))).forEach((s, i) => { P[i].pat = s; });
+    kit.name = chaos ? 'CAOS' : 'ALEATORIO'; this.K = P[this.pad].snd; if (!P[this.pad].lock) { this.sel = 0; this.fxSel = 0; } this.cur = null;
+    P.forEach((p, i) => { if (!p.lock || all) this.bump(i); }); this.commit(); this.dirty = true; UI.all();
+    P.forEach((p, i) => { if (!p.lock) this.renderPad(i, { finish: true, play: i === this.pad }); else if (all) this.renderPad(i, {}); });
   },
   randomPart(i) {
     const pt = this.K.parts[i]; if (!pt || pt.type === 'muestra') return; const np = B.randomPart(this.style, pt.type, (Math.random() * 1e9) | 0); if (!np) return;
@@ -2625,6 +2707,7 @@ const PUA = {
 };
 const ICON = {
   puercoespin: PUA.svg(0.45, 3),
+  dado: '<svg viewBox="0 0 12 12" width="9" height="9"><rect x="1" y="1" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><g fill="currentColor"><circle cx="4" cy="4" r="1.1"/><circle cx="8" cy="4" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="4" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/></g></svg>',
   lock: '<svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="5.4" width="8" height="5.4" rx="1" fill="currentColor" stroke="none"/><path d="M3.8 5.4V3.6a2.2 2.2 0 014.4 0v1.8"/></svg>',
 };
 const UI = {
@@ -2753,9 +2836,8 @@ const UI = {
         this.key('►', { cls: 'sm sq dark', f: () => App.step(1), title: 'Siguiente de la lista (→)' })),
       this.key('GUARDAR', { cls: 'sm', f: () => this.saveDlg(), title: 'Guarda el sonido del pad o el kit entero en este navegador (Ctrl+S)' }),
       h('div', { class: 'sp' }),
-      this.key('ALEATORIO', { cls: 'big on', led: 1, f: () => App.random(false), title: 'Sonido nuevo para el pad elegido, de su misma familia, con las reglas del estilo (R). Respeta las capas bloqueadas' }),
-      this.key('KIT', { cls: 'big', f: () => App.randomKit(), title: 'Un kit entero nuevo con las reglas del estilo (K)' }),
-      this.key('CAOS', { cls: 'big', f: () => App.random(true), title: 'Aleatorio con sorpresas para el pad elegido: tonos, estirados y otra cadena de efectos (C)' }),
+      this.key('ALEATORIO', { cls: 'big on', led: 1, f: () => App.randomAll(false), title: 'Sonidos nuevos en los 8 pads, con las reglas del estilo. Los ritmos y la mezcla se quedan (R). No toca los pads ni las capas con candado' }),
+      this.key('CAOS', { cls: 'big', f: () => App.randomAll(true), title: 'Sonidos nuevos y ritmos inventados en los 8 pads, con alguna sorpresa en los efectos (C). No toca los pads con candado' }),
       h('div', { class: 'sp' }),
       this.key('↶', { cls: 'sm sq dark', dis: !App.hist.length, f: () => App.undo(), title: 'Deshacer (Ctrl+Z)' }), this.key('↷', { cls: 'sm sq dark', dis: !App.fut.length, f: () => App.redo(), title: 'Rehacer (Ctrl+Y)' }),
       this.key('ARCHIVO', { cls: 'sm dark', f: (e) => this.menu(e.currentTarget, [
@@ -2788,7 +2870,7 @@ const UI = {
     STYLE_ALL.forEach((id) => row.append(this.key(styleName(id), { cls: 'st' + (id === 'libre' ? ' dark' : ''), on: id === App.style, led: id === App.style ? 1 : 0, f: () => App.setStyle(id), title: id === 'libre' ? 'Mezcla libre de estilos' : B.STYLES[id].info })));
     if (App.style === 'libre') {
       const opts = ['AL AZAR'].concat(B.STYLE_IDS.map(styleName)), ids = [''].concat(B.STYLE_IDS);
-      const mk = (lab, k) => this.sel({ n: lab, o: opts, d: 'De qué estilo sale esta parte al pulsar ALEATORIO o KIT' }, () => Math.max(0, ids.indexOf(App.set[k])), (i) => { App.set[k] = ids[i]; App.saveSet(); }, { live: () => {} });
+      const mk = (lab, k) => this.sel({ n: lab, o: opts, d: 'De qué estilo sale esta parte al pulsar ALEATORIO, CAOS o el dado' }, () => Math.max(0, ids.indexOf(App.set[k])), (i) => { App.set[k] = ids[i]; App.saveSet(); }, { live: () => {} });
       row.append(mk('SONIDO DE', 'libA'), mk('EFECTOS DE', 'libB'));
     }
     s.append(row);
@@ -2831,14 +2913,15 @@ const UI = {
       const vol = this.knob(d('vol', 'VOL', -36, 6, B.FAMVOL[fam] === undefined ? -4 : B.FAMVOL[fam], { u: 'dB', d: 'Volumen del pad en el kit y en el bucle (el WAV del sonido no cambia)' }), () => P().vol, (v) => { P().vol = v; }, { cls: 'xs', col, live: () => Player.mix() });
       const pan = this.knob(d('pan', 'PAN', -1, 1, 0, { d: 'Panorama del pad' }), () => P().pan, (v) => { P().pan = v; }, { cls: 'xs', col, live: () => Player.mix() });
       const tun = this.knob(d('tune', 'AFINAR', -12, 12, 0, { u: 'st', i: 1, d: 'Afinación del pad en semitonos (las capas con P). También cambia el WAV exportado' }), () => P().tune, (v) => { P().tune = v; }, { cls: 'xs', col, live: () => { App.bump(i); App.renderPad(i, {}); } });
-      const flag = (k, lab, title) => this.key(lab, { cls: 'xs dark', on: !!pd[k], title, f: () => App.editPad(i, (p) => { p[k] = !p[k]; }) });
+      const flag = (k, lab, title, html) => this.key(lab, { cls: 'xs dark', on: !!pd[k], title, html, f: () => App.editPad(i, (p) => { p[k] = !p[k]; }) });
       const noteB = this.key(App.note(pd.note), { cls: 'xs dark', title: 'Nota MIDI que toca el pad (' + pd.note + '). Clic: elegir · rueda: cambiar', f: (e) => this.noteMenu(e.currentTarget, i) });
       noteB.addEventListener('wheel', (e) => { e.preventDefault(); App.editPad(i, (p) => { p.note = B.clamp(p.note + (e.deltaY < 0 ? 1 : -1), 0, 127); }); }, { passive: false });
       const grpB = this.key('GR ' + GRUPOS[pd.grp || 0], { cls: 'xs dark', on: !!pd.grp, title: 'Grupo de corte: un golpe corta a los demás pads de su grupo con un fundido de 5 ms (como los charles abierto y cerrado). Clic: siguiente grupo', f: () => App.editPad(i, (p) => { p.grp = ((p.grp || 0) + 1) % GRUPOS.length; }) });
       const pat = h('canvas', { class: 'pat', 'data-i': i, title: 'Ritmo del pad en el BUCLE. Clic en un paso: – → x → X → o. Mayús+clic: redoble de 2 o 3 golpes' });
       pat.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.patClick(e, i, pat); });
       grid.append(h('div', { class: 'pad' + (i === App.pad ? ' sel' : '') + (aud ? '' : ' off'), style: { '--pc': col }, onpointerdown: (e) => { if (!e.button) App.selectPad(i, { play: true }); } },
-        h('div', { class: 'hd' }, h('span', { class: 'ix' }, i + 1), h('span', { class: 'led', id: 'pl' + i }), h('span', { class: 'fm' }, fam), h('span', { class: 'bt', onpointerdown: stop }, flag('mute', 'M', 'Silenciar el pad'), flag('solo', 'S', 'Solo'))),
+        h('div', { class: 'hd' }, h('span', { class: 'ix' }, i + 1), h('span', { class: 'led', id: 'pl' + i }), h('span', { class: 'fm' }, fam), h('span', { class: 'bt', onpointerdown: stop },
+          this.key('', { cls: 'xs dark', html: ICON.dado, dis: pd.lock, title: 'Otro sonido solo para este pad, de su misma familia. Su ritmo se queda (Mayús+R: el pad elegido)', f: () => App.randomPad(i) }), flag('lock', '', 'Candado: ALEATORIO, CAOS y el dado no tocan este pad (ni su sonido ni su ritmo)', ICON.lock), flag('mute', 'M', 'Silenciar el pad'), flag('solo', 'S', 'Solo'))),
         h('div', { class: 'nm', title: K.name }, K.name),
         h('div', { class: 'kn', onpointerdown: stop }, vol, pan, tun),
         h('div', { class: 'ft', onpointerdown: stop }, noteB, grpB, h('div', { class: 'sp' }), this.key('RITMO ▾', { cls: 'xs dark', title: 'Ritmos de fábrica, sin ritmo o escribir uno', f: (e) => this.patMenu(e.currentTarget, i) })),
@@ -2958,7 +3041,7 @@ const UI = {
       const el = h('div', { class: 'slot' + (i === App.sel ? ' sel' : '') + (aud ? '' : ' off'), style: { '--pc': this.partCol(pt) }, onpointerdown: (e) => { if (App.sel !== i || App.tab !== 'capas') { App.sel = i; App.tab = 'capas'; s.querySelectorAll('.slot').forEach((x, j) => x.classList.toggle('sel', j === i)); this.editor(); LCD.dirty = true; } } },
         h('div', { class: 'hd' }, h('div', { class: 'tp', title: 'Cambiar de tipo, duplicar o quitar', onclick: (e) => { e.stopPropagation(); this.partMenu(e.currentTarget, i); } }, eng.name, h('small', null, sub)), this.key('×', { cls: 'xs dark', title: 'Quitar la capa', f: (e) => { e.stopPropagation(); App.edit((KK) => { KK.parts.splice(i, 1); }, { ui: 'partsAll' }); App.sel = Math.min(App.sel, App.K.parts.length - 1); this.partsAll(); } })),
         h('canvas', { class: 'mini', 'data-i': i }), h('div', { class: 'kn' }, mk('vol'), mk('pit'), mk('str')),
-        h('div', { class: 'bt' }, flag('lock', '', 'Bloquear: ALEATORIO no toca esta capa', ICON.lock), flag('mute', 'M', 'Silenciar'), flag('solo', 'S', 'Solo'), flag('kt', 'P', 'Sigue al teclado y a la nota'), flag('pol', 'Ø', 'Invertir la fase'), h('div', { class: 'sp' }),
+        h('div', { class: 'bt' }, flag('lock', '', 'Bloquear: ALEATORIO, CAOS y el dado no tocan esta capa', ICON.lock), flag('mute', 'M', 'Silenciar'), flag('solo', 'S', 'Solo'), flag('kt', 'P', 'Sigue al teclado y a la nota'), flag('pol', 'Ø', 'Invertir la fase'), h('div', { class: 'sp' }),
           pt.type === 'muestra' ? null : this.key('ALEA', { cls: 'xs', title: 'Otra capa de este tipo con las reglas del estilo', f: (e) => { e.stopPropagation(); App.randomPart(i); } })));
       s.append(el);
     });
@@ -2989,7 +3072,7 @@ const UI = {
     e.append(h('div', { class: 'mt' }, h('b', null, App.tab === 'fx' ? 'RACK DE EFECTOS' : App.tab === 'toque' ? 'TOQUE · DINÁMICA Y VARIACIÓN' : 'EDITOR DE CAPA'), h('span', null, 'U5 · RUEDA O ARRASTRA · MAYÚS: FINO · DOBLE CLIC: FÁBRICA')), tabs);
     if (App.tab === 'fx') return this.rack(e, tabs);
     if (App.tab === 'toque') return this.toque(e, tabs);
-    const i = App.sel, pt = K.parts[i]; if (!pt) { e.append(h('div', { class: 'info' }, 'No hay capas. Pulsa + AÑADIR CAPA o ALEATORIO.')); return; }
+    const i = App.sel, pt = K.parts[i]; if (!pt) { e.append(h('div', { class: 'info' }, 'No hay capas. Pulsa + AÑADIR CAPA o el dado del pad.')); return; }
     const eng = B.ENG[pt.type], col = this.partCol(pt);
     tabs.append(h('span', { class: 'lab', style: { color: col, 'margin-left': '8px', 'font-weight': '800' } }, eng.name + ' · CAPA ' + (i + 1)), h('span', { class: 'info' }, eng.info));
     const mk = (where) => (d) => this.ctl(d, () => (where === 'part' ? App.K.parts[i][d.id] : App.K.parts[i][where][d.id]), (v) => { if (where === 'part') App.K.parts[i][d.id] = v; else App.K.parts[i][where][d.id] = v; }, { col, hint: () => ({ title: eng.name, vis: d.v, i, where }), done: d.id === 'tipo' ? () => this.parts() : null });
@@ -3047,7 +3130,7 @@ const UI = {
         row('OCTAVA DEL DO CENTRAL', this.seg('', ['C3', 'C4', 'C5'], S.oct - 3, (i) => { S.oct = i + 3; App.saveSet(); draw(); this.all(); })),
         h('p', null, 'Cada programa numera las octavas a su manera: con C4, la nota 36 (la del primer pad) sale como C2; con C5, como en FL Studio, sale C3.'),
         row('SONAR AL CAMBIAR', this.seg('', ['NO', 'SÍ'], S.playChange ? 1 : 0, (i) => { S.playChange = i === 1; App.saveSet(); draw(); })),
-        h('p', null, 'Con el bucle parado, da un golpe cada vez que cargas un sonido o pulsas ALEATORIO.'),
+        h('p', null, 'Con el bucle parado, da un golpe cada vez que cargas un sonido o pulsas ALEATORIO, CAOS o un dado.'),
         row('TEMPO DEL ESTILO', this.seg('', ['MANTENER EL MÍO', 'EL DEL ESTILO'], S.styleBpm ? 1 : 0, (i) => { S.styleBpm = i === 1; App.saveSet(); draw(); })),
         row('MIDI', this.seg('', ['NO', 'SÍ'], S.midi ? 1 : 0, (i) => { S.midi = i === 1; App.saveSet(); if (S.midi) Midi.start(); else Midi.stop(); draw(); })),
         h('p', null, 'Con MIDI, un teclado o unos pads tocan el kit: cada pad responde a su nota (36 a 43 de fábrica) y a la velocidad. El navegador pide permiso la primera vez.'),
@@ -3061,10 +3144,10 @@ const UI = {
     this.dialog('PERCUSPÍN · AYUDA', h('div', { html: `
 <p>PERCUSPÍN construye percusiones por capas: charles, platos, shakers, panderetas, congas, cencerros, claves, cajas chinas y golpes afinados, para drum and bass, techno, dubstep y demás. Todo el sonido se sintetiza aquí: no usa muestras, así que cada mando cambia el sonido de verdad.</p>
 <h3>EL KIT</h3><ul><li>Un kit tiene <b>8 pads</b>. Clic en un pad lo elige y lo toca; las teclas <kbd>1</kbd>–<kbd>8</kbd> los tocan y <kbd>Mayús</kbd>+<kbd>1</kbd>–<kbd>8</kbd> los eligen.</li><li>Cada pad tiene su <b>VOL</b>, <b>PAN</b> y <b>AFINAR</b>, <b>M</b> (silencio) y <b>S</b> (solo), su nota MIDI y su <b>GRUPO</b>: un golpe corta a los demás pads de su grupo con un fundido de 5 ms, como los charles abierto y cerrado.</li><li>Las capas, los efectos y el TOQUE de abajo son los del pad elegido.</li></ul>
-<h3>EMPEZAR</h3><ul><li>Elige un <b>estilo</b>. En <b>KITS</b> están sus 5 kits; en la primera pestaña, sus 50 sonidos, que se cargan en el pad elegido. Recórrelos con <kbd>←</kbd> <kbd>→</kbd>.</li><li><b>ALEATORIO</b> (<kbd>R</kbd>) crea un sonido nuevo para el pad elegido, de su misma familia. <b>KIT</b> (<kbd>K</kbd>) crea un kit entero. <b>CAOS</b> (<kbd>C</kbd>) añade sorpresas.</li><li><kbd>Espacio</kbd> pone el bucle; <kbd>Intro</kbd> da un golpe del pad elegido; <kbd>Mayús</kbd>+<kbd>Intro</kbd>, un redoble.</li><li><b>BOMBO</b> y <b>CAJA</b> acompañan al bucle con el ritmo del estilo; la caja es una de Suricaja del mismo estilo. No se exportan.</li></ul>
+<h3>EMPEZAR</h3><ul><li>Elige un <b>estilo</b>. En <b>KITS</b> están sus 5 kits; en la primera pestaña, sus 50 sonidos, que se cargan en el pad elegido. Recórrelos con <kbd>←</kbd> <kbd>→</kbd>.</li><li><b>ALEATORIO</b> (<kbd>R</kbd>) cambia los sonidos de los 8 pads y deja los ritmos y la mezcla como están. <b>CAOS</b> (<kbd>C</kbd>) cambia los sonidos y además inventa ritmos nuevos.</li><li>En cada pad, el <b>dado</b> cambia solo su sonido (<kbd>Mayús</kbd>+<kbd>R</kbd>: el del pad elegido) y el <b>candado</b> lo protege de los tres.</li><li><kbd>Espacio</kbd> pone el bucle; <kbd>Intro</kbd> da un golpe del pad elegido; <kbd>Mayús</kbd>+<kbd>Intro</kbd>, un redoble.</li><li><b>BOMBO</b> y <b>CAJA</b> acompañan al bucle con el ritmo del estilo; la caja es una de Suricaja del mismo estilo. No se exportan.</li></ul>
 <h3>EL RITMO</h3><ul><li>Cada pad tiene su ritmo: clic en un paso para cambiarlo (– → x → X → o) y <kbd>Mayús</kbd>+clic para un redoble de 2 o 3 golpes. <b>RITMO ▾</b> trae los de fábrica o deja escribir uno.</li><li><b>X</b> fuerte, <b>x</b> normal, <b>o</b> flojo. Un compás de 16 pasos son semicorcheas; de 12, tresillos de corchea; de 24, tresillos de semicorchea. Con <b>|</b> se encadenan varios compases.</li><li>Los golpes flojos no solo bajan de volumen: suenan como un golpe flojo (TOQUE).</li></ul>
 <h3>LAS CAPAS</h3><ul><li><b>METAL</b>: charles y platos. 808 con sus seis osciladores, ANILLO, FM o PLATO con muchos modos, LAVADO y CÚPULA.</li><li><b>SACUDIDA</b>: shaker, maraca, cabasa, pandereta y cascabeles, con granos que chocan (GESTO: una sacudida o ida y vuelta).</li><li><b>CAMPANA</b>: el cencerro de la 808, uno de verdad, una campana o una campana FM.</li><li><b>MADERA</b>: las claves de la 808, una caja china o una lámina (libre o de marimba).</li><li><b>PARCHE</b>, <b>BORDONERA</b>, <b>BAQUETA</b> (ahora también MANO, para congas y bongós), <b>PALMADA</b>, <b>TONO</b> y <b>AIRE</b> son los de Suricaja. <b>MUESTRA</b>: tu propio audio.</li></ul>
-<p>En cada capa: candado (ALEATORIO no la toca), <b>M</b> silencio, <b>S</b> solo, <b>P</b> sigue a la nota y a AFINAR, <b>Ø</b> invierte la fase, <b>ALEA</b> cambia solo esa capa.</p>
+<p>En cada capa: candado (ALEATORIO, CAOS y el dado no la tocan), <b>M</b> silencio, <b>S</b> solo, <b>P</b> sigue a la nota y a AFINAR, <b>Ø</b> invierte la fase, <b>ALEA</b> cambia solo esa capa.</p>
 <h3>TOQUE</h3><ul><li><b>RANGO</b> y <b>CURVA</b>: cuánto baja el volumen en los golpes flojos. <b>BRILLO</b> y <b>TENSIÓN</b>: los flojos suenan más oscuros y un poco más graves. <b>VARIACIÓN</b>: cada golpe del bucle es una variante un poco distinta.</li><li><b>CORTAR</b>: cada golpe del pad corta el anterior. Para que un pad corte a otro, usa el GRUPO.</li></ul>
 <h3>MANDOS</h3><ul><li>Arrastra arriba y abajo o usa la rueda. <kbd>Mayús</kbd>: ajuste fino. Doble clic: valor de fábrica. Clic en el número: escribirlo.</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace (también los cambios del kit); <kbd>Ctrl</kbd>+<kbd>Y</kbd> rehace. <kbd>Tab</kbd> pasa por CAPA, EFECTOS y TOQUE.</li></ul>
 <h3>EXPORTAR</h3><ul><li><b>SONIDO ⇣</b>: el golpe más fuerte del pad elegido, con su afinación, a −0,3 dB de pico. También se puede arrastrar a una carpeta.</li><li><b>KIT ⇣</b>: un ZIP con un WAV por pad. <b>BUCLE ⇣</b>: dos compases con los ritmos, acentos, variantes, volúmenes, panoramas y cortes del kit; las colas del final vuelven al principio para que el bucle no se corte.</li><li>ARCHIVO → Guardar kit crea un archivo <b>.percu</b> con todo. También abre las cajas de Suricaja (<b>.caja</b>) en el pad elegido.</li></ul>` }));
@@ -3480,7 +3563,7 @@ document.addEventListener('keydown', (e) => {
   const dg = /^(?:Digit|Numpad)([1-8])$/.exec(e.code || '');
   if (dg) { e.preventDefault(); if (!e.repeat) { const i = +dg[1] - 1; if (e.shiftKey) App.selectPad(i, { play: true }); else Player.hit(i, 1); } return; }
   if (App.set.keys && k in NOTE_KEYS && !e.repeat) { e.preventDefault(); Player.note(NOTE_KEYS[k]); return; }
-  if (k === ' ') { e.preventDefault(); Player.toggle(); } else if (k === 'enter') { e.preventDefault(); if (e.shiftKey) Player.roll(); else Player.hit(App.pad, 1); } else if (k === 'r') App.random(false); else if (k === 'c') App.random(true); else if (k === 'k') App.randomKit();
+  if (k === ' ') { e.preventDefault(); Player.toggle(); } else if (k === 'enter') { e.preventDefault(); if (e.shiftKey) Player.roll(); else Player.hit(App.pad, 1); } else if (k === 'r') { if (e.shiftKey) App.randomPad(App.pad); else App.randomAll(false); } else if (k === 'c') App.randomAll(true);
   else if (k === 'arrowright') { e.preventDefault(); App.step(1); } else if (k === 'arrowleft') { e.preventDefault(); App.step(-1); }
   else if (k === 'arrowdown' || k === 'arrowup') { e.preventDefault(); const n = App.K.parts.length; if (n) { App.sel = (App.sel + (k === 'arrowdown' ? 1 : n - 1)) % n; App.tab = 'capas'; UI.parts(); UI.editor(); LCD.dirty = true; } }
   else if (k === 'tab') { e.preventDefault(); const o = ['capas', 'fx', 'toque']; App.tab = o[(o.indexOf(App.tab) + 1) % 3]; UI.editor(); LCD.dirty = true; }
