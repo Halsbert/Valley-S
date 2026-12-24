@@ -1201,6 +1201,10 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
     if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0 || fc.destBuffer->getNumChannels() < 1)
         return;
 
+    // Al exportar, rebotar o congelar en Windows, Tracktion llama a _fpreset() en cada bloque y vuelven los números
+    // desnormales: en silencio, los filtros de un efecto que no duerme (Spectra) iban unas 15 veces más lentos.
+    const juce::ScopedNoDenormals noDenormals;
+
     auto& b = *fc.destBuffer;
     const int start = fc.bufferStartSample, n = fc.bufferNumSamples;
 
