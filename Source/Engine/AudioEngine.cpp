@@ -1,6 +1,7 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
 #include "Comping.h"
@@ -907,6 +908,7 @@ AudioEngine::AudioEngine()
     // Efectos e instrumentos propios de Valley S.
     fx::registerEffects (engine);
     kick::registerKickopotamus (engine);
+    percu::registerPercuspin (engine);
     grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);

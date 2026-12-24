@@ -11,6 +11,7 @@
 #include "Engine/Kick/KickSamples.h"
 #include "UI/AudioDrop.h"
 #include "UI/Hippo.h"
+#include "UI/SampleTransfer.h"
 #include "UI/WebPage.h"
 #include "BinaryData.h"
 
@@ -59,7 +60,7 @@ namespace
                     .withResourceProvider ([this, caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
                         if (path.startsWith ("/muestra/"))
-                            return sample (juce::URL::removeEscapeChars (path.fromFirstOccurrenceOf ("/muestra/", false, false)));
+                            return sampleResource (path, plugin.getSamplesFolder());
 
                         if (path != "/" && path != "/index.html")
                             return std::nullopt;
@@ -102,18 +103,12 @@ namespace
                     {
                         plugin.setPreviewMonitor ((int) v.getProperty ("band", 0), (float) (double) v.getProperty ("vol", 1.0));
                     })
-                    .withEventListener ("kick:upload", [this] (const juce::var& v)
-                    {
-                        auto u = std::make_unique<Upload>();
-                        u->sampleRate = v.getProperty ("sr", 0.0);
-                        u->stereo = v.getProperty ("stereo", false);
-                        u->size = (juce::int64) (double) v.getProperty ("size", 0.0);
-                        uploads[v.getProperty ("id", {}).toString()] = std::move (u);
-                    })
-                    .withEventListener ("kick:data", [this] (const juce::var& v)   { receiveData (v.getProperty ("id", {}).toString(), v.getProperty ("b64", {}).toString()); })
+                    .withEventListener ("kick:upload", [this] (const juce::var& v)  { uploads.begin (v); })
+                    .withEventListener ("kick:data", [this] (const juce::var& v)    { uploads.receive (v, plugin.getName()); })
                     .withEventListener ("kick:ready", [this] (const juce::var&)
                     {
                         ready = true;
+                        getProperties().set ("pageReady", true);   // para la autoprueba
                         juce::Logger::writeToLog (plugin.getName() + ": ventana lista");
                     });
 
@@ -200,49 +195,7 @@ namespace
         bool ready = false;
         bool showingDrop = false, selectLast = false;   // selectLast: enseñar la capa recién añadida
 
-        /** Audio que llega de la página, a trozos. */
-        struct Upload { double sampleRate = 0; bool stereo = false; juce::int64 size = 0; juce::MemoryOutputStream data; };
-        std::map<juce::String, std::unique_ptr<Upload>> uploads;
-
-        void receiveData (const juce::String& id, const juce::String& base64)
-        {
-            const auto it = uploads.find (id);
-
-            if (it == uploads.end() || ! juce::Base64::convertFromBase64 (it->second->data, base64)
-                 || (juce::int64) it->second->data.getDataSize() < it->second->size)
-                return;
-
-            const auto u = std::move (it->second);
-            uploads.erase (it);
-            const auto total = u->data.getDataSize() / sizeof (float), n = u->stereo ? total / 2 : total;
-            const auto* x = static_cast<const float*> (u->data.getData());
-            std::vector<float> left (x, x + n), right;
-            if (u->stereo) right.assign (x + n, x + 2 * n);
-
-            if (! SampleStore::get().add (id, std::move (left), std::move (right), u->sampleRate))
-                juce::Logger::writeToLog (plugin.getName() + txt (": la muestra no se ha podido guardar"));
-        }
-
-       #if JUCE_WEB_BROWSER
-        /** Frecuencia, tono y pico (double), duración y canales (uint32) y el audio en float32, un canal detrás de otro. */
-        std::optional<webpage::Resource> sample (const juce::String& id) const
-        {
-            const auto s = SampleStore::get().load (id, plugin.getSamplesFolder());
-
-            if (s == nullptr)
-                return std::nullopt;
-
-            juce::MemoryOutputStream out;
-            out.writeDouble (s->sr);
-            out.writeDouble (s->f0);
-            out.writeDouble (s->peak);
-            out.writeInt ((int) s->L.size());
-            out.writeInt (s->R.empty() ? 1 : 2);
-            out.write (s->L.data(), s->L.size() * sizeof (float));
-            out.write (s->R.data(), s->R.size() * sizeof (float));
-            return webpage::resource (out.getData(), out.getDataSize(), "application/octet-stream");
-        }
-       #endif
+        SampleUploads uploads;    // audio que llega de la página, a trozos
 
         void emit (const char* id, const juce::var& v)
         {

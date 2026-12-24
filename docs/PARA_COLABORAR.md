@@ -68,7 +68,7 @@ cmake --build build --config Release --target ValleyS
 - **Autoprueba** (lo que se ejecuta en CI):
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
-  Con `VALLEY_SELFTEST_SOLO=kick|caja|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
+  Con `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar` hace solo esa parte.
   Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
   Crea proyectos, graba, exporta y mide el audio. Unas 440 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
 - **Rendimiento del warp**: `--bench-stretch` (porcentaje de tiempo real y peor bloque de cada modo).
@@ -184,7 +184,7 @@ Bombo (el constructor de bombos de Alberto, `Resources/Kick/Bombo.html`) es ahor
   (`KickView.cpp`) imita a Bombo; si ChatGPT lo retoca, que no toque `Hippo.h` sin avisar (lo usan la ventana y el dispositivo).
 
 ## Audio del arreglo en los instrumentos
-Un clip de audio se arrastra a Kickopotamus, a Suricaja o a Grillo, y el clip se queda donde estaba.
+Un clip de audio se arrastra a Kickopotamus, a Suricaja, a Percuspín o a Grillo, y el clip se queda donde estaba.
 - **Dónde se suelta** (`UI/TrackAreaDrop.cpp`, `UI/AudioDrop.h`): en el módulo, en la ventana del instrumento o en la cabecera de
   su pista. Al pulsar un clip se elige su pista y el módulo deja de verse; por eso, al salir del arreglo por abajo vuelve la
   pista de la que se venía, si tenía uno de estos instrumentos, y pararse sobre la cabecera de una abre su módulo. Los módulos
@@ -195,9 +195,21 @@ Un clip de audio se arrastra a Kickopotamus, a Suricaja o a Grillo, y el clip se
 - **Kickopotamus y Suricaja:** una capa MUESTRA más (10 como mucho, 8 segundos por audio, como en la página). El audio va en
   `Documentos/Valley S/Muestras` (`kick::SampleStore`), y al guardar se copia a «<proyecto> - Audio/Muestras». El puente
   `SampleBridge.js` lleva las muestras entre la página y Valley.
+- **Percuspín:** lo mismo, en el pad de debajo o, fuera de los pads, en el elegido.
 - **Grillo:** en el pad de debajo o, fuera de los pads, en el sonido elegido. `GrilloAnalysis.cpp` hace el análisis de la página.
 - **Probar:** `VALLEY_SELFTEST_SOLO=muestras` (el trozo, cómo suena, guardar, mover el proyecto y deshacer) y `=arrastrar` (el
   gesto con el ratón; abre ventanas unos segundos). Estrés: `VALLEY_ESTRES_MAS="arrastrar audio"`.
+
+## Percuspín
+El kit de 8 percusiones de la familia de Bombo (`Resources/Percu/Percuspin.html`), como instrumento. Detalles y medidas en
+`docs/PERCUSPIN.md`.
+- **Motor:** `Source/Engine/Percu/PercuEngines.cpp` añade sus capas al de Kickopotamus. Se compara en `Tests/Percu/README.md`.
+- **Instrumento** (`Percuspin.*`): funciona como Suricaja, pero es una clase aparte, porque lleva 8 sonidos. `PercuKit.*` lee el
+  kit (el mismo JSON de la página). Una ranura por pad y golpe; cada pad lleva su versión, y solo se recalcula lo que cambia.
+  Las notas, los grupos, la mezcla y los ritmos van en `Live`, que se cambia entero con un puntero.
+- **Ventana y módulo:** `UI/PercuEditor.cpp` y `UI/PercuView.cpp`. Lo que comparten con Kickopotamus está en `UI/Placa.h`
+  (aspecto) y `UI/SampleTransfer.h` (audio propio entre la página y Valley).
+- **Probar:** `VALLEY_SELFTEST_SOLO=percu`, `VALLEY_ESTRES_MAS=percu` y `--demo-percu --virtual`.
 
 ## Grillo (sesión 4)
 Grillo (la caja de ritmos y sampler de Alberto, `Resources/Grillo/Grillo.html`) es ahora un instrumento de Valley S.

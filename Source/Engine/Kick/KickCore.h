@@ -99,6 +99,8 @@ namespace valley::kick
             auto it = num.find (id);
             return it != num.end() ? it->second : def;
         }
+
+        bool operator== (const Params&) const = default;
     };
 
     //==============================================================================
@@ -126,6 +128,8 @@ namespace valley::kick
         bool mute = false, solo = false, kt = true;
         Params p, c;
         std::string smpId;   // muestra propia (capa MUESTRA)
+
+        bool operator== (const Part&) const = default;
     };
 
     struct FxSlot
@@ -134,6 +138,8 @@ namespace valley::kick
         bool on = true;
         double mix = 1.0;
         Params p;
+
+        bool operator== (const FxSlot&) const = default;
     };
 
     struct Kick
@@ -149,6 +155,9 @@ namespace valley::kick
             siempre se toca al nivel 1 y en la variante 0, no cambian nada. */
         double rango = 24, curva = 0, brillo = 0.3, ten = 0.5, vari = 0.4;
         bool cut = false;    // (Suricaja) CORTAR: una nota corta la anterior
+        double cola = 0;     // (Percuspín) segundos que se calculan de un golpe suelto; 0: cuatro tiempos
+
+        bool operator== (const Kick&) const = default;
     };
 
     /** Lo que cambia cada variante de un golpe en una capa (B.variant): tono, tiempos, grano y nivel. */
@@ -174,6 +183,10 @@ namespace valley::kick
         int vari = 0;
         bool hasRef = false;
         double refGIn = 1, refAg = 1, refL = 0;
+
+        /** (Percuspín) Segundos que se calculan de un golpe suelto, 0: todos. Un golpe flojo o una variante dura casi lo
+            mismo que el de referencia: no hace falta calcular el silencio que le sigue. Si no cabe, se calcula entero. */
+        double maxSeconds = 0;
     };
 
     struct RenderResult
@@ -294,6 +307,8 @@ namespace valley::kick
     bool renderEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
     /** Las capas de Suricaja: parche, bordonera, baqueta y palmada (Source/Engine/Caja/CajaEngines.cpp). */
     bool renderCajaEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
+    /** Las capas de Percuspín: metal, sacudida, campana y madera (Source/Engine/Percu/PercuEngines.cpp). */
+    bool renderPercuEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
     /** Sonoridad de un golpe: RMS de los primeros 150 ms de (L+R)/2 (B.loud). */
     double loudness (const F32& L, const F32& R, double sr);
 

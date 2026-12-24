@@ -10,8 +10,10 @@
 #include "Icons.h"
 #include "Engine/Effects/Effects.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
 #include "KickView.h"
+#include "PercuView.h"
 #include "GrilloView.h"
 
 namespace valley
@@ -1908,6 +1910,17 @@ struct DeviceRack::Box  : public juce::Component
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
             }
+            else if (auto* pe = dynamic_cast<percu::Percuspin*> (&p))
+            {
+                kickView = createPercuView (owner.audio, *pe);
+                kickViewWidth = 800;
+                addAndMakeVisible (*kickView);
+                detail.setVisible (false);
+                open.setTooltip (txt ("Abrir Percuspín: la interfaz completa"));
+                open.onClick = [this] { plugin->showWindowExplicitly(); };
+                open.setWantsKeyboardFocus (false);
+                addAndMakeVisible (open);
+            }
             else if (auto* g = dynamic_cast<grillo::Grillo*> (&p))
             {
                 kickView = createGrilloView (owner.audio, *g);
@@ -2217,7 +2230,7 @@ struct DeviceRack::Box  : public juce::Component
     std::unique_ptr<EqDisplay> eqDisplay;
     std::unique_ptr<LivePlot> live;
     std::unique_ptr<SynthView> synthView;
-    std::unique_ptr<juce::Component> kickView;      // la vista propia de Kickopotamus o la de Grillo
+    std::unique_ptr<juce::Component> kickView;      // la vista propia de Kickopotamus, Suricaja, Percuspín o Grillo
     int kickViewWidth = 560;
     std::unique_ptr<ReductionMeter> reduction;
     std::unique_ptr<juce::ComboBox> sidechainBox;
@@ -2394,7 +2407,7 @@ namespace
         return m;
     }
 
-    constexpr int grilloItem = 994, cajaItem = 993;
+    constexpr int grilloItem = 994, cajaItem = 993, percuItem = 992;
 }
 
 void DeviceRack::showAddMenu()
@@ -2468,6 +2481,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     m.addItem (graniteItem, "Granite Keys");
     m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
     m.addItem (cajaItem, txt ("Suricaja (cajas)"));
+    m.addItem (percuItem, txt ("Percuspín (percusiones)"));
     m.addItem (grilloItem, "Grillo (caja de ritmos y sampler)");
     m.addSeparator();
     m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
@@ -2504,6 +2518,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
         else if (r == cajaItem)
             p = audio.setNativeInstrument (*t, kick::Suricaja::xmlTypeName);
+        else if (r == percuItem)
+            p = audio.setNativeInstrument (*t, percu::Percuspin::xmlTypeName);
         else if (r == grilloItem)
             p = audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName);
         else if (r >= externalBase && r - externalBase < instruments.size())

@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Engine/Effects/Effects.h"
 #include <algorithm>
@@ -1234,6 +1235,16 @@ void BrowserPanel::rebuildItems()
 
             if (matches (caja.name + txt (" caja snare clap palmada")))
                 items.add (caja);
+
+            Item percuItem;
+            percuItem.name = txt ("Percuspín · Percusiones");
+            percuItem.detail = txt ("Valley S. · kits de charles, platos, shakers y percusión de la familia de Bombo");
+            percuItem.isValleySynth = true;
+            percuItem.xmlType = percu::Percuspin::xmlTypeName;
+            percuItem.key = "synth:percuspin";
+
+            if (matches (percuItem.name + txt (" percusión percuspin hat charles shaker conga cencerro batería")))
+                items.add (percuItem);
 
             Item grilloItem;
             grilloItem.name = txt ("Grillo · Caja de ritmos y sampler");

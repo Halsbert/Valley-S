@@ -14,59 +14,59 @@ namespace
 
     double roundBpm (double bpm)              { return std::round (juce::jlimit (20.0, 999.0, bpm) * 1000.0) / 1000.0; }
     juce::String utf8 (const std::string& s)  { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
+}
 
-    /** El bombo de acompañamiento de la escucha de Suricaja (Player.mkKick): un TONO grave con un clic de BAQUETA. */
-    Kick accompanimentKick()
-    {
-        Kick K;
-        K.bpm = 120; K.key = 33; K.len = 0;
-        Part g, c;
-        g.type = "golpe"; g.id = 1;
-        g.p.num = { { "pA", 34 }, { "pT", 32 }, { "aD", 280 }, { "aC", 1.5 }, { "forma", 0.2 } };
-        c.type = "baqueta"; c.id = 2; c.vol = -14;
-        c.p.num = { { "tipo", 0 }, { "freq", 4200 }, { "dec", 4 }, { "ruido", 0.25 }, { "nDec", 3 } };
-        K.parts = { g, c };
-        return K;
-    }
+/** El bombo de acompañamiento de la escucha de Suricaja y de Percuspín (Player.mkKick): un TONO grave con un clic de BAQUETA. */
+Kick accompanimentKick()
+{
+    Kick K;
+    K.bpm = 120; K.key = 33; K.len = 0;
+    Part g, c;
+    g.type = "golpe"; g.id = 1;
+    g.p.num = { { "pA", 34 }, { "pT", 32 }, { "aD", 280 }, { "aC", 1.5 }, { "forma", 0.2 } };
+    c.type = "baqueta"; c.id = 2; c.vol = -14;
+    c.p.num = { { "tipo", 0 }, { "freq", 4200 }, { "dec", 4 }, { "ruido", 0.25 }, { "nDec", 3 } };
+    K.parts = { g, c };
+    return K;
 }
 
 constexpr double Kickopotamus::levels[];
 
 //==============================================================================
+PresetLibrary PresetLibrary::load (const void* data, int size, const char* firstStyle)
+{
+    PresetLibrary l;
+    l.firstStyle = firstStyle;
+    juce::MemoryInputStream raw (data, (size_t) size, false);
+    juce::GZIPDecompressorInputStream gz (&raw, false, juce::GZIPDecompressorInputStream::gzipFormat);
+    juce::MemoryBlock mb;
+    gz.readIntoMemoryBlock (mb);
+
+    json::Value root;
+
+    if (! json::parse (std::string ((const char*) mb.getData(), mb.getSize()), root) || ! root.isObject())
+        return l;
+
+    if (auto* st = root.get ("styles"); st != nullptr && st->isArray())
+        for (auto& s : st->arr)
+            l.styles.push_back ({ utf8 (s.stringOr ("id", "")), utf8 (s.stringOr ("name", "")) });
+
+    if (auto* ps = root.get ("presets"); ps != nullptr && ps->isArray())
+    {
+        for (auto& p : ps->arr)
+        {
+            json::Value k;
+
+            if (p.isString() && json::parse (p.str, k) && k.isObject())
+                l.presets.push_back ({ utf8 (k.stringOr ("name", "")), utf8 (k.stringOr ("style", "")), utf8 (p.str) });
+        }
+    }
+
+    return l;
+}
+
 const PresetLibrary& PresetLibrary::get (Family family)
 {
-    auto load = [] (const void* data, int size, const char* firstStyle)
-    {
-        PresetLibrary l;
-        l.firstStyle = firstStyle;
-        juce::MemoryInputStream raw (data, (size_t) size, false);
-        juce::GZIPDecompressorInputStream gz (&raw, false, juce::GZIPDecompressorInputStream::gzipFormat);
-        juce::MemoryBlock mb;
-        gz.readIntoMemoryBlock (mb);
-
-        json::Value root;
-
-        if (! json::parse (std::string ((const char*) mb.getData(), mb.getSize()), root) || ! root.isObject())
-            return l;
-
-        if (auto* st = root.get ("styles"); st != nullptr && st->isArray())
-            for (auto& s : st->arr)
-                l.styles.push_back ({ utf8 (s.stringOr ("id", "")), utf8 (s.stringOr ("name", "")) });
-
-        if (auto* ps = root.get ("presets"); ps != nullptr && ps->isArray())
-        {
-            for (auto& p : ps->arr)
-            {
-                json::Value k;
-
-                if (p.isString() && json::parse (p.str, k) && k.isObject())
-                    l.presets.push_back ({ utf8 (k.stringOr ("name", "")), utf8 (k.stringOr ("style", "")), utf8 (p.str) });
-            }
-        }
-
-        return l;
-    };
-
     if (family == Family::caja)
     {
         static const PresetLibrary caja = load (BinaryData::CajaPresets_json_gz, BinaryData::CajaPresets_json_gzSize, "dnb");
@@ -496,7 +496,7 @@ void Kickopotamus::saveSamplesWith (te::Edit& e, const juce::File& project)
     juce::StringArray ids;
 
     for (auto* p : te::getAllPlugins (e, false))
-        if (auto* k = dynamic_cast<Kickopotamus*> (p))
+        if (auto* k = dynamic_cast<SampleUser*> (p))
             ids.mergeArray (k->getSampleIds());
 
     if (! ids.isEmpty())

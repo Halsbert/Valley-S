@@ -417,6 +417,7 @@ namespace
             else if (type == "ready")
             {
                 ready = true;
+                getProperties().set ("pageReady", true);   // para la autoprueba
                 browser.grabKeyboardFocus();
                 juce::Logger::writeToLog ("Grillo: ventana lista en " + m["ms"].toString() + " ms");
             }

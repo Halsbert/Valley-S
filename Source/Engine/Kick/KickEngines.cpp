@@ -614,7 +614,7 @@ bool renderEngine (const std::string& type, const EngineContext& c, const Params
     if (type == "rumble")  { rumble (c, p, o);  return true; }
     if (type == "realce")  { realce (c, p, o);  return true; }
     if (type == "muestra") { muestra (c, p, o); return true; }
-    return renderCajaEngine (type, c, p, o);
+    return renderCajaEngine (type, c, p, o) || renderPercuEngine (type, c, p, o);
 }
 
 }

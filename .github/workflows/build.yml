@@ -71,6 +71,20 @@ jobs:
           & $exe.FullName "$env:RUNNER_TEMP\cmref" -120
           if ($LASTEXITCODE -ne 0) { Write-Error "Las capas MUESTRA de Suricaja no suenan igual que en su página"; exit 1 }
 
+      - name: Percuspín suena igual que su página (el motor en C++ contra el JavaScript original)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          # Uno de cada siete sonidos (van en grupos de 5: con un paso de 5 saldría siempre el mismo), las capas con mandos al azar y MUESTRA
+          $exe = Get-ChildItem build -Recurse -Filter KickCompare.exe | Select-Object -First 1
+          foreach ($what in @("0","500","7"), @("capas"), @("muestra")) {
+            $ref = "$env:RUNNER_TEMP\pref-$($what[0])"
+            node Tests/Percu/make_reference.js Resources/Percu/Percuspin.html $ref @what
+            if ($LASTEXITCODE -ne 0) { Write-Error "La página de Percuspín no ha podido generar las referencias"; exit 1 }
+            & $exe.FullName $ref -120
+            if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Percuspín no suena igual que su página"; exit 1 }
+          }
+
       - name: Grillo suena igual que el original (el motor en C++ contra el JavaScript original)
         shell: pwsh
         timeout-minutes: 8
@@ -88,7 +102,7 @@ jobs:
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
           # Plugin VST3 de prueba: la autoprueba lo busca, lo carga y comprueba su latencia

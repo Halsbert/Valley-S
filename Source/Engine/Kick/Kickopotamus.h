@@ -43,10 +43,22 @@ namespace valley::kick
         std::vector<Preset> presets;
 
         static const PresetLibrary& get (Family = Family::bombo);
+        /** Lee una biblioteca comprimida (Tests/Kick/make_presets.js). También la usa Percuspín para sus kits. */
+        static PresetLibrary load (const void* data, int size, const char* firstStyle);
         juce::String styleName (const juce::String& id) const;
         /** El que carga la página la primera vez: el primero de RUMBLE en Bombo y de DNB en Suricaja. */
         int defaultIndex() const;
         juce::String firstStyle;
+    };
+
+    /** El bombo de acompañamiento de la escucha de Suricaja y de Percuspín. */
+    Kick accompanimentKick();
+
+    /** Un instrumento con capas MUESTRA: sus audios se guardan con el proyecto (Kickopotamus::saveSamplesWith). */
+    struct SampleUser
+    {
+        virtual ~SampleUser() = default;
+        virtual juce::StringArray getSampleIds() const = 0;
     };
 
     /** Un golpe ya calculado: el bombo en una nota, a un tempo y a una frecuencia de muestreo. */
@@ -61,6 +73,7 @@ namespace valley::kick
     };
 
     class Kickopotamus  : public te::Plugin,
+                          public SampleUser,
                           private juce::Timer
     {
     public:
@@ -123,11 +136,11 @@ namespace valley::kick
         /** Añade una capa con ese audio (sus primeros 8 segundos). Se deshace de una vez. Si no puede, cuenta por qué. */
         bool addSampleLayer (const AudioPiece&, juce::String& error);
         /** Las muestras que usan sus capas. */
-        juce::StringArray getSampleIds() const;
+        juce::StringArray getSampleIds() const override;
         /** Le falta el audio de alguna capa (esa capa no suena). */
         bool isMissingSamples() const               { return samplesMissing; }
         juce::File getSamplesFolder() const;
-        /** Copia las muestras que usan los Kickopotamus y Suricajas de un proyecto a su carpeta de audio. */
+        /** Copia las muestras que usan los Kickopotamus, Suricajas y Percuspines de un proyecto a su carpeta de audio. */
         static void saveSamplesWith (te::Edit&, const juce::File& project);
 
         /** Transposición con la que suena una nota MIDI (0 si TECLADO está apagado). */

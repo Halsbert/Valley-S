@@ -388,7 +388,7 @@ namespace valley
         void cancelClipEdit();   // el proyecto se cierra a mitad de un gesto
 
         //==============================================================================
-        // Llevar un clip de audio a Kickopotamus, Suricaja o Grillo (TrackAreaDrop.cpp)
+        // Llevar un clip de audio a Kickopotamus, Suricaja, Percuspín o Grillo (TrackAreaDrop.cpp)
         struct DropLabel;
 
         struct ClipDrop

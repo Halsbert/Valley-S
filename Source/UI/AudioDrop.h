@@ -4,7 +4,7 @@
 #include "Engine/ClipAudio.h"
 
 /*
-    Soltar audio en Kickopotamus, Suricaja y Grillo. El módulo de la fila de dispositivos y la ventana de cada uno son
+    Soltar audio en Kickopotamus, Suricaja, Percuspín y Grillo. El módulo de la fila de dispositivos y la ventana de cada uno son
     un AudioDropTarget. Los clips del arreglo los trae TrackArea (TrackAreaDrop.cpp); los archivos de Windows, el
     propio módulo (y en las ventanas, la página).
 */
@@ -31,7 +31,7 @@ namespace valley
         /** Los instrumentos a los que se les puede dar audio. */
         bool canTakeAudio (te::Plugin*);
         double getMaxSeconds (te::Plugin&);
-        /** Le da audio a un instrumento sin elegir dónde: una capa nueva, o el sonido elegido de Grillo. */
+        /** Le da audio a un instrumento sin elegir dónde: una capa nueva (en Percuspín, del pad elegido), o el sonido elegido de Grillo. */
         bool give (te::Plugin&, const AudioPiece&, juce::String& error);
 
         /** Archivos de Windows soltados en un módulo. */

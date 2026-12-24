@@ -1,4 +1,4 @@
-// Arrastrar un clip de audio del arreglo a Kickopotamus, Suricaja o Grillo.
+// Arrastrar un clip de audio del arreglo a Kickopotamus, Suricaja, Percuspín o Grillo.
 // - Se puede soltar en su módulo, en su ventana o en la cabecera de su pista.
 // - Entra solo el trozo que se ve del clip, tal como suena; el clip se queda donde estaba.
 // - Al pulsar un clip se elige su pista y el módulo del instrumento deja de verse: si se venía de una pista con uno

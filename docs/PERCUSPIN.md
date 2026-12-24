@@ -3,8 +3,8 @@
 Charles, platos, shakers, panderetas, congas, cencerros, claves y metales con capas, como Kickopotamus con los bombos y
 Suricaja con las cajas. Nombre: **puercoespín + percusión**.
 
-**Estado (22 de diciembre de 2026):** la fase 1 está hecha. La página `Resources/Percu/Percuspin.html` funciona sola
-en el navegador y falta que Alberto la escuche. Lo medido y lo que no está en el §13.
+**Estado (24 de diciembre de 2026):** fases 1, 2 y 3 hechas: Percuspín es un instrumento de Valley. Falta que Alberto lo
+escuche y lo pruebe con su teclado; después, la fase 4 (guía). Lo medido y lo que no está en los §13 y §14.
 
 ---
 
@@ -336,3 +336,36 @@ informe.tsv`. Tarda unos 3 min en el PC de Alberto.
 - Cada sonido calcula su cola entera (hasta 6 s en un crash) y los efectos la recorren toda. Se puede acelerar
   calculando primero las capas y recortando antes de los efectos; queda para el motor en C++ (fase 2).
 - Cómo suena y si los ritmos encajan con cada estilo lo decide tu oído: es la parada de esta fase.
+
+## 14. Fases 2 y 3: lo hecho, lo medido y lo que no
+
+**Cómo se usa en Valley:** Biblioteca → Instrumentos → «Percuspín · Percusiones», o Cambiar en el instrumento de la pista.
+Los pads van en las notas de C2 a G2 (36 a 43; cada uno se puede cambiar).
+
+**Qué hay:**
+
+- **Motor en C++** (`Source/Engine/Percu/PercuEngines.cpp`), comparado con la página (`Tests/Percu/README.md`).
+- **Instrumento** (`Percuspin.*`): cada nota toca su pad, con 5 niveles × 4 variantes calculados en segundo plano y el volumen
+  siguiendo la velocidad. Los grupos se cortan con 5 ms, y CORTAR es de cada pad. Al cambiar un pad solo se calcula ese;
+  VOL, PAN, M, S, la nota y el grupo no calculan nada.
+- **Módulo** (`UI/PercuView.cpp`): el puercoespín, el sonido del pad elegido, los 8 pads (clic: elegir y tocar) y los kits.
+- **Ventana** (`UI/PercuEditor.cpp`, `PercuBridge.js`): la página, con el sonido por la pista y el tempo del proyecto. BUCLE,
+  GOLPE, REDOBLE, TECLADO, BOMBO y CAJA suenan desde Valley.
+- **Audio a cada pad:** un clip del arreglo se suelta en un pad del módulo o de la ventana, y entra como capa MUESTRA. Fuera
+  de los pads, o en la cabecera de la pista, va al pad elegido.
+
+**Medido** (PC de Alberto, tarjeta virtual o exportando):
+
+- La página y el C++: 826 casos, el peor a −134,3 dB.
+- El instrumento contra el motor suelto (notas, niveles, mezcla, cortes, CORTAR): diferencia máxima de 1,2e-7.
+- KIT BASE: sus 160 golpes están listos en unos 2 s y ocupan 33,5 MB. Los demás kits, entre 20 y 110 MB.
+- Para acabar antes, los golpes que no son el de referencia solo pasan por los efectos lo que dura ese golpe y un 15 % más.
+
+**Sin comprobar:** cómo suena, cómo responde a un teclado MIDI y a la tarjeta de verdad, y arrastrar con un ratón de verdad
+(se ha probado con uno simulado).
+
+**Límites:**
+
+- 128 voces a la vez. Si se acaban, se corta la que lleva más tiempo sonando.
+- Una sola salida estéreo para todo el kit, y los ritmos de los pads no salen como clip MIDI.
+- En la ventana, a 1080 px de alto hay que desplazarse para llegar a las capas.

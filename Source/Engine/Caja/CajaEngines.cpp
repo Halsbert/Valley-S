@@ -244,7 +244,7 @@ namespace
     }
 
     //==============================================================================
-    // BAQUETA: el primer instante del golpe. Clic, madera, rimshot, aro, zap o ruido
+    // BAQUETA: el primer instante del golpe. Clic, madera, rimshot, aro, zap, ruido o la mano de Percuspín
 
     // Parciales de cada tipo: razón, ganancia y razón de caída (B.BAQP)
     struct Partial { double ra, g, dk; };
@@ -254,7 +254,8 @@ namespace
         { { 1, 1, 1 }, { 1.47, 0.85, 0.9 }, { 2.09, 0.7, 0.8 }, { 2.56, 0.55, 0.7 }, { 3.17, 0.45, 0.6 } },
         { { 1, 1, 1 }, { 1.58, 0.6, 0.7 }, { 2.73, 0.35, 0.5 } },
         { { 1, 1, 1 } },
-        {}
+        {},
+        { { 1, 1, 1 }, { 2.3, 0.4, 0.5 } }   // MANO: solo en Percuspín
     };
 
     void baqueta (const EngineContext& c, const Params& p, EngineOutput& o)
@@ -264,9 +265,9 @@ namespace
 
         const int OS = 4;
         const double sr = c.sr * OS, ts = c.ts, kp = std::pow (2.0, c.pit / 12), fq = freq * kp;
-        const long long tipo = std::clamp (iround (ptipo), 0LL, 5LL);
+        const long long tipo = std::clamp (iround (ptipo), 0LL, 6LL);
         const auto& parts = BAQP[tipo];
-        const double ring = tipo == 2 ? 1 + 4 * reso : tipo == 3 ? 1 + 3 * reso : 1;
+        const double ring = tipo == 2 ? 1 + 4 * reso : tipo == 3 ? 1 + 3 * reso : tipo == 6 ? 1 + 2 * reso : 1;
         const double dec = jmax (2e-4, pdec * ts / 1000), nDec = pnDec * ts / 1000;
         F32 L ((size_t) c.n), R ((size_t) c.n);
 
@@ -287,7 +288,8 @@ namespace
             F32 y ((size_t) std::max (0, n));
             const double fmax = c.sr * 0.45, k = 0.3 + dur * dur * 16, kn = 1 / std::tanh (k);
             const double swT = jmax (2e-4, dec * (tipo == 4 ? 0.12 : 0.22));
-            const double ex = tipo == 0 ? 3 : tipo == 2 ? 2.5 : tipo == 4 ? 2 : 2.2;
+            const double ex = tipo == 0 ? 3 : tipo == 2 || tipo == 6 ? 2.5 : tipo == 4 ? 2 : 2.2;
+            const double mA = (0.6 + 2 * (1 - dur)) / 1000;   // la mano es blanda: tarda un poco en apoyarse
             std::array<double, 8> ph {};
 
             for (int i = 0; i < n; ++i)
@@ -306,6 +308,7 @@ namespace
                 }
 
                 if (tipo == 0 && t < 0.0002) s *= t / 0.0002;
+                else if (tipo == 6 && t < mA) s *= 0.5 - 0.5 * std::cos (PI * t / mA);
                 y[(size_t) i] = f32 (std::tanh (k * s / gs) * kn);
             }
 
