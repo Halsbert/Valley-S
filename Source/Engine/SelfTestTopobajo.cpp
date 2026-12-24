@@ -9,9 +9,9 @@ namespace
 {
     constexpr double rate = 48000.0;
     constexpr const char* type = "valleyTopobajo";
-    enum { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada, numParams };
-    constexpr int numStyles = 6;
-    const char* const styleNames[] = { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado" };
+    enum { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada, afinar, libre, numParams };
+    constexpr int numStyles = 7;
+    const char* const styleNames[] = { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado", "Monstruo" };
 
     using Audio = juce::AudioBuffer<float>;
     using Settings = std::array<float, numParams>;
@@ -157,19 +157,19 @@ namespace
         return b;
     }
 
-    /** Demo para escuchar: batería sola y Neuro, Reese y Triturado (el bajo solo y con la batería). El segundo compás sube
-        tres semitonos. Todos los tramos van a la misma sonoridad (RMS), para comparar el timbre y no el volumen. */
+    /** Demo para escuchar: batería sola y Neuro, Reese, Triturado y Monstruo (el bajo solo y con la batería). El segundo compás sube
+        tres semitonos. Al final, Monstruo con la afinación libre bajando una octava en cada compás. Todos los tramos van a la misma sonoridad (RMS), para comparar el timbre y no el volumen. */
     bool writeDemo (fx::Effect& e, const juce::File& file, bool dubstep)
     {
         const auto loop = makeLoop (dubstep);
         const int len = loop.getNumSamples(), gap = (int) (0.4 * rate), section = len + gap;
-        Audio out (2, section * 7);
+        Audio out (2, section * 10);
         out.clear();
-        const float tone1[] = { 500.0f, 400.0f, 2500.0f }, tone2[] = { 5000.0f, 2800.0f, 5500.0f };
-        const float colour[] = { 65.0f, 45.0f, 70.0f }, move[] = { 85.0f, 60.0f, 90.0f };
+        const float tone1[] = { 500.0f, 400.0f, 2500.0f, 700.0f, 700.0f }, tone2[] = { 5000.0f, 2800.0f, 5500.0f, 5500.0f, 5500.0f };
+        const float colour[] = { 65.0f, 45.0f, 70.0f, 75.0f, 75.0f }, move[] = { 85.0f, 60.0f, 90.0f, 90.0f, 90.0f };
         const float root = dubstep ? 4.0f : 5.0f;   // E1 y F1
 
-        for (int part = 0; part < 7; ++part)
+        for (int part = 0; part < 10; ++part)
         {
             Audio b (2, section);
             b.clear();
@@ -180,10 +180,13 @@ namespace
             if (part > 0)
             {
                 const int k = (part - 1) / 2;
-                setAll (e, { part % 2 == 1 ? 100.0f : 55.0f, root, (float) (3 + k), tone1[k], tone2[k], colour[k],
-                             dubstep ? 900.0f : 600.0f, move[k], 10.0f });
+                setAll (e, { part % 2 == 1 ? 100.0f : 55.0f, root, (float) std::min (6, 3 + k), tone1[k], tone2[k], colour[k],
+                             dubstep ? 900.0f : 600.0f, move[k], 10.0f, part == 9 ? 1.0f : 0.0f, 87.3f });
                 run (e, b, 480, [&] (int pos)
                 {
+                    if (part == 9)   // la automatización: una octava hacia abajo en cada compás
+                        e.getParam (libre).setParameter ((float) (87.3 * std::exp2 (-std::fmod (2.0 * pos / len, 1.0))), juce::dontSendNotification);
+
                     if (pos / 480 == len / 2 / 480)
                         e.getParam (nota).setParameter (root + 3.0f, juce::dontSendNotification);
                 });
@@ -237,7 +240,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     if (e == nullptr || e->getNumParams() != numParams)
         return;
 
-    const Settings base { 100.0f, 9.0f, 0.0f, 900.0f, 2200.0f, 35.0f, 4000.0f, 60.0f, 20.0f };
+    const Settings base { 100.0f, 9.0f, 0.0f, 900.0f, 2200.0f, 35.0f, 4000.0f, 60.0f, 20.0f, 0.0f, 55.0f };
 
     // --- Afinación: E1, A1, A2 y C4 en todos los estilos ---
     for (int style = 0; style < numStyles; ++style)
@@ -407,12 +410,12 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
             check (r < 4.0, fmt ("Topobajo %s: cambiar de nota no hace clic (curvatura ×%.1f)", styleNames[style], r));
         }
 
-        const double r = std::max ({ bend (0, estilo, 1.0f), bend (1, estilo, 2.0f), bend (2, estilo, 3.0f), bend (3, estilo, 4.0f), bend (4, estilo, 5.0f), bend (5, estilo, 0.0f) });
+        const double r = std::max ({ bend (0, estilo, 1.0f), bend (1, estilo, 2.0f), bend (2, estilo, 3.0f), bend (3, estilo, 4.0f), bend (4, estilo, 5.0f), bend (5, estilo, 6.0f), bend (6, estilo, 0.0f) });
         check (r < 4.0, fmt ("Topobajo: cambiar de estilo no hace clic (curvatura ×%.1f)", r));
     }
 
     // --- Los estilos con oscilador en la nota más aguda, con COLOR y brillo a tope: sin aliasing audible ---
-    for (int style : { 2, 3, 4 })
+    for (int style : { 2, 3, 4, 6 })
     {
         auto s = base;
         s[estilo] = (float) style;
@@ -436,13 +439,77 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
 
         for (int k = 20; k < size / 2; ++k)
         {
-            const double h = k * rate / size / noteHz (36);
-            const bool near = std::abs (h - std::round (h)) * noteHz (36) < 6.0 * rate / size;
+            const double step = noteHz (36) * (style == 6 ? 0.5 : 1.0);   // Monstruo lleva una voz una octava por debajo
+            const double h = k * rate / size / step;
+            const bool near = std::abs (h - std::round (h)) * step < 6.0 * rate / size;
             (near ? harmonic : other) += (double) fft[(size_t) k] * fft[(size_t) k];
         }
 
         const double db = 10.0 * std::log10 (other / harmonic + 1.0e-30);
         check (db < -60.0, fmt ("Topobajo %s: aliasing por debajo de -60 dB en C4 (%.1f dB)", styleNames[style], db));
+    }
+
+    // --- Afinación libre: cualquier frecuencia, y automatizada baja sin escalones ni clics hasta donde se le pide ---
+    for (int style : { 0, 1, 3, 6 })
+    {
+        auto s = base;
+        s[estilo] = (float) style;
+        s[movimiento] = 0.0f;
+        s[pegada] = 0.0f;
+        s[afinar] = 1.0f;
+        s[libre] = 63.3f;   // entre B1 y C2
+        setAll (*e, s);
+        Audio b (2, (int) (1.6 * rate));
+        b.clear();
+        addHit (b, 0.0, 0.9f);
+        run (*e, b, 512);
+        const double still = centsOff (b, 0.5, 63.3);
+
+        Audio c (2, (int) (2.4 * rate));
+        c.clear();
+        addHit (c, 0.0, 0.9f);
+        addHit (c, 1.2, 0.9f);
+        s[libre] = 110.0f;
+        setAll (*e, s);
+        run (*e, c, 64, [&] (int pos)
+        {
+            const double t = juce::jlimit (0.0, 1.0, (pos / rate - 0.2) / 0.8);
+            e->getParam (libre).setParameter ((float) (110.0 * std::exp2 (-t * 1.3)), juce::dontSendNotification);
+        });
+        const double landed = centsOff (c, 1.5, 110.0 * std::exp2 (-1.3));
+        const double clicks = worstBend (c, 0.25, 1.15) / worstBend (c, 0.1, 0.2);
+        check (std::abs (still) < 5.0 && std::abs (landed) < 5.0 && clicks < 2.0,
+               fmt ("Topobajo %s: afinación libre (%.2f cents quieta, %.2f tras bajar 1,3 octavas, curvatura ×%.1f)", styleNames[style], still, landed, clicks));
+    }
+
+    // --- Monstruo: medios abiertos y grave centrado; dos pasadas suenan igual aunque lleve azar ---
+    {
+        auto s = base;
+        s[estilo] = 6.0f;
+        s[pegada] = 0.0f;
+        setAll (*e, s);
+        Audio a (2, 48000), b;
+        a.clear();
+        addHit (a, 0.0, 0.9f);
+        b.makeCopyOf (a);
+        run (*e, a, 512);
+        run (*e, b, 512);
+        bool same = true;
+        double sr = 0.0, si = 0.0, mr = 0.0, mi = 0.0, side = 0.0, mid = 0.0;
+
+        for (int i = 9600; i < 48000; ++i)
+        {
+            const double l = a.getSample (0, i), r = a.getSample (1, i), w = juce::MathConstants<double>::twoPi * 55.0 * i / rate;
+            same = same && a.getSample (0, i) == b.getSample (0, i) && a.getSample (1, i) == b.getSample (1, i);
+            sr += (l - r) * std::cos (w); si += (l - r) * std::sin (w);
+            mr += (l + r) * std::cos (w); mi += (l + r) * std::sin (w);
+            side += (l - r) * (l - r);
+            mid += (l + r) * (l + r);
+        }
+
+        const double low = 20.0 * std::log10 (std::hypot (sr, si) / std::hypot (mr, mi)), wide = 10.0 * std::log10 (side / mid);
+        check (same, "Topobajo Monstruo: dos pasadas suenan idénticas");
+        check (low < -25.0 && wide > -20.0, fmt ("Topobajo Monstruo: grave centrado (%.1f dB a los lados) y medios abiertos (%.1f dB)", low, wide));
     }
 
     // --- Triturado no lleva osciladores: con una entrada constante (sin golpes ni sonido) calla ---
@@ -534,7 +601,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     }
 
     // --- Se guarda con el proyecto ---
-    const Settings saved { 63.0f, 14.0f, 2.0f, 1234.0f, 3456.0f, 77.0f, 890.0f, 42.0f, 55.0f };
+    const Settings saved { 63.0f, 14.0f, 2.0f, 1234.0f, 3456.0f, 77.0f, 890.0f, 42.0f, 55.0f, 1.0f, 73.5f };
     setAll (*e, saved);
     audio.getEdit().flushState();
     auto file = folder.getChildFile ("topobajo" + juce::String (projectExtension));

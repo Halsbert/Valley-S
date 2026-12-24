@@ -2,7 +2,7 @@
 /** Topobajo: convierte una batería en un bajo afinado.
 
     La entrada (en mono) pasa por TONO 1, que elige qué parte de la batería manda (solo el bombo, o también la caja y
-    los platos), y de ahí salen seis estilos:
+    los platos), y de ahí salen siete estilos:
 
       Resonador  la batería hace vibrar un peine afinado en la nota (metálico y orgánico, conserva el timbre)
       Sub        un seno en la nota que sigue los golpes, con una caída de tono corta en cada ataque (tipo 808)
@@ -13,7 +13,12 @@
       Triturado  sin osciladores: la propia batería, afinada por el peine, a volumen constante, por los filtros
                  de vocal y la distorsión
 
-    En los tres últimos el subgrave va aparte y limpio: la distorsión solo toca los medios.
+      Monstruo   una garganta: tres formantes que van de una vocal a otra en cada golpe, una voz una octava por debajo,
+                 tono y aspereza irregulares (azar suavizado), más grito cuanto más fuerte el golpe y medios en estéreo
+
+    AFINAR elige entre NOTA (fija) y TONO LIBRE (Hz, continuo): para automatizar caídas y subidas.
+
+    En los cuatro últimos el subgrave va aparte y limpio: la distorsión solo toca los medios.
     No hay LFO: los filtros los mueve cada golpe, más cuanto más fuerte pega, y MOVIMIENTO dice cuánto (y cuánto se
     desafinan las sierras: a 0, al unísono). PEGADA es la caída de
     tono de cada ataque: a 0, la nota está afinada desde el principio.
@@ -26,8 +31,8 @@ class Topobajo final  : public Effect
 public:
     VALLEY_EFFECT_NAMES ("Topobajo", "valleyTopobajo")
 
-    enum Param { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada };
-    enum Style { resonador, sub, growl, neuro, reese, triturado, numStyles };
+    enum Param { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada, afinar, libre };
+    enum Style { resonador, sub, growl, neuro, reese, triturado, monstruo, numStyles };
     static constexpr int lowestNote = 24, numNotes = 37;   // C1 a C4
 
     static juce::StringArray noteNames()
@@ -43,13 +48,15 @@ public:
     explicit Topobajo (te::PluginCreationInfo info)
         : Effect (info, { p ("bajo", "Bajo", 0.0f, 100.0f, 70.0f, Unit::percent),
                           choice ("nota", "Nota", noteNames(), 33 - lowestNote),   // A1, 55 Hz
-                          choice ("estilo", "Estilo", { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado" }, neuro),
+                          choice ("estilo", "Estilo", { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado", "Monstruo" }, neuro),
                           p ("tono1", "Tono 1", 60.0f, 8000.0f, 900.0f, Unit::hz, 700.0f),
                           p ("tono2", "Tono 2", 80.0f, 12000.0f, 2200.0f, Unit::hz, 1000.0f),
                           p ("color", "Color", 0.0f, 100.0f, 35.0f, Unit::percent),
                           p ("caida", "Caída", 50.0f, 4000.0f, 600.0f, Unit::ms, 600.0f),
                           p ("movimiento", "Movimiento", 0.0f, 100.0f, 60.0f, Unit::percent),
-                          p ("pegada", "Pegada", 0.0f, 100.0f, 20.0f, Unit::percent) }) {}
+                          p ("pegada", "Pegada", 0.0f, 100.0f, 20.0f, Unit::percent),
+                          choice ("afinar", "Afinar", { "Nota", "Libre" }, 0),
+                          p ("libre", "Tono libre", 25.0f, 262.0f, 55.0f, Unit::hz, 81.0f) }) {}
 
     double tailSeconds() const override     { return 1.0; }   // cuenta desde que la salida ya está en silencio
     bool noTail() override                  { return false; }
@@ -57,7 +64,7 @@ public:
 
     void prepare (double sr, int) override
     {
-        line.setMaxSamples ((int) (sr / 30.0) + 8);   // un periodo de C1 (32,7 Hz)
+        line.setMaxSamples ((int) (sr / 24.0) + 8);   // un periodo de la nota más grave (25 Hz)
         fastAttack = coef (0.3);
         fastRelease = coef (25.0);
         slowCoef = coef (60.0);
@@ -73,6 +80,9 @@ public:
             decimator[k].set (0.36 * sr, over * sr, (float) (2.0 * std::cos (juce::MathConstants<double>::pi * (2 * k + 1) / 16.0)));
 
         midTop.set (6000.0, over * sr, 1.414f);   // sin flancos bruscos antes de distorsionar: el brillo lo pone la distorsión
+        sideCut.set (300.0, sr, 1.414f);
+        sideTurn1.set (650.0, sr, 1.0f);
+        sideTurn2.set (2300.0, sr, 1.0f);
         minGap = (int) (0.04 * sr);
         clear();
     }
@@ -88,6 +98,15 @@ public:
         for (auto* f : { &midCut, &midTop, &vowel1, &vowel2, &notch, &notch2, &lowRing, &decimator[0], &decimator[1], &decimator[2], &decimator[3] })
             f->clear();
 
+        for (auto* f : { &vowel3, &sideCut, &sideTurn1, &sideTurn2 })
+            f->clear();
+
+        beast[0] = 0.0; beast[1] = 0.23; beast[2] = 0.58;
+        beastRate[0] = beastRate[1] = beastRate[2] = 1.0;
+        wander = grit = scream = 0.0f;
+        seed = 0x2545f491u;
+        path = 0;
+        throat[0] = 300.0; throat[1] = 870.0; throat[2] = 2240.0;
         gesture = shake = ringLevel = lastBase = lastRing = lastExciter = lastClean = 0.0f;
         saw[0] = 0.0; saw[1] = 0.31; saw[2] = 0.67;
         loop = quick = slow = peak = level = sweep = dcIn = dcOut = 0.0f;
@@ -102,7 +121,8 @@ public:
     void process (float* L, float* R, int n, const BlockInfo&) override
     {
         const float mix = value (bajo) * 0.01f;
-        const float noteTarget = (float) (lowestNote + juce::jlimit (0, numNotes - 1, choiceOf (nota)));
+        const float noteTarget = isOn (afinar) ? 69.0f + 12.0f * std::log2 (juce::jmax (20.0f, value (libre)) / 440.0f)
+                                               : (float) (lowestNote + juce::jlimit (0, numNotes - 1, choiceOf (nota)));
         const int style = juce::jlimit (0, numStyles - 1, choiceOf (estilo));
         const float amount = value (color) * 0.01f;
         const double fall = juce::jmax (0.05, value (caida) * 0.001);   // segundos hasta caer 60 dB
@@ -165,6 +185,7 @@ public:
             if (armed && sinceHit > minGap && quick > 0.003f && quick > 1.6f * slow)
             {
                 sweep = gesture = 1.0f;
+                path = (path + 1) & 3;   // Monstruo: cada golpe dice otra cosa
                 armed = false;
                 sinceHit = 0;
 
@@ -204,8 +225,8 @@ public:
                 y += weight[1] * level * (float) std::sin (twoPi * phase);
 
             const double growlDepth = depthScale * (0.6 + 3.2 * juce::jmin (1.0f, 1.4f * level));
-            const float w3 = weight[neuro], w4 = weight[reese], w5 = weight[triturado];
-            const bool heavy = w3 + w4 + w5 > 0.0005f;
+            const float w3 = weight[neuro], w4 = weight[reese], w5 = weight[triturado], w6 = weight[monstruo];
+            const bool heavy = w3 + w4 + w5 + w6 > 0.0005f;
             float clean = 0.0f, tamed = 0.0f;
 
             if (heavy)
@@ -214,10 +235,11 @@ public:
                 const float r = std::abs (ring);
                 ringLevel += (r > ringLevel ? fastAttack : fastRelease) * (r - ringLevel);
                 tamed = ring / (ringLevel + 0.004f);
-                clean = level * ((w3 + w4) * (float) std::sin (twoPi * phase) + w5 * 1.3f * lowRing.process (tamed, 0));
+                clean = level * ((w3 + w4 + w6) * (float) std::sin (twoPi * phase) + w5 * 1.3f * lowRing.process (tamed, 0));
             }
 
             float out = 0.0f;
+            const float hiss = w6 > 0.0005f ? 0.9f * move * scream * nextRandom() : 0.0f;   // aire del grito
 
             for (int k = 1; k <= over; ++k)
             {
@@ -259,16 +281,34 @@ public:
                         }
                     }
 
+                    if (w6 > 0.0005f)
+                    {
+                        const float low = nextSaw (beast[0], 0.5 * step * beastRate[0] / over);
+                        const float mid = nextSaw (beast[1], step * beastRate[1] / over) + nextSaw (beast[2], step * beastRate[2] / over);
+                        const double w = twoPi * 2.0 * beast[0];
+                        const float bark = (float) std::sin (w + neuroDepth * std::sin (2.0 * w) + hiss);
+                        source += w6 * (0.75f * low + 0.4f * mid + 0.7f * bark + 0.35f * hiss);
+                    }
+
                     source = midTop.process (midCut.process (source, 1), 0);
-                    const float voice = 0.45f * source + 1.5f * vowel1.process (source, 2) + 1.2f * vowel2.process (source, 2);
-                    const float dirty = saturate (midDrive * (1.0f + 0.7f * w3) * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
+                    float voice = 0.45f * source + 1.5f * vowel1.process (source, 2) + 1.2f * vowel2.process (source, 2);
+
+                    if (w6 > 0.0005f)   // más garganta y menos zumbido directo
+                        voice += w6 * (1.0f * vowel3.process (source, 2) - 0.25f * source);
+
+                    const float dirty = saturate (midDrive * (1.0f + 0.7f * w3 + (0.9f + 0.8f * scream) * beastDrive * w6) * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
                     float mids = notch.process (dirty, 3);
 
-                    if (w3 > 0.0005f)   // Neuro: otra muesca y una segunda distorsión, que saca armónicos de lo ya filtrado
+                    const float twice = w3 + w6;
+
+                    if (twice > 0.0005f)   // Neuro y Monstruo: otra muesca y una segunda distorsión, que saca armónicos de lo ya filtrado
                     {
-                        const float again = saturate (2.8f * notch2.process (mids, 3), hardIn, hardArea);
-                        mids += w3 * (1.2f * again - mids);
+                        const float again = saturate ((2.8f - 1.6f * (1.0f - beastDrive) * w6) * notch2.process (mids, 3), hardIn, hardArea);
+                        mids += twice * (1.2f * again - mids);
                     }
+
+                    if (w6 > 0.0005f)
+                        mids *= 1.0f + w6 * (0.25f - 0.45f * move * grit);
 
                     v += 0.6f * level * mids;
                 }
@@ -295,8 +335,22 @@ public:
 
             // Los filtros de vuelta pueden asomar un pelo por encima del techo: nunca más de 0 dBFS
             const float bass = juce::jlimit (-1.0f, 1.0f, noDc);
-            L[i] = dryL + mix * (bass - dryL);
-            R[i] = dryR + mix * (bass - dryR);
+            float bassL = bass, bassR = bass;
+
+            if (w6 > 0.0005f)
+            {
+                // Monstruo: los medios, abiertos en estéreo. Lo que se suma en un lado se resta en el otro: en mono no cambia
+                float side = sideCut.process (bass, 1);
+                side -= 2.0f * sideTurn1.process (side, 2);
+                side -= 2.0f * sideTurn2.process (side, 2);
+                side *= 0.38f * w6;
+                const float room = 1.0f - 0.2f * w6;
+                bassL = juce::jlimit (-1.0f, 1.0f, room * bass + side);
+                bassR = juce::jlimit (-1.0f, 1.0f, room * bass - side);
+            }
+
+            L[i] = dryL + mix * (bassL - dryL);
+            R[i] = dryR + mix * (bassR - dryR);
 
             if (mix >= 1.0f)   // solo el bajo: que el redondeo de la mezcla tampoco lo saque del techo
             {
@@ -311,6 +365,13 @@ public:
     }
 
 private:
+    /** Azar propio (siempre el mismo desde clear): dos exportaciones salen iguales. */
+    float nextRandom()
+    {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        return (float) ((double) seed / 2147483648.0 - 1.0);
+    }
+
     static constexpr int controlStep = 16;   // cada cuántas muestras se recalcula la afinación (potencia de 2)
 
     float coef (double ms) const    { return onePoleCoef (ms, rate); }
@@ -370,9 +431,48 @@ private:
         notch.set (450.0 * std::exp2 (3.0 * (1.0 - x)), sr, 0.8f);
         notch2.set (1300.0 * std::exp2 (1.8 * x), sr, 0.6f);   // a contramano de la otra
         neuroDepth = depthScale * (0.8 + 3.0 * x);
+
+        if (weight[monstruo] > 0.0005f)
+            updateThroat (move, x, sr);
+
         const double cents = 16.0 * move;
         spread[0] = std::exp2 (-cents / 1200.0);
         spread[2] = std::exp2 (cents / 1200.0);
+    }
+
+    /** La garganta de Monstruo: formantes de una vocal a otra, y el tono y la aspereza, que nunca están quietos. */
+    void updateThroat (float move, double x, double sr)
+    {
+        static constexpr double vowels[5][3] = { { 300, 870, 2240 }, { 730, 1090, 2440 }, { 570, 840, 2410 }, { 270, 2290, 3010 }, { 530, 1840, 2480 } };   // u a o i e
+        static constexpr int paths[4][2] = { { 1, 0 }, { 3, 2 }, { 1, 2 }, { 4, 0 } };   // empieza en..., acaba en...
+        const float n = weight[monstruo];
+
+        // Azar suavizado (unos 12 ms), llevado a una amplitud de alrededor de 1
+        const float a = (float) (1.0 - std::exp (-controlStep / (0.012 * rate)));
+        const float norm = 1.73f * std::sqrt ((2.0f - a) / a);
+        wander += a * (nextRandom() - wander);
+        grit += a * (juce::jlimit (0.0f, 1.0f, std::abs (nextRandom() * norm * 0.4f)) - grit);
+        scream += a * (juce::jlimit (0.0f, 1.0f, 2.2f * (level - 0.35f)) - scream);
+
+        const double shaky = juce::jlimit (-2.0f, 2.0f, wander * norm) * 30.0 * move;   // cents
+        beastRate[0] = std::exp2 (shaky / 1200.0);
+        beastRate[1] = std::exp2 ((-0.7 * shaky - 11.0 * move) / 1200.0);
+        beastRate[2] = std::exp2 ((0.8 * shaky + 11.0 * move) / 1200.0);
+
+        const double size = 0.82 * (1.0 + 0.45 * move * scream);   // garganta grande; al gritar se abre
+        const double pull = 1.0 - std::exp (-controlStep / (0.007 * rate));
+
+        for (int f = 0; f < 3; ++f)
+        {
+            const double from = vowels[paths[path][0]][f], to = vowels[paths[path][1]][f];
+            throat[f] += pull * (size * (to + juce::jlimit (0.0, 1.0, x) * (from - to)) - throat[f]);
+        }
+
+        // Al cambiar de estilo, los filtros van de una posición a otra con el fundido
+        const double y = 260.0 * std::exp2 (1.9 * x), z = 900.0 * std::exp2 (1.7 * x);
+        vowel1.set (y + n * (throat[0] - y), sr, 0.35f - 0.17f * n);
+        vowel2.set (z + n * (throat[1] - z), sr, 0.3f - 0.14f * n);
+        vowel3.set (throat[2], sr, 0.2f);
     }
 
     void updatePitch (float target, double fall)
@@ -386,6 +486,7 @@ private:
 
         // Growl: por encima de A2, menos modulación (los armónicos se saldrían de la banda y volverían como aliasing)
         depthScale = juce::jmin (1.0, std::pow (110.0 / hz, 0.7));
+        beastDrive = (float) juce::jlimit (0.0, 1.0, 2.0 - hz / 130.0);   // el rugido de Monstruo, entero hasta C3
 
         // Filtro del bucle: apaga antes los agudos, como una cuerda. Retrasa un poco la nota: se descuenta de la línea.
         const double cutoff = juce::jlimit (1500.0, 8000.0, 20.0 * hz);
@@ -413,6 +514,13 @@ private:
     }
 
     static constexpr int over = 4;           // sobremuestreo de la distorsión
+
+    // Monstruo
+    Svf vowel3, sideCut, sideTurn1, sideTurn2;
+    double beast[3] {}, beastRate[3] { 1.0, 1.0, 1.0 }, throat[3] { 300.0, 870.0, 2240.0 };
+    float beastDrive = 1.0f, wander = 0.0f, grit = 0.0f, scream = 0.0f;
+    uint32_t seed = 0x2545f491u;
+    int path = 0;
 
     Svf midCut, midTop, vowel1, vowel2, notch, notch2, lowRing, decimator[4];
     float gesture = 0.0f, shake = 0.0f, gestureFall = 0.0f, gestureCoef = 0.0f, ringLevel = 0.0f, lastBase = 0.0f, lastRing = 0.0f, lastExciter = 0.0f, lastClean = 0.0f;
