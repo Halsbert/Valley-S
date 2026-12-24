@@ -265,6 +265,23 @@ namespace
         return seen();
     }
 
+    /** Cierra los avisos de la ventana principal (sin tarjeta de sonido, como en GitHub, dice que no hay audio): con uno
+        abierto, Tracktion no abre las ventanas de los instrumentos. Devuelve sus títulos. */
+    juce::StringArray closeAlerts()
+    {
+        juce::StringArray titles;
+
+        for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+            if (auto* alert = dynamic_cast<juce::AlertWindow*> (juce::TopLevelWindow::getTopLevelWindow (i)))
+            {
+                titles.add (alert->getName());
+                alert->exitModalState (0);
+            }
+
+        pump (200);
+        return titles;
+    }
+
     template <typename Type>
     Type* findChild (juce::Component& c)
     {
@@ -476,6 +493,11 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
     audio.newProject();
     Window window (audio);
     pump (300);
+    juce::StringArray alerts;
+
+    // El aviso de que no hay audio sale un poco después que la ventana
+    waitFor ([&] { alerts.addArray (closeAlerts()); return audio.getAudioReport().ok || ! alerts.isEmpty(); }, 5000);
+    say (closeAlerts().isEmpty(), txt ("ningún aviso abierto") + (alerts.isEmpty() ? juce::String() : txt (" (cerrado: ") + alerts.joinIntoString (", ") + ")"));
     auto* area = findChild<TrackArea> (window);
     say (area != nullptr, txt ("la ventana principal, con su arreglo"));
     if (area == nullptr) return;

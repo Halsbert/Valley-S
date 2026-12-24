@@ -54,7 +54,10 @@ namespace
 
             // VALLEY_SIN_TARJETA=1: como en GitHub, que no tiene tarjeta de sonido
             if (juce::SystemStats::getEnvironmentVariable ("VALLEY_SIN_TARJETA", {}).isNotEmpty())
+            {
                 audio->getDeviceManager().closeAudioDevice();
+                audio->refreshAudioReport();   // la ventana principal avisa de que no hay audio, como allí
+            }
 
             // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp o cortar: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
