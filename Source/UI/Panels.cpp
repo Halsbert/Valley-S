@@ -1269,11 +1269,13 @@ void BrowserPanel::rebuildItems()
             };
             auto words = juce::StringArray::fromTokens (fold (q), " \t", {});
             words.removeEmptyStrings();
-            const auto addHeading = [this] (const juce::String& name)
+            const auto addHeading = [this] (const juce::String& name, int group, bool expanded)
             {
                 Item header;
                 header.name = name;
                 header.isHeader = true;
+                header.effectGroup = group;
+                header.expanded = expanded;
                 items.add (header);
             };
 
@@ -1283,6 +1285,7 @@ void BrowserPanel::rebuildItems()
                 const auto family = (fx::EffectFamily) group;
                 const auto familyName = fx::effectFamilyName (family);
                 bool hasHeading = false;
+                const bool expanded = !words.isEmpty() || expandedEffectGroups[group];
 
                 for (const auto& t : fx::getEffectTypes())
                 {
@@ -1309,10 +1312,11 @@ void BrowserPanel::rebuildItems()
 
                     if (!hasHeading)
                     {
-                        addHeading (familyName);
+                        addHeading (familyName, group, expanded);
                         hasHeading = true;
                     }
-                    items.add (it);
+                    if (expanded)
+                        items.add (it);
                 }
             }
 
@@ -1439,12 +1443,35 @@ void BrowserPanel::toggleFavourite (const juce::String& key)
     rebuildItems();
 }
 
+bool BrowserPanel::toggleEffectGroup (int row)
+{
+    if (!juce::isPositiveAndBelow (row, items.size()))
+        return false;
+
+    const int group = items[row].effectGroup;
+    if (group < 0 || search.getText().trim().isNotEmpty())
+        return false;
+
+    expandedEffectGroups.setBit (group, !expandedEffectGroups[group]);
+    const int scroll = list.getViewport()->getViewPositionY();
+    rebuildItems();
+    list.getViewport()->setViewPosition (0, scroll);
+    list.selectRow (row, true);
+    return true;
+}
+
 void BrowserPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
-    if (! juce::isPositiveAndBelow (row, items.size()) || items[row].isHeader)
+    if (! juce::isPositiveAndBelow (row, items.size()))
         return;
 
     auto it = items[row];
+    if (it.isHeader)
+    {
+        if (!e.mods.isPopupMenu() && e.getNumberOfClicks() == 1)
+            toggleEffectGroup (row);
+        return;
+    }
 
     // La estrella de la derecha marca o quita el favorito
     if (it.key.isNotEmpty() && e.x >= list.getVisibleRowWidth() - 26 && ! e.mods.isPopupMenu())
@@ -1478,6 +1505,31 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
 
     if (it.isHeader)
     {
+        if (it.effectGroup >= 0)
+        {
+            g.setColour (Colours::accent.withAlpha (selected ? 0.20f : 0.08f));
+            g.fillRoundedRectangle (r.toFloat(), 3.0f);
+            auto icon = r.removeFromLeft (21).toFloat().getCentre();
+            juce::Path chevron;
+            if (it.expanded)
+            {
+                chevron.startNewSubPath (icon.x - 3.5f, icon.y - 2.0f);
+                chevron.lineTo (icon.x, icon.y + 1.5f);
+                chevron.lineTo (icon.x + 3.5f, icon.y - 2.0f);
+            }
+            else
+            {
+                chevron.startNewSubPath (icon.x - 2.0f, icon.y - 3.5f);
+                chevron.lineTo (icon.x + 1.5f, icon.y);
+                chevron.lineTo (icon.x - 2.0f, icon.y + 3.5f);
+            }
+            g.setColour (Colours::text);
+            g.strokePath (chevron, juce::PathStrokeType (1.3f));
+            g.setFont (juce::Font (Fonts::ui (11.0f, true)));
+            g.drawText (it.name, r.withTrimmedRight (5), juce::Justification::centredLeft, true);
+            return;
+        }
+
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.5f, true)));
         g.drawText (it.name, r.withTrimmedLeft (8).withTrimmedTop (4), juce::Justification::centredLeft, true);
@@ -1510,6 +1562,8 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
     }
 
     r.reduce (8, 0);
+    if (category == Category::effects && !it.favourite)
+        r.removeFromLeft (13);
     g.setColour (selected ? Colours::text : Colours::textDim);
     g.setFont (juce::Font (Fonts::ui (11.5f)));
     g.drawText (it.name, r, juce::Justification::centredLeft, true);
@@ -1527,7 +1581,8 @@ void BrowserPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
 
 void BrowserPanel::returnKeyPressed (int row)
 {
-    activate (row);
+    if (!toggleEffectGroup (row))
+        activate (row);
 }
 
 void BrowserPanel::activate (int row)
