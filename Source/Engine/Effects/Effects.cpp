@@ -1419,7 +1419,7 @@ const std::vector<EffectType>& getEffectTypes()
         { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion", EffectFamily::spectral, true, txt ("granular granos transposición") },
         { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
         { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
-        { Topobajo::xmlTypeName, "Topobajo", txt ("Convierte una batería en un bajo afinado: resonador, sub o growl"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl") },
+        { Topobajo::xmlTypeName, "Topobajo", txt ("Convierte una batería en un bajo afinado: neuro, reese, growl, sub y más"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl neuro reese dnb dubstep") },
 
     };
 

@@ -9,8 +9,9 @@ namespace
 {
     constexpr double rate = 48000.0;
     constexpr const char* type = "valleyTopobajo";
-    enum { bajo, nota, estilo, tono1, tono2, color, caida, numParams };
-    const char* const styleNames[] = { "Resonador", "Sub", "Growl" };
+    enum { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada, numParams };
+    constexpr int numStyles = 6;
+    const char* const styleNames[] = { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado" };
 
     using Audio = juce::AudioBuffer<float>;
     using Settings = std::array<float, numParams>;
@@ -111,6 +112,110 @@ namespace
         return worst;
     }
 
+    /** Dos compases de batería, de drum & bass (174 BPM) o de dubstep (140) (bombo, caja y platos sintéticos, con algo de estéreo en los platos). */
+    Audio makeLoop (bool dubstep)
+    {
+        const double step = 60.0 / (dubstep ? 140.0 : 174.0) / 4.0;   // semicorchea
+        Audio b (2, (int) (32 * step * rate));
+        b.clear();
+        juce::Random rnd (21);
+        auto noise = [&rnd] { return rnd.nextDouble() * 2.0 - 1.0; };
+        auto add = [&] (int at, double seconds, float left, float right, std::function<double (double)> voice)
+        {
+            const int start = (int) (at * step * rate);
+
+            for (int i = 0; i < (int) (seconds * rate) && start + i < b.getNumSamples(); ++i)
+            {
+                const auto v = (float) voice (i / rate);
+                b.addSample (0, start + i, left * v);
+                b.addSample (1, start + i, right * v);
+            }
+        };
+
+        for (int at : dubstep ? std::vector<int> { 0, 3, 6, 14, 16, 19, 22, 29 } : std::vector<int> { 0, 7, 10, 16, 18, 26, 30 })
+        {
+            double phase = 0.0;
+            add (at, 0.2, 0.75f, 0.75f, [&] (double t)
+            {
+                phase += (50.0 + 160.0 * std::exp (-t / 0.018)) / rate;
+                return std::exp (-t / 0.05) * std::sin (juce::MathConstants<double>::twoPi * phase) * std::min (1.0, t / 0.0005);
+            });
+        }
+
+        for (int at : dubstep ? std::vector<int> { 8, 24, 31 } : std::vector<int> { 4, 12, 20, 28, 31 })
+            add (at, 0.18, at == 31 ? 0.22f : 0.45f, at == 31 ? 0.22f : 0.45f, [&] (double t)
+                 { return 0.6 * std::exp (-t / 0.045) * noise() + 0.6 * std::exp (-t / 0.03) * std::sin (juce::MathConstants<double>::twoPi * 190.0 * t); });
+
+        for (int at = 0; at < 32; ++at)
+        {
+            double last = 0.0;
+            const float g = at % 4 == 2 ? 0.2f : 0.1f;
+            add (at, 0.05, g * (at % 2 == 0 ? 1.0f : 0.6f), g * (at % 2 == 0 ? 0.6f : 1.0f), [&] (double t)
+                 { const double x = noise(), v = x - last; last = x; return 0.6 * std::exp (-t / 0.012) * v; });
+        }
+
+        return b;
+    }
+
+    /** Demo para escuchar: batería sola y Neuro, Reese y Triturado (el bajo solo y con la batería). El segundo compás sube
+        tres semitonos. Todos los tramos van a la misma sonoridad (RMS), para comparar el timbre y no el volumen. */
+    bool writeDemo (fx::Effect& e, const juce::File& file, bool dubstep)
+    {
+        const auto loop = makeLoop (dubstep);
+        const int len = loop.getNumSamples(), gap = (int) (0.4 * rate), section = len + gap;
+        Audio out (2, section * 7);
+        out.clear();
+        const float tone1[] = { 500.0f, 400.0f, 2500.0f }, tone2[] = { 5000.0f, 2800.0f, 5500.0f };
+        const float colour[] = { 65.0f, 45.0f, 70.0f }, move[] = { 85.0f, 60.0f, 90.0f };
+        const float root = dubstep ? 4.0f : 5.0f;   // E1 y F1
+
+        for (int part = 0; part < 7; ++part)
+        {
+            Audio b (2, section);
+            b.clear();
+
+            for (int c = 0; c < 2; ++c)
+                b.copyFrom (c, 0, loop, c, 0, len);
+
+            if (part > 0)
+            {
+                const int k = (part - 1) / 2;
+                setAll (e, { part % 2 == 1 ? 100.0f : 55.0f, root, (float) (3 + k), tone1[k], tone2[k], colour[k],
+                             dubstep ? 900.0f : 600.0f, move[k], 10.0f });
+                run (e, b, 480, [&] (int pos)
+                {
+                    if (pos / 480 == len / 2 / 480)
+                        e.getParam (nota).setParameter (root + 3.0f, juce::dontSendNotification);
+                });
+            }
+
+            const float rms = std::max (1.0e-6f, 0.5f * (b.getRMSLevel (0, 0, len) + b.getRMSLevel (1, 0, len)));
+            const float gain = std::min (0.12f / rms, 0.89f / std::max (1.0e-6f, b.getMagnitude (0, section)));
+            std::cout << "  ..    demo, tramo " << part << ": " << part * section / rate << " s, RMS "
+                      << juce::Decibels::gainToDecibels (rms * gain) << " dB, pico antes de igualar " << b.getMagnitude (0, section) << std::endl;
+            b.applyGain (gain);
+            b.applyGainRamp (section - gap / 2, gap / 2, 1.0f, 0.0f);
+
+            for (int c = 0; c < 2; ++c)
+                out.copyFrom (c, part * section, b, c, 0, section);
+        }
+
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        auto stream = file.createOutputStream();
+
+        if (stream == nullptr)
+            return false;
+
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (stream.get(), rate, 2, 24, {}, 0));
+
+        if (w == nullptr)
+            return false;
+
+        stream.release();   // ahora es del escritor
+        return w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
+    }
+
     fx::Effect* findTopobajo (AudioEngine& audio)
     {
         for (auto* t : audio.getTracks())
@@ -132,10 +237,10 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     if (e == nullptr || e->getNumParams() != numParams)
         return;
 
-    const Settings base { 100.0f, 9.0f, 0.0f, 900.0f, 2200.0f, 35.0f, 4000.0f };
+    const Settings base { 100.0f, 9.0f, 0.0f, 900.0f, 2200.0f, 35.0f, 4000.0f, 60.0f, 20.0f };
 
-    // --- Afinación: E1, A1, A2 y C4 en los tres estilos ---
-    for (int style = 0; style < 3; ++style)
+    // --- Afinación: E1, A1, A2 y C4 en todos los estilos ---
+    for (int style = 0; style < numStyles; ++style)
     {
         double worst = 0.0;
 
@@ -144,6 +249,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
             auto s = base;
             s[estilo] = (float) style;
             s[nota] = (float) note;
+            s[movimiento] = 0.0f;   // sierras al unísono: se mide la nota, no el batido
             setAll (*e, s);
             Audio b (2, (int) (1.6 * rate));
             b.clear();
@@ -175,7 +281,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     }
 
     // --- Conserva el ritmo y suena en un nivel útil con los valores de fábrica ---
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < numStyles; ++style)
     {
         auto s = base;
         s[estilo] = (float) style;
@@ -228,7 +334,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
                 s[(size_t) i] = e->getParam (i).valueRange.convertFrom0to1 (k % 9 == 0 ? (float) rnd.nextInt (2) : rnd.nextFloat());
 
             s[bajo] = 100.0f;
-            s[estilo] = (float) (k % 3);
+            s[estilo] = (float) (k % numStyles);
             setAll (*e, s);
             Audio b (2, 14400);
             const float gain = k % 2 == 0 ? 1.0f : 4.0f;
@@ -249,7 +355,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     }
 
     // --- Igual con cualquier tamaño de bloque ---
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < numStyles; ++style)
     {
         auto s = base;
         s[estilo] = (float) style;
@@ -295,20 +401,22 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
             return worstBend (b, 0.499, 0.6) / std::max (1.0e-9, calm);
         };
 
-        for (int style = 0; style < 3; ++style)
+        for (int style = 0; style < numStyles; ++style)
         {
             const double r = bend (style, nota, 16.0f);
             check (r < 4.0, fmt ("Topobajo %s: cambiar de nota no hace clic (curvatura ×%.1f)", styleNames[style], r));
         }
 
-        const double r = std::max ({ bend (0, estilo, 1.0f), bend (1, estilo, 2.0f), bend (2, estilo, 0.0f) });
+        const double r = std::max ({ bend (0, estilo, 1.0f), bend (1, estilo, 2.0f), bend (2, estilo, 3.0f), bend (3, estilo, 4.0f), bend (4, estilo, 5.0f), bend (5, estilo, 0.0f) });
         check (r < 4.0, fmt ("Topobajo: cambiar de estilo no hace clic (curvatura ×%.1f)", r));
     }
 
-    // --- Growl en la nota más aguda con COLOR y brillo a tope: sin aliasing audible ---
+    // --- Los estilos con oscilador en la nota más aguda, con COLOR y brillo a tope: sin aliasing audible ---
+    for (int style : { 2, 3, 4 })
     {
         auto s = base;
-        s[estilo] = 2.0f;
+        s[estilo] = (float) style;
+        s[movimiento] = 0.0f;   // sierras al unísono: así, lo que no es armónico es aliasing
         s[nota] = 36.0f;
         s[color] = 100.0f;
         s[tono2] = 12000.0f;
@@ -334,7 +442,24 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
         }
 
         const double db = 10.0 * std::log10 (other / harmonic + 1.0e-30);
-        check (db < -60.0, fmt ("Topobajo Growl: aliasing por debajo de -60 dB en C4 (%.1f dB)", db));
+        check (db < -60.0, fmt ("Topobajo %s: aliasing por debajo de -60 dB en C4 (%.1f dB)", styleNames[style], db));
+    }
+
+    // --- Triturado no lleva osciladores: con una entrada constante (sin golpes ni sonido) calla ---
+    {
+        auto s = base;
+        s[estilo] = 5.0f;
+        setAll (*e, s);
+        Audio b (2, 48000);
+
+        for (int c = 0; c < 2; ++c)
+            juce::FloatVectorOperations::fill (b.getWritePointer (c), 0.6f, b.getNumSamples());
+
+        s[caida] = 300.0f;
+        setAll (*e, s);
+        run (*e, b, 512);
+        const double still = rmsDb (b, 0.8, 0.2);
+        check (still < -60.0, fmt ("Topobajo Triturado: sin osciladores (con entrada constante, %.1f dB)", still));
     }
 
     // --- Silencio: entra silencio y sale silencio; tras la cola se duerme y al volver el sonido despierta ---
@@ -352,7 +477,7 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
     }
 
     // --- Coste (informativo): % de un núcleo a 48 kHz ---
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < numStyles; ++style)
     {
         auto s = base;
         s[estilo] = (float) style;
@@ -369,8 +494,11 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
         check (pc < 5.0, fmt ("Topobajo %s: %.2f %% de un núcleo", styleNames[style], pc));
     }
 
+    check (writeDemo (*e, folder.getChildFile ("topobajo-dnb-174.wav"), false)
+            && writeDemo (*e, folder.getChildFile ("topobajo-dubstep-140.wav"), true), "Topobajo: demos para escuchar");
+
     // --- Se guarda con el proyecto ---
-    const Settings saved { 63.0f, 14.0f, 2.0f, 1234.0f, 3456.0f, 77.0f, 890.0f };
+    const Settings saved { 63.0f, 14.0f, 2.0f, 1234.0f, 3456.0f, 77.0f, 890.0f, 42.0f, 55.0f };
     setAll (*e, saved);
     audio.getEdit().flushState();
     auto file = folder.getChildFile ("topobajo" + juce::String (projectExtension));

@@ -2,21 +2,31 @@
 /** Topobajo: convierte una batería en un bajo afinado.
 
     La entrada (en mono) pasa por TONO 1, que elige qué parte de la batería manda (solo el bombo, o también la caja y
-    los platos), y de ahí salen tres estilos:
+    los platos), y de ahí salen seis estilos:
 
       Resonador  la batería hace vibrar un peine afinado en la nota (metálico y orgánico, conserva el timbre)
       Sub        un seno en la nota que sigue los golpes, con una caída de tono corta en cada ataque (tipo 808)
       Growl      un oscilador con modulación de fase: cuanto más fuerte el golpe, más sucio; la batería también lo mueve
+      Neuro      sierras y modulación de fase por filtros de vocal que se mueven, con distorsión
+      Reese      tres sierras desafinadas que baten entre sí
+      Triturado  sin osciladores: la propia batería, afinada por el peine, a volumen constante, por los filtros
+                 de vocal y la distorsión
+
+    En los tres últimos el subgrave va aparte y limpio: la distorsión solo toca los medios.
+    No hay LFO: los filtros los mueve cada golpe, más cuanto más fuerte pega, y MOVIMIENTO dice cuánto (y cuánto se
+    desafinan las sierras: a 0, al unísono). PEGADA es la caída de
+    tono de cada ataque: a 0, la nota está afinada desde el principio.
 
     Después, COLOR (saturación) y TONO 2 (brillo). El bajo sale en mono, y BAJO lo mezcla con la batería original.
-    Sin latencia que compensar: en vez de sobremuestreo, la saturación usa la integral de la curva (ADAA de primer orden),
-    que quita el aliasing a cambio de media muestra de retardo. */
+    La distorsión va a 4x y con la integral de la curva (ADAA) para que no haya aliasing. Los filtros que vuelven a la
+    frecuencia normal retrasan el bajo un par de muestras, sin tocar la batería: no hay latencia que compensar. */
 class Topobajo final  : public Effect
 {
 public:
     VALLEY_EFFECT_NAMES ("Topobajo", "valleyTopobajo")
 
-    enum Param { bajo, nota, estilo, tono1, tono2, color, caida };
+    enum Param { bajo, nota, estilo, tono1, tono2, color, caida, movimiento, pegada };
+    enum Style { resonador, sub, growl, neuro, reese, triturado, numStyles };
     static constexpr int lowestNote = 24, numNotes = 37;   // C1 a C4
 
     static juce::StringArray noteNames()
@@ -32,11 +42,13 @@ public:
     explicit Topobajo (te::PluginCreationInfo info)
         : Effect (info, { p ("bajo", "Bajo", 0.0f, 100.0f, 70.0f, Unit::percent),
                           choice ("nota", "Nota", noteNames(), 33 - lowestNote),   // A1, 55 Hz
-                          choice ("estilo", "Estilo", { "Resonador", "Sub", "Growl" }, 0),
+                          choice ("estilo", "Estilo", { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado" }, neuro),
                           p ("tono1", "Tono 1", 60.0f, 8000.0f, 900.0f, Unit::hz, 700.0f),
                           p ("tono2", "Tono 2", 80.0f, 12000.0f, 2200.0f, Unit::hz, 1000.0f),
                           p ("color", "Color", 0.0f, 100.0f, 35.0f, Unit::percent),
-                          p ("caida", "Caída", 50.0f, 4000.0f, 600.0f, Unit::ms, 600.0f) }) {}
+                          p ("caida", "Caída", 50.0f, 4000.0f, 600.0f, Unit::ms, 600.0f),
+                          p ("movimiento", "Movimiento", 0.0f, 100.0f, 60.0f, Unit::percent),
+                          p ("pegada", "Pegada", 0.0f, 100.0f, 20.0f, Unit::percent) }) {}
 
     double tailSeconds() const override     { return 1.0; }   // cuenta desde que la salida ya está en silencio
     bool noTail() override                  { return false; }
@@ -49,10 +61,17 @@ public:
         fastRelease = coef (25.0);
         slowCoef = coef (60.0);
         levelCoef = coef (1.5);
-        sweepFall = (float) std::exp (-1.0 / (0.018 * sr));
+        sweepFall = (float) std::exp (-1.0 / (0.012 * sr));
         styleCoef = coef (8.0);
         dcCoef = (float) std::exp (-twoPi * 5.0 / sr);
         glideCoef = (float) (1.0 - std::exp (-controlStep / (0.012 * sr)));
+        gestureFall = (float) std::exp (-1.0 / (0.11 * sr));
+        gestureCoef = coef (4.0);
+
+        for (int k = 0; k < 4; ++k)   // Butterworth de orden 8 para volver de 4x
+            decimator[k].set (0.36 * sr, over * sr, (float) (2.0 * std::cos (juce::MathConstants<double>::pi * (2 * k + 1) / 16.0)));
+
+        midTop.set (6000.0, over * sr, 1.414f);   // sin flancos bruscos antes de distorsionar: el brillo lo pone la distorsión
         minGap = (int) (0.04 * sr);
         clear();
     }
@@ -64,8 +83,15 @@ public:
         exciter.clear();
         subsonic.clear();
         brightness.clear();
+
+        for (auto* f : { &midCut, &midTop, &vowel1, &vowel2, &notch, &lowRing, &decimator[0], &decimator[1], &decimator[2], &decimator[3] })
+            f->clear();
+
+        gesture = shake = ringLevel = lastBase = lastRing = lastExciter = lastClean = 0.0f;
+        saw[0] = 0.0; saw[1] = 0.31; saw[2] = 0.67;
         loop = quick = slow = peak = level = sweep = dcIn = dcOut = 0.0f;
-        phase = satIn = satArea = 0.0;
+        phase = satIn = midSatIn = 0.0;
+        satArea = midSatArea = area (0.0);
         sinceHit = minGap;
         armed = true;
         tick = 0;
@@ -76,22 +102,34 @@ public:
     {
         const float mix = value (bajo) * 0.01f;
         const float noteTarget = (float) (lowestNote + juce::jlimit (0, numNotes - 1, choiceOf (nota)));
-        const int style = juce::jlimit (0, 2, choiceOf (estilo));
+        const int style = juce::jlimit (0, numStyles - 1, choiceOf (estilo));
         const float amount = value (color) * 0.01f;
         const double fall = juce::jmax (0.05, value (caida) * 0.001);   // segundos hasta caer 60 dB
 
         exciter.set (value (tono1), rate, 1.414f);
-        brightness.set (value (tono2), rate, 1.414f);
+        brightness.set (value (tono2), over * rate, 1.414f);
 
         const float peakFall = (float) std::exp (-6.907755 / (fall * rate));
-        const float drive = 1.0f + 9.0f * amount * amount;
+        // COLOR: hasta la mitad, saturación suave; de ahí en adelante, además, más ganancia y plegado de onda
+        const float extra = juce::jmax (0.0f, 2.0f * amount - 1.0f);
+        const float drive = 1.0f + 9.0f * amount * amount + 4.0f * extra;
+        const float midDrive = 1.5f + 7.0f * amount + 8.0f * extra;
+        const float punch = 2.0f * value (pegada) * 0.01f;
+        const float move = value (movimiento) * 0.01f;
+
+        if (fold != 0.75 * extra)
+        {
+            fold = 0.75 * extra;
+            satArea = area (satIn);        // con la curva nueva: si no, la diferencia de integrales daría un pico
+            midSatArea = area (midSatIn);
+        }
         const float even = 0.25f * amount;                       // asimetría: armónicos pares
         const float makeup = 0.7f / fast::tanh (0.7f * drive);   // un golpe a 0,7 sale igual de alto con cualquier COLOR
 
         if (! started)
         {
             pitch = noteTarget;
-            for (int s = 0; s < 3; ++s)
+            for (int s = 0; s < numStyles; ++s)
                 weight[s] = s == style ? 1.0f : 0.0f;
         }
 
@@ -99,7 +137,10 @@ public:
         {
             // La nota se desliza en unos 12 ms: cambiarla (o automatizarla) no hace clic
             if (tick == 0)
+            {
                 updatePitch (noteTarget, fall);
+                updateFilters (move, shake);
+            }
 
             tick = (tick + 1) & (controlStep - 1);
             delay += delayStep;
@@ -121,7 +162,7 @@ public:
 
             if (armed && sinceHit > minGap && quick > 0.003f && quick > 1.6f * slow)
             {
-                sweep = 1.0f;
+                sweep = gesture = 1.0f;
                 armed = false;
                 sinceHit = 0;
 
@@ -135,11 +176,14 @@ public:
 
             level += levelCoef * (peak - level);
             sweep *= sweepFall;
+            gesture *= gestureFall;
+            shake += gestureCoef * (gesture * juce::jmin (1.0f, 1.6f * level) - shake);   // los golpes flojos abren menos
 
-            for (int s = 0; s < 3; ++s)
+            for (int s = 0; s < numStyles; ++s)
                 weight[s] += styleCoef * ((s == style ? 1.0f : 0.0f) - weight[s]);
 
-            phase += hz * (1.0 + 2.0 * sweep) / rate;
+            const double step = hz * (1.0 + punch * sweep) / rate;
+            phase += step;
             phase -= std::floor (phase);
 
             // El peine recibe siempre la batería: al pasar a Resonador ya está sonando. Sin continua a la entrada,
@@ -157,22 +201,80 @@ public:
             if (weight[1] > 0.0005f)
                 y += weight[1] * level * (float) std::sin (twoPi * phase);
 
-            if (weight[2] > 0.0005f)
+            const double growlDepth = depthScale * (0.6 + 3.2 * juce::jmin (1.0f, 1.4f * level));
+            const float w3 = weight[neuro], w4 = weight[reese], w5 = weight[triturado];
+            const bool heavy = w3 + w4 + w5 > 0.0005f;
+            float clean = 0.0f, tamed = 0.0f;
+
+            if (heavy)
             {
-                const double w = twoPi * phase;
-                const double depth = depthScale * (0.6 + 3.2 * juce::jmin (1.0f, 1.4f * level));
-                const double fm = depth * (std::sin (w) + 0.5 * std::sin (2.0 * w)) + 1.5 * x;
-                y += weight[2] * level * (float) std::sin (w + fm);
+                // El peine a volumen constante: así la distorsión muerde igual en toda la cola (el volumen se pone después)
+                const float r = std::abs (ring);
+                ringLevel += (r > ringLevel ? fastAttack : fastRelease) * (r - ringLevel);
+                tamed = ring / (ringLevel + 0.004f);
+                clean = level * ((w3 + w4) * (float) std::sin (twoPi * phase) + w5 * 1.3f * lowRing.process (tamed, 0));
             }
 
-            y = saturate (drive * (y + even * y * y)) * makeup;
+            float out = 0.0f;
+
+            for (int k = 1; k <= over; ++k)
+            {
+                const float t = (float) k / (float) over;
+                float base = lastBase + t * (y - lastBase);
+
+                if (weight[growl] > 0.0005f)   // el oscilador, ya a 4x: interpolarlo ensuciaría los agudos
+                {
+                    const double w = twoPi * (phase - step * (over - k) / over);
+                    const double fm = growlDepth * (std::sin (w) + 0.5 * std::sin (2.0 * w)) + 1.5 * (lastExciter + t * (x - lastExciter));
+                    base += weight[growl] * level * (float) std::sin (w + fm);
+                }
+
+                float v = saturate (drive * (base + even * base * base), satIn, satArea) * makeup;
+
+                if (heavy)
+                {
+                    float source = w5 * (lastRing + t * (tamed - lastRing));
+
+                    if (w3 + w4 > 0.0005f)
+                    {
+                        float saws[3];
+
+                        for (int s = 0; s < 3; ++s)
+                            saws[s] = nextSaw (saw[s], step * spread[s] / over);
+
+                        const double w = twoPi * (phase - step * (over - k) / over);
+                        source += w4 * 0.5f * (saws[0] + saws[1] + saws[2])
+                                + w3 * (0.45f * (saws[0] + saws[2]) + 0.6f * (float) std::sin (w + neuroDepth * std::sin (2.0 * w)));
+                    }
+
+                    source = midTop.process (midCut.process (source, 1), 0);
+                    const float voice = 0.45f * source + 1.5f * vowel1.process (source, 2) + 1.2f * vowel2.process (source, 2);
+                    const float dirty = saturate (midDrive * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
+                    v += 0.6f * level * notch.process (dirty, 3);
+                }
+
+                // TONO 2 y el techo suave, todavía a 4x: por muchos golpes que se sumen, no se dispara
+                v += 0.75f * (lastClean + t * (clean - lastClean));
+                v = 0.95f * fast::tanh (brightness.process (v, 0) * (1.0f / 0.95f));
+
+                for (auto& f : decimator)
+                    v = f.process (v, 0);
+
+                out = v;
+            }
+
+            lastBase = y;
+            lastExciter = x;
+            lastRing = tamed;
+            lastClean = clean;
+            y = out;
 
             const float noDc = y - dcIn + dcCoef * dcOut;   // la asimetría mete continua
             dcIn = y;
             dcOut = noDc;
 
-            // Techo suave: nunca pasa de 1, por muchos golpes que se sumen
-            const float bass = fast::tanh (brightness.process (noDc, 0));
+            // Los filtros de vuelta pueden asomar un pelo por encima del techo: nunca más de 0 dBFS
+            const float bass = juce::jlimit (-1.0f, 1.0f, noDc);
             L[i] = dryL + mix * (bass - dryL);
             R[i] = dryR + mix * (bass - dryR);
         }
@@ -187,16 +289,60 @@ private:
 
     float coef (double ms) const    { return onePoleCoef (ms, rate); }
 
-    /** tanh sin aliasing: la media de la curva entre la muestra anterior y esta, con su integral ln(cosh x). */
-    float saturate (double x)
+    /** Curva de distorsión: tanh y, con COLOR por encima de la mitad, también plegado (un seno). */
+    double curve (double x) const   { return (1.0 - fold) * std::tanh (x) + fold * std::sin (1.3 * x); }
+
+    /** Integral de la curva. */
+    double area (double x) const
     {
         const double m = std::abs (x);
-        const double area = m + std::log1p (std::exp (-2.0 * m)) - 0.693147180559945;
-        const double step = x - satIn;
-        const double y = std::abs (step) > 1.0e-4 ? (area - satArea) / step : std::tanh (0.5 * (x + satIn));
-        satIn = x;
-        satArea = area;
+        const double a = m + std::log1p (std::exp (-2.0 * m)) - 0.693147180559945;
+        return fold > 0.0 ? (1.0 - fold) * a - fold * std::cos (1.3 * x) / 1.3 : a;
+    }
+
+    /** Distorsión con poco aliasing (ADAA): la media de la curva entre la muestra anterior y esta, con su integral. */
+    float saturate (double x, double& lastIn, double& lastArea) const
+    {
+        const double now = area (x), step = x - lastIn;
+        const double y = std::abs (step) > 1.0e-4 ? (now - lastArea) / step : curve (0.5 * (x + lastIn));
+        lastIn = x;
+        lastArea = now;
         return (float) y;
+    }
+
+    /** Sierra sin aliasing (polyBLEP). */
+    static float nextSaw (double& ph, double dt)
+    {
+        ph += dt;
+        ph -= std::floor (ph);
+        double v = 2.0 * ph - 1.0;
+
+        if (ph < dt)
+        {
+            const double t = ph / dt;
+            v -= t + t - t * t - 1.0;
+        }
+        else if (ph > 1.0 - dt)
+        {
+            const double t = (ph - 1.0) / dt;
+            v -= t * t + t + t + 1.0;
+        }
+
+        return (float) v;
+    }
+
+    /** Filtros de vocal y muesca. `where` (0 a 1) es la posición del gesto: el golpe los abre y vuelven solos. */
+    void updateFilters (float move, float where)
+    {
+        const double x = 0.25 + move * (where - 0.25);
+        const double sr = over * rate;
+        vowel1.set (260.0 * std::exp2 (1.9 * x), sr, 0.35f);
+        vowel2.set (900.0 * std::exp2 (1.7 * x), sr, 0.3f);
+        notch.set (450.0 * std::exp2 (3.0 * (1.0 - x)), sr, 0.8f);
+        neuroDepth = depthScale * (0.8 + 3.0 * x);
+        const double cents = 16.0 * move;
+        spread[0] = std::exp2 (-cents / 1200.0);
+        spread[2] = std::exp2 (cents / 1200.0);
     }
 
     void updatePitch (float target, double fall)
@@ -224,6 +370,9 @@ private:
         inputGain = (float) (1.5 * std::pow (1.0 - (double) feedback * feedback, 0.3));
         subsonic.set (0.5 * hz, rate, 1.414f);
 
+        midCut.set (2.2 * hz, over * rate, 1.414f);   // los medios, sin el grave que ya pone el sub limpio
+        lowRing.set (1.4 * hz, rate, 1.0f);
+
         if (! started)
         {
             delay = wanted;
@@ -233,12 +382,18 @@ private:
         delayStep = (wanted - delay) / controlStep;
     }
 
+    static constexpr int over = 4;           // sobremuestreo de la distorsión
+
+    Svf midCut, midTop, vowel1, vowel2, notch, lowRing, decimator[4];
+    float gesture = 0.0f, shake = 0.0f, gestureFall = 0.0f, gestureCoef = 0.0f, ringLevel = 0.0f, lastBase = 0.0f, lastRing = 0.0f, lastExciter = 0.0f, lastClean = 0.0f;
+    double saw[3] {}, spread[3] { 1.0, 1.0, 1.0 }, neuroDepth = 1.0;
+    double fold = 0.0, midSatIn = 0.0, midSatArea = 0.0;
     DelayLine line;
     Svf exciter, subsonic, brightness;
     float fastAttack = 0.0f, fastRelease = 0.0f, slowCoef = 0.0f, levelCoef = 0.0f, sweepFall = 0.0f, styleCoef = 0.0f;
     float dcCoef = 0.0f, glideCoef = 0.0f, damping = 1.0f, feedback = 0.0f, inputGain = 1.0f;
     float loop = 0.0f, quick = 0.0f, slow = 0.0f, peak = 0.0f, level = 0.0f, sweep = 0.0f, dcIn = 0.0f, dcOut = 0.0f;
-    float pitch = 33.0f, weight[3] { 1.0f, 0.0f, 0.0f };
+    float pitch = 33.0f, weight[numStyles] {};
     double satIn = 0.0, satArea = 0.0, depthScale = 1.0;
     double phase = 0.0, hz = 55.0, delay = 100.0, delayStep = 0.0;
     int tick = 0, sinceHit = 0, minGap = 0;

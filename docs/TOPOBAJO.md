@@ -7,18 +7,24 @@ Efecto nativo (`Source/Engine/Effects/Topobajo.inc`, identificador `valleyTopoba
 |---|---|
 | BAJO | Mezcla: a 0 la batería sale idéntica; a 100, solo el bajo |
 | NOTA | De C1 a C4 (de fábrica A1, 55 Hz). Se desliza en unos 12 ms |
-| ESTILO | Resonador (peine afinado), Sub (seno tipo 808) o Growl (modulación de fase) |
+| ESTILO | Resonador (peine afinado), Sub (seno tipo 808), Growl (modulación de fase), Neuro (sierras, filtros de vocal y distorsión), Reese (tres sierras desafinadas) o Triturado (sin osciladores: la propia batería afinada y distorsionada) |
 | TONO 1 | Qué parte de la batería manda: bajo, solo el bombo; alto, también caja y platos |
 | TONO 2 | Brillo del bajo |
-| COLOR | Saturación |
+| COLOR | Hasta la mitad, saturación suave; de ahí al 100 %, también plegado de onda |
 | CAÍDA | Tiempo hasta caer 60 dB |
+| MOVIMIENTO | Cuánto abre los filtros cada golpe (más, cuanto más fuerte) y cuánto se desafinan las sierras. Solo en Neuro, Reese y Triturado |
+| PEGADA | Caída de tono al empezar cada golpe; a 0, afinado desde el principio |
+
+No hay LFO, a petición de Alberto: el movimiento sale de los golpes. En Neuro, Reese y Triturado el subgrave va aparte y limpio, y la distorsión solo toca los medios.
 
 El bajo sale en mono; la batería conserva su estéreo. TONO 1 trabaja con la suma de los dos canales: una batería con los canales en contrafase se cancelaría.
 
 ## Pruebas
 `VALLEY_SELFTEST_SOLO=topobajo` (también van en la autoprueba completa): afinación, caída, ritmo, picos con mandos al azar, mismo sonido con cualquier bloque, clics al cambiar nota y estilo, aliasing, reposo, coste y guardar.
 
-Medido en el PC de Alberto a 48 kHz: desafinación menor de 0,1 cents, aliasing del Growl a −65,5 dB en el peor caso (C4 con COLOR y TONO 2 al máximo) y alrededor del 0,7 % de un núcleo por efecto.
+Medido en el PC de Alberto a 48 kHz: desafinación menor de 0,1 cents, aliasing por debajo de −69 dB en el peor caso (C4 con COLOR y TONO 2 al máximo) y entre el 1,3 % (Sub) y el 3,4 % (Reese) de un núcleo por efecto.
+
+Las pruebas dejan en su carpeta dos demos para escuchar: `topobajo-dnb-174.wav` y `topobajo-dubstep-140.wav`.
 
 ## Pendiente
 - Que Alberto lo escuche con sus baterías y diga qué cambiar.
