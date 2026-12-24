@@ -476,26 +476,62 @@ void runTopobajoTests (AudioEngine& audio, const juce::File& folder, const SelfT
         check (slept && rmsDb (b, 3.0, 1.0) < -100.0 && rmsDb (b, 4.5, 0.1) > -25.0, "Topobajo: se duerme en silencio y despierta con el golpe");
     }
 
-    // --- Coste (informativo): % de un núcleo a 48 kHz ---
+    // --- Coste: % de un núcleo a 48 kHz. La mejor de ocho pasadas: si el equipo está ocupado, las demás miden la espera ---
     for (int style = 0; style < numStyles; ++style)
     {
         auto s = base;
         s[estilo] = (float) style;
         setAll (*e, s);
-        Audio b (2, (int) (10.0 * rate));
-        b.clear();
+        Audio src (2, (int) (2.0 * rate)), b;
+        src.clear();
 
-        for (int k = 0; k < 40; ++k)
-            addHit (b, k * 0.25, 0.7f);
+        for (int k = 0; k < 8; ++k)
+            addHit (src, k * 0.25, 0.7f);
 
-        const auto t0 = juce::Time::getMillisecondCounterHiRes();
-        run (*e, b, 512);
-        const double pc = (juce::Time::getMillisecondCounterHiRes() - t0) / 100.0;
+        double pc = 1000.0;
+
+        for (int pass = 0; pass < 8; ++pass)
+        {
+            b.makeCopyOf (src);
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            run (*e, b, 512);
+            pc = std::min (pc, (juce::Time::getMillisecondCounterHiRes() - t0) / 20.0);
+        }
+
         check (pc < 5.0, fmt ("Topobajo %s: %.2f %% de un núcleo", styleNames[style], pc));
     }
 
     check (writeDemo (*e, folder.getChildFile ("topobajo-dnb-174.wav"), false)
             && writeDemo (*e, folder.getChildFile ("topobajo-dubstep-140.wav"), true), "Topobajo: demos para escuchar");
+
+    // --- Ningún efecto se atasca en silencio (números desnormales; Spectra no duerme e iba 15 veces más lento) ---
+    if (auto* spectra = dynamic_cast<fx::Effect*> (audio.addEffect (track->pluginList, "valleySpectra")))
+    {
+        auto cost = [&] (bool silence)
+        {
+            double best = 1.0e9;
+
+            for (int pass = 0; pass < 4; ++pass)
+            {
+                Audio b (2, (int) (3.0 * rate));
+                b.clear();
+                addHit (b, 0.0, 0.8f);
+
+                for (int k = 1; ! silence && k < 24; ++k)
+                    addHit (b, k * 0.125, 0.8f);
+
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                run (*spectra, b, 512);
+                best = std::min (best, juce::Time::getMillisecondCounterHiRes() - t0);
+            }
+
+            return best;
+        };
+
+        const double ratio = cost (true) / cost (false);
+        check (ratio < 2.0, fmt ("efectos: Spectra no se atasca en silencio (×%.2f de lo que cuesta con sonido)", ratio));
+        audio.removeEffect (*spectra);
+    }
 
     // --- Se guarda con el proyecto ---
     const Settings saved { 63.0f, 14.0f, 2.0f, 1234.0f, 3456.0f, 77.0f, 890.0f, 42.0f, 55.0f };

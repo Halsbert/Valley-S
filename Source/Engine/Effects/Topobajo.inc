@@ -7,7 +7,8 @@
       Resonador  la batería hace vibrar un peine afinado en la nota (metálico y orgánico, conserva el timbre)
       Sub        un seno en la nota que sigue los golpes, con una caída de tono corta en cada ataque (tipo 808)
       Growl      un oscilador con modulación de fase: cuanto más fuerte el golpe, más sucio; la batería también lo mueve
-      Neuro      sierras y modulación de fase por filtros de vocal que se mueven, con distorsión
+      Neuro      sierras y modulación de fase por filtros de vocal muy marcados que se abren, se cierran y se vuelven a
+                 abrir en cada golpe, con dos distorsiones seguidas y dos muescas entre medias
       Reese      tres sierras desafinadas que baten entre sí
       Triturado  sin osciladores: la propia batería, afinada por el peine, a volumen constante, por los filtros
                  de vocal y la distorsión
@@ -84,14 +85,14 @@ public:
         subsonic.clear();
         brightness.clear();
 
-        for (auto* f : { &midCut, &midTop, &vowel1, &vowel2, &notch, &lowRing, &decimator[0], &decimator[1], &decimator[2], &decimator[3] })
+        for (auto* f : { &midCut, &midTop, &vowel1, &vowel2, &notch, &notch2, &lowRing, &decimator[0], &decimator[1], &decimator[2], &decimator[3] })
             f->clear();
 
         gesture = shake = ringLevel = lastBase = lastRing = lastExciter = lastClean = 0.0f;
         saw[0] = 0.0; saw[1] = 0.31; saw[2] = 0.67;
         loop = quick = slow = peak = level = sweep = dcIn = dcOut = 0.0f;
-        phase = satIn = midSatIn = 0.0;
-        satArea = midSatArea = area (0.0);
+        phase = satIn = midSatIn = hardIn = 0.0;
+        satArea = midSatArea = hardArea = area (0.0);
         sinceHit = minGap;
         armed = true;
         tick = 0;
@@ -122,6 +123,7 @@ public:
             fold = 0.75 * extra;
             satArea = area (satIn);        // con la curva nueva: si no, la diferencia de integrales daría un pico
             midSatArea = area (midSatIn);
+            hardArea = area (hardIn);
         }
         const float even = 0.25f * amount;                       // asimetría: armónicos pares
         const float makeup = 0.7f / fast::tanh (0.7f * drive);   // un golpe a 0,7 sale igual de alto con cualquier COLOR
@@ -229,7 +231,10 @@ public:
                     base += weight[growl] * level * (float) std::sin (w + fm);
                 }
 
-                float v = saturate (drive * (base + even * base * base), satIn, satArea) * makeup;
+                float v = 0.0f;
+
+                if (base != 0.0f || satIn != 0.0)   // con Neuro, Reese o Triturado a solas no hay nada que saturar aquí
+                    v = saturate (drive * (base + even * base * base), satIn, satArea) * makeup;
 
                 if (heavy)
                 {
@@ -242,15 +247,30 @@ public:
                         for (int s = 0; s < 3; ++s)
                             saws[s] = nextSaw (saw[s], step * spread[s] / over);
 
-                        const double w = twoPi * (phase - step * (over - k) / over);
-                        source += w4 * 0.5f * (saws[0] + saws[1] + saws[2])
-                                + w3 * (0.45f * (saws[0] + saws[2]) + 0.6f * (float) std::sin (w + neuroDepth * std::sin (2.0 * w)));
+                        if (w4 > 0.0f)
+                            source += w4 * 0.5f * (saws[0] + saws[1] + saws[2]);
+
+                        if (w3 > 0.0005f)
+                        {
+                            const double w = twoPi * (phase - step * (over - k) / over);
+                            const double s1 = std::sin (w), c1 = std::cos (w);   // sin 2w y sin 3w salen de aquí
+                            const double fm = 2.0 * s1 * c1 + 0.5 * s1 * (3.0 - 4.0 * s1 * s1);
+                            source += w3 * (0.45f * (saws[0] + saws[2]) + 0.8f * (float) std::sin (w + neuroDepth * fm));
+                        }
                     }
 
                     source = midTop.process (midCut.process (source, 1), 0);
                     const float voice = 0.45f * source + 1.5f * vowel1.process (source, 2) + 1.2f * vowel2.process (source, 2);
-                    const float dirty = saturate (midDrive * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
-                    v += 0.6f * level * notch.process (dirty, 3);
+                    const float dirty = saturate (midDrive * (1.0f + 0.7f * w3) * (voice + 0.2f * voice * voice), midSatIn, midSatArea);
+                    float mids = notch.process (dirty, 3);
+
+                    if (w3 > 0.0005f)   // Neuro: otra muesca y una segunda distorsión, que saca armónicos de lo ya filtrado
+                    {
+                        const float again = saturate (2.8f * notch2.process (mids, 3), hardIn, hardArea);
+                        mids += w3 * (1.2f * again - mids);
+                    }
+
+                    v += 0.6f * level * mids;
                 }
 
                 // TONO 2 y el techo suave, todavía a 4x: por muchos golpes que se sumen, no se dispara
@@ -277,6 +297,12 @@ public:
             const float bass = juce::jlimit (-1.0f, 1.0f, noDc);
             L[i] = dryL + mix * (bass - dryL);
             R[i] = dryR + mix * (bass - dryR);
+
+            if (mix >= 1.0f)   // solo el bajo: que el redondeo de la mezcla tampoco lo saque del techo
+            {
+                L[i] = juce::jlimit (-1.0f, 1.0f, L[i]);
+                R[i] = juce::jlimit (-1.0f, 1.0f, R[i]);
+            }
         }
 
         display.capture (L, R, n);
@@ -334,11 +360,15 @@ private:
     /** Filtros de vocal y muesca. `where` (0 a 1) es la posición del gesto: el golpe los abre y vuelven solos. */
     void updateFilters (float move, float where)
     {
-        const double x = 0.25 + move * (where - 0.25);
+        // Neuro: dentro de cada golpe el gesto va y vuelve (sin LFO: sale de la propia caída del golpe)
+        const float n = weight[neuro];
+        where += n * 0.45f * std::sin ((float) twoPi * where);
+        const double x = 0.25 + move * (juce::jlimit (0.0f, 1.0f, where) - 0.25);
         const double sr = over * rate;
-        vowel1.set (260.0 * std::exp2 (1.9 * x), sr, 0.35f);
-        vowel2.set (900.0 * std::exp2 (1.7 * x), sr, 0.3f);
+        vowel1.set (260.0 * std::exp2 ((1.9 + 0.4 * n) * x), sr, 0.35f - 0.15f * n);
+        vowel2.set (900.0 * std::exp2 ((1.7 + 0.4 * n) * x), sr, 0.3f - 0.12f * n);
         notch.set (450.0 * std::exp2 (3.0 * (1.0 - x)), sr, 0.8f);
+        notch2.set (1300.0 * std::exp2 (1.8 * x), sr, 0.6f);   // a contramano de la otra
         neuroDepth = depthScale * (0.8 + 3.0 * x);
         const double cents = 16.0 * move;
         spread[0] = std::exp2 (-cents / 1200.0);
@@ -384,10 +414,10 @@ private:
 
     static constexpr int over = 4;           // sobremuestreo de la distorsión
 
-    Svf midCut, midTop, vowel1, vowel2, notch, lowRing, decimator[4];
+    Svf midCut, midTop, vowel1, vowel2, notch, notch2, lowRing, decimator[4];
     float gesture = 0.0f, shake = 0.0f, gestureFall = 0.0f, gestureCoef = 0.0f, ringLevel = 0.0f, lastBase = 0.0f, lastRing = 0.0f, lastExciter = 0.0f, lastClean = 0.0f;
     double saw[3] {}, spread[3] { 1.0, 1.0, 1.0 }, neuroDepth = 1.0;
-    double fold = 0.0, midSatIn = 0.0, midSatArea = 0.0;
+    double fold = 0.0, midSatIn = 0.0, midSatArea = 0.0, hardIn = 0.0, hardArea = 0.0;
     DelayLine line;
     Svf exciter, subsonic, brightness;
     float fastAttack = 0.0f, fastRelease = 0.0f, slowCoef = 0.0f, levelCoef = 0.0f, sweepFall = 0.0f, styleCoef = 0.0f;
