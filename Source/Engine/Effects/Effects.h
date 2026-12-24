@@ -161,11 +161,22 @@ namespace valley::fx
     };
 
     /** Efectos que se pueden añadir, en el orden del menú. */
+    enum class EffectFamily
+    {
+        filter, dynamics, drive, modulation, space, rhythm, spectral, resonance, utility, count
+    };
+
+    juce::String effectFamilyName (EffectFamily);
+    inline constexpr auto ergoModsName = "Ergo Mods";
+
     struct EffectType
     {
         const char* xmlType;
         juce::String name;
         juce::String description;
+        EffectFamily family;
+        bool ergoMods = false;
+        juce::String keywords {};
     };
 
     const std::vector<EffectType>& getEffectTypes();
