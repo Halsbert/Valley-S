@@ -1,4 +1,5 @@
 #include "GrilloView.h"
+#include "AudioDrop.h"
 #include "Engine/Grillo/Grillo.h"
 
 namespace valley
@@ -916,6 +917,8 @@ namespace
 
     //==============================================================================
     class GrilloView final  : public juce::Component,
+                              public AudioDropTarget,
+                              public juce::FileDragAndDropTarget,
                               private juce::Timer
     {
     public:
@@ -1032,9 +1035,64 @@ namespace
             g.drawText (plugin.getSoundName (sound), r, juce::Justification::centredLeft, true);
         }
 
+        // Un clip del arreglo o un archivo de Windows encima: al soltarlo entra en ese pad o, fuera de los pads, en el
+        // sonido elegido
+        void audioOver (juce::Point<int> p, bool on) override
+        {
+            if (const int now = on ? padAt (p) : -1; std::exchange (dropPad, now) != now)
+                repaint();
+        }
+
+        bool audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::String& error) override
+        {
+            const int pad = padAt (p);
+
+            if (! plugin.setSampleOf (pad, piece, error))
+                return false;
+
+            plugin.setSelected (pad);
+            return true;
+        }
+
+        bool isInterestedInFileDrag (const juce::StringArray& files) override    { return audiodrop::hasAudioFiles (files); }
+        void fileDragEnter (const juce::StringArray&, int x, int y) override     { audioOver ({ x, y }, true); }
+        void fileDragMove (const juce::StringArray&, int x, int y) override      { audioOver ({ x, y }, true); }
+        void fileDragExit (const juce::StringArray&) override                    { audioOver ({}, false); }
+
+        void filesDropped (const juce::StringArray& files, int x, int y) override
+        {
+            // Varios archivos: uno en cada pad, a partir de ese
+            audioOver ({}, false);
+            const int first = padAt ({ x, y });
+            audiodrop::dropFiles (*this, files, [this, first] (int i) { return pads[juce::jmin (first + i, pads.size() - 1)]->getBounds().getCentre(); });
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (! juce::isPositiveAndBelow (dropPad, pads.size()))
+                return;
+
+            const auto r = pads[dropPad]->getBounds().toFloat().reduced (1.0f);
+            g.setColour (accent.withAlpha (0.3f));
+            g.fillRoundedRectangle (r, 5.0f);
+            g.setColour (accent);
+            g.drawRoundedRectangle (r, 5.0f, 2.0f);
+        }
+
     private:
         Grillo& plugin;
         te::Plugin::Ptr keep;
+        int dropPad = -1;
+
+        int padAt (juce::Point<int> p) const
+        {
+            for (int i = 0; i < pads.size(); ++i)
+                if (pads[i]->getBounds().contains (p))
+                    return i;
+
+            return juce::jmax (0, plugin.getSelected());
+        }
+
         Screen screen;
         Key record { "GRABAR", true }, open { "ABRIR GRILLO", false, true }, chain { "CADENA", true };
         juce::OwnedArray<Pad> pads;

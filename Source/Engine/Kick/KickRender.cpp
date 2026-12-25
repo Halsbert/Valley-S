@@ -41,7 +41,7 @@ namespace
         double sr, beat, lenBeats;
         int n, tr;
         bool loop;
-        const std::map<int, Sample>* samples;
+        const SampleMap* samples;
     };
 
     /** Una capa (sin volumen): motor → color → desplazar → fundidos → polaridad. R vacío = mono. */
@@ -177,6 +177,45 @@ double loudness (const F32& L, const F32& R, double sr)
 }
 
 //==============================================================================
+double detectF0 (const F32& x, double sr, double lo, double hi)
+{
+    // B.spectrum de lo que queda al quitar el ataque (el primer 18 %), con ventana de Hann
+    const int n = 1 << 17, a = (int) std::floor ((double) x.size() * 0.18), L = std::min ((int) x.size() - a, n);
+    if (L < 2) return 0;
+
+    F64 re ((size_t) n), im ((size_t) n);
+    for (int i = 0; i < L; ++i) re[(size_t) i] = (double) x[(size_t) (a + i)] * (0.5 - 0.5 * std::cos (TAU * i / (L - 1)));
+    fft (re, im, false);
+
+    const double k = 4.0 / L;
+    const auto m = [&] (int i) -> double { return f32 (std::sqrt (re[(size_t) i] * re[(size_t) i] + im[(size_t) i] * im[(size_t) i]) * k); };
+
+    int bi = 0;
+    double bv = 0;
+    const int i0 = (int) std::ceil (lo * n / sr), i1 = std::min (n / 2 - 2, (int) std::floor (hi * n / sr));
+    for (int i = i0; i <= i1; ++i) if (const double v = m (i); v > bv) { bv = v; bi = i; }
+    if (bi == 0) return 0;
+
+    const double y0 = m (bi - 1), y1 = m (bi), y2 = m (bi + 1), den = 2 * (y0 - 2 * y1 + y2), d = (y0 - y2) / (den != 0 ? den : 1);
+    return (bi + clamp (d, -0.5, 0.5)) * sr / n;
+}
+
+void measure (Sample& s)
+{
+    F32 m = s.L;
+    s.peak = 0;
+
+    for (size_t i = 0; i < m.size(); ++i)
+    {
+        const double l = s.L[i], r = s.R.empty() ? l : (double) s.R[i];
+        m[i] = f32 ((l + r) * 0.5);
+        s.peak = std::max ({ s.peak, std::abs (l), std::abs (r) });
+    }
+
+    s.f0 = detectF0 (m, s.sr);
+}
+
+//==============================================================================
 bool parseKick (const json::Value& v, Kick& k)
 {
     if (! v.isObject()) return false;
@@ -212,7 +251,7 @@ bool parseKick (const json::Value& v, Kick& k)
             pt.kt = pv.boolOr ("kt", false);          // como en JavaScript: si falta, no sigue la nota
             readParams (pv.get ("p"), pt.p);
             readParams (pv.get ("c"), pt.c);
-            if (auto* smp = pv.get ("smp"); smp != nullptr && smp->isObject()) pt.smpId = (int) smp->numberOr ("id", 0);
+            if (auto* smp = pv.get ("smp"); smp != nullptr && smp->isObject()) pt.smpId = smp->stringOr ("id", "");
             k.parts.push_back (std::move (pt));
         }
     }
@@ -249,6 +288,7 @@ bool parseKick (const json::Value& v, Kick& k)
     }
 
     k.cut = v.boolOr ("cut", false);
+    k.cola = clamp (v.numberOr ("cola", 0), 0, 20);   // la página no pasa de 6; un archivo dañado, a saber
 
     return true;
 }
@@ -268,13 +308,13 @@ RenderResult renderKick (const Kick& K, const RenderOptions& opt)
     const double sr = opt.sr != 0 ? opt.sr : 48000.0;
     const double beat = sr * 60 / K.bpm;
     const bool loop = K.len != 0;
-    const double lenBeats = loop ? K.len : 4;
-    const int n = (int) iround (beat * lenBeats);
+    const double lenBeats = loop ? K.len : K.cola > 0 ? K.cola * K.bpm / 60 : 4;
+    const int whole = (int) iround (beat * lenBeats);
 
-    Ctx c { sr, beat, lenBeats, n, opt.tr, loop, opt.samples };
+    Ctx c { sr, beat, lenBeats, whole, opt.tr, loop, opt.samples };
     const bool anySolo = std::any_of (K.parts.begin(), K.parts.end(), [] (const Part& p) { return p.solo; });
 
-    F32 sumL ((size_t) n), sumR ((size_t) n);
+    F32 sumL ((size_t) whole), sumR ((size_t) whole);
 
     const double lv = clamp (opt.lvl, 0, 1);
     const int vk = opt.vari;
@@ -296,6 +336,11 @@ RenderResult renderKick (const Kick& K, const RenderOptions& opt)
         mulAdd (sumL, L, g);
         mulAdd (sumR, R.empty() ? L : R, g);
     }
+
+    // Las capas se calculan enteras (algunas se igualan con su largo). Lo que cuesta son los efectos: ahí se acorta
+    const int n = ! loop && opt.maxSeconds > 0 ? (int) std::min ((long long) whole, iround (opt.maxSeconds * sr)) : whole;
+    sumL.resize ((size_t) n);
+    sumR.resize ((size_t) n);
 
     // BRILLO: los golpes flojos pasan por un paso bajo que se cierra cuanto más flojos son
     if (K.brillo > 0.001 && lv < 0.999)
@@ -368,6 +413,14 @@ RenderResult renderKick (const Kick& K, const RenderOptions& opt)
             if (std::abs ((double) oL[(size_t) i]) > th || std::abs ((double) oR[(size_t) i]) > th) { last = i; break; }
 
         N = (int) std::min ((long long) n, last + iround (sr * 0.02));
+
+        if (N == n && n < whole)
+        {
+            RenderOptions all = opt;   // dura más de lo previsto
+            all.maxSeconds = 0;
+            return renderKick (K, all);
+        }
+
         oL.resize ((size_t) N);
         oR.resize ((size_t) N);
 

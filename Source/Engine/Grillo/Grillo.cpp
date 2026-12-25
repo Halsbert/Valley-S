@@ -1,4 +1,5 @@
 #include "Grillo.h"
+#include "GrilloSamples.h"
 
 namespace valley::grillo
 {
@@ -532,6 +533,108 @@ juce::StringArray Grillo::getAllSamples() const
         ids.mergeArray (getSamplesOf (i));
 
     return ids;
+}
+
+bool Grillo::setSampleOf (int sound, const AudioPiece& piece, juce::String& error)
+{
+    if (piece.isEmpty() || ! juce::isPositiveAndBelow (sound, numTracks))
+    {
+        error = txt ("No se ha podido leer ese audio.");
+        return false;
+    }
+
+    auto& library = Library::get();
+    const auto id = piece.makeId();
+    const auto name = piece.name.toUpperCase().substring (0, 24);
+
+    Sample smp;
+    smp.left = piece.left;
+    smp.right = piece.right;
+    smp.sampleRate = piece.sampleRate;
+    const auto a = analyseForLibrary (smp);
+
+    // El mismo trozo otra vez: ya está en la biblioteca, con su ficha
+    if (library.load (id, getSamplesFolder()) == nullptr)
+    {
+        // La ficha, como la que escribe la página (App.addSample)
+        const auto list = [] (const auto& values)
+        {
+            json::Value v;
+            v.type = json::Value::Type::array;
+            for (auto x : values) v.arr.push_back (number (x));
+            return v;
+        };
+
+        json::Value info, key, feat;
+        member (info, "id") = string (id);
+        member (info, "name") = string (name);
+        member (info, "sr") = number (piece.sampleRate);
+        member (info, "dur") = number (a.dur);
+        member (info, "src") = string ("VALLEY");
+        member (info, "created") = number ((double) juce::Time::currentTimeMillis());
+        member (info, "bpm") = number (a.bpm);
+
+        if (a.keyRoot >= 0)
+        {
+            static const char* const notes[] = { "DO", "DO#", "RE", "RE#", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "LA#", "SI" };
+            member (key, "root") = number (a.keyRoot);
+            member (key, "minor") = boolean (a.keyMinor);
+            member (key, "conf") = number (a.keyConfidence);
+            member (key, "name") = string (juce::String (notes[a.keyRoot]) + (a.keyMinor ? " m" : ""));
+        }
+
+        member (info, "key") = key;
+        member (info, "slices") = list (a.slices);
+
+        for (auto& [what, x] : { std::pair<const char*, double> { "dur", a.dur }, { "rms", a.rms }, { "peak", a.peak }, { "centroid", a.centroid },
+                                 { "flatness", a.flatness }, { "zcr", a.zcr }, { "attack", a.attack }, { "mx", a.mx }, { "my", a.my } })
+            member (feat, what) = number (x);
+
+        member (feat, "cat") = string (utf8 (a.category));
+        member (info, "feat") = feat;
+        member (info, "root") = number (a.root);
+        member (info, "cents") = number (a.cents);
+        member (info, "mini") = list (a.mini);
+
+        if (! library.add (id, utf8 (toText (info)), piece.left, piece.right, piece.sampleRate))
+            juce::Logger::writeToLog (txt ("Grillo: la muestra no se ha podido guardar en ") + library.getFolder().getFullPathName());
+    }
+
+    beginChange (txt ("audio en ") + getSoundName (sound));
+    const std::lock_guard l (modelLock);
+    auto& value = parts[(size_t) (soundPart + sound)].value;
+
+    // Como App.assign: en melódico, con la nota del audio; en troceado, con sus cortes
+    const auto mode = value.stringOr ("mode", "");
+    const bool melodic = mode == "mel";
+    json::Value zone, slices;
+    member (zone, "sid") = string (id);
+    member (zone, "root") = number (melodic ? a.root : 60);
+    member (zone, "cents") = number (melodic ? a.cents : 0);
+    member (zone, "lo") = number (0);
+    member (zone, "hi") = number (127);
+    member (zone, "vlo") = number (0);
+    member (zone, "vhi") = number (127);
+
+    // La página cambia la primera zona y deja las demás; aquí igual
+    auto& all = member (value, "zones");
+    all.type = json::Value::Type::array;
+    if (all.arr.empty()) all.arr.push_back (zone); else all.arr[0] = zone;
+
+    slices.type = json::Value::Type::array;
+    if (mode == "chop") for (double x : a.slices) slices.arr.push_back (number (x)); else slices.arr.push_back (number (0));
+    member (value, "slices") = slices;
+    auto& p = member (value, "p");
+    member (p, "start") = number (0);
+    member (p, "len") = number (1);
+
+    const auto old = utf8 (value.stringOr ("name", ""));
+
+    if (old.isEmpty() || (old.startsWith ("SONIDO ") && old.substring (7).containsOnly ("0123456789")))
+        member (value, "name") = string (name.substring (0, 14));
+
+    storePart (soundPart + sound);
+    return true;
 }
 
 Grillo::Steps Grillo::getSteps (int sound, int pattern) const

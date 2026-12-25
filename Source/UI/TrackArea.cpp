@@ -2203,6 +2203,8 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     }
     auto tracks = audio.getTracks();
     auto& tempo = audio.getEdit().tempoSequence;
+    auto* const trackBefore = audio.getSelectedTrack();
+    clipDrop.reset();
 
     if (juce::isPositiveAndBelow (hit.trackIndex, tracks.size()))
         audio.selectTrack (tracks[hit.trackIndex]);
@@ -2318,6 +2320,9 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
             audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips || drag == Drag::trimStart ? txt ("Cambiar duración")
                                                                   : drag == Drag::loopClips ? txt ("Bucle del clip")
                                                                                             : txt ("Mover clips"));
+
+            if (drag == Drag::moveClips)
+                prepareClipDrop (*hit.clip, trackBefore);
             break;
         }
 
@@ -2371,6 +2376,13 @@ void TrackArea::mouseDrag (const juce::MouseEvent& e)
     if (drag == Drag::fade)
     {
         handleFadeDrag (e);
+        repaint();
+        return;
+    }
+
+    // Encima de un instrumento que admite audio, el clip no se mueve: se le da a él
+    if (drag == Drag::moveClips && handleClipDrop (e))
+    {
         repaint();
         return;
     }
@@ -2709,6 +2721,15 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
 
         drag = Drag::none;
         clipRubber = {};
+        repaint();
+        return;
+    }
+
+    if (drag == Drag::moveClips && finishClipDrop (e))
+    {
+        drag = Drag::none;
+        dragOriginals.clear();
+        resized();
         repaint();
         return;
     }
@@ -3573,6 +3594,7 @@ void TrackArea::timerCallback()
         rebuild();
 
     autoScrollTrackDrag();
+    updateClipDrop();
 
     auto& edit = audio.getEdit();
     auto beat = edit.tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats();

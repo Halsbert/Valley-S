@@ -99,6 +99,8 @@ namespace valley::kick
             auto it = num.find (id);
             return it != num.end() ? it->second : def;
         }
+
+        bool operator== (const Params&) const = default;
     };
 
     //==============================================================================
@@ -109,6 +111,14 @@ namespace valley::kick
         double sr = 48000.0, f0 = 0.0, peak = 0.0;
     };
 
+    /** Las muestras de un bombo por su identificador (el de la página: «s…»; las que añade Valley: «v…»). */
+    using SampleMap = std::map<std::string, std::shared_ptr<const Sample>>;
+
+    /** Tono de una muestra entre lo y hi Hz, 0 si no lo hay (B.detectF0). */
+    double detectF0 (const F32& x, double sr, double lo = 28, double hi = 140);
+    /** Rellena el tono y el pico, como la página al cargar un audio (IO.loadSample). */
+    void measure (Sample&);
+
     struct Part
     {
         std::string type;
@@ -117,7 +127,9 @@ namespace valley::kick
         double vel = 1;      // (Suricaja) cuánto depende la capa de la velocidad
         bool mute = false, solo = false, kt = true;
         Params p, c;
-        int smpId = 0;       // muestra propia (capa MUESTRA)
+        std::string smpId;   // muestra propia (capa MUESTRA)
+
+        bool operator== (const Part&) const = default;
     };
 
     struct FxSlot
@@ -126,6 +138,8 @@ namespace valley::kick
         bool on = true;
         double mix = 1.0;
         Params p;
+
+        bool operator== (const FxSlot&) const = default;
     };
 
     struct Kick
@@ -141,6 +155,9 @@ namespace valley::kick
             siempre se toca al nivel 1 y en la variante 0, no cambian nada. */
         double rango = 24, curva = 0, brillo = 0.3, ten = 0.5, vari = 0.4;
         bool cut = false;    // (Suricaja) CORTAR: una nota corta la anterior
+        double cola = 0;     // (Percuspín) segundos que se calculan de un golpe suelto; 0: cuatro tiempos
+
+        bool operator== (const Kick&) const = default;
     };
 
     /** Lo que cambia cada variante de un golpe en una capa (B.variant): tono, tiempos, grano y nivel. */
@@ -159,13 +176,17 @@ namespace valley::kick
     {
         double sr = 48000.0;
         int tr = 0;                                   // transposición (notas del teclado)
-        const std::map<int, Sample>* samples = nullptr;
+        const SampleMap* samples = nullptr;
 
         // (Suricaja) nivel del golpe (1 = el más fuerte), variante (0..3) y ganancias del golpe de referencia
         double lvl = 1;
         int vari = 0;
         bool hasRef = false;
         double refGIn = 1, refAg = 1, refL = 0;
+
+        /** (Percuspín) Segundos que se calculan de un golpe suelto, 0: todos. Un golpe flojo o una variante dura casi lo
+            mismo que el de referencia: no hace falta calcular el silencio que le sigue. Si no cabe, se calcula entero. */
+        double maxSeconds = 0;
     };
 
     struct RenderResult
@@ -269,9 +290,10 @@ namespace valley::kick
     struct EngineContext
     {
         double sr = 48000, beat = 0, lenBeats = 1, ts = 1, f0 = 0, seed = 0, pit = 0, f0key = 0, vs = 0;
-        int n = 0, off = 0, smpId = 0;
+        int n = 0, off = 0;
+        std::string smpId;
         bool loop = true;
-        const std::map<int, Sample>* samples = nullptr;
+        const SampleMap* samples = nullptr;
     };
 
     struct EngineOutput
@@ -285,6 +307,8 @@ namespace valley::kick
     bool renderEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
     /** Las capas de Suricaja: parche, bordonera, baqueta y palmada (Source/Engine/Caja/CajaEngines.cpp). */
     bool renderCajaEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
+    /** Las capas de Percuspín: metal, sacudida, campana y madera (Source/Engine/Percu/PercuEngines.cpp). */
+    bool renderPercuEngine (const std::string& type, const EngineContext&, const Params&, EngineOutput&);
     /** Sonoridad de un golpe: RMS de los primeros 150 ms de (L+R)/2 (B.loud). */
     double loudness (const F32& L, const F32& R, double sr);
 

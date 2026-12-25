@@ -152,6 +152,8 @@ void TrackArea::autoScrollTrackDrag()
 
 void TrackArea::paintOverChildren (juce::Graphics& g)
 {
+    paintClipDrop (g);
+
     if (trackDrag.has_value() && trackDrag->active)
         paintTrackDrag (g);
 }

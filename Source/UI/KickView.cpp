@@ -1,62 +1,25 @@
 #include "KickView.h"
+#include "AudioDrop.h"
+#include "Engine/Kick/KickSamples.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "UI/Hippo.h"
+#include "UI/Placa.h"
 
 namespace valley
 {
 namespace
 {
-    // Los colores de la placa y la pantalla de Bombo
-    const juce::Colour board { 0xff1b1f22 }, bezel { 0xff0d0f10 }, lcd1 { 0xffc3ccb6 }, lcd2 { 0xffaab59d },
-                       ink { 0xff1a211b }, silk { 0xffebe6d6 }, key1 { 0xfff2eee2 }, key2 { 0xffd6d0bf },
-                       accent { 0xffff5a1f };
+    using namespace placa;
 
     // La suricata de Suricaja (su ICON.suricata, viewBox 84 × 60): trazos, ojo y nariz
     const char* meerkat[] = { "M35 13c0-5 4-8 9-8 5 0 9 3 15 8-4 2-9 4-13 4-5 0-11-1-11-4z", "M39 8c-1-2-3-2-4 0",
                               "M45 17c2 6 6 14 6 24 0 7-2 12-5 16M36 15c-3 8-6 18-6 27 0 7 2 11 4 15", "M46 25c3 1 6 3 7 6l-2 2",
                               "M34 57h13M32 50c-4 3-8 5-12 8" };
 
-    const char* noteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-
-    juce::String noteName (int midi)
-    {
-        // Como Bombo con el Do central en C4 (su ajuste por defecto)
-        return juce::String (noteNames[((midi % 12) + 12) % 12]) + juce::String (midi / 12 - 1);
-    }
-
-    /** Botón con el aspecto de las teclas de Bombo. */
-    struct Key  : public juce::Button
-    {
-        explicit Key (const juce::String& text)  : juce::Button (text) { setWantsKeyboardFocus (false); }
-
-        bool lit = false;
-
-        void paintButton (juce::Graphics& g, bool over, bool down) override
-        {
-            auto r = getLocalBounds().toFloat().reduced (0.5f, 1.0f);
-            const bool on = lit || getToggleState();
-            juce::ColourGradient grad (on ? juce::Colour (0xffffb18f) : key1, 0, r.getY(),
-                                       on ? accent : key2, 0, r.getBottom(), false);
-            g.setGradientFill (grad);
-            g.fillRoundedRectangle (r.translated (0, down ? 1.0f : 0.0f), 4.0f);
-            g.setColour (on ? juce::Colour (0xffa8380f) : juce::Colour (0xffb9b3a1));
-            g.fillRect (r.getX() + 3, r.getBottom() - 1.0f, r.getWidth() - 6, 1.0f);
-
-            if (over && ! down)
-            {
-                g.setColour (juce::Colours::white.withAlpha (0.18f));
-                g.fillRoundedRectangle (r, 4.0f);
-            }
-
-            g.setColour (on ? juce::Colour (0xff1a0d06) : juce::Colour (0xff1d2124));
-            g.setFont (juce::Font (Fonts::mono (10.5f)).withExtraKerningFactor (0.08f));
-            g.drawFittedText (getButtonText(), getLocalBounds().reduced (6, 0).translated (0, down ? 1 : 0),
-                              juce::Justification::centred, 1, 0.7f);
-        }
-    };
-
     //==============================================================================
     class KickView  : public juce::Component,
+                      public AudioDropTarget,
+                      public juce::FileDragAndDropTarget,
                       private juce::Timer
     {
     public:
@@ -270,6 +233,34 @@ namespace
 
         void mouseDoubleClick (const juce::MouseEvent&) override   { plugin.showWindowExplicitly(); }
 
+        // Un clip del arreglo o un archivo de Windows encima: al soltarlo, una capa MUESTRA más
+        double getMaxSeconds() const override                       { return kick::SampleStore::maxSeconds; }
+        void audioOver (juce::Point<int>, bool on) override         { if (std::exchange (dropping, on) != on) repaint(); }
+        bool audioDropped (const AudioPiece& piece, juce::Point<int>, juce::String& error) override  { return plugin.addSampleLayer (piece, error); }
+
+        bool isInterestedInFileDrag (const juce::StringArray& files) override    { return audiodrop::hasAudioFiles (files); }
+        void fileDragEnter (const juce::StringArray&, int, int) override         { audioOver ({}, true); }
+        void fileDragExit (const juce::StringArray&) override                    { audioOver ({}, false); }
+        void filesDropped (const juce::StringArray& files, int, int) override
+        {
+            audioOver ({}, false);
+            audiodrop::dropFiles (*this, files, [] (int) { return juce::Point<int>(); });
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (! dropping)
+                return;
+
+            const auto r = lcdArea.toFloat().reduced (2.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.65f));
+            g.fillRoundedRectangle (r, 5.0f);
+            g.setColour (juce::Colours::white);
+            g.drawRoundedRectangle (r, 5.0f, 2.0f);
+            g.setFont (juce::Font (Fonts::ui (13.0f, true)));
+            g.drawText (txt ("Soltar: una capa más con este audio"), r, juce::Justification::centred, false);
+        }
+
     private:
         kick::Kickopotamus& plugin;
         te::Plugin::Ptr keep;
@@ -281,7 +272,7 @@ namespace
         juce::Rectangle<float> waveArea;
         juce::String header, subline;
         std::vector<float> overview;
-        bool overviewDirty = true, wasCalculating = false;
+        bool overviewDirty = true, wasCalculating = false, dropping = false;
         uint32_t revision = 0, hitCount = 0;
         double hitTime = 0, hitSeconds = 0;
 

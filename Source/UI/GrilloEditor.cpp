@@ -8,6 +8,7 @@
     «grillo» en las dos direcciones, con los mismos nombres que usa el original para hablar con su motor.
 */
 #include "Engine/Grillo/Grillo.h"
+#include "UI/AudioDrop.h"
 #include "UI/WebPage.h"
 #include "BinaryData.h"
 
@@ -114,6 +115,7 @@ namespace
 
     //==============================================================================
     class GrilloEditor  : public te::Plugin::EditorComponent,
+                          public AudioDropTarget,
                           private juce::Timer
     {
     public:
@@ -169,7 +171,44 @@ namespace
         void paint (juce::Graphics& g) override                             { g.fillAll (background); }
         void resized() override                                             { browser.setBounds (getLocalBounds()); }
 
+        // Un clip del arreglo: los pads los tiene la página, así que ella dice en cuál cae
+        void audioOver (juce::Point<int> p, bool over) override
+        {
+            if (over || showingDrop)
+                send ({ { "t", "over" }, { "on", over }, { "x", p.x / (double) juce::jmax (1, getWidth()) }, { "y", p.y / (double) juce::jmax (1, getHeight()) } });
+
+            showingDrop = over;
+        }
+
+        bool audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::String& error) override
+        {
+            if (! ready)
+                return plugin.setSampleOf (juce::jmax (0, plugin.getSelected()), piece, error);
+
+            dropped = std::make_unique<AudioPiece> (piece);
+            send ({ { "t", "drop" }, { "x", p.x / (double) juce::jmax (1, getWidth()) }, { "y", p.y / (double) juce::jmax (1, getHeight()) } });
+            return true;
+        }
+
     private:
+        bool showingDrop = false;
+        std::unique_ptr<AudioPiece> dropped;                                // espera a que la página diga en qué pad
+
+        void putDropped (int pad)
+        {
+            const auto piece = std::move (dropped);
+            juce::String error;
+
+            if (piece == nullptr)
+                return;
+
+            gesture.reset();
+            const int sound = pad >= 0 ? juce::jmin (pad, numTracks - 1) : juce::jmax (0, plugin.getSelected());
+
+            if (plugin.setSampleOf (sound, *piece, error)) plugin.setSelected (sound);
+            else                                           say (error.toUpperCase());
+        }
+
         Grillo& plugin;
         te::Plugin::Ptr keep;
         juce::ComponentBoundsConstrainer constrainer;
@@ -374,9 +413,11 @@ namespace
                     if (done->isSample) addSample (id, *done); else saveFile (*done);
                 }
             }
+            else if (type == "dropat")      putDropped (m["i"]);
             else if (type == "ready")
             {
                 ready = true;
+                getProperties().set ("pageReady", true);   // para la autoprueba
                 browser.grabKeyboardFocus();
                 juce::Logger::writeToLog ("Grillo: ventana lista en " + m["ms"].toString() + " ms");
             }

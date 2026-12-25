@@ -8,7 +8,10 @@
     En Windows usa WebView2 (el motor de Edge); en Linux, WebKitGTK.
 */
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Kick/KickSamples.h"
+#include "UI/AudioDrop.h"
 #include "UI/Hippo.h"
+#include "UI/SampleTransfer.h"
 #include "UI/WebPage.h"
 #include "BinaryData.h"
 
@@ -21,13 +24,21 @@ namespace
     /** Bombo.html (o Suricaja.html) con el puente de Valley. */
     const juce::String& pageHtml (bool caja)
     {
-        static const auto bombo = webpage::withScript (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
-        static const auto suricaja = webpage::withScript (BinaryData::Suricaja_html, BinaryData::Suricaja_htmlSize, BinaryData::CajaBridge_js, BinaryData::CajaBridge_jsSize);
+        auto build = [] (const char* page, int size, const char* bridge, int bridgeSize)
+        {
+            // Primero lo que comparten (las muestras) y después el puente de cada uno
+            const auto scripts = juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n" + juce::String::fromUTF8 (bridge, bridgeSize);
+            return webpage::withScript (page, size, scripts.toRawUTF8(), (int) scripts.getNumBytesAsUTF8());
+        };
+
+        static const auto bombo = build (BinaryData::Bombo_html, BinaryData::Bombo_htmlSize, BinaryData::KickBridge_js, BinaryData::KickBridge_jsSize);
+        static const auto suricaja = build (BinaryData::Suricaja_html, BinaryData::Suricaja_htmlSize, BinaryData::CajaBridge_js, BinaryData::CajaBridge_jsSize);
         return caja ? suricaja : bombo;
     }
 
     //==============================================================================
     class KickEditor  : public te::Plugin::EditorComponent,
+                        public AudioDropTarget,
                         private juce::Timer
     {
     public:
@@ -46,8 +57,11 @@ namespace
                 pageState = plugin.getKickJson();
 
                 options = options
-                    .withResourceProvider ([caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
+                    .withResourceProvider ([this, caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
+                        if (path.startsWith ("/muestra/"))
+                            return sampleResource (path, plugin.getSamplesFolder());
+
                         if (path != "/" && path != "/index.html")
                             return std::nullopt;
 
@@ -60,6 +74,11 @@ namespace
                     .withInitialisationData ("follow", plugin.followsNotes())
                     .withEventListener ("kick:k", [this] (const juce::var& v)
                     {
+                        // Si mientras tanto ha cambiado en Valley (una capa soltada, deshacer), la página aún no lo sabía:
+                        // su cambio lleva el bombo de antes y lo borraría. Se queda el de Valley, que ya le llega o le llegará
+                        if ((int) v.getProperty ("n", 0) != sentTurn || plugin.getKickJson() != pageState)
+                            return;
+
                         const auto json = v.getProperty ("json", {}).toString();
                         pageState = json;
                         plugin.setKickJson (json, (int) v.getProperty ("preset", -1), false);
@@ -84,9 +103,12 @@ namespace
                     {
                         plugin.setPreviewMonitor ((int) v.getProperty ("band", 0), (float) (double) v.getProperty ("vol", 1.0));
                     })
+                    .withEventListener ("kick:upload", [this] (const juce::var& v)  { uploads.begin (v); })
+                    .withEventListener ("kick:data", [this] (const juce::var& v)    { uploads.receive (v, plugin.getName()); })
                     .withEventListener ("kick:ready", [this] (const juce::var&)
                     {
                         ready = true;
+                        getProperties().set ("pageReady", true);   // para la autoprueba
                         juce::Logger::writeToLog (plugin.getName() + ": ventana lista");
                     });
 
@@ -126,6 +148,25 @@ namespace
 
         void paint (juce::Graphics& g) override   { g.fillAll (background); }
 
+        // Un clip del arreglo soltado en la ventana: una capa más, como al soltar un archivo en la página
+        double getMaxSeconds() const override                        { return SampleStore::maxSeconds; }
+
+        void audioOver (juce::Point<int>, bool over) override
+        {
+            if (over != std::exchange (showingDrop, over))
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("on", over);
+                emit ("kick:over", juce::var (o));
+            }
+        }
+
+        bool audioDropped (const AudioPiece& piece, juce::Point<int>, juce::String& error) override
+        {
+            selectLast = plugin.addSampleLayer (piece, error);
+            return selectLast;
+        }
+
         void resized() override
         {
            #if JUCE_WEB_BROWSER
@@ -147,10 +188,14 @@ namespace
         juce::Label message;
         juce::ComponentBoundsConstrainer constrainer;
         juce::String pageState;   // el bombo que tiene la página (lo último que mandó o que se le mandó)
+        int sentTurn = 0;         // cuántos se le han mandado: la página contesta con el último que ha puesto
         uint32_t lastHit = 0;
         double lastTempo = 0;
         bool lastFollow = false;
         bool ready = false;
+        bool showingDrop = false, selectLast = false;   // selectLast: enseñar la capa recién añadida
+
+        SampleUploads uploads;    // audio que llega de la página, a trozos
 
         void emit (const char* id, const juce::var& v)
         {
@@ -207,6 +252,8 @@ namespace
                 auto* o = new juce::DynamicObject();
                 o->setProperty ("json", webpage::asciiJson (json));
                 o->setProperty ("preset", plugin.getPresetIndex());
+                o->setProperty ("sel", std::exchange (selectLast, false));
+                o->setProperty ("n", ++sentTurn);
                 emit ("kick:setK", juce::var (o));
             }
         }

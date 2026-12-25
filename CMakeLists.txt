@@ -84,8 +84,11 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestWarp.cpp
     Source/Engine/SelfTestGrillo.cpp
     Source/Engine/SelfTestCaja.cpp
+    Source/Engine/SelfTestPercu.cpp
+    Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/Fades.cpp
+    Source/Engine/ClipAudio.cpp
     Source/Engine/Stretch/StretchCommon.cpp
     Source/Engine/Stretch/ComplexPro.cpp
     Source/Engine/Stretch/Beats.cpp
@@ -103,7 +106,11 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Kick/KickFx.cpp
     Source/Engine/Kick/KickRender.cpp
     Source/Engine/Caja/CajaEngines.cpp
+    Source/Engine/Percu/PercuEngines.cpp
+    Source/Engine/Kick/KickSamples.cpp
     Source/Engine/Kick/Kickopotamus.cpp
+    Source/Engine/Percu/PercuKit.cpp
+    Source/Engine/Percu/Percuspin.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
     Source/Engine/Grillo/GrilloEngine.cpp
@@ -113,6 +120,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Grillo/GrilloProject.cpp
     Source/Engine/Grillo/GrilloPunch.cpp
     Source/Engine/Grillo/GrilloSamples.cpp
+    Source/Engine/Grillo/GrilloAnalysis.cpp
     Source/Engine/Grillo/GrilloScript.cpp
     Source/Engine/Grillo/GrilloTables.cpp
     Source/Engine/Grillo/GrilloVoice.cpp
@@ -121,6 +129,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
     Source/UI/TrackArea.cpp
+    Source/UI/TrackAreaDrop.cpp
+    Source/UI/AudioDrop.cpp
     Source/UI/DevicePanel.cpp
     Source/UI/PianoRoll.cpp
     Source/UI/ExportWindow.cpp
@@ -140,6 +150,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/Panels.cpp
     Source/UI/KickView.cpp
     Source/UI/KickEditor.cpp
+    Source/UI/PercuView.cpp
+    Source/UI/PercuEditor.cpp
     Source/UI/GrilloEditor.cpp
     Source/UI/GrilloView.cpp)
 
@@ -169,7 +181,7 @@ endif()
 
 # Fuentes de la interfaz (Inter y JetBrains Mono, licencia OFL), logo, Kickopotamus
 # (la página de Bombo, el puente con Valley y los presets ya desempaquetados: Tests/Kick/make_presets.js), Suricaja
-# (lo mismo con su página: también Tests/Kick/make_presets.js) y Grillo
+# (lo mismo con su página: también Tests/Kick/make_presets.js), Percuspín (igual, con sus kits) y Grillo
 # (la página del original, el puente con Valley y su proyecto de demostración: Tests/Grillo/make_demo.js)
 juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
@@ -177,10 +189,14 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/JetBrainsMono-Regular.ttf
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
+    Resources/Kick/SampleBridge.js
     Resources/Kick/KickPresets.json.gz
     Resources/Caja/Suricaja.html
     Resources/Caja/CajaBridge.js
     Resources/Caja/CajaPresets.json.gz
+    Resources/Percu/Percuspin.html
+    Resources/Percu/PercuBridge.js
+    Resources/Percu/PercuPresets.json.gz
     Resources/Grillo/Grillo.html
     Resources/Grillo/GrilloBridge.js
     Resources/Grillo/GrilloDemo.json)
@@ -247,7 +263,8 @@ if (VALLEY_BUILD_KICK_COMPARE)
         Source/Engine/Kick/KickEngines.cpp
         Source/Engine/Kick/KickFx.cpp
         Source/Engine/Kick/KickRender.cpp
-        Source/Engine/Caja/CajaEngines.cpp)
+        Source/Engine/Caja/CajaEngines.cpp
+        Source/Engine/Percu/PercuEngines.cpp)
 
     if (MSVC)
         target_compile_options(KickCompare PRIVATE /utf-8)
@@ -267,6 +284,7 @@ if (VALLEY_BUILD_GRILLO_COMPARE)
         Source/Engine/Grillo/GrilloProject.cpp
         Source/Engine/Grillo/GrilloPunch.cpp
         Source/Engine/Grillo/GrilloSamples.cpp
+        Source/Engine/Grillo/GrilloAnalysis.cpp
         Source/Engine/Grillo/GrilloScript.cpp
         Source/Engine/Grillo/GrilloTables.cpp
         Source/Engine/Grillo/GrilloVoice.cpp)

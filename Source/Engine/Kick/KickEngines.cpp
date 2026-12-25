@@ -565,9 +565,9 @@ namespace
         F32 L ((size_t) n), R ((size_t) n);
         const Sample* sm = nullptr;
 
-        if (c.samples != nullptr && c.smpId != 0)
+        if (c.samples != nullptr && ! c.smpId.empty())
             if (auto it = c.samples->find (c.smpId); it != c.samples->end())
-                sm = &it->second;
+                sm = it->second.get();
 
         if (sm == nullptr || sm->L.empty()) { o.L = std::move (L); o.R = std::move (R); return; }
 
@@ -614,7 +614,7 @@ bool renderEngine (const std::string& type, const EngineContext& c, const Params
     if (type == "rumble")  { rumble (c, p, o);  return true; }
     if (type == "realce")  { realce (c, p, o);  return true; }
     if (type == "muestra") { muestra (c, p, o); return true; }
-    return renderCajaEngine (type, c, p, o);
+    return renderCajaEngine (type, c, p, o) || renderPercuEngine (type, c, p, o);
 }
 
 }

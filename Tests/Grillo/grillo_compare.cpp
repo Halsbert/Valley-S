@@ -1,5 +1,6 @@
 // Compara el motor de Grillo (C++) con el original (JavaScript).
 // Uso: grillo_compare <carpeta de make_reference.js> [umbral dB] [solo los casos que contengan este texto]
+//      grillo_compare --analisis <carpeta de make_analysis.js>     (cortes, tempo, tonalidad… de un audio nuevo)
 #include "../../Source/Engine/Grillo/GrilloProject.h"
 #include "../../Source/Engine/Grillo/GrilloSamples.h"
 
@@ -110,8 +111,69 @@ namespace
     }
 }
 
+/** El análisis de un audio nuevo (GrilloAnalysis.cpp) contra el de la página (make_analysis.js). */
+static int compareAnalysis (const std::string& dir)
+{
+    json::Value list;
+    if (! json::parse (readText (dir + "/analysis.json"), list) || ! list.isArray()) { std::printf ("no se puede leer analysis.json\n"); return 2; }
+    int bad = 0;
+    double worst = 0, maxMs = 0;
+    std::string worstName;
+
+    for (auto& s : list.arr)
+    {
+        const auto id = s.stringOr ("id", "");
+        const auto data = readFloats (dir + "/" + id + ".smp");
+        const auto n = (size_t) s.numberOr ("n", 0);
+        Sample smp;
+        smp.sampleRate = s.numberOr ("sr", 48000);
+        smp.left.assign (data.begin(), data.begin() + (long long) n);
+        if (s.boolOr ("stereo", false)) smp.right.assign (data.begin() + (long long) n, data.begin() + (long long) (2 * n));
+
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto a = analyseForLibrary (smp);
+        maxMs = std::max (maxMs, std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count());
+        bool ok = true;
+
+        const auto same = [&] (const std::string& what, double mine, double original)
+        {
+            const double d = std::abs (mine - original) / std::max (1.0, std::abs (original));
+            if (d > worst) { worst = d; worstName = id + " " + what; }
+            if (! (d < 1e-6)) { ok = false; std::printf ("  %s, %s: C++ %.9g, original %.9g\n", id.c_str(), what.c_str(), mine, original); }
+        };
+
+        same ("bpm", a.bpm, s.numberOr ("bpm", 0));
+        same ("root", a.root, s.numberOr ("root", 0));
+        same ("cents", a.cents, s.numberOr ("cents", 0));
+        const auto* key = s.get ("key");
+        const bool hasKey = key != nullptr && key->isObject();
+        same ("tonalidad", a.keyRoot, hasKey ? key->numberOr ("root", 0) : -1);
+        if (hasKey) { same ("menor", a.keyMinor, key->boolOr ("minor", false)); same ("seguridad", a.keyConfidence, key->numberOr ("conf", 0)); }
+
+        const auto compareList = [&] (const std::string& what, const auto& mine)
+        {
+            const auto& original = s.get (what.c_str())->arr;
+            same (what + " (cantidad)", (double) mine.size(), (double) original.size());
+            for (size_t i = 0; i < std::min (mine.size(), original.size()); ++i) same (what, mine[i], original[i].num);
+        };
+
+        compareList ("slices", a.slices);
+        compareList ("mini", a.mini);
+        const auto& f = *s.get ("feat");
+        for (auto& [what, x] : std::map<std::string, double> { { "dur", a.dur }, { "rms", a.rms }, { "peak", a.peak }, { "centroid", a.centroid }, { "flatness", a.flatness },
+                                                               { "zcr", a.zcr }, { "attack", a.attack }, { "mx", a.mx }, { "my", a.my } })
+            same (what, x, f.numberOr (what.c_str(), -1));
+        if (a.category != f.stringOr ("cat", "")) { ok = false; std::printf ("  %s: categoría %s, original %s\n", id.c_str(), a.category.c_str(), f.stringOr ("cat", "").c_str()); }
+        if (! ok) ++bad;
+    }
+
+    std::printf ("%d audios analizados · %d distintos · mayor diferencia %.2g (%s) · máximo %.0f ms\n", (int) list.arr.size(), bad, worst, worstName.c_str(), maxMs);
+    return bad == 0 ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
+    if (argc > 2 && std::string (argv[1]) == "--analisis") return compareAnalysis (argv[2]);
     if (argc < 2) { std::printf ("uso: grillo_compare <carpeta> [umbral dB] [filtro]\n"); return 2; }
     const std::string dir = argv[1], filter = argc > 3 ? argv[3] : "";
     const double limitDb = argc > 2 ? std::atof (argv[2]) : -80.0;

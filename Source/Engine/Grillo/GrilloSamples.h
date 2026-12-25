@@ -12,6 +12,23 @@ namespace valley::grillo
     /** Rellena la tabla de ondas y los armónicos. */
     void analyse (Sample&);
 
+    /** Lo que se calcula al añadir un audio a la biblioteca, además de lo que usa el motor (AN.analyze del original):
+        cortes, tempo, tonalidad y a qué categoría pertenece. */
+    struct Analysis
+    {
+        double bpm = 0;                                 // 0: no se sabe
+        int keyRoot = -1;                               // -1: no se sabe
+        bool keyMinor = false;
+        double keyConfidence = 0;
+        std::vector<double> slices;                     // de 0 a 1
+        int root = 60, cents = 0;
+        double dur = 0, rms = 0, peak = 0, centroid = 0, flatness = 0, zcr = 0, attack = 0, mx = 0, my = 0;
+        std::string category;
+        std::vector<float> mini;                        // 64 pares de mínimo y máximo, para el dibujo
+    };
+
+    Analysis analyseForLibrary (const Sample&);
+
     struct FactorySample
     {
         const char *key, *name;

@@ -3,10 +3,13 @@
 #include "Benchmark.h"
 #include "MidiFunctions.h"
 #include "Fades.h"
+#include "ClipAudio.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Grillo/GrilloLibrary.h"
+#include "../UI/AudioDrop.h"
 #include <cstdio>
 #include <cstdlib>
 #include <csignal>
@@ -418,7 +421,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "grillo", 6 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "arrastrar audio", 2 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -779,12 +782,13 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (4);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (5);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
-                                                         : which == 2 ? grillo::Grillo::xmlTypeName : kick::Suricaja::xmlTypeName);
+                                                         : which == 2 ? grillo::Grillo::xmlTypeName
+                                                         : which == 3 ? kick::Suricaja::xmlTypeName : percu::Percuspin::xmlTypeName);
     }
     else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
@@ -868,6 +872,80 @@ void StressTest::step()
                     break;
                 }
             }
+        }
+    }
+    else if (op == "percu" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
+    {
+        // Lo mismo con un kit de Percuspín: cambian los sonidos, la mezcla y los ritmos mientras suena
+        juce::Array<te::AudioTrack*> kits;
+
+        for (auto* tr : audio.getTracks())
+            if (dynamic_cast<percu::Percuspin*> (AudioEngine::getInstrumentOf (*tr)) != nullptr)
+                kits.add (tr);
+
+        if (! kits.isEmpty() && (kits.size() > 3 || rnd.nextInt (6) != 0))
+            t = kits[rnd.nextInt (kits.size())];
+
+        if (auto* k = dynamic_cast<percu::Percuspin*> (AudioEngine::getInstrumentOf (*t)))
+        {
+            const int what = rnd.nextInt (8), pad = rnd.nextInt (percu::numPads);
+            note (op + ": " + juce::StringArray { "kit", "sonido", "mezcla", "golpe", "nota", "redoble", "bucle", "escucha" }[what] + ": " + t->getName());
+
+            // Un valor nuevo para un mando del pad (fuera del sonido) o, con vol, de su primera capa
+            const auto change = [&] (bool sound, const std::string& key, const juce::String& value)
+            {
+                auto text = k->getKitJson().toStdString();
+                const auto snd = percu::findSound (text, pad);
+                const auto at = text.find ("\"" + key + "\":", sound ? snd.first : snd.first + snd.second);
+
+                if (snd.second > 0 && at != std::string::npos)
+                {
+                    const auto from = at + key.size() + 3, end = text.find_first_of (",}", from);
+                    k->setKitJson (juce::String::fromUTF8 ((text.substr (0, from) + value.toStdString() + text.substr (end)).c_str()), -1, false);
+                }
+            };
+
+            switch (what)
+            {
+                case 0:   k->loadPreset (rnd.nextInt ((int) percu::kits().presets.size())); break;
+                case 1:   change (true, "vol", juce::String (-(rnd.nextFloat() * 12.0f), 2)); break;
+                case 2:   { const int m = rnd.nextInt (6);
+                            change (false, juce::StringArray { "vol", "pan", "mute", "solo", "grp", "tune" }[m].toStdString(),
+                                    m == 0 ? juce::String (-(rnd.nextFloat() * 20.0f), 2) : m == 1 ? juce::String (rnd.nextFloat() * 2.0f - 1.0f, 2)
+                                      : m < 4 ? juce::String (rnd.nextBool() ? "true" : "false") : juce::String (rnd.nextInt (5))); break; }
+                case 3:   k->auditionHit (pad, rnd.nextFloat()); break;
+                case 4:   k->auditionNote (pad, rnd.nextInt (25) - 12, rnd.nextFloat()); break;
+                case 5:   k->auditionRoll (pad); break;
+                case 6:   k->setPreviewLoop (rnd.nextInt (3) != 0, (uint32_t) rnd.nextInt (65536), (uint32_t) rnd.nextInt (65536), rnd.nextBool(), rnd.nextBool(), rnd.nextFloat()); break;
+                default:  k->setPreviewMonitor (rnd.nextInt (4), rnd.nextFloat()); break;
+            }
+        }
+        else
+        {
+            note (op + txt (" (poner): ") + t->getName());
+            audio.setNativeInstrument (*t, percu::Percuspin::xmlTypeName);
+        }
+    }
+    else if (op == "arrastrar audio")
+    {
+        // Un clip de audio soltado en un Kickopotamus, una Suricaja, un Percuspín o un Grillo, como con el ratón
+        juce::Array<te::Plugin*> targets;
+
+        for (auto* tr : audio.getTracks())
+            if (auto* p = AudioEngine::getInstrumentOf (*tr); audiodrop::canTakeAudio (p))
+                targets.add (p);
+
+        auto* c = randomClip();
+
+        if (! targets.isEmpty() && clipaudio::canRead (c))
+        {
+            const te::Plugin::Ptr p (targets[rnd.nextInt (targets.size())]);
+            note (op + ": " + c->getName() + " -> " + p->getName());
+            AudioPiece piece;
+            juce::String error;
+
+            if (clipaudio::readClip (*c, piece, juce::jmin (8.0, audiodrop::getMaxSeconds (*p) > 0 ? audiodrop::getMaxSeconds (*p) : 8.0)))
+                audiodrop::give (*p, piece, error);
         }
     }
     else if (op == "metrónomo")

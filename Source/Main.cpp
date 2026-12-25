@@ -3,6 +3,7 @@
 #include "Engine/StressTest.h"
 #include "Engine/VirtualDevice.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
 #include "UI/MainComponent.h"
 
@@ -314,6 +315,71 @@ namespace valley
                                                 + " ms, " + juce::String (k->getMemoryUsage() / 1048576.0, 1) + " MB";
                                 std::cout << line << std::endl;
                                 juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("suricaja-demo.txt").replaceWithText (line);
+                                stopTimer();
+                                delete this;
+                            }
+                        }
+                    };
+
+                    auto* w = new Watch();
+                    w->p = keep;
+                    w->startTimer (5);
+                });
+                return;
+            }
+
+            // Para ver Percuspín funcionando (y hacer capturas): Valley S.exe --demo-percu [--virtual]
+            // Pista con Percuspín, un ritmo de drum and bass con charles abierto y cerrado en bucle, su dispositivo a la vista
+            // y su ventana abierta. Escribe en la consola cuánto tarda en tener el kit entero (los 160 golpes)
+            if (commandLine.contains ("--demo-percu"))
+            {
+                createAudio (commandLine);
+                window = std::make_unique<MainWindow> (*audio);
+
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    audio->setBpm (174.0);
+                    auto* t = audio->addInstrumentTrack();
+                    auto* k = t != nullptr ? dynamic_cast<percu::Percuspin*> (audio->setNativeInstrument (*t, percu::Percuspin::xmlTypeName)) : nullptr;
+
+                    if (k == nullptr)
+                        return;
+
+                    auto& tempo = audio->getEdit().tempoSequence;
+
+                    if (auto clip = t->insertMIDIClip ("percu", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (8.0))), nullptr))
+                        for (int s = 0; s < 32; ++s)
+                            for (int p = 0; p < percu::numPads; ++p)
+                                if (p == 0 ? s % 2 == 0 : p == 1 ? s % 8 == 6 : (s * 5 + p * 3) % 16 == 0)
+                                    clip->getSequence().addNote (36 + p, te::BeatPosition::fromBeats (s * 0.25), te::BeatDuration::fromBeats (0.2), s % 4 == 0 ? 120 : 80, 0, nullptr);
+
+                    audio->selectTrack (t);
+                    audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (8.0) });
+                    audio->setCycleOn (true);
+                    audio->getTransport().play (false);
+
+                    te::Plugin::Ptr keep (k);
+                    juce::Timer::callAfterDelay (1500, [keep] { keep->showWindowExplicitly(); });
+
+                    // Cuánto tarda en tener todos los golpes (se mide desde que se crea el instrumento)
+                    struct Watch  : juce::Timer
+                    {
+                        te::Plugin::Ptr p;
+                        double t0 = juce::Time::getMillisecondCounterHiRes();
+                        bool started = false;
+
+                        void timerCallback() override
+                        {
+                            auto* k = dynamic_cast<percu::Percuspin*> (p.get());
+                            const bool calc = k != nullptr && k->isCalculating();
+                            started = started || calc;
+
+                            if (k != nullptr && started && ! calc)
+                            {
+                                const auto line = "Percuspin: 160 golpes listos en " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
+                                                + " ms, " + juce::String (k->getMemoryUsage() / 1048576.0, 1) + " MB";
+                                std::cout << line << std::endl;
+                                juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("percuspin-demo.txt").replaceWithText (line);
                                 stopTimer();
                                 delete this;
                             }

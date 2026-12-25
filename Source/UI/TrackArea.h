@@ -388,6 +388,35 @@ namespace valley
         void cancelClipEdit();   // el proyecto se cierra a mitad de un gesto
 
         //==============================================================================
+        // Llevar un clip de audio a Kickopotamus, Suricaja, Percuspín o Grillo (TrackAreaDrop.cpp)
+        struct DropLabel;
+
+        struct ClipDrop
+        {
+            ClipDrop();
+            ~ClipDrop();
+
+            te::EditItemID clip, trackBefore;                   // la pista elegida antes de pulsar el clip
+            juce::Array<ClipStart> originals;                   // cómo estaba todo al pulsar
+            juce::Array<te::EditItemID> selected;
+            juce::Component::SafePointer<juce::Component> target;   // un AudioDropTarget
+            te::EditItemID header;                              // o la cabecera de una pista
+            juce::uint32 headerSince = 0;
+            bool over = false;
+            std::unique_ptr<DropLabel> label;
+        };
+
+        std::unique_ptr<ClipDrop> clipDrop;
+        te::Plugin* getDropInstrument (te::AudioTrack*) const;
+        void prepareClipDrop (te::Clip&, te::AudioTrack* trackBefore);
+        void setDropOver (juce::Component* target, juce::Point<int> screen, te::EditItemID header);
+        bool handleClipDrop (const juce::MouseEvent&);
+        void updateClipDrop();
+        void returnClips();
+        bool finishClipDrop (const juce::MouseEvent&);
+        void paintClipDrop (juce::Graphics&);
+
+        //==============================================================================
         // Comping (TrackAreaComp.cpp)
         int getFolderHeight (te::Clip&) const;
         juce::Range<int> getFolderXRange (te::Clip&) const;

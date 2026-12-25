@@ -1,6 +1,7 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
 #include "Comping.h"
@@ -907,6 +908,7 @@ AudioEngine::AudioEngine()
     // Efectos e instrumentos propios de Valley S.
     fx::registerEffects (engine);
     kick::registerKickopotamus (engine);
+    percu::registerPercuspin (engine);
     grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);
@@ -1058,7 +1060,10 @@ bool AudioEngine::saveProject (std::function<void (bool)> onDone)
         return false;
 
     if (edit->editFileRetriever)
+    {
         grillo::Grillo::saveSamplesWith (*edit, edit->editFileRetriever());
+        kick::Kickopotamus::saveSamplesWith (*edit, edit->editFileRetriever());
+    }
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {
@@ -1092,6 +1097,7 @@ void AudioEngine::saveProjectAs (const juce::File& target, std::function<void (b
     }
 
     grillo::Grillo::saveSamplesWith (*edit, file);
+    kick::Kickopotamus::saveSamplesWith (*edit, file);
 
     te::EditFileOperations (*edit).save (true, true, false, [this, onDone] (bool ok)
     {

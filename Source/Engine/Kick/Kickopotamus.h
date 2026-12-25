@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "Engine/ClipAudio.h"
 #include "Engine/Kick/KickCore.h"
 
 #include <array>
@@ -42,10 +43,22 @@ namespace valley::kick
         std::vector<Preset> presets;
 
         static const PresetLibrary& get (Family = Family::bombo);
+        /** Lee una biblioteca comprimida (Tests/Kick/make_presets.js). También la usa Percuspín para sus kits. */
+        static PresetLibrary load (const void* data, int size, const char* firstStyle);
         juce::String styleName (const juce::String& id) const;
         /** El que carga la página la primera vez: el primero de RUMBLE en Bombo y de DNB en Suricaja. */
         int defaultIndex() const;
         juce::String firstStyle;
+    };
+
+    /** El bombo de acompañamiento de la escucha de Suricaja y de Percuspín. */
+    Kick accompanimentKick();
+
+    /** Un instrumento con capas MUESTRA: sus audios se guardan con el proyecto (Kickopotamus::saveSamplesWith). */
+    struct SampleUser
+    {
+        virtual ~SampleUser() = default;
+        virtual juce::StringArray getSampleIds() const = 0;
     };
 
     /** Un golpe ya calculado: el bombo en una nota, a un tempo y a una frecuencia de muestreo. */
@@ -60,6 +73,7 @@ namespace valley::kick
     };
 
     class Kickopotamus  : public te::Plugin,
+                          public SampleUser,
                           private juce::Timer
     {
     public:
@@ -116,6 +130,19 @@ namespace valley::kick
         /** (Suricaja) CORTAR: una nota corta la anterior. Va dentro de la caja (su «cut»). */
         bool cutsNotes() const                      { return cutOn.load(); }
         void setCutNotes (bool);
+        //==============================================================================
+        // Capas MUESTRA: audio propio (hilo de la interfaz; el audio está en SampleStore)
+        static constexpr int maxLayers = 10;             // como la página
+        /** Añade una capa con ese audio (sus primeros 8 segundos). Se deshace de una vez. Si no puede, cuenta por qué. */
+        bool addSampleLayer (const AudioPiece&, juce::String& error);
+        /** Las muestras que usan sus capas. */
+        juce::StringArray getSampleIds() const override;
+        /** Le falta el audio de alguna capa (esa capa no suena). */
+        bool isMissingSamples() const               { return samplesMissing; }
+        juce::File getSamplesFolder() const;
+        /** Copia las muestras que usan los Kickopotamus, Suricajas y Percuspines de un proyecto a su carpeta de audio. */
+        static void saveSamplesWith (te::Edit&, const juce::File& project);
+
         /** Transposición con la que suena una nota MIDI (0 si TECLADO está apagado). */
         int transpositionFor (int midiNote) const;
 
@@ -164,6 +191,7 @@ namespace valley::kick
         struct Desired
         {
             std::shared_ptr<const Kick> kick;
+            std::shared_ptr<const SampleMap> samples;    // las de sus capas MUESTRA
             uint64_t version = 0;
             double bpm = 0, sr = 0;
             uint32_t wanted = 1u << 12;              // bit tr + 12; el 25 es el charles y el 26 el bombo de acompañamiento
@@ -209,6 +237,11 @@ namespace valley::kick
         std::vector<std::unique_ptr<RenderThread>> renderThreads;
 
         void parseCurrentKick();
+        std::shared_ptr<const SampleMap> findSamples (const Kick&);
+        void retrySamples();
+        bool samplesMissing = false;
+        uint32_t samplesRevision = 0;
+        int samplesCountdown = 0;
         void wakeRenderer();
         bool nextJob (int& slot, Desired&);
         void jobDone (int slot);

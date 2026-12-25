@@ -55,7 +55,7 @@
   });
 
   /* 3. Cada cambio de la caja va a Valley (como mucho cada 80 ms) */
-  let lastSent = '', lastMon = '', lastPat = '', lastKeys = follow0, ready = false;
+  let lastSent = '', lastMon = '', lastPat = '', lastKeys = follow0, ready = false, turn = 0;   // turn: el último bombo que ha llegado de Valley
   function sendPattern(force) {
     const p = pattern(), key = JSON.stringify(p);
     if (force || (Player.playing && key !== lastPat)) { lastPat = key; send('kick:pattern', p); }
@@ -64,7 +64,7 @@
     const K = App.K; if (!ready || !K) return;
     if (K.bpm !== tempo) { K.bpm = tempo; App.touch(); UI.top(); UI.transport(); LCD.dirty = true; }
     const js = JSON.stringify(K);
-    if (js !== lastSent) { lastSent = js; send('kick:k', { json: ascii(js), preset: App.cur && App.cur.src === 'f' && !App.dirty ? App.cur.i : -1 }); }
+    if (js !== lastSent) { lastSent = js; send('kick:k', { n: turn, json: ascii(js), preset: App.cur && App.cur.src === 'f' && !App.dirty ? App.cur.i : -1 }); }
     const band = App.set.monBand ? App.view.band : 0, mon = band + '|' + App.set.vol;
     if (mon !== lastMon) { lastMon = mon; send('kick:monitor', { band, vol: App.set.vol }); }
     sendPattern(false);
@@ -73,23 +73,29 @@
   }
   setInterval(sync, 80);
 
+  const samples = window.valleySamples(J.backend, send);
+
   /* 4. Lo que llega de Valley S. */
   J.backend.addEventListener('kick:hit', (h) => {
     const now = clock.currentTime; Player.last = now; Player.lastDur = (h && h.dur) || Player.lastDur || 0.4;
     LCD.hit(now, h && h.vel !== undefined ? +h.vel : 1);
   });
   J.backend.addEventListener('kick:setK', (m) => {
-    let K = null; try { K = JSON.parse(m.json); } catch (e) { return; }
-    K.bpm = tempo; App.cur = m.preset >= 0 ? { src: 'f', i: m.preset } : null;
-    if (STYLE_ALL.includes(K.style)) App.style = K.style;
-    App.setK(K, { silent: true }); App.dirty = false; lastSent = JSON.stringify(App.K); UI.top(); UI.presets(); UI.transport();
+    let K = null; try { K = JSON.parse(m.json); } catch (e) { turn = m.n; return; }
+    samples.when(K, () => {
+      turn = m.n;
+      K.bpm = tempo; App.cur = m.preset >= 0 ? { src: 'f', i: m.preset } : null;
+      if (STYLE_ALL.includes(K.style)) App.style = K.style;
+      App.setK(K, { silent: true, keepSel: !!m.sel }); App.dirty = false; lastSent = JSON.stringify(App.K);
+      if (m.sel) { App.sel = K.parts.length - 1; App.tab = 'capas'; UI.partsAll(); }
+      UI.top(); UI.presets(); UI.transport();
+    });
   });
   J.backend.addEventListener('kick:tempo', (m) => { const b = +(m && m.bpm); if (b > 0) { tempo = b; sync(); } });
   J.backend.addEventListener('kick:keys', (m) => { lastKeys = !!(m && m.on); if (App.set.keys !== lastKeys) { App.set.keys = lastKeys; UI.transport(); } });
   J.backend.addEventListener('kick:state', (m) => { if (!!(m && m.loop) !== Player.playing) { Player.playing = !!(m && m.loop); UI.transport(); } });
 
-  /* 5. Capas MUESTRA (audio propio): Valley S. todavía no las calcula, así que aquí no se ofrecen */
-  IO.loadSample = () => UI.toast('EN VALLEY S. TODAVÍA NO SE PUEDE AÑADIR AUDIO PROPIO COMO CAPA');
+  /* 5. Capas MUESTRA (audio propio): SampleBridge.js las lleva y las trae de Valley */
 
   /* 6. Nombre, tempo del proyecto y arranque */
   document.title = 'Suricaja';
@@ -108,11 +114,11 @@
     });
   };
   const init0 = App.init.bind(App);
-  App.init = function () {
+  App.init = () => samples.when(K0, () => {
     init0();
     /* TECLADO es el de la pista, no el que quedó guardado en esta ventana */
     if (!!App.set.keys !== follow0) { App.set.keys = follow0; UI.transport(); }
     lastSent = JSON.stringify(App.K); ready = true; sync();
     send('kick:ready', {});
-  };
+  });
 })();
