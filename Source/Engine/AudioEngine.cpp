@@ -1233,6 +1233,7 @@ void AudioEngine::setEdit (std::unique_ptr<te::Edit> newEdit, bool isUntitledPro
     wasRecording = false;
     firstUnsavedChange = 0;
     selectedTrackID = {};
+    masterSelected = false;
 
     auto file = edit->editFileRetriever ? edit->editFileRetriever() : juce::File();
     edit->editFileRetriever = [file] { return file; };
@@ -1338,12 +1339,28 @@ te::AudioTrack* AudioEngine::getSelectedTrack() const
 
 void AudioEngine::selectTrack (te::AudioTrack* t)
 {
-    if (t == nullptr || t->itemID == selectedTrackID)
+    if (t == nullptr || (t->itemID == selectedTrackID && ! masterSelected))
         return;
 
-    keyboardState.allNotesOff (0);   // evita notas colgadas en la pista anterior
-    selectedTrackID = t->itemID;
-    connectMidiInputs();
+    masterSelected = false;
+
+    if (t->itemID != selectedTrackID)
+    {
+        keyboardState.allNotesOff (0);   // evita notas colgadas en la pista anterior
+        selectedTrackID = t->itemID;
+        connectMidiInputs();
+    }
+
+    if (onTracksChanged)
+        tracksChanged();
+}
+
+void AudioEngine::selectMaster()
+{
+    if (masterSelected)
+        return;
+
+    masterSelected = true;
 
     if (onTracksChanged)
         tracksChanged();

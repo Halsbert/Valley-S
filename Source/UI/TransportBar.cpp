@@ -1,5 +1,6 @@
 #include "TransportBar.h"
 #include "PluginWindow.h"
+#include "ComputerKeyboard.h"
 
 namespace valley
 {
@@ -250,7 +251,7 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     addAndMakeVisible (*meter);
 
     for (auto* b : { &inspectorButton, &browserButton, &editorButton, &toStartButton, &rewindButton, &forwardButton, &stopButton,
-                     &playButton, &recordButton, &recordOptions, &cycleButton, &metronomeButton, &automationButton, &mixerButton, &midiLed })
+                     &playButton, &recordButton, &recordOptions, &cycleButton, &metronomeButton, &automationButton, &mixerButton, &keyboardButton, &midiLed })
         addAndMakeVisible (b);
 
     for (auto* b : { &countInButton, &audioButton })
@@ -272,6 +273,7 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     editorButton.onClick    = [this] { if (onToggleEditor) onToggleEditor(); };
     audioButton.onClick     = [this] { if (onAudioSettings) onAudioSettings(); };
     mixerButton.onClick     = [this] { if (onShowMixer) onShowMixer(); };
+    keyboardButton.onClick  = [this] { if (onToggleComputerKeyboard) onToggleComputerKeyboard(); };
     midiLed.onClick         = [this] { if (onAudioSettings) onAudioSettings(); };
 
     toStartButton.onClick = [this] { audio.getTransport().setPosition (te::TimePosition()); };
@@ -453,6 +455,7 @@ void TransportBar::updateStates()
     metronomeButton.setToggleState (audio.isMetronomeOn(), juce::dontSendNotification);
     automationButton.setToggleState (audio.isAutomationMode(), juce::dontSendNotification);
     countInButton.setToggleState (audio.getRecordSettings().countIn, juce::dontSendNotification);
+    keyboardButton.setToggleState (ComputerKeyboard::get().on, juce::dontSendNotification);
     midiLed.setToggleState (audio.getMsSinceMidiActivity() < 200, juce::dontSendNotification);
 
     juce::String rate = "Audio";
@@ -502,6 +505,7 @@ void TransportBar::resized()
     placeR (audioButton, 64);
     placeR (mixerButton, 28);
     placeR (midiLed, 28);
+    placeR (keyboardButton, 28);
     r.removeFromRight (8);
     meter->setBounds (r.removeFromRight (124).withY (getHeight() / 2 - 11).withHeight (24));
     r.removeFromRight (12);

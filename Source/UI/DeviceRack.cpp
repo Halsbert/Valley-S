@@ -2273,7 +2273,7 @@ DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
     backButton.setButtonText (txt ("Ver la pista"));
     backButton.setTooltip (txt ("Volver a los dispositivos de la pista seleccionada"));
     backButton.setWantsKeyboardFocus (false);
-    backButton.onClick = [this] { showMaster (false); };
+    backButton.onClick = [this] { audio.selectTrack (audio.getSelectedTrack()); };
     addChildComponent (backButton);
 
     viewport.setViewedComponent (&content, false);

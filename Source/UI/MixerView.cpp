@@ -498,7 +498,7 @@ struct MixerView::Strip  : public juce::Component
     {
         // Tira plana: fondo S1 (S3 si está seleccionada), línea de 1 px y franja del color de la pista
         auto r = getLocalBounds().toFloat();
-        const bool selected = track != nullptr && audio.getSelectedTrack() == track;
+        const bool selected = track != nullptr ? audio.isSelected (*track) : audio.isMasterSelected();
         g.setColour (selected ? Colours::panelHi : Colours::panel);
         g.fillRect (r);
         g.setColour (Colours::line);
@@ -532,8 +532,8 @@ struct MixerView::Strip  : public juce::Component
 
     void mouseDown (const juce::MouseEvent&) override
     {
-        if (track != nullptr)
-            audio.selectTrack (track);
+        if (track != nullptr)  audio.selectTrack (track);
+        else                   audio.selectMaster();
     }
 
     void resized() override

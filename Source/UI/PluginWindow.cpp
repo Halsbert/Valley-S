@@ -1,4 +1,5 @@
 #include "PluginWindow.h"
+#include "UI/ComputerKeyboard.h"
 
 namespace valley
 {
@@ -158,6 +159,24 @@ void PluginWindow::recreateEditorAsync()
         if (sp != nullptr)
             sp->recreateEditor();
     });
+}
+
+bool PluginWindow::keyPressed (const juce::KeyPress& key)
+{
+    return ComputerKeyboard::get().keyPressed (key) || DocumentWindow::keyPressed (key);
+}
+
+bool PluginWindow::keyStateChanged (bool isKeyDown)
+{
+    return ComputerKeyboard::get().keyStateChanged (isKeyDown) || DocumentWindow::keyStateChanged (isKeyDown);
+}
+
+void PluginWindow::activeWindowStatusChanged()
+{
+    DocumentWindow::activeWindowStatusChanged();
+
+    if (! isActiveWindow())
+        ComputerKeyboard::get().release();
 }
 
 void PluginWindow::moved()

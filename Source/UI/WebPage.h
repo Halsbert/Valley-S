@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "UI/ComputerKeyboard.h"
 
 /*
     Lo que comparten las ventanas hechas con una página web (Kickopotamus y Grillo): la página del original, tal
@@ -57,6 +58,34 @@ namespace valley::webpage
                     "puede instalar gratis desde la web de Microsoft).\n\n") + whatStillWorks;
     }
 
+    /** Las teclas de tocar, en una página: si el teclado del ordenador está encendido, van a Valley (y suenan en la
+        pista seleccionada) en vez de a la página. Va antes que lo demás, para llegar primero. */
+    inline juce::String keysScript()
+    {
+        return R"js(
+(() => {
+  const J = window.__JUCE__; if (!J || !J.backend) return;
+  const NOTES = 'awsedftgyhujkolp;', d = J.initialisationData || {}, first = [].concat(d.valleyKeys)[0];
+  const send = (id, v) => J.backend.emitEvent(id, v), down = new Map();
+  let on = !!first;
+  const release = () => { for (const i of down.values()) send('valley:key', { i, on: false }); down.clear(); };
+  const typing = (t) => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(t.type)));
+  J.backend.addEventListener('valley:keys', (m) => { on = !!(m && m.on); if (!on) release(); });
+  addEventListener('keydown', (e) => {
+    if (!on || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+    const k = e.key.toLowerCase(), i = k.length === 1 ? NOTES.indexOf(k) : -1, octave = k === 'x' ? 1 : k === 'z' && e.shiftKey ? -1 : 0;
+    if ((i < 0 || e.shiftKey) && !octave) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (octave) { send('valley:octave', { by: octave }); return; }
+    if (!down.has(e.code)) { down.set(e.code, i); send('valley:key', { i, on: true }); }
+  }, true);
+  addEventListener('keyup', (e) => { if (down.has(e.code)) { send('valley:key', { i: down.get(e.code), on: false }); down.delete(e.code); e.stopImmediatePropagation(); } }, true);
+  addEventListener('blur', release);
+})();
+)js";
+    }
+
    #if JUCE_WEB_BROWSER
     using Resource = juce::WebBrowserComponent::Resource;
 
@@ -73,6 +102,14 @@ namespace valley::webpage
             .withWinWebView2Options (Options::WinWebView2{}.withUserDataFolder (data).withBackgroundColour (background).withStatusBarDisabled())
             .withNativeIntegrationEnabled()
             .withKeepPageLoadedWhenBrowserIsHidden();
+    }
+
+    /** Lo que necesita keysScript() para hablar con el teclado del ordenador. */
+    inline juce::WebBrowserComponent::Options withKeys (const juce::WebBrowserComponent::Options& o)
+    {
+        return o.withInitialisationData ("valleyKeys", ComputerKeyboard::get().on)
+                .withEventListener ("valley:key", [] (const juce::var& v)     { ComputerKeyboard::get().key ((int) v.getProperty ("i", -1), (bool) v.getProperty ("on", false)); })
+                .withEventListener ("valley:octave", [] (const juce::var& v)  { if (auto& k = ComputerKeyboard::get(); k.shiftOctave) k.shiftOctave ((int) v.getProperty ("by", 0)); });
     }
 
     inline Resource resource (const void* data, size_t size, const juce::String& type)
@@ -104,7 +141,21 @@ namespace valley::webpage
             return true;
         }
 
+        ~Browser() override   { ComputerKeyboard::get().release(); }
+
+        /** Avisa a la página si se ha encendido o apagado el teclado del ordenador. */
+        void syncKeys()
+        {
+            if (const bool on = ComputerKeyboard::get().on; on != std::exchange (keysOn, on))
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty ("on", on);
+                emitEventIfBrowserIsVisible ("valley:keys", juce::var (o));
+            }
+        }
+
         const juce::String name;
+        bool keysOn = ComputerKeyboard::get().on;
     };
    #endif
 }

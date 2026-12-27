@@ -59,7 +59,8 @@ struct TrackArea::MasterHeader  : public juce::Component,
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (Colours::panel);
+        const bool selected = audio.isMasterSelected();
+        g.fillAll (selected ? Colours::panelHi : Colours::panel);
         g.setColour (Colours::accent);
         g.fillRect (0, 0, 3, getHeight());
 
@@ -67,7 +68,7 @@ struct TrackArea::MasterHeader  : public juce::Component,
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::mono (10.0f)));
         g.drawText ("M", 3, 9, 22, 14, juce::Justification::centred);
-        g.setColour (Colours::text);
+        g.setColour (selected ? Colours::accent : Colours::text);
         g.setFont (juce::Font (Fonts::ui (12.5f, true)));
         g.drawText (txt ("Máster"), 25, 6, 120, 20, juce::Justification::centredLeft);
 
@@ -163,12 +164,14 @@ struct TrackArea::MasterHeader  : public juce::Component,
         {
             juce::PopupMenu m;
             m.addItem (1, txt ("Ocultar la pista Máster"));
-            m.showMenuAsync (juce::PopupMenu::Options(), [this] (int r)
+            m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<TrackArea> (&owner)] (int r)
             {
-                if (r == 1)
-                    audio.setMasterTrackShown (false);
+                if (r == 1 && safe != nullptr)
+                    safe->audio.setMasterTrackShown (false);
             });
         }
+
+        audio.selectMaster();   // lo último: rehace las cabeceras, y esta desaparece
     }
 
     TrackArea& owner;
@@ -429,7 +432,7 @@ void TrackArea::paintMasterRow (juce::Graphics& g)
     auto tl = getTimelineBounds();
     const int top = getMasterTop(), h = getMasterHeight();
 
-    g.setColour (Colours::panel.withAlpha (0.55f));
+    g.setColour (audio.isMasterSelected() ? Colours::panelHi.withAlpha (0.55f) : Colours::panel.withAlpha (0.55f));
     g.fillRect (tl.getX(), top, tl.getWidth(), h);
     g.setColour (Colours::accent.withAlpha (0.35f));
     g.fillRect (tl.getX(), top, tl.getWidth(), 1);

@@ -42,6 +42,8 @@ namespace valley::Icons
             { "left",      R"svg(<path d="M8.5 3.5 5 7l3.5 3.5" fill="none" stroke="#FF00FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>)svg" },
             { "right",     R"svg(<path d="M5.5 3.5 9 7l-3.5 3.5" fill="none" stroke="#FF00FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>)svg" },
             { "open",      R"svg(<path d="M8 2.5h3.5V6M11.5 2.5 6.5 7.5M10 8.5v3H2.5V4h3" fill="none" stroke="#FF00FF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>)svg" },
+            { "typing",    R"svg(<rect x="1.2" y="3.2" width="11.6" height="7.6" rx="1.4" fill="none" stroke="#FF00FF" stroke-width="1.3"/><path d="M3.6 5.7h.1M5.9 5.7h.1M8.1 5.7h.1M10.4 5.7h.1M4.4 8.5h5.2" stroke="#FF00FF" stroke-width="1.4" stroke-linecap="round"/>)svg" },
+            { "pencil",    R"svg(<path d="M2.5 11.5l.6-2.7 6.3-6.3 2.1 2.1-6.3 6.3zM8.1 3.8l2.1 2.1" fill="none" stroke="#FF00FF" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>)svg" },
             { "midi",      R"svg(<circle cx="7" cy="7" r="5" fill="none" stroke="#FF00FF" stroke-width="1.4"/><circle cx="4.6" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="7" cy="4.6" r=".9" fill="#FF00FF"/><circle cx="9.4" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="5.5" cy="9" r=".9" fill="#FF00FF"/><circle cx="8.5" cy="9" r=".9" fill="#FF00FF"/>)svg" },
             // El logo: la V son las laderas del valle; la S, el río (en turquesa)
             { "logo",      R"svg(<g transform="scale(0.4375)"><path d="M3 6 L16 27 L29 6" fill="none" stroke="#FF00FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M19.5 9 C13 9 12.5 15 16 16 C19.5 17 19 23 12.5 23" fill="none" stroke="#36B9B2" stroke-width="2.8" stroke-linecap="round"/></g>)svg" },
@@ -69,6 +71,15 @@ namespace valley::Icons
         auto copy = d->createCopy();
         copy->replaceColour (juce::Colour (0xffff00ff), colour);
         copy->drawWithin (g, area, juce::RectanglePlacement::centred, 1.0f);
+    }
+
+    /** El icono suelto, para un menú. */
+    inline std::unique_ptr<juce::Drawable> create (const juce::String& name, juce::Colour colour)
+    {
+        auto d = juce::Drawable::createFromSVGString (juce::String ("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 14 14\">")
+                                                      + svgFor (name) + "</svg>");
+        if (d != nullptr) d->replaceColour (juce::Colour (0xffff00ff), colour);
+        return d;
     }
 
     /**

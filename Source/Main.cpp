@@ -18,15 +18,56 @@ namespace valley
     class MainWindow  : public juce::DocumentWindow
     {
     public:
-        MainWindow (AudioEngine& audio)
-            : DocumentWindow ("Valley S.", Colours::background, DocumentWindow::allButtons)
+        MainWindow (AudioEngine& a)
+            : DocumentWindow ("Valley S.", Colours::background, DocumentWindow::allButtons), audio (a)
         {
             setUsingNativeTitleBar (true);
             setContentOwned (content = new MainComponent (audio), true);
             setResizable (true, true);
             setResizeLimits (960, 600, 10000, 10000);
-            centreWithSize (getWidth(), getHeight());
+            const bool maximised = placeOnScreen();
             setVisible (true);
+
+            if (maximised)
+                setFullScreen (true);
+        }
+
+        ~MainWindow() override
+        {
+            // En pantalla completa (F11) no hay barra: se queda como estuviera guardada
+            if (content != nullptr && ! content->isFullScreen())
+                audio.getSettings().setValue ("mainWindow", getWindowStateAsString());
+        }
+
+        /** Donde estaba la última vez, siempre entera dentro de la pantalla y con su barra (minimizar, ampliar, cerrar) a la
+            vista. La primera vez, en el centro; si no cabe a su tamaño, ampliada. Devuelve si va ampliada. */
+        bool placeOnScreen()
+        {
+            const auto saved = juce::StringArray::fromTokens (audio.getSettings().getValue ("mainWindow"), " ", {});
+            const int first = saved[0] == "fs" ? 1 : 0;
+            const bool known = saved.size() >= first + 4;
+            const juce::Rectangle<int> last (saved[first].getIntValue(), saved[first + 1].getIntValue(),
+                                             saved[first + 2].getIntValue(), saved[first + 3].getIntValue());
+
+            auto& displays = juce::Desktop::getInstance().getDisplays();
+            auto* display = known ? displays.getDisplayForRect (last) : displays.getPrimaryDisplay();
+
+            if (display == nullptr)
+                return false;
+
+            // El tamaño de la ventana no cuenta el marco que le pone el sistema
+            juce::BorderSize<int> frame (32, 8, 8, 8);
+
+            if (auto* peer = getPeer())
+                if (const auto f = peer->getFrameSizeIfPresent(); f && f->getTop() > 0)
+                    frame = *f;
+
+            const auto room = frame.subtractedFrom (display->userArea);
+            const juce::Rectangle<int> ideal (getWidth(), getHeight());
+            const auto wanted = known ? last.withSize (juce::jmax (960, last.getWidth()), juce::jmax (600, last.getHeight()))
+                                      : ideal.withCentre (room.getCentre());
+            setBounds (wanted.constrainedWithin (room));
+            return known ? first == 1 : (ideal.getWidth() > room.getWidth() || ideal.getHeight() > room.getHeight());
         }
 
         void closeButtonPressed() override
@@ -34,6 +75,7 @@ namespace valley
             juce::JUCEApplication::getInstance()->systemRequestedQuit();
         }
 
+        AudioEngine& audio;
         MainComponent* content = nullptr;
     };
 

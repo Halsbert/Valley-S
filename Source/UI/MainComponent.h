@@ -23,6 +23,7 @@ namespace valley
     */
     class MainComponent  : public juce::Component,
                            public juce::MenuBarModel,
+                           private juce::FocusChangeListener,
                            private juce::Timer
     {
     public:
@@ -32,6 +33,7 @@ namespace valley
         void paint (juce::Graphics&) override;
         void resized() override;
         bool keyPressed (const juce::KeyPress&) override;
+        void mouseDown (const juce::MouseEvent&) override;
 
         /** Pregunta si hay cambios sin guardar y, si se acepta, ejecuta la acción. */
         void confirmDiscardChanges (std::function<void()> action);
@@ -122,6 +124,8 @@ namespace valley
         void onProjectChanged();
         void showSaveResult (bool ok);
         void timerCallback() override;
+        void globalFocusChanged (juce::Component*) override;
+        void focusKeyboard();
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
     };

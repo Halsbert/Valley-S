@@ -186,13 +186,13 @@ struct TrackArea::TrackHeader  : public juce::Component
 
     void paint (juce::Graphics& g) override
     {
-        bool selected = (audio.getSelectedTrack() == &track);
+        const bool selected = audio.isSelected (track);
 
         g.fillAll (selected ? Colours::panelHi : Colours::panel);
 
         {
             const bool armed = AudioEngine::isTrackArmed (track);
-            const bool implicit = ! armed && selected && audio.getRecordTargets().contains (&track);   // grabará por estar seleccionada
+            const bool implicit = ! armed && audio.getSelectedTrack() == &track && audio.getRecordTargets().contains (&track);   // grabará por estar seleccionada
             recButton.setToggleState (armed, juce::dontSendNotification);
             recButton.setColour (juce::TextButton::textColourOffId, implicit ? Colours::record : Colours::textDim);
 
@@ -1436,35 +1436,6 @@ void TrackArea::nudgeSelected (int direction)
     repaint();
 }
 
-void TrackArea::renameClip (te::Clip& clip)
-{
-    auto* w = new juce::AlertWindow (txt ("Renombrar clip"), {}, juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", clip.getName());
-    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-
-    juce::Component::SafePointer<TrackArea> safe (this);
-    const auto id = clip.itemID;
-
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, id] (int r)
-    {
-        if (r != 1 || safe == nullptr)
-            return;
-
-        if (auto* c = safe->findClip (id))
-        {
-            const auto name = w->getTextEditorContents ("name").trim();
-
-            if (name.isNotEmpty())
-            {
-                safe->audio.getEdit().getUndoManager().beginNewTransaction (txt ("Renombrar clip"));
-                c->setName (name);
-                safe->repaint();
-            }
-        }
-    }), true);
-}
-
 void TrackArea::zoomHorizontal (double factor)
 {
     auto tl = getTimelineBounds();
@@ -1603,7 +1574,7 @@ void TrackArea::paint (juce::Graphics& g)
         {
             auto top = getRowTop (i);
             auto h = getRowHeight (*tracks[i]);
-            auto c = tracks[i] == audio.getSelectedTrack() ? Colours::background.brighter (0.035f) : Colours::background;
+            auto c = audio.isSelected (*tracks[i]) ? Colours::background.brighter (0.035f) : Colours::background;
             g.setColour (c);
             g.fillRect (tl.getX(), top, tl.getWidth(), h);
             g.setColour (Colours::line);
@@ -2176,6 +2147,8 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     // Pista Máster: tempo y sus carriles de automatización
     if (isInMasterArea (e.getPosition()) && e.x >= headerWidth)
     {
+        audio.selectMaster();
+
         if (handleTempoMouseDown (e))
             return;
 
@@ -2896,14 +2869,6 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
         if (hit.type == Hit::compBar)
             return;
-
-        // Doble clic en el nombre del clip (su franja de arriba): renombrar
-        if ((hit.type == Hit::clipBody || hit.type == Hit::clipLoop) && hit.clip != nullptr
-             && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 15)
-        {
-            renameClip (*hit.clip);
-            return;
-        }
     }
 
     if (audio.isAutomationMode() || isInMasterArea (e.getPosition()))
@@ -2945,9 +2910,6 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
     if (hit.type == Hit::emptyTrack && hit.trackIndex >= 0)
         createClipAt (hit.trackIndex, xToBeat ((float) e.x));
-    else if (hit.type == Hit::clipBody && hit.clip != nullptr
-              && e.y < getClipBounds (*hit.clip, hit.trackIndex).getY() + 18)
-        showRenameEditor (*hit.clip, getClipBounds (*hit.clip, hit.trackIndex).removeFromTop (18));   // doble clic en el nombre: renombrar
     else if ((hit.type == Hit::clipBody || hit.type == Hit::clipStart || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && asMidi (hit.clip) != nullptr && onClipDoubleClicked)
         onClipDoubleClicked (*asMidi (hit.clip));
     else if ((hit.type == Hit::clipBody || hit.type == Hit::clipStart || hit.type == Hit::clipEdge || hit.type == Hit::clipLoop) && onAudioClipDoubleClicked)
@@ -3387,7 +3349,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
     m.addSeparator();
     m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
     addFadeMenuItems (m, clip);
-    m.addItem (10, txt ("Renombrar…"));
+    m.addItem (10, txt ("Renombrar"), true, false, Icons::create ("pencil", Colours::text));
 
     {
         juce::PopupMenu colours;
@@ -3443,7 +3405,10 @@ void TrackArea::showClipMenu (te::Clip& clip)
                     showBounceDialog (*t);
                 break;
             case 7: joinSelectedClips(); break;
-            case 10: renameClip (*c); break;
+            case 10:   // se escribe encima del propio clip
+                if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()))
+                    showRenameEditor (*c, getClipBounds (*c, audio.getTracks().indexOf (t)).removeFromTop (18).getIntersection (getTimelineBounds()));
+                break;
             case 11: splitAtPlayhead(); break;
             case 12: splitAtSelection(); break;
             case 40: case 41: case 42: case 43: case 44: case 45: case 46:
@@ -3561,7 +3526,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
 
     if (cmd && key.getModifiers().isShiftDown() && code == 'D')
     {
-        if (auto* t = audio.getSelectedTrack())
+        if (auto* t = audio.getSelectedTrack(); t != nullptr && ! audio.isMasterSelected())
             if (AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::stack)
                 audio.duplicateTrack (*t, true);
 

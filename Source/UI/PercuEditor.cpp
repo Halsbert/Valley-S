@@ -20,7 +20,7 @@ namespace
     {
         static const auto page = []
         {
-            const auto scripts = juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n"
+            const auto scripts = webpage::keysScript() + juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n"
                                + juce::String::fromUTF8 (BinaryData::PercuBridge_js, BinaryData::PercuBridge_jsSize);
             return webpage::withScript (BinaryData::Percuspin_html, BinaryData::Percuspin_htmlSize, scripts.toRawUTF8(), (int) scripts.getNumBytesAsUTF8());
         }();
@@ -56,7 +56,7 @@ namespace
 
                 const auto number = [] (const juce::var& v, const char* id, double def) { return (double) v.getProperty (id, def); };
 
-                options = options
+                options = webpage::withKeys (options)
                     .withResourceProvider ([this] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
                         if (path.startsWith ("/muestra/"))
@@ -219,6 +219,10 @@ namespace
         {
             if (! ready)
                 return;
+
+           #if JUCE_WEB_BROWSER
+            browser->syncKeys();
+           #endif
 
             // Cada golpe (nota MIDI o escucha): la luz de su pad, el puercoespín y el cursor
             juce::Array<juce::var> hits;

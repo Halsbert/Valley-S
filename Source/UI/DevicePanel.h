@@ -33,6 +33,10 @@ namespace valley
         /** Cambia la octava del teclado del ordenador (Z / X, como en Logic). */
         void shiftOctave (int delta);
 
+        /** Tocar con el teclado del ordenador, en esta ventana y en las de los instrumentos. Se recuerda entre sesiones. */
+        void setComputerKeyboardOn (bool);
+        static bool isComputerKeyboardOn();
+
         void showPianoRoll (te::MidiClip*);
         void showAudioClip (te::WaveAudioClip*);
         void showInstrument();
@@ -65,7 +69,6 @@ namespace valley
         enum class Tab { instrument, mixer, pianoRoll, audioClip };
         Tab tab = Tab::instrument;
         bool pianoRollVisible = false;   // (compatibilidad)
-        te::EditItemID lastSelectedTrack;
 
         void updateTabs();
         juce::Rectangle<int> getContentArea() const;

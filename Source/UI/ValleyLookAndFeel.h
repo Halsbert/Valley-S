@@ -235,7 +235,7 @@ namespace valley
             }
 
             if (icon != nullptr)
-                icon->drawWithin (g, tickArea.toFloat(), RectanglePlacement::centred, 1.0f);
+                icon->drawWithin (g, tickArea.toFloat().withSizeKeepingCentre (12.0f, 12.0f).translated (-2.0f, 0.0f), RectanglePlacement::centred, 1.0f);
 
             if (hasSubMenu)
             {

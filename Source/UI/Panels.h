@@ -134,13 +134,31 @@ namespace valley
         juce::TextEditor search;
         juce::OwnedArray<juce::Button> categoryButtons;
         juce::ListBox list;
+
+        struct Content  : public juce::Component
+        {
+            std::function<void (juce::Graphics&)> onPaint;
+            void paint (juce::Graphics& g) override   { if (onPaint) onPaint (g); }
+        };
+
+        struct Scroller  : public juce::Viewport
+        {
+            std::function<void()> onMoved;
+            void visibleAreaChanged (const juce::Rectangle<int>&) override   { if (onMoved) onMoved(); }
+        };
+
+        Content content;       // categorías y lista, que se deslizan juntas
+        Scroller viewport;
+        int listTop = 0;
+        void paintContent (juce::Graphics&);
+        void placeList();
         Category category = Category::effects;
         juce::Array<Item> items;
         juce::BigInteger expandedEffectGroups;
         bool toggleEffectGroup (int row);
         juce::Array<juce::File> sampleCache;
         bool samplesScanned = false;
-        juce::Rectangle<int> librarySection, listSection, detailBounds;
+        juce::Rectangle<int> librarySection, listSection;
 
         void setCategory (Category);
         void rebuildItems();
@@ -153,6 +171,7 @@ namespace valley
         void listBoxItemClicked (int row, const juce::MouseEvent&) override;
         void returnKeyPressed (int row) override;
         void selectedRowsChanged (int) override;
+        juce::String getTooltipForRow (int row) override;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrowserPanel)
     };

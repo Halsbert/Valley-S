@@ -19,6 +19,11 @@ namespace valley
 
     private:
         void moved() override;
+
+        // Con el foco en esta ventana, las teclas de tocar suenan igual que en la principal
+        bool keyPressed (const juce::KeyPress&) override;
+        bool keyStateChanged (bool isKeyDown) override;
+        void activeWindowStatusChanged() override;
         void closeButtonPressed() override             { plugin.windowState->closeWindowExplicitly(); }
         float getDesktopScaleFactor() const override   { return 1.0f; }
 

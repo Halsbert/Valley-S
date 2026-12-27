@@ -87,6 +87,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestPercu.cpp
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
+    Source/Engine/SelfTestUse.cpp
     Source/Engine/Fades.cpp
     Source/Engine/ClipAudio.cpp
     Source/Engine/Stretch/StretchCommon.cpp

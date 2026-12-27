@@ -27,7 +27,7 @@ namespace
         auto build = [] (const char* page, int size, const char* bridge, int bridgeSize)
         {
             // Primero lo que comparten (las muestras) y después el puente de cada uno
-            const auto scripts = juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n" + juce::String::fromUTF8 (bridge, bridgeSize);
+            const auto scripts = webpage::keysScript() + juce::String::fromUTF8 (BinaryData::SampleBridge_js, BinaryData::SampleBridge_jsSize) + "\n" + juce::String::fromUTF8 (bridge, bridgeSize);
             return webpage::withScript (page, size, scripts.toRawUTF8(), (int) scripts.getNumBytesAsUTF8());
         };
 
@@ -56,7 +56,7 @@ namespace
             {
                 pageState = plugin.getKickJson();
 
-                options = options
+                options = webpage::withKeys (options)
                     .withResourceProvider ([this, caja] (const juce::String& path) -> std::optional<juce::WebBrowserComponent::Resource>
                     {
                         if (path.startsWith ("/muestra/"))
@@ -211,6 +211,10 @@ namespace
         {
             if (! ready)
                 return;
+
+           #if JUCE_WEB_BROWSER
+            browser->syncKeys();
+           #endif
 
             // Cada golpe (nota MIDI o escucha): el hipopótamo golpea y el cursor recorre el bombo
             const auto h = plugin.getLastHit();

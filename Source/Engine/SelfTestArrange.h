@@ -35,4 +35,7 @@ namespace valley
 
     /** Autoprueba: lo mismo con el ratón, en la ventana principal (se ve un momento) y en las de los instrumentos. */
     void runDropTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: manejar la ventana (elegir el máster y sus efectos, biblioteca, teclado del ordenador, renombrar). */
+    void runUseTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }

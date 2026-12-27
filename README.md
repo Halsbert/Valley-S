@@ -75,7 +75,7 @@ pestaña **Actions** → la última ejecución → **Artifacts** → `ValleyS-Wi
 - **Exportar** (Ctrl+E): WAV (16 o 24 bits) o MP3 (128, 192 o 320 kbps), a 44,1 o 48 kHz,
   toda la canción o solo el ciclo. Por defecto se guarda en `Música\Valley S`.
 - La **automatización** de un clip viaja con él al moverlo, copiarlo, duplicarlo o pegarlo, y se borra con él.
-- **Doble clic en el nombre** de un clip para renombrarlo.
+- **Clic derecho → Renombrar** para cambiar el nombre de un clip.
 - **Compás** (2/4, 3/4, 4/4, 6/8…) junto al tempo.
 - **Autoprueba**: `"Valley S.exe" --selftest carpeta` crea un proyecto completo, lo guarda, lo reabre,
   comprueba que no se pierde nada y exporta a WAV y MP3. Se ejecuta sola en cada compilación de GitHub.
@@ -220,6 +220,7 @@ Letra **Inter** para la interfaz y **JetBrains Mono** para las cifras (licencia 
 - **Aux como en Logic**: las Aux que se crean con los envíos no salen en el arreglo, solo en el mezclador. Pulsa un envío en el inspector y su canal aparece al lado del de la pista. Clic derecho en el envío → «Mostrar su Aux en el arreglo».
 - **Clic derecho en el hueco de debajo de las pistas** (o «+ Pista»): pista de instrumento, de audio o Aux, la pista Máster y las pistas ocultas.
 - **Clic derecho en una pista**: duplicar (con o sin contenido, Ctrl+Mayús+D), nueva pista debajo, color, subir/bajar, ocultar y lado del crossfader (A/B).
+- **Elegir el máster**: un clic en su pista (o en su columna del mezclador) y abajo salen sus efectos; los de la biblioteca van a él con doble clic.
 - **Pista Máster (como en Ableton)**: carriles de *tempo de la canción*, volumen, panorama, crossfader y parámetros de los efectos del máster. Con «+» añades carriles.
   - Tempo: clic para poner un punto, arrastra para moverlo (Mayús: fino), doble clic para escribir el BPM exacto. Clic derecho: rampa hasta el siguiente punto o salto. Los clips se quedan en su compás.
 - **Bounce in situ de un clip**: clic derecho en un clip de audio o MIDI → «Bounce in situ del clip…». Con pista nueva, se silencia solo ese clip.

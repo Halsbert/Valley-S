@@ -283,7 +283,6 @@ namespace valley
         struct ZoomState { double pixelsPerBeat, scrollBeats; int rowHeight, scrollY; };
         std::optional<ZoomState> zoomBeforeFit;
         void nudgeSelected (int direction);
-        void renameClip (te::Clip&);
         void updateScrollBars();
 
         // Dibujo

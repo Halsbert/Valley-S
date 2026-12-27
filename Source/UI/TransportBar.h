@@ -30,7 +30,7 @@ namespace valley
 
         /** Paneles: qué se ve (MainComponent los muestra u oculta). */
         void setPanelStates (bool inspector, bool browser, bool editor);
-        std::function<void()> onToggleInspector, onToggleBrowser, onToggleEditor, onAudioSettings, onShowMixer;
+        std::function<void()> onToggleInspector, onToggleBrowser, onToggleEditor, onAudioSettings, onShowMixer, onToggleComputerKeyboard;
 
         struct Lcd;
         struct MasterMeter;
@@ -52,6 +52,7 @@ namespace valley
                           metronomeButton { "metro", valley::txt ("Metrónomo (K)") },
                           automationButton { "auto", valley::txt ("Modo automatización (Mayús+A)"), Colours::accentAlt },
                           mixerButton     { "mixer", valley::txt ("Mezclador") },
+                          keyboardButton  { "typing", valley::txt ("Tocar con el teclado del ordenador (M)") },
                           midiLed         { "midi", valley::txt ("Se enciende al llegar notas de un teclado MIDI (los teclados se eligen en Audio)"), Colours::play };
         juce::TextButton countInButton { "1 2 3 4" }, audioButton;
         std::unique_ptr<Lcd> lcd;

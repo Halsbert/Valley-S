@@ -82,6 +82,13 @@ namespace valley
         juce::Array<te::AudioTrack*> getTracks() const;
         te::AudioTrack* getSelectedTrack() const;
         void selectTrack (te::AudioTrack*);
+
+        /** El máster también se puede elegir, para ver y poner sus efectos. La última pista sigue siendo la que se toca
+            y se graba (getSelectedTrack); al elegir una pista, el máster deja de estarlo. */
+        bool isMasterSelected() const                       { return masterSelected; }
+        void selectMaster();
+        /** La pista elegida, si no lo está el máster: para pintarla. */
+        bool isSelected (const te::AudioTrack& t) const     { return ! masterSelected && getSelectedTrack() == &t; }
         te::AudioTrack* addInstrumentTrack();
         te::AudioTrack* addAudioTrack();
         static bool isAudioTrack (te::Track&);
@@ -442,6 +449,7 @@ namespace valley
         bool untitled = true;
         AudioDeviceReport audioReport;
         te::EditItemID selectedTrackID;
+        bool masterSelected = false;
 
         juce::MidiKeyboardState keyboardState;
         class KeyboardForwarder;

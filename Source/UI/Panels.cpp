@@ -464,12 +464,22 @@ void InspectorPanel::clear()
 
 te::AudioTrack* InspectorPanel::getTrack()
 {
-    return audio.getSelectedTrack();
+    return audio.isMasterSelected() ? nullptr : audio.getSelectedTrack();
 }
 
 juce::String InspectorPanel::computeSignature()
 {
     auto* t = getTrack();
+
+    if (audio.isMasterSelected())
+    {
+        juce::String s ("master");
+
+        for (auto* p : AudioEngine::getEffects (audio.getMasterPlugins()))
+            s << "|f" << p->itemID.toString();
+
+        return s;
+    }
 
     if (t == nullptr)
         return {};
@@ -563,17 +573,18 @@ void InspectorPanel::rebuild()
     channel2.reset();
     signature = computeSignature();
     auto* t = getTrack();
+    const bool master = audio.isMasterSelected();   // del máster se ven sus efectos: el volumen está en su cabecera y en el mezclador
 
-    if (t == nullptr)
+    if (t == nullptr && ! master)
     {
         repaint();
         return;
     }
 
-    trackID = t->itemID;
-    const auto kind = AudioEngine::getTrackKind (*t);
-    const int index = audio.getTracks().indexOf (t);
-    const auto colour = AudioEngine::getTrackColour (*t, index);
+    trackID = master ? te::EditItemID() : t->itemID;
+    const auto kind = master ? AudioEngine::TrackKind::stack : AudioEngine::getTrackKind (*t);
+    const int index = master ? -1 : audio.getTracks().indexOf (t);
+    const auto colour = master ? Colours::accent : AudioEngine::getTrackColour (*t, index);
 
     auto add = [this] (int h) -> Row&
     {
@@ -590,28 +601,31 @@ void InspectorPanel::rebuild()
     };
 
     // Cabecera
-    add (36).painter = [this, colour, index] (juce::Graphics& g, juce::Rectangle<int> r, bool)
+    add (36).painter = [this, colour, index, master] (juce::Graphics& g, juce::Rectangle<int> r, bool)
     {
         auto* tr = getTrack();
 
-        if (tr == nullptr)
+        if (tr == nullptr && ! master)
             return;
 
         auto context = r.removeFromBottom (18).withTrimmedLeft (18);
         const auto summary = selectionSummary ? selectionSummary() : juce::String();
         g.setColour (summary.isEmpty() ? Colours::textDim : Colours::accentAlt);
         g.setFont (juce::Font (Fonts::ui (11.0f)));
-        g.drawText (summary.isEmpty() ? txt ("Canal de pista") : summary, context, juce::Justification::centredLeft, true);
+        g.drawText (summary.isEmpty() ? (master ? txt ("Salida general") : txt ("Canal de pista")) : summary, context, juce::Justification::centredLeft, true);
 
         g.setColour (colour);
         g.fillRoundedRectangle (r.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 2.0f);
         r.removeFromLeft (8);
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::ui (10.0f)));
-        g.drawText (txt ("Pista ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
+
+        if (! master)
+            g.drawText (txt ("Pista ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
+
         g.setColour (Colours::text);
         g.setFont (juce::Font (Fonts::ui (13.0f, true)));
-        g.drawText (tr->getName(), r, juce::Justification::centredLeft, true);
+        g.drawText (tr != nullptr ? tr->getName() : txt ("Máster"), r, juce::Justification::centredLeft, true);
     };
 
     // Entrada y salida
@@ -700,7 +714,8 @@ void InspectorPanel::rebuild()
         field (txt ("Entrada"), [] { return txt ("Teclado MIDI · Todos"); }, nullptr);
     }
 
-    field (txt ("Salida"), [this, busName]
+    if (! master)
+        field (txt ("Salida"), [this, busName]
     {
         auto* tr = getTrack();
         return tr != nullptr ? busName (AudioEngine::getTrackDestination (*tr)) : juce::String();
@@ -829,7 +844,7 @@ void InspectorPanel::rebuild()
         };
     };
 
-    if (auto* inst = AudioEngine::getInstrumentOf (*t))
+    if (auto* inst = master ? nullptr : AudioEngine::getInstrumentOf (*t))
     {
         section (txt ("INSTRUMENTO"));
         slot (inst, "keys", true);
@@ -838,7 +853,7 @@ void InspectorPanel::rebuild()
     // Efectos
     section (txt ("EFECTOS"));
 
-    for (auto* p : AudioEngine::getEffects (t->pluginList))
+    for (auto* p : AudioEngine::getEffects (master ? audio.getMasterPlugins() : t->pluginList))
         slot (p, "power", false);
 
     {
@@ -858,6 +873,13 @@ void InspectorPanel::rebuild()
             g.drawText (txt (" Efecto"), c, juce::Justification::centredLeft);
         };
         row.onDown = [this, &row] (const juce::MouseEvent&) { if (onAddEffect) onAddEffect (row); };
+    }
+
+    if (master)
+    {
+        resized();
+        repaint();
+        return;
     }
 
     // Envíos
@@ -1103,7 +1125,13 @@ BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
     search.setTextToShowWhenEmpty (txt ("Buscar"), Colours::textFaint);
     search.setFont (juce::Font (Fonts::ui (11.5f)));
     search.setIndents (26, 5);
-    search.onTextChange = [this] { rebuildItems(); };
+    search.onTextChange = [this]
+    {
+        rebuildItems();
+
+        if (search.getText().isNotEmpty())   // lo encontrado, a la vista aunque haya poco sitio
+            viewport.setViewPosition (0, listSection.getY());
+    };
     search.onEscapeKey = [this] { search.clear(); rebuildItems(); };
     addAndMakeVisible (search);
 
@@ -1115,7 +1143,7 @@ BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
         auto* b = categoryButtons.add (new CategoryButton (txt (cats[i].first), cats[i].second));
         b->setWantsKeyboardFocus (false);
         b->onClick = [this, i] { setCategory ((Category) i); };
-        addAndMakeVisible (b);
+        content.addAndMakeVisible (b);
     }
 
     favourites = juce::StringArray::fromLines (audio.getSettings().getValue ("browserFavourites"));
@@ -1124,7 +1152,16 @@ BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
     list.setRowHeight (22);
     list.setColour (juce::ListBox::backgroundColourId, Colours::panel);
     list.setColour (juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
-    addAndMakeVisible (list);
+    // Todo se desliza junto. La lista solo ocupa lo que se ve (con miles de samples no se crean todas las filas), y la mueve
+    // la vista de fuera: por eso no tiene barra propia ni atiende a la rueda
+    list.getViewport()->setScrollBarsShown (false, false, false, false);
+    content.addAndMakeVisible (list);
+    content.onPaint = [this] (juce::Graphics& g) { paintContent (g); };
+    viewport.onMoved = [this] { placeList(); };
+    viewport.setViewedComponent (&content, false);
+    viewport.setScrollBarsShown (true, false);
+    viewport.setScrollBarThickness (9);
+    addAndMakeVisible (viewport);
     setCategory (Category::effects);
 }
 
@@ -1143,7 +1180,7 @@ int BrowserPanel::countFor (Category c)
 {
     switch (c)
     {
-        case Category::instruments:  return 2 + audio.getExternalPlugins (true).size();
+        case Category::instruments:  return 7 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, Granite Keys, Kickopotamus, Suricaja, Percuspín y Grillo
         case Category::effects:      return (int) fx::getEffectTypes().size();
         case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
         case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
@@ -1399,6 +1436,7 @@ void BrowserPanel::rebuildItems()
 
     list.updateContent();
     list.deselectAllRows();
+    resized();
     repaint();
 }
 
@@ -1464,9 +1502,7 @@ bool BrowserPanel::toggleEffectGroup (int row)
         return false;
 
     expandedEffectGroups.setBit (group, !expandedEffectGroups[group]);
-    const int scroll = list.getViewport()->getViewPositionY();
     rebuildItems();
-    list.getViewport()->setViewPosition (0, scroll);
     list.selectRow (row, true);
     return true;
 }
@@ -1580,9 +1616,24 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
     g.drawText (it.name, r, juce::Justification::centredLeft, true);
 }
 
-void BrowserPanel::selectedRowsChanged (int)
+void BrowserPanel::selectedRowsChanged (int row)
 {
-    repaint();
+    // Con las flechas: la fila elegida, a la vista
+    if (juce::isPositiveAndBelow (row, items.size()) && ! list.isMouseButtonDown (true))
+    {
+        const int y = listTop + row * list.getRowHeight(), h = list.getRowHeight();
+        const auto view = viewport.getViewArea();
+
+        if (y < view.getY())                  viewport.setViewPosition (0, y);
+        else if (y + h > view.getBottom())    viewport.setViewPosition (0, y + h - view.getHeight());
+    }
+
+    placeList();
+}
+
+juce::String BrowserPanel::getTooltipForRow (int row)
+{
+    return juce::isPositiveAndBelow (row, items.size()) ? items[row].detail : juce::String();
 }
 
 void BrowserPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
@@ -1603,6 +1654,7 @@ void BrowserPanel::activate (int row)
 
     auto it = items[row];
     auto* t = audio.getSelectedTrack();
+    const bool master = audio.isMasterSelected();
 
     if (it.isHeader)
         return;
@@ -1630,7 +1682,7 @@ void BrowserPanel::activate (int row)
 
     if (it.isValleySynth || (it.isPlugin && it.plugin.isInstrument))
     {
-        if (AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::instrument)
+        if (master || AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::instrument)
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Instrumento"),
                                                     txt ("Selecciona una pista de instrumento para cambiarle el instrumento."),
@@ -1652,15 +1704,16 @@ void BrowserPanel::activate (int row)
     }
 
     um.beginNewTransaction (txt ("Añadir efecto"));
+    auto& target = master ? audio.getMasterPlugins() : t->pluginList;
 
     if (it.isPlugin)
     {
-        if (auto* p = audio.addExternalEffect (t->pluginList, it.plugin))
+        if (auto* p = audio.addExternalEffect (target, it.plugin))
             p->showWindowExplicitly();
     }
     else if (it.xmlType.isNotEmpty())
     {
-        audio.addEffect (t->pluginList, it.xmlType);
+        audio.addEffect (target, it.xmlType);
     }
 }
 
@@ -1672,7 +1725,10 @@ void BrowserPanel::paint (juce::Graphics& g)
 
     // Icono de la búsqueda
     Icons::draw (g, "search", search.getBounds().removeFromLeft (26).toFloat().withSizeKeepingCentre (13.0f, 13.0f), Colours::textFaint);
+}
 
+void BrowserPanel::paintContent (juce::Graphics& g)
+{
     auto sec = [&] (juce::Rectangle<int> r, const juce::String& t) { paintSection (g, r, t); };
     sec (librarySection, txt ("BIBLIOTECA"));
 
@@ -1683,34 +1739,10 @@ void BrowserPanel::paint (juce::Graphics& g)
         if (! it.isHeader)
             ++shown;
 
+    if (category == Category::effects && search.getText().trim().isEmpty())   // también los de las familias cerradas
+        shown = countFor (category);
+
     sec (listSection, txt (names[(int) category]) + txt (" · ") + juce::String (shown));
-
-    // Detalle de lo elegido
-    auto d = detailBounds.toFloat();
-    g.setColour (Colours::background);
-    g.fillRoundedRectangle (d, 6.0f);
-    g.setColour (Colours::line);
-    g.drawRoundedRectangle (d.reduced (0.5f), 6.0f, 1.0f);
-
-    const int row = list.getSelectedRow();
-    auto inner = detailBounds.reduced (10, 8);
-
-    if (juce::isPositiveAndBelow (row, items.size()))
-    {
-        auto& it = items.getReference (row);
-        g.setColour (Colours::text);
-        g.setFont (juce::Font (Fonts::ui (11.5f, true)));
-        g.drawText (it.name, inner.removeFromTop (16), juce::Justification::centredLeft, true);
-        g.setColour (Colours::textFaint);
-        g.setFont (juce::Font (Fonts::ui (10.0f)));
-        g.drawFittedText (it.detail, inner.removeFromTop (28), juce::Justification::topLeft, 2);
-    }
-    else
-    {
-        g.setColour (Colours::textFaint);
-        g.setFont (juce::Font (Fonts::ui (10.5f)));
-        g.drawFittedText (txt ("Doble clic: a la pista seleccionada"), inner, juce::Justification::centredLeft, 2);
-    }
 }
 
 void BrowserPanel::resized()
@@ -1718,20 +1750,31 @@ void BrowserPanel::resized()
     auto r = getLocalBounds().reduced (10).withTrimmedLeft (1);
     search.setBounds (r.removeFromTop (26));
     r.removeFromTop (6);
-    librarySection = r.removeFromTop (16);
-    r.removeFromTop (4);
+    viewport.setBounds (r.withTrimmedRight (-8));   // la barra, en el margen
+
+    auto c = juce::Rectangle<int> (r.getWidth() - 3, 100000);
+    librarySection = c.removeFromTop (16);
+    c.removeFromTop (4);
 
     for (auto* b : categoryButtons)
     {
-        b->setBounds (r.removeFromTop (24));
-        r.removeFromTop (1);
+        b->setBounds (c.removeFromTop (24));
+        c.removeFromTop (1);
     }
 
-    r.removeFromTop (8);
-    listSection = r.removeFromTop (16);
-    r.removeFromTop (4);
-    detailBounds = r.removeFromBottom (58);
-    r.removeFromBottom (8);
-    list.setBounds (r);
+    c.removeFromTop (8);
+    listSection = c.removeFromTop (16);
+    c.removeFromTop (4);
+    listTop = c.getY();
+    content.setSize (c.getWidth(), juce::jmax (viewport.getHeight(), listTop + items.size() * list.getRowHeight()));
+    placeList();
+}
+
+void BrowserPanel::placeList()
+{
+    const auto view = viewport.getViewArea();
+    const int top = juce::jmax (listTop, view.getY());
+    list.setBounds (0, top, content.getWidth(), juce::jmax (0, view.getBottom() - top));
+    list.getViewport()->setViewPosition (0, top - listTop);
 }
 }

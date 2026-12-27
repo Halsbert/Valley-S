@@ -1,5 +1,6 @@
 #include "DevicePanel.h"
 #include "Widgets.h"
+#include "ComputerKeyboard.h"
 
 namespace valley
 {
@@ -78,7 +79,13 @@ DevicePanel::DevicePanel (AudioEngine& a)
     octaveDown.onClick = [this] { shiftOctave (-1); };
     octaveUp.onClick   = [this] { shiftOctave (+1); };
 
-    updateOctaveLabel();
+    auto& keys = ComputerKeyboard::get();
+    keys.component = &keyboard;
+    keys.state = &a.getKeyboardState();
+    keys.shiftOctave = [this] (int delta) { shiftOctave (delta); };
+    keys.baseOctave = baseOctave;
+    setComputerKeyboardOn (audio.getSettings().getBoolValue ("computerKeyboard", true));
+
     updateTabs();
     rebuild();
     startTimerHz (15);
@@ -116,6 +123,9 @@ void DevicePanel::showMixer()
 
 void DevicePanel::showDevices (bool master)
 {
+    if (master)                             audio.selectMaster();
+    else if (audio.isMasterSelected())      audio.selectTrack (audio.getSelectedTrack());
+
     rack.showMaster (master);
     showInstrument();
 }
@@ -152,20 +162,20 @@ juce::Rectangle<int> DevicePanel::getContentArea() const
 DevicePanel::~DevicePanel()
 {
     stopTimer();
+
+    if (auto& keys = ComputerKeyboard::get(); keys.component == &keyboard)
+    {
+        keys.release();
+        keys.component = nullptr;
+        keys.state = nullptr;
+        keys.shiftOctave = nullptr;
+    }
 }
 
 void DevicePanel::rebuild()
 {
-    // Al elegir otra pista se vuelven a ver sus dispositivos (no los del máster)
-    auto* t = audio.getSelectedTrack();
-    const auto id = t != nullptr ? t->itemID : te::EditItemID();
-
-    if (rack.isShowingMaster() && id != lastSelectedTrack)
-        rack.showMaster (false);
-    else
-        rack.rebuild();
-
-    lastSelectedTrack = id;
+    // Los dispositivos de lo que esté elegido: la pista o el máster
+    rack.showMaster (audio.isMasterSelected());
 
     mixer.rebuild();
 }
@@ -174,14 +184,47 @@ void DevicePanel::shiftOctave (int delta)
 {
     baseOctave = juce::jlimit (1, 8, baseOctave + delta);
     keyboard.setKeyPressBaseOctave (baseOctave);
+    ComputerKeyboard::get().baseOctave = baseOctave;
 
     // Desplaza la vista para que las teclas del ordenador queden visibles
     keyboard.setLowestVisibleKey (juce::jlimit (21, 96, baseOctave * 12 - 12));
     updateOctaveLabel();
 }
 
+bool DevicePanel::isComputerKeyboardOn()
+{
+    return ComputerKeyboard::get().on;
+}
+
+void DevicePanel::setComputerKeyboardOn (bool on)
+{
+    auto& keys = ComputerKeyboard::get();
+    keys.release();
+    keys.on = on;
+
+    // Apagado, el teclado de abajo no atiende a las letras: quedan libres para los atajos
+    keyboard.clearKeyMappings();
+
+    if (on)
+    {
+        const char* letters = "awsedftgyhujkolp;";
+
+        for (int i = 0; i < ComputerKeyboard::numKeys; ++i)
+            keyboard.setKeyPressForNote (juce::KeyPress (letters[i], 0, 0), i);
+    }
+
+    audio.getSettings().setValue ("computerKeyboard", on);
+    updateOctaveLabel();
+}
+
 void DevicePanel::updateOctaveLabel()
 {
+    if (! isComputerKeyboardOn())
+    {
+        octaveLabel.setText (txt ("Teclado: apagado"), juce::dontSendNotification);
+        return;
+    }
+
     // Con Do central = C4, la tecla A del ordenador toca C(baseOctave - 1)
     octaveLabel.setText (txt ("Teclado: C") + juce::String (baseOctave - 1), juce::dontSendNotification);
 }

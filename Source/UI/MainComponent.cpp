@@ -29,8 +29,9 @@ MainComponent::MainComponent (AudioEngine& a)
     transportBar.onToggleBrowser   = [this] { showBrowser = ! browser.isVisible(); preferBrowser = true; updatePanels(); };
     transportBar.onToggleEditor    = [this] { showEditor = ! showEditor; updatePanels(); };
     transportBar.onShowMixer       = [this] { showEditor = true; updatePanels(); devicePanel.showMixer(); };
+    transportBar.onToggleComputerKeyboard = [this] { devicePanel.setComputerKeyboardOn (! DevicePanel::isComputerKeyboardOn()); };
     inspector.selectionSummary = [this] { return trackArea.selectionSummary(); };
-    inspector.onShowDevices        = [this] { showEditor = true; updatePanels(); devicePanel.showDevices (false); };
+    inspector.onShowDevices        = [this] { showEditor = true; updatePanels(); devicePanel.showDevices (audio.isMasterSelected()); };
     inspector.onAddEffect          = [this] (juce::Component& c) { devicePanel.getDeviceRack().showAddMenuAt (c); };
     inspector.onChangeInstrument   = [this] (juce::Component& c) { devicePanel.getDeviceRack().showInstrumentMenu (c); };
     browser.onOpenProject          = [this] (const juce::File& f)
@@ -235,12 +236,16 @@ MainComponent::MainComponent (AudioEngine& a)
         });
     }
 
+    addMouseListener (this, true);
+    juce::Desktop::getInstance().addFocusChangeListener (this);
     startTimer (300);
 }
 
 MainComponent::~MainComponent()
 {
     stopTimer();
+    juce::Desktop::getInstance().removeFocusChangeListener (this);
+    removeMouseListener (this);
 
 
     // Ningún aviso del motor debe llegar a una ventana que ya no existe
@@ -495,7 +500,7 @@ void MainComponent::showShortcuts()
         "  Supr               Borrar\n"
         "  Ctrl + A           Seleccionar todo\n"
         "  Ctrl / Mayús + clic  Añadir a la selección (o arrastrar un recuadro)\n"
-        "  Doble clic en el nombre del clip   Renombrar\n"
+        "  Clic derecho → Renombrar   Cambiar el nombre del clip\n"
         "  Borde derecho: arriba bucle, abajo duración · Borde izquierdo, abajo: recortar el principio\n"
         "  Fundidos: asa cuadrada, duración (sobre el clip de al lado, crossfade); asa redonda, forma\n"
         "\n"
@@ -504,6 +509,7 @@ void MainComponent::showShortcuts()
         "  Arrastrar el nombre  Cambiar el orden, o meterla y sacarla de un Track Stack\n"
         "\n"
         "TECLADO (para tocar)\n"
+        "  M                  Encender o apagar el teclado del ordenador\n"
         "  A W S E D F T G Y H U J K   Notas\n"
         "  Mayús + Z / X      Bajar / subir una octava\n"
         "\n"
@@ -693,11 +699,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (3, txt ("Nueva pista Aux (bus)"));
             m.addItem (6, txt ("Pista Máster en el arreglo"), true, audio.isMasterTrackShown());
             m.addSeparator();
-            m.addItem (5, txt ("Duplicar la pista seleccionada\tCtrl+Mayús+D"), audio.getSelectedTrack() != nullptr);
-            m.addItem (4, txt ("Eliminar la pista seleccionada"), audio.getTracks().size() > 1);
+            m.addItem (5, txt ("Duplicar la pista seleccionada\tCtrl+Mayús+D"), audio.getSelectedTrack() != nullptr && ! audio.isMasterSelected());
+            m.addItem (4, txt ("Eliminar la pista seleccionada"), audio.getTracks().size() > 1 && ! audio.isMasterSelected());
             m.addSeparator();
             {
-                auto* sel = audio.getSelectedTrack();
+                auto* sel = audio.isMasterSelected() ? nullptr : audio.getSelectedTrack();
                 m.addItem (7, txt ("Congelar la pista seleccionada (ahorra CPU)"),
                            sel != nullptr && AudioEngine::canFreeze (*sel), sel != nullptr && AudioEngine::isFrozen (*sel));
             }
@@ -925,6 +931,12 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
+    if (! cmd && code == 'M' && ! key.getModifiers().isAnyModifierKeyDown())   // como en Ableton
+    {
+        devicePanel.setComputerKeyboardOn (! DevicePanel::isComputerKeyboardOn());
+        return true;
+    }
+
     if (! cmd)
     {
         // Atajos de Logic
@@ -964,6 +976,30 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
 }
 
 void MainComponent::timerCallback()
+{
+    focusKeyboard();
+}
+
+void MainComponent::globalFocusChanged (juce::Component* focused)
+{
+    // Un clic en una lista, un menú... se queda con las teclas: vuelven enseguida al teclado
+    if (focused != nullptr && isParentOf (focused))
+    {
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->focusKeyboard(); });
+    }
+}
+
+void MainComponent::mouseDown (const juce::MouseEvent& e)
+{
+    // Un clic fuera del campo de texto en el que se escribía: se acaba de escribir (los botones no lo quitan solos)
+    auto* editor = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent());
+
+    if (editor != nullptr && isParentOf (editor) && e.eventComponent != editor && ! editor->isParentOf (e.eventComponent))
+        devicePanel.getKeyboard().grabKeyboardFocus();
+}
+
+void MainComponent::focusKeyboard()
 {
     // El teclado del ordenador toca notas siempre que no se esté escribiendo en un campo de texto
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
