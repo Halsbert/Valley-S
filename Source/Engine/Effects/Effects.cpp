@@ -1,5 +1,8 @@
 #include "OriginLayout.h"
 #include "Effects.h"
+#include "Estuario.h"
+#include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Kick/KickSamples.h"
 #include "FastMath.h"
 #include <complex>
 #include <array>
@@ -1064,6 +1067,7 @@ namespace
 
 #include "Origin.inc"
 #include "Atelier.inc"
+#include "Estuario.inc"
 #include "MixEffects.inc"
 #include "Topobajo.inc"
 
@@ -1417,6 +1421,7 @@ const std::vector<EffectType>& getEffectTypes()
         { Morph::xmlTypeName, "Morph", "Cruce de envolventes por bandas con sidechain", EffectFamily::spectral, true, txt ("bandas sidechain vocoder") },
         { Flux::xmlTypeName, "Flux", "Filtro y puerta sincronizados", EffectFamily::modulation, true, txt ("rítmico LFO puerta filtro") },
         { Abyss::xmlTypeName, "Abyss", "Impactos subgraves por envolvente", EffectFamily::resonance, true, txt ("sub bajo impacto envolvente") },
+        { Estuario::xmlTypeName, "Estuario", txt ("Reverb híbrida: arrastra un clip como impulso"), EffectFamily::space, true, txt ("hybrid reverb convolución IR sala cola freeze") },
         { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas", EffectFamily::space, true, txt ("reverb reflexiones ambiente") },
         { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo", EffectFamily::drive, true, txt ("plegado wavefolding lo-fi feedback") },
         { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce", EffectFamily::drive, true, txt ("multibanda calor medios") },
@@ -1438,6 +1443,7 @@ void registerEffects (te::Engine& e)
     registerOne<Morph> (e);
     registerOne<Flux> (e);
     registerOne<Abyss> (e);
+    registerOne<Estuario> (e);
     registerOne<Horizon> (e);
     registerOne<Mutation> (e);
     registerOne<Strata> (e);

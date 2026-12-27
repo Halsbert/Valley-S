@@ -401,7 +401,7 @@ namespace valley
             juce::Component::SafePointer<juce::Component> target;   // un AudioDropTarget
             te::EditItemID header;                              // o la cabecera de una pista
             juce::uint32 headerSince = 0;
-            bool over = false;
+            bool over = false, masterBefore = false;
             std::unique_ptr<DropLabel> label;
         };
 

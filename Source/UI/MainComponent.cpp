@@ -751,7 +751,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (2, txt ("Atajos de teclado"));
             m.addItem (3, txt ("Prueba de rendimiento…"));
             m.addSeparator();
-            m.addItem (1, txt ("Acerca de Valley S."));
+            m.addItem (1, txt ("Acerca de Valley S"));
             break;
 
         default:
@@ -879,7 +879,7 @@ void MainComponent::menuItemSelected (int id, int menu)
 
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::NoIcon)
-                                              .withTitle ("Valley S.")
+                                              .withTitle ("Valley S")
                                               .withMessage (txt ("Un DAW para producir, con lo mejor de Logic Pro y Ableton Live.\n\n")
                                                             + txt ("Motor: Tracktion Engine y JUCE.\nFuentes: Inter y JetBrains Mono (licencia OFL)."))
                                               .withButton ("OK", 0), nullptr);

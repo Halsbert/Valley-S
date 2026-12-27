@@ -19,7 +19,7 @@ namespace valley
     {
     public:
         MainWindow (AudioEngine& a)
-            : DocumentWindow ("Valley S.", Colours::background, DocumentWindow::allButtons), audio (a)
+            : DocumentWindow ("Valley S", Colours::background, DocumentWindow::allButtons), audio (a)
         {
             setUsingNativeTitleBar (true);
             setContentOwned (content = new MainComponent (audio), true);

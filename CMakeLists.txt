@@ -191,6 +191,7 @@ endif()
 # (lo mismo con su página: también Tests/Kick/make_presets.js), Percuspín (igual, con sus kits) y Grillo
 # (la página del original, el puente con Valley y su proyecto de demostración: Tests/Grillo/make_demo.js)
 juce_add_binary_data(ValleySData SOURCES
+    Resources/Icon/Pulso.svg
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
     Resources/Fonts/JetBrainsMono-Regular.ttf
