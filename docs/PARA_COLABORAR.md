@@ -69,7 +69,7 @@ cmake --build build --config Release --target ValleyS
   `"Valley S" --selftest <carpeta>`
   Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` prueba también los plugins externos.
   Si falla solo en GitHub, `VALLEY_PANTALLA=1024x728`, `VALLEY_SIN_TARJETA=1` y un `VALLEY_PERFIL` nuevo imitan su máquina (pantalla pequeña, sin tarjeta y con las páginas sin caché).
-  Con `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar|manejar|topobajo` hace solo esa parte.
+  Con `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar|manejar|caras|topobajo|granite` hace solo esa parte.
   Con `VALLEY_PERFIL=<nombre>` usa una carpeta de datos aparte: se puede probar con otra Valley S. abierta sin tocar sus ajustes.
   Crea proyectos, graba, exporta y mide el audio. Unas 440 comprobaciones: warp, efectos, enrutado, comping, bounce, sidechain, tempo, grabación… Termina con `== TODO BIEN ==` o con la lista de fallos.
 - **Rendimiento del warp**: `--bench-stretch` (porcentaje de tiempo real y peor bloque de cada modo).
@@ -200,6 +200,9 @@ Un clip de audio se arrastra a Kickopotamus, a Suricaja, a Percuspín o a Grillo
 - **Grillo:** en el pad de debajo o, fuera de los pads, en el sonido elegido. `GrilloAnalysis.cpp` hace el análisis de la página.
 - **Probar:** `VALLEY_SELFTEST_SOLO=muestras` (el trozo, cómo suena, guardar, mover el proyecto y deshacer) y `=arrastrar` (el
   gesto con el ratón; abre ventanas unos segundos). Estrés: `VALLEY_ESTRES_MAS="arrastrar audio"`.
+
+## Granite
+Instrumento granular con los parámetros de Granulator III. Todo está en `docs/GRANITE.md`.
 
 ## Percuspín
 El kit de 8 percusiones de la familia de Bombo (`Resources/Percu/Percuspin.html`), como instrumento. Detalles y medidas en

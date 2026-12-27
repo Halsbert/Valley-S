@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "BinaryData.h"
+#include "Engine/Granite/Granite.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
@@ -1184,7 +1185,7 @@ int BrowserPanel::countFor (Category c)
 {
     switch (c)
     {
-        case Category::instruments:  return 7 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, Granite Keys, Kickopotamus, Suricaja, Percuspín y Grillo
+        case Category::instruments:  return 7 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, Granite, Kickopotamus, Suricaja, Percuspín y Grillo
         case Category::effects:      return (int) fx::getEffectTypes().size();
         case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
         case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
@@ -1246,12 +1247,12 @@ void BrowserPanel::rebuildItems()
             if (matches (synth.name))
                 items.add (synth);
 
-            for (auto type : { "valleyOrigin", "valleyGraniteKeys" })
+            for (auto type : { "valleyOrigin", granite::Granite::xmlTypeName })
             {
                 Item instrument;
                 instrument.xmlType = type;
-                instrument.name = instrument.xmlType == "valleyOrigin" ? "ORIGIN" : "Granite Keys";
-                instrument.detail = txt ("Valley S. · instrumento híbrido");
+                instrument.name = instrument.xmlType == "valleyOrigin" ? "ORIGIN" : "Granite";
+                instrument.detail = instrument.xmlType == "valleyOrigin" ? txt ("Valley S. · instrumento híbrido") : txt ("Valley S. · sinte granular con tus sonidos");
                 instrument.isValleySynth = true;
                 instrument.key = juce::String ("synth:") + type;
                 if (matches (instrument.name)) items.add (instrument);

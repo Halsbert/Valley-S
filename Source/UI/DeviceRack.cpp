@@ -11,6 +11,7 @@
 #include "PluginWindow.h"
 #include "Icons.h"
 #include "Engine/Effects/Effects.h"
+#include "Engine/Granite/Granite.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
@@ -1602,6 +1603,20 @@ struct DeviceRack::Box  : public juce::Component
             addAndMakeVisible (change);
         }
 
+        face = faces::create (owner.audio, p);
+        if (face != nullptr)
+        {
+            // Con cara propia: sus mandos, su letra y sus colores, también en la cabecera
+            addAndMakeVisible (*face);
+            face->toBack();
+            detail.setVisible (false);
+            const auto look = face->header();
+            title.setFont (look.title);
+            if (! effect) title.setText (p.getName(), juce::dontSendNotification);
+            for (auto* b : { static_cast<HeaderButton*> (&power), &left, &right, &remove })
+                b->ink = look.ink;
+        }
+
         if (effect)
         {
             power.setClickingTogglesState (true);
@@ -1627,20 +1642,7 @@ struct DeviceRack::Box  : public juce::Component
                 addAndMakeVisible (b);
             }
 
-            face = faces::create (owner.audio, p);
-
-            if (face != nullptr)
-            {
-                // Con cara propia: sus mandos, su letra y sus colores, también en la cabecera
-                addAndMakeVisible (*face);
-                face->toBack();
-                detail.setVisible (false);
-                const auto look = face->header();
-                title.setFont (look.title);
-                for (auto* b : { static_cast<HeaderButton*> (&power), &left, &right, &remove })
-                    b->ink = look.ink;
-            }
-            else if (auto* e = dynamic_cast<fx::Effect*> (&p))
+            if (auto* e = dynamic_cast<fx::Effect*> (&p); e != nullptr && face == nullptr)
             {
                 for (int i = 0; i < e->getNumParams() && ! dynamic_cast<fx::ImpulseEditor*> (e); ++i)
                     addAndMakeVisible (controls.add (new ParamControl (owner.audio, &e->getParam (i), e->getSpecs()[(size_t) i].name,
@@ -1693,7 +1695,7 @@ struct DeviceRack::Box  : public juce::Component
                 }
             }
         }
-        else if (auto* instrument = dynamic_cast<fx::Effect*> (&p))
+        else if (auto* instrument = dynamic_cast<fx::Effect*> (&p); instrument != nullptr && face == nullptr)
         {
             for (int i = 0; i < origin::performance; ++i)
             {
@@ -1964,7 +1966,7 @@ struct DeviceRack::Box  : public juce::Component
             };
             addAndMakeVisible (presets);
         }
-        else
+        else if (face == nullptr)
         {
             auto params = p.getAutomatableParameters();
 
@@ -2603,7 +2605,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     auto instruments = audio.getExternalPlugins (true);
     m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
     m.addItem (originItem, "ORIGIN");
-    m.addItem (graniteItem, "Granite Keys");
+    m.addItem (graniteItem, "Granite");
     m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
     m.addItem (cajaItem, txt ("Suricaja (cajas)"));
     m.addItem (percuItem, txt ("Percuspín (percusiones)"));
@@ -2638,7 +2640,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
         if (r == valleySynthItem)
             p = audio.setInstrument (*t, nullptr);
         else if (r == originItem || r == graniteItem)
-            p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : "valleyGraniteKeys");
+            p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : granite::Granite::xmlTypeName);
         else if (r == kickItem)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
         else if (r == cajaItem)

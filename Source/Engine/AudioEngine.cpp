@@ -1,6 +1,7 @@
 #include "AudioEngine.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Granite/Granite.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
@@ -909,6 +910,7 @@ AudioEngine::AudioEngine()
     fx::registerEffects (engine);
     kick::registerKickopotamus (engine);
     percu::registerPercuspin (engine);
+    granite::registerGranite (engine);
     grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);

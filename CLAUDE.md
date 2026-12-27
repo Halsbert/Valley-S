@@ -24,7 +24,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - Tracktion va fijado a una versión concreta, con parches propios que se aplican en `cmake/PatchTracktion.cmake`. Antes de tocarlos, lee `docs/TRACKTION.md`.
 - Compilar: `cmake -B build` y después `cmake --build build --config Release --target ValleyS`.
 - **Autoprueba:** `"Valley S.exe" --selftest <carpeta>`. Tiene que acabar en `== TODO BIEN ==`. Con `VALLEY_TEST_VST3=<ruta a Valley Test Gain.vst3>` también prueba un plugin, incluido uno que falla a propósito.
-- Para ir más rápido: `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar|manejar|caras|topobajo` hace solo esa parte, y `VALLEY_PERFIL=<nombre>` usa datos aparte (hace falta si Alberto tiene su Valley S. abierta).
+- Para ir más rápido: `VALLEY_SELFTEST_SOLO=kick|caja|percu|grillo|muestras|arrastrar|calidad|pistas|fundidos|warp|cortar|manejar|caras|topobajo|granite` hace solo esa parte, y `VALLEY_PERFIL=<nombre>` usa datos aparte (hace falta si Alberto tiene su Valley S. abierta).
 - **Prueba de estrés:** `--stress 90 --virtual [--seed N]`. Tiene que acabar en `STRESS OK`. Si falla, imprime la semilla y las pilas de todos los hilos; con la misma semilla se repite. `VALLEY_ESTRES_MAS=<cambio>` (p. ej. `grillo`) hace que ese cambio salga la mitad de las veces.
 - **Rendimiento:** `--benchmark-gui informe.txt --virtual`, igual que Ayuda → Prueba de rendimiento. En el PC de Alberto, mejor con su tarjeta real (sin `--virtual`).
 - `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
@@ -46,7 +46,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
   - Si un efecto tiene latencia, la declara en `latencyInSamples()` y debe ser un número entero de muestras.
   - Nunca recibe más muestras de las que preparó.
 
-## Estado (24 de diciembre de 2026)
+## Estado (27 de diciembre de 2026)
 Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Resistencia:** prueba de estrés y protección contra plugins que fallan (SEH en Windows). Informes de fallo con la pila de llamadas y el .pdb al lado del exe.
 - **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.
@@ -60,7 +60,8 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Audio del arreglo en los instrumentos:** un clip de audio (solo el trozo que se ve) se arrastra a Kickopotamus, Suricaja, Percuspín (al pad; capa MUESTRA, comparada con las páginas: 150 casos, el peor a −143 dB) o Grillo (al pad), en su módulo, su ventana o la cabecera de su pista. También archivos de Windows. Se guarda con el proyecto. Detalles en `docs/PARA_COLABORAR.md`.
 - **Arreglo:** arrastrar pistas para reordenarlas o meterlas y sacarlas de un Track Stack. Fundidos y crossfades como en Ableton (`Source/Engine/Fades.h`): en la interfaz, los bordes de un clip son `fades::getLogicalRange`. Dividir (Ctrl+E) y unir (Ctrl+J) por tramos de tiempo (`Source/UI/TrackAreaEdit.cpp`).
 - **Manejar la ventana:** el máster se elige como una pista (`AudioEngine::selectMaster`); la última pista sigue siendo la que se toca y se graba (`getSelectedTrack`), así que lo que borre o cambie «la pista elegida» debe mirar antes `isMasterSelected`. El teclado del ordenador (botón o M) suena también desde las ventanas de los instrumentos (`Source/UI/ComputerKeyboard.h`, y `webpage::keysScript` en las páginas). `VALLEY_SELFTEST_SOLO=manejar`.
-- **Caras de los efectos** (`Source/UI/Faces/`): cada efecto nativo, con su propio dibujo, letra y mandos. Hechas Topobajo, Saturator, Horizon y la dinámica (Compressor, Glue Compressor, Gate, Limiter y Transient); los demás usan aún el panel general de `DeviceRack.cpp`. Aspecto realista y sobrio: ocupan también la cabecera, los materiales se calculan píxel a píxel (`Pixels.h`) y las piezas de `Resources/Faces` salen de `Tests/Faces` (`README.md`). Una cara cubre todos los parámetros, se mueve con `faces::Link` (así el gesto se deshace: Tracktion no lo apunta) y se registra en `faces::create`. Las hace Claude: que ChatGPT no las toque a la vez. `VALLEY_SELFTEST_SOLO=caras` (con `VALLEY_PERFIL` deja capturas con sonido).
+- **Caras de los efectos** (`Source/UI/Faces/`): cada efecto nativo, con su propio dibujo, letra y mandos. Hechas todas (26, más el instrumento Granite; Estuario es de ChatGPT). Las de panel liso comparten `Panel.h`. Aspecto realista y sobrio: ocupan también la cabecera, los materiales se calculan píxel a píxel (`Pixels.h`) y las piezas de `Resources/Faces` salen de `Tests/Faces` (`README.md`). Una cara cubre todos los parámetros, se mueve con `faces::Link` (así el gesto se deshace: Tracktion no lo apunta) y se registra en `faces::create`. Las hace Claude: que ChatGPT no las toque a la vez. `VALLEY_SELFTEST_SOLO=caras` (con `VALLEY_PERFIL` deja capturas con sonido).
+- **Granite:** instrumento granular con los parámetros de Granulator III y motor y panel propios (`Source/Engine/Granite/`, `Source/UI/Faces/GraniteFace.cpp`): 112 parámetros, muestra de hasta 60 s y captura de otra pista o de sí mismo. El efecto Granite y Granite Keys ya no se ofrecen, pero se siguen abriendo. `VALLEY_SELFTEST_SOLO=granite`. Faltan por confirmar varios recorridos. Detalles en `docs/GRANITE.md`.
 - **Warp:** Tones propio con Grain Size, y en cada modo los mandos de Live. Faltan por confirmar con Live varios rangos (lista en `docs/PARA_COLABORAR.md`, §5).
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
 
@@ -74,4 +75,6 @@ Pendiente, por prioridad:
 7. Grillo: que Alberto lo pruebe con su teclado MIDI y su tarjeta (medido solo con la tarjeta virtual).
 8. Nombres de animales para los demás efectos (Alberto tiene que elegirlos; los identificadores internos no cambian).
 9. Suricaja: que Alberto la escuche y la pruebe en Valley con su teclado; después, la fase 4 (guía).
-10. Percuspín: que Alberto lo escuche y lo pruebe en Valley con su teclado (también ALEATORIO y CAOS); después, la fase 4 (guía).
+10. Granite: que Alberto lo pruebe con su teclado y diga qué recorridos no coinciden con Granulator III.
+11. Automatizar todos los parámetros de Grillo, Kickopotamus, Suricaja y Percuspín (acordado; esfuerzo máximo, por fases).
+12. Percuspín: que Alberto lo escuche y lo pruebe en Valley con su teclado (también ALEATORIO y CAOS); después, la fase 4 (guía).

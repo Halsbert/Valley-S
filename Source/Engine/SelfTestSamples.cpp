@@ -8,6 +8,7 @@
 #include "Fades.h"
 #include "Grillo/Grillo.h"
 #include "Kick/KickSamples.h"
+#include "Granite/Granite.h"
 #include "Kick/Kickopotamus.h"
 #include "Percu/Percuspin.h"
 #include "../UI/AudioDrop.h"
@@ -616,7 +617,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         else say (false, "Estuario: escena de arrastre");
     }
 
-    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName })
+    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName, granite::Granite::xmlTypeName })
     {
         auto s = makeScene (audio, wav, type);
         if (s.clip == nullptr || s.plugin == nullptr) { say (false, "preparar el proyecto"); continue; }
@@ -710,7 +711,8 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         pump();
 
        #if JUCE_WEB_BROWSER
-        // En su ventana, con la página abierta
+        // En su ventana, con la página abierta (Granite no tiene: todo está en su módulo)
+        if (juce::String (type) == granite::Granite::xmlTypeName) continue;
         keep->showWindowExplicitly();
         juce::Component* editor = nullptr;
         waitFor ([&]

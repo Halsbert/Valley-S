@@ -17,6 +17,7 @@ Compilar (consola de Visual Studio) y calcular una pieza:
 | `mando_baquelita` | 360 × 360 | 500 | `sombra` |
 | `mando_acero`, `mando_marfil`, `mando_negro` | 240 × 240 | 420 | `sombra` |
 | `mando_mate` | 240 × 240 | 400 | `sombra` |
+| `mando_blanco`, `mando_azul`, `mando_bronce` | 240 × 240 | 260 | `sombra` |
 | `mando_grafito` | 400 × 400 | 260 | `sombra` |
 
 Usa 10 hilos. La tierra es la que más tarda (unos tres minutos en el PC de Alberto).

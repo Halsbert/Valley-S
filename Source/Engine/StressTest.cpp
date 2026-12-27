@@ -5,6 +5,7 @@
 #include "Fades.h"
 #include "ClipAudio.h"
 #include "Effects/Effects.h"
+#include "Granite/Granite.h"
 #include "Kick/Kickopotamus.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
@@ -421,7 +422,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "arrastrar audio", 2 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "arrastrar audio", 2 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -782,13 +783,14 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (5);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (6);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
                                                          : which == 2 ? grillo::Grillo::xmlTypeName
-                                                         : which == 3 ? kick::Suricaja::xmlTypeName : percu::Percuspin::xmlTypeName);
+                                                         : which == 3 ? kick::Suricaja::xmlTypeName
+                                                         : which == 5 ? granite::Granite::xmlTypeName : percu::Percuspin::xmlTypeName);
     }
     else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
@@ -925,6 +927,39 @@ void StressTest::step()
             note (op + txt (" (poner): ") + t->getName());
             audio.setNativeInstrument (*t, percu::Percuspin::xmlTypeName);
         }
+    }
+    else if (op == "granite")
+    {
+        juce::Array<granite::Granite*> all;
+        for (auto* tr : audio.getTracks())
+            if (auto* g = dynamic_cast<granite::Granite*> (AudioEngine::getInstrumentOf (*tr))) all.add (g);
+
+        if (all.isEmpty())
+        {
+            if (t == nullptr || AudioEngine::getInstrumentOf (*t) == nullptr) return;
+            note (op + " (poner): " + t->getName());
+            audio.setNativeInstrument (*t, granite::Granite::xmlTypeName);
+            return;
+        }
+
+        auto& g = *all[rnd.nextInt (all.size())];
+        const int what = rnd.nextInt (6);
+        note (op + ": " + juce::StringArray { "mandos", "fuente", "capturar", "guardar", "cancelar", "modo" }[what]);
+        juce::String error;
+
+        if (what == 0)
+            for (int i = 0; i < 8; ++i) g.getParam (rnd.nextInt (granite::numParams)).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
+        else if (what == 1)
+        {
+            auto* source = randomTrack();
+            const bool own = rnd.nextInt (3) == 0;
+            g.setOwnOutput (own);
+            audio.setEffectSidechain (g, ! own && source != nullptr && source != g.getOwnerTrack() ? source->itemID : te::EditItemID());
+        }
+        else if (what == 2) { g.setCaptureSeconds (1 + rnd.nextInt (8)); g.capture (error); }
+        else if (what == 3) g.saveCapture (error);
+        else if (what == 4) g.cancelCapture();
+        else                g.getParam (granite::grainMode).setParameter ((float) rnd.nextInt (3), juce::sendNotificationSync);
     }
     else if (op == "arrastrar audio")
     {

@@ -272,8 +272,10 @@
         }
 
         /** Respuesta total (o de una banda) en dB, para la gráfica. */
-        double responseDb (double hz, int onlyBand) const
+        double responseDb (double hz, int onlyBand)
         {
+            // Con el valor de los mandos: en silencio el efecto duerme y el suavizado no avanza
+            const auto now = [this] (int i) { return getParam (i).getCurrentValue(); };
             double mag = 1.0;
 
             for (int b = 0; b < 8; ++b)
@@ -283,18 +285,18 @@
 
                 const int base = b * 5;
 
-                if (onlyBand < 0 && value (base) < 0.5f)
+                if (onlyBand < 0 && now (base) < 0.5f)
                     continue;
 
-                const int type = juce::roundToInt (value (base + 1));
+                const int type = juce::roundToInt (now (base + 1));
 
                 for (int s = 0; s < eqStages (type); ++s)
-                    mag *= designStage (type, value (base + 2), value (base + 3), value (base + 4), sampleRateForDisplay(), s)
+                    mag *= designStage (type, now (base + 2), now (base + 3), now (base + 4), sampleRateForDisplay(), s)
                                .magnitude (hz, sampleRateForDisplay());
             }
 
             if (onlyBand < 0)
-                mag *= dbToGain (value (40), -100.0f);
+                mag *= dbToGain (now (40), -100.0f);
 
             return 20.0 * std::log10 (std::max (1.0e-6, mag));
         }

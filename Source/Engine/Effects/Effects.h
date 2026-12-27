@@ -11,7 +11,7 @@
 */
 namespace valley::fx
 {
-    enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio };
+    enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio, semitones, times, amount, count, tenths };
 
     struct ParamSpec
     {
@@ -109,6 +109,17 @@ namespace valley::fx
         };
         const DisplayState& displayState() const noexcept { return display; }
 
+        /** La onda que entra y la que sale, a frecuencia completa. Solo se copia mientras una cara la mira. */
+        struct Traces
+        {
+            static constexpr unsigned size = 8192;
+            std::array<std::atomic<float>, size> in {}, left {}, right {};
+            std::atomic<unsigned> write { 0 };
+        };
+        /** Desde la pantalla: empieza o deja de mirar. La memoria se pide aquí, nunca en el hilo de audio. */
+        void watch (bool on);
+        const Traces* getTraces() const noexcept    { return traces.load (std::memory_order_acquire); }
+
     protected:
         /** Valor que debe usar el sonido: sigue al parámetro sin escalones (cada cambio de un mando se reparte en
             30 ms; la automatización, al momento y cada 32 muestras). Los selectores y botones cambian en seco. */
@@ -124,10 +135,14 @@ namespace valley::fx
         const float* scL = nullptr;   // sidechain del bloque (nulo si no hay)
         const float* scR = nullptr;
         void setReduction (float db)  { reductionDb.store (db); }
+        bool isWatched() const noexcept     { return watchers.load (std::memory_order_relaxed) > 0; }
 
     private:
         std::atomic<float> reductionDb { 0.0f };
         std::atomic<bool> sleeping { false };
+        std::unique_ptr<Traces> traceMemory;
+        std::atomic<Traces*> traces { nullptr };
+        std::atomic<int> watchers { 0 };
         double silentSeconds = 0.0;
         std::vector<ParamSpec> specs;
         std::vector<std::unique_ptr<juce::CachedValue<float>>> values;

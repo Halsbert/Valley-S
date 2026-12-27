@@ -59,6 +59,9 @@ namespace valley::faces
 
         Link link;
         std::function<void (juce::Graphics&, Dial&)> draw;
+        /** Cómo se escribe el valor, si no basta con el texto del parámetro. */
+        std::function<juce::String (float)> words;
+        juce::String amount() const     { return words ? words (link.value()) : link.text(); }
     };
 
     /** Elegir una opción con un clic: la cara dice dónde está cada una y la dibuja. */
@@ -94,6 +97,7 @@ namespace valley::faces
         std::function<juce::Font (float size, bool bold)> words;
         juce::Colour ink, mark, track, amount;
         float most = 42.0f, from = 0.0f;
+        bool tight = false;     // letra y huecos algo menores, para tres filas
     };
     void paintKnob (juce::Graphics&, Dial&, const KnobStyle&);
 
@@ -105,7 +109,7 @@ namespace valley::faces
     {
     public:
         /** Lo que se mueve el parámetro (de 0 a 1) por cada punto, hacia la derecha o hacia arriba. */
-        struct Axis { int index = -1; float perPoint = 0.0f; };
+        struct Axis { int index = -1; float perPoint = 0.0f; float octaves = 0.0f; };    // con octaves, el recorrido es en octavas (frecuencias)
         DragArea (AudioEngine& a, fx::Effect& e, const juce::String& name, const juce::String& tip);
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
@@ -115,7 +119,7 @@ namespace valley::faces
         std::function<std::pair<Axis, Axis> (juce::Point<float>)> axes;
 
     private:
-        struct Held { std::unique_ptr<Link> link; float perPoint = 0.0f, start = 0.0f; };
+        struct Held { std::unique_ptr<Link> link; float perPoint = 0.0f, start = 0.0f, octaves = 0.0f; };
         AudioEngine& audio;
         fx::Effect& effect;
         Held across, upward;
@@ -191,6 +195,25 @@ namespace valley::faces
     std::unique_ptr<Face> createGate (AudioEngine&, fx::Effect&);
     std::unique_ptr<Face> createLimiter (AudioEngine&, fx::Effect&);
     std::unique_ptr<Face> createTransient (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createAutoFilter (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createAutoPan (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createChorus (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createPhaser (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createFlux (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createOverdrive (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createRedux (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createMutation (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createStrata (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createDelay (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createRift (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createAbyss (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createVortex (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createSpectra (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createMorph (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createEq (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createTuner (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createUtility (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createGranite (AudioEngine&, fx::Effect&);     // el instrumento
 
     /** La cara de ese efecto, o nada si todavía usa el panel general. */
     std::unique_ptr<Face> create (AudioEngine&, te::Plugin&);

@@ -183,6 +183,19 @@ static F map (V p, Mat* m = nullptr)
         d = roundCyl (V { p.x, p.y, p.z - 0.24f }, 0.81f - mill, 0.24f, 0.035f);
         if (m != nullptr) { m->albedo = { 0.115f, 0.125f, 0.145f }; m->rough = 0.24f; m->f0 = 0.9f; m->metal = 1; }
     }
+    else if (piece == "mando_blanco")
+    {
+        // Plástico blanco satinado, liso
+        d = roundCyl (V { p.x, p.y, p.z - 0.28f }, 0.79f - 0.06f * p.z, 0.28f, 0.05f);
+        if (m != nullptr) { m->albedo = { 0.72f, 0.72f, 0.70f }; m->rough = 0.42f; m->f0 = 0.04f; }
+    }
+    else if (piece == "mando_azul" || piece == "mando_bronce")
+    {
+        // Como el de grafito, anodizado en azul o en bronce
+        const F mill = 0.014f * (0.5f + 0.5f * std::cos (a * 96.0f)) * smooth (0.76f, 0.79f, r) * smooth (0.40f, 0.36f, p.z);
+        d = roundCyl (V { p.x, p.y, p.z - 0.24f }, 0.81f - mill, 0.24f, 0.035f);
+        if (m != nullptr) { m->albedo = piece == "mando_azul" ? V { 0.10f, 0.20f, 0.36f } : V { 0.36f, 0.22f, 0.13f }; m->rough = 0.24f; m->f0 = 0.9f; m->metal = 1; }
+    }
     else if (piece == "mando_negro")
     {
         // Goma negra satinada, sobre un aro de aluminio

@@ -21,7 +21,7 @@ namespace valley::kick
         /** La muestra con su tono y su pico; vacía si no está. projectFolder: dónde más buscarla. */
         std::shared_ptr<const Sample> load (const juce::String& id, const juce::File& projectFolder);
         /** Falso si no se ha podido guardar (en esta sesión suena igual). */
-        bool add (const juce::String& id, std::vector<float> left, std::vector<float> right, double sampleRate);
+        bool add (const juce::String& id, std::vector<float> left, std::vector<float> right, double sampleRate, double longest = maxSeconds);
 
         /** Sube cada vez que llega una muestra: quien esperaba alguna vuelve a buscarla. */
         uint32_t getRevision() const                    { return revision; }

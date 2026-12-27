@@ -64,12 +64,12 @@ std::shared_ptr<const Sample> SampleStore::load (const juce::String& id, const j
     return s;
 }
 
-bool SampleStore::add (const juce::String& id, std::vector<float> left, std::vector<float> right, double sampleRate)
+bool SampleStore::add (const juce::String& id, std::vector<float> left, std::vector<float> right, double sampleRate, double limit)
 {
     if (id.isEmpty() || left.empty() || ! (sampleRate > 0) || (! right.empty() && right.size() != left.size()))
         return false;
 
-    const auto longest = (size_t) std::llround (maxSeconds * sampleRate);
+    const auto longest = (size_t) std::llround (limit * sampleRate);
 
     for (auto* channel : { &left, &right })
     {

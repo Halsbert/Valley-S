@@ -1,4 +1,5 @@
 #include "Face.h"
+#include "Engine/Granite/Granite.h"
 
 namespace valley::faces
 {
@@ -26,11 +27,12 @@ juce::Font sized (const juce::String& family, const juce::String& style, float p
 
 void write (juce::Graphics& g, const juce::String& text, juce::Point<float> base, const juce::Font& font, juce::Colour colour, juce::Justification side)
 {
-    constexpr float reach = 400.0f;
-    const float x = side.testFlags (juce::Justification::right) ? base.x - reach : side.testFlags (juce::Justification::horizontallyCentred) ? base.x - reach * 0.5f : base.x;
-    g.setFont (font);
+    // Desde la línea de base: un signo que no está en la letra (−, ♯) llega de otra, y no debe mover el renglón
+    juce::GlyphArrangement line;
+    line.addLineOfText (font, text, 0.0f, 0.0f);
+    const float width = side.testFlags (juce::Justification::left) ? 0.0f : line.getBoundingBox (0, -1, true).getWidth();
     g.setColour (colour);
-    g.drawText (text, juce::Rectangle<float> (x, base.y - font.getAscent(), reach, font.getHeight()), side.getOnlyHorizontalFlags() | juce::Justification::top, false);
+    line.draw (g, juce::AffineTransform::translation (base.x - (side.testFlags (juce::Justification::right) ? width : width * 0.5f), base.y));
 }
 
 //==============================================================================
@@ -188,15 +190,17 @@ void drawKnob (juce::Graphics& g, px::Sprite& sprite, juce::Point<float> c, floa
 void paintKnob (juce::Graphics& g, Dial& d, const KnobStyle& s)
 {
     auto r = d.getLocalBounds().toFloat();
-    const auto name = r.removeFromBottom (15.0f), amount = r.removeFromBottom (16.0f);
-    const float size = juce::jlimit (22.0f, s.most, juce::jmin (r.getHeight() - 13.0f, r.getWidth() - 18.0f));
-    drawKnob (g, s.piece, { r.getCentreX(), r.getBottom() - 6.0f - size * 0.5f }, size, (float) d.getValue(), s.mark, s.track, d.isHot() ? s.amount.brighter (0.35f) : s.amount, s.from, 0.36f, 0.68f);
+    const auto name = r.removeFromBottom (s.tight ? 13.5f : 15.0f), amount = r.removeFromBottom (s.tight ? 13.5f : 16.0f);
+    const float size = juce::jlimit (20.0f, s.most, juce::jmin (r.getHeight() - (s.tight ? 10.0f : 13.0f), r.getWidth() - 18.0f));
+    drawKnob (g, s.piece, { r.getCentreX(), r.getBottom() - (s.tight ? 4.5f : 6.0f) - size * 0.5f }, size, (float) d.getValue(), s.mark, s.track, d.isHot() ? s.amount.brighter (0.35f) : s.amount, s.from, 0.36f, 0.68f);
     g.setColour (s.ink);
-    g.setFont (s.words (13.5f, true));
-    g.drawFittedText (d.link.text(), amount.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    g.setFont (s.words (s.tight ? 12.5f : 13.5f, true));
+    g.drawFittedText (d.amount(), amount.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     g.setColour (s.ink.withMultipliedAlpha (0.68f));
-    g.setFont (s.words (12.75f, false));
-    g.drawFittedText (d.getName(), name.toNearestInt(), juce::Justification::centredTop, 1, 0.75f);
+    auto font = s.words (s.tight ? 12.0f : 12.75f, false);
+    if (const float wide = juce::GlyphArrangement::getStringWidth (font, d.getName()); wide > name.getWidth()) font = font.withHorizontalScale (juce::jmax (0.75f, name.getWidth() / wide));
+    // Por la línea de base, para que lo que baja de ella (g, p, j) no se corte
+    write (g, d.getName(), { name.getCentreX(), name.getBottom() - 4.4f }, font, s.ink.withMultipliedAlpha (0.68f), juce::Justification::horizontallyCentred);
 }
 
 void drawLamp (juce::Graphics& g, juce::Point<float> c, float radius, bool on, juce::Colour bright, juce::Colour deep)
@@ -234,6 +238,7 @@ void DragArea::mouseDown (const juce::MouseEvent& e)
         h.link = std::make_unique<Link> (audio, effect, a.index);
         h.link->begin (std::exchange (first, false));
         h.perPoint = a.perPoint;
+        h.octaves = a.octaves;
         h.start = h.link->normalised();
     };
     hold (across, x);
@@ -243,7 +248,14 @@ void DragArea::mouseDown (const juce::MouseEvent& e)
 void DragArea::mouseDrag (const juce::MouseEvent& e)
 {
     const float fine = e.mods.isShiftDown() ? 0.16f : 1.0f;
-    const auto move = [fine] (Held& h, int distance) { if (h.link != nullptr) h.link->moveNormalised (juce::jlimit (0.0f, 1.0f, h.start + (float) distance * h.perPoint * fine)); };
+    const auto move = [fine] (Held& h, int distance)
+    {
+        if (h.link == nullptr) return;
+        const float way = (float) distance * h.perPoint * fine;
+        const auto& range = h.link->param->valueRange;
+        h.link->moveNormalised (h.octaves > 0.0f ? range.convertTo0to1 (juce::jlimit (range.start, range.end, range.convertFrom0to1 (h.start) * std::exp2 (way * h.octaves)))
+                                                 : juce::jlimit (0.0f, 1.0f, h.start + way));
+    };
     move (across, e.getDistanceFromDragStartX());
     move (upward, -e.getDistanceFromDragStartY());
 }
@@ -367,6 +379,7 @@ std::unique_ptr<Face> create (AudioEngine& a, te::Plugin& p)
     if (auto* e = dynamic_cast<fx::Effect*> (&p))
     {
         const auto name = p.getName();
+        if (dynamic_cast<granite::Granite*> (e) != nullptr) return createGranite (a, *e);
         if (name == "Topobajo")  return createTopobajo (a, *e);
         if (name == "Saturator") return createSaturator (a, *e);
         if (name == "Horizon")   return createHorizon (a, *e);
@@ -375,6 +388,24 @@ std::unique_ptr<Face> create (AudioEngine& a, te::Plugin& p)
         if (name == "Gate")      return createGate (a, *e);
         if (name == "Limiter")   return createLimiter (a, *e);
         if (name == "Transient") return createTransient (a, *e);
+        if (name == "Auto Filter") return createAutoFilter (a, *e);
+        if (name == "Auto Pan")  return createAutoPan (a, *e);
+        if (name == "Chorus-Ensemble") return createChorus (a, *e);
+        if (name == "Phaser-Flanger") return createPhaser (a, *e);
+        if (name == "Flux")      return createFlux (a, *e);
+        if (name == "Overdrive") return createOverdrive (a, *e);
+        if (name == "Redux")     return createRedux (a, *e);
+        if (name == "Mutation")  return createMutation (a, *e);
+        if (name == "Strata")    return createStrata (a, *e);
+        if (name == "Delay")     return createDelay (a, *e);
+        if (name == "Rift")      return createRift (a, *e);
+        if (name == "Abyss")     return createAbyss (a, *e);
+        if (name == "Vortex")    return createVortex (a, *e);
+        if (name == "Spectra")   return createSpectra (a, *e);
+        if (name == "Morph")     return createMorph (a, *e);
+        if (name == "EQ Eight")  return createEq (a, *e);
+        if (name == "Tuner")     return createTuner (a, *e);
+        if (name == "Utility")   return createUtility (a, *e);
     }
 
     return {};

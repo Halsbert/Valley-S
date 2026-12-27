@@ -835,8 +835,9 @@ namespace
                 }
             }
 
-            display.motion.store (gs[0], std::memory_order_relaxed);
-            display.secondary.store (gs[1], std::memory_order_relaxed);
+            display.motion.store ((float) std::fmod (lfo.phaseAt (sy, div, value (1), bi, 0, rate, off), 1.0), std::memory_order_relaxed);
+            display.gLeft.store (gs[0], std::memory_order_relaxed);
+            display.gRight.store (gs[1], std::memory_order_relaxed);
             if (! sy)
                 lfo.advanceFree (value (1), n, rate);
         }
@@ -1094,6 +1095,8 @@ namespace
 }
 
 //==============================================================================
+static bool isStepped (Unit u)     { return u == Unit::choice || u == Unit::toggle || u == Unit::bits || u == Unit::count; }
+
 Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
     : te::Plugin (info), specs (std::move (s))
 {
@@ -1106,7 +1109,7 @@ Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
 
         juce::NormalisableRange<float> range (sp.min, sp.max);
 
-        if (sp.unit == Unit::choice || sp.unit == Unit::toggle || sp.unit == Unit::bits)
+        if (isStepped (sp.unit))
             range.interval = 1.0f;
 
         if (sp.centre > sp.min && sp.centre < sp.max)
@@ -1120,7 +1123,7 @@ Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
         params.push_back (param);
         values.push_back (std::move (cv));
         ranges.push_back (range);
-        smoothable.push_back (sp.unit == Unit::choice || sp.unit == Unit::toggle || sp.unit == Unit::bits ? 0 : 1);
+        smoothable.push_back (isStepped (sp.unit) ? 0 : 1);
     }
 
     smoothed = std::make_unique<std::atomic<float>[]> (std::max<size_t> (1, params.size()));
@@ -1185,6 +1188,17 @@ Effect::~Effect()
         p->detachFromCurrentValue();
 }
 
+void Effect::watch (bool on)
+{
+    if (on && traceMemory == nullptr)
+    {
+        traceMemory = std::make_unique<Traces>();
+        traces.store (traceMemory.get(), std::memory_order_release);
+    }
+
+    watchers.fetch_add (on ? 1 : -1, std::memory_order_relaxed);
+}
+
 juce::String Effect::format (const ParamSpec& s, float v)
 {
     switch (s.unit)
@@ -1196,6 +1210,11 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::degrees:  return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("°");
         case Unit::bits:     return juce::String (juce::roundToInt (v)) + " bits";
         case Unit::ratio:    return "1:" + juce::String (v, v < 10.0f ? 1 : 0);
+        case Unit::semitones: return juce::String (v, 2) + " st";
+        case Unit::times:    return juce::String (v, 2) + " x";
+        case Unit::amount:
+        case Unit::count:    return juce::String (juce::roundToInt (v));
+        case Unit::tenths:   return juce::String (v, 1) + " %";
         case Unit::toggle:   return v >= 0.5f ? txt ("Sí") : txt ("No");
         case Unit::choice:   return s.choices[juce::jlimit (0, s.choices.size() - 1, juce::roundToInt (v))];
         case Unit::plain:
@@ -1287,6 +1306,18 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
             silentSeconds = 0.0;
     }
 
+    auto* trace = isWatched() ? traces.load (std::memory_order_acquire) : nullptr;
+    const auto traceAt = trace != nullptr ? trace->write.load (std::memory_order_relaxed) : 0u;
+    const auto copyTo = [&] (auto& ring, int left, int right)
+    {
+        const float* l = b.getReadPointer (left, start);
+        const float* r = b.getReadPointer (right, start);
+        for (int i = 0; i < n; ++i)
+            ring[(traceAt + (unsigned) i) & (Traces::size - 1)].store (0.5f * (l[i] + r[i]), std::memory_order_relaxed);
+    };
+    const int second = b.getNumChannels() > 1 ? 1 : 0;
+    if (trace != nullptr) copyTo (trace->in, 0, second);
+
     const bool hasSidechain = scL != nullptr;
 
     auto processRange = [&] (int offset, int num)
@@ -1354,7 +1385,14 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
 
     te::sanitiseValues (b, start, n, 4.0f);
 
-    if (canSleep())
+    if (trace != nullptr)
+    {
+        copyTo (trace->left, 0, 0);
+        copyTo (trace->right, second, second);
+        trace->write.store (traceAt + (unsigned) n, std::memory_order_release);
+    }
+
+    if (canSleep() || isWatched())
     {
         const float leftPeak = b.getMagnitude (0, start, n);
         const float rightPeak = b.getNumChannels() > 1 ? b.getMagnitude (1, start, n) : leftPeak;
@@ -1443,7 +1481,6 @@ const std::vector<EffectType>& getEffectTypes()
         { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas", EffectFamily::space, true, txt ("reverb reflexiones ambiente") },
         { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo", EffectFamily::drive, true, txt ("plegado wavefolding lo-fi feedback") },
         { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce", EffectFamily::drive, true, txt ("multibanda calor medios") },
-        { Granite::xmlTypeName, "Granite", "Granos superpuestos con transposicion", EffectFamily::spectral, true, txt ("granular granos transposición") },
         { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
         { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
         { Topobajo::xmlTypeName, "Topobajo", txt ("Convierte una batería en un bajo afinado: neuro, reese, growl, sub y más"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl neuro reese dnb dubstep") },
@@ -1456,7 +1493,7 @@ const std::vector<EffectType>& getEffectTypes()
 void registerEffects (te::Engine& e)
 {
     registerOne<Origin> (e);
-    registerOne<GraniteKeys> (e);
+    registerOne<GraniteKeys> (e);      // este y Granite (el efecto) ya no se ofrecen: los sustituye el instrumento Granite, pero los proyectos que los llevan se siguen abriendo
     registerOne<Rift> (e);
     registerOne<Morph> (e);
     registerOne<Flux> (e);

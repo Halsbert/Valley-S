@@ -85,6 +85,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestGrillo.cpp
     Source/Engine/SelfTestCaja.cpp
     Source/Engine/SelfTestPercu.cpp
+    Source/Engine/SelfTestGranite.cpp
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/SelfTestUse.cpp
@@ -113,6 +114,8 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Kick/Kickopotamus.cpp
     Source/Engine/Percu/PercuKit.cpp
     Source/Engine/Percu/Percuspin.cpp
+    Source/Engine/Granite/Granite.cpp
+    Source/Engine/Granite/GraniteEngine.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
     Source/Engine/Grillo/GrilloEngine.cpp
@@ -142,6 +145,12 @@ target_sources(ValleyS PRIVATE
     Source/UI/DeviceRack.cpp
     Source/UI/Faces/Face.cpp
     Source/UI/Faces/Pixels.cpp
+    Source/UI/Faces/Panel.cpp
+    Source/UI/Faces/ModulationFaces.cpp
+    Source/UI/Faces/DriveFaces.cpp
+    Source/UI/Faces/SpaceFaces.cpp
+    Source/UI/Faces/ToolFaces.cpp
+    Source/UI/Faces/GraniteFace.cpp
     Source/UI/Faces/CompressorFace.cpp
     Source/UI/Faces/GlueFace.cpp
     Source/UI/Faces/GateFace.cpp
@@ -213,6 +222,9 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Faces/mando_negro.png
     Resources/Faces/mando_mate.png
     Resources/Faces/mando_grafito.png
+    Resources/Faces/mando_blanco.png
+    Resources/Faces/mando_azul.png
+    Resources/Faces/mando_bronce.png
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
     Resources/Kick/SampleBridge.js

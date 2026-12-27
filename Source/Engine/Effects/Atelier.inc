@@ -14,6 +14,10 @@ class Atelier : public Effect
     Lane lanes[2];
     double cycle=0;
     int tick=0;
+    int lastStep=-1;
+    bool backwards=false;
+    int lastBin=-1;
+    float binIn=0,binOut=0;
 public:
     Atelier (te::PluginCreationInfo info,std::vector<ParamSpec> specs):Effect(info,std::move(specs)){}
     bool wantsSidechain() const override { return mode==ProcessKind::Morph; }
@@ -37,7 +41,7 @@ public:
     }
     void clear() override
     {
-        cycle=0; tick=0;
+        cycle=0; tick=0; lastStep=-1; backwards=false; lastBin=-1;
         for (auto& lane:lanes)
         {
             lane.memory.clear(); lane.memory.write=0;
@@ -68,6 +72,16 @@ public:
             cycle-=std::floor(cycle);
             const float lfo=float(.5-.5*std::cos(twoPi*cycle));
             const float dry[2]={L[i],R[i]};
+            if constexpr(mode==K::Rift)
+            {
+                // Reversa: cuántos pasos suenan al revés, repartidos por el ciclo. Se decide al empezar cada paso
+                const int step=int(cycle*b);
+                if(step!=lastStep)
+                {
+                    lastStep=step;
+                    backwards=std::floor((step+1)*d*.01f+1.e-4f)>std::floor(step*d*.01f+1.e-4f);
+                }
+            }
             for(int ch=0;ch<2;++ch)
             {
                 auto& s=lanes[ch];
@@ -109,7 +123,9 @@ public:
                     line.push(x-low);
                     double step=std::floor(cycle*b);
                     double phase=cycle*b-step;
-                    double delay=(step<1?0:step*period/b)+phase*period/b*d*.01;
+                    const double length=period/b;
+                    // Hacia atrás, el mismo trozo leído desde el final; el primero aún no ha sonado: lo que acaba de pasar
+                    double delay=backwards?(step<1?2*phase*length:(step+2*phase-1)*length):step*length;
                     float edge=float(std::min(1.,std::min(phase,1-phase)*period/b/64));
                     y=low+(x-low)*(1-edge)+edge*line.read(std::min(rate*1.95,delay))*(1-c*.01f*float(phase));
                 }
@@ -167,10 +183,33 @@ public:
                 }
                 (ch==0?L:R)[i]=x+mix*(y-x);
             }
+            if constexpr(mode==K::Rift || mode==K::Flux)
+            {
+                // Lo que ha entrado y salido en cada punto del ciclo, para la pantalla
+                const int bin=std::min(255,int(cycle*256));
+                const float in=std::max(std::abs(dry[0]),std::abs(dry[1])),out=std::max(std::abs(L[i]),std::abs(R[i]));
+                if(bin!=lastBin)
+                {
+                    if(lastBin>=0){display.oscTrace[0][lastBin].store(binIn,std::memory_order_relaxed);display.oscTrace[1][lastBin].store(binOut,std::memory_order_relaxed);}
+                    lastBin=bin;binIn=in;binOut=out;
+                }
+                else {binIn=std::max(binIn,in);binOut=std::max(binOut,out);}
+            }
             tick=(tick+1)%1000000000;
         }
         display.capture (L,R,n);
         display.motion.store(float(cycle));
+        if constexpr(mode==K::Abyss)
+        {
+            display.motion.store(std::max(lanes[0].decay,lanes[1].decay));
+            display.secondary.store(std::max(lanes[0].env,lanes[1].env));
+        }
+        if constexpr(mode==K::Morph || mode==K::Spectra)
+            for(size_t j=0;j<24;++j)
+            {
+                display.oscTrace[0][j].store(std::max(lanes[0].analysis[j],lanes[1].analysis[j]),std::memory_order_relaxed);
+                display.oscTrace[1][j].store(std::max(lanes[0].reference[j],lanes[1].reference[j]),std::memory_order_relaxed);
+            }
     }
 };
 
@@ -216,7 +255,7 @@ public:
     VALLEY_EFFECT_NAMES ("Abyss", "valleyAbyss")
     explicit Abyss (te::PluginCreationInfo info) : Atelier (info, {
         p ("atTono", "Tono", 25, 95, 48, Unit::hz),
-        p ("atCaida", "Caida", 40, 2000, 450, Unit::ms),
+        p ("atCaida", "Caída", 40, 2000, 450, Unit::ms),
         p ("atUmbral", "Umbral", 1, 60, 7, Unit::plain),
         p ("atAtaque", "Ataque", 0, 100, 57, Unit::percent),
         p ("atMezcla", "Mezcla", 0, 100, 70, Unit::percent) }) {}
@@ -229,7 +268,7 @@ public:
     explicit Horizon (te::PluginCreationInfo info) : Atelier (info, {
         p ("atTiempo", "Tiempo", 20, 500, 143, Unit::ms),
         p ("atRetorno", "Retorno", 0, 93, 77, Unit::plain),
-        p ("atAbsorcion", "Absorcion", 0, 100, 47, Unit::percent),
+        p ("atAbsorcion", "Absorción", 0, 100, 47, Unit::percent),
         p ("atCruce", "Cruce", 0, 100, 40, Unit::percent),
         p ("atMezcla", "Mezcla", 0, 100, 34, Unit::percent) }) {}
 };
@@ -289,7 +328,7 @@ public:
     explicit Vortex (te::PluginCreationInfo info) : Atelier (info, {
         p ("atTono", "Tono", 42, 1200, 147, Unit::hz),
         p ("atRetorno", "Retorno", 0, 97, 84, Unit::plain),
-        p ("atAbsorcion", "Absorcion", 0, 100, 24, Unit::percent),
+        p ("atAbsorcion", "Absorción", 0, 100, 24, Unit::percent),
         p ("atCents", "Cents", 0, 45, 9, Unit::plain),
         p ("atMezcla", "Mezcla", 0, 100, 47, Unit::percent) }) {}
 };
