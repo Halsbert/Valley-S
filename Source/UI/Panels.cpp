@@ -1,4 +1,5 @@
 #include "Panels.h"
+#include "BinaryData.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
@@ -11,6 +12,7 @@ namespace valley
 // Franja de menús
 MenuStrip::MenuStrip (AudioEngine& a, juce::MenuBarModel& model)  : audio (a), menuBar (&model)
 {
+    logo = juce::Drawable::createFromImageData (BinaryData::Pulso_svg, BinaryData::Pulso_svgSize);
     addAndMakeVisible (menuBar);
     startTimerHz (4);
 }
@@ -39,11 +41,15 @@ void MenuStrip::paint (juce::Graphics& g)
     g.setColour (Colours::line);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 
-    // Logo y nombre
-    Icons::draw (g, "logo", juce::Rectangle<float> (12.0f, (getHeight() - 15) * 0.5f, 15.0f, 15.0f), Colours::text);
-    g.setColour (Colours::text);
-    g.setFont (juce::Font (Fonts::ui (12.0f, true)));
-    g.drawText ("Valley S.", 33, 0, 70, getHeight(), juce::Justification::centredLeft);
+    // Fondo oscuro para mantener el contraste del símbolo sobre la barra clara.
+    g.setColour (juce::Colour (0xff1b1c21));
+    g.fillRoundedRectangle (4.0f, 1.0f, 101.0f, (float) getHeight() - 3.0f, 5.0f);
+    if (logo != nullptr)
+        logo->drawWithin (g, { 10.0f, 0.0f, 25.0f, (float) getHeight() - 1.0f },
+                          juce::RectanglePlacement::centred, 1.0f);
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::Font (Fonts::ui (15.0f, true)));
+    g.drawText ("Valley S", 41, 0, 63, getHeight() - 1, juce::Justification::centredLeft);
 
     // Derecha: proyecto y CPU
     auto r = getLocalBounds().reduced (12, 0);

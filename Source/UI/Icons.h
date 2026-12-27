@@ -3,7 +3,7 @@
 #include "Common.h"
 
 /*
-    Valley S. · iconos de la interfaz (dibujos vectoriales de 14 × 14, trazo fino) y el logo.
+    Valley S. · iconos de la interfaz (dibujos vectoriales de 14 × 14, trazo fino).
     Se dibujan con el color que se pida: en el SVG, #FF00FF es «el color del icono».
 */
 namespace valley::Icons
@@ -45,8 +45,6 @@ namespace valley::Icons
             { "typing",    R"svg(<rect x="1.2" y="3.2" width="11.6" height="7.6" rx="1.4" fill="none" stroke="#FF00FF" stroke-width="1.3"/><path d="M3.6 5.7h.1M5.9 5.7h.1M8.1 5.7h.1M10.4 5.7h.1M4.4 8.5h5.2" stroke="#FF00FF" stroke-width="1.4" stroke-linecap="round"/>)svg" },
             { "pencil",    R"svg(<path d="M2.5 11.5l.6-2.7 6.3-6.3 2.1 2.1-6.3 6.3zM8.1 3.8l2.1 2.1" fill="none" stroke="#FF00FF" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>)svg" },
             { "midi",      R"svg(<circle cx="7" cy="7" r="5" fill="none" stroke="#FF00FF" stroke-width="1.4"/><circle cx="4.6" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="7" cy="4.6" r=".9" fill="#FF00FF"/><circle cx="9.4" cy="6.4" r=".9" fill="#FF00FF"/><circle cx="5.5" cy="9" r=".9" fill="#FF00FF"/><circle cx="8.5" cy="9" r=".9" fill="#FF00FF"/>)svg" },
-            // El logo: la V son las laderas del valle; la S, el río (en turquesa)
-            { "logo",      R"svg(<g transform="scale(0.4375)"><path d="M3 6 L16 27 L29 6" fill="none" stroke="#FF00FF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><path d="M19.5 9 C13 9 12.5 15 16 16 C19.5 17 19 23 12.5 23" fill="none" stroke="#36B9B2" stroke-width="2.8" stroke-linecap="round"/></g>)svg" },
         };
 
         auto it = icons.find (name);

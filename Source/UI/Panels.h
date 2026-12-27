@@ -19,6 +19,7 @@ namespace valley
     private:
         AudioEngine& audio;
         juce::MenuBarComponent menuBar;
+        std::unique_ptr<juce::Drawable> logo;
         float cpu = 0.0f;
         juce::String project;
         void timerCallback() override;
