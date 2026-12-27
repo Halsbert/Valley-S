@@ -12,6 +12,7 @@
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
+#include "Faces/Face.h"
 #include "KickView.h"
 #include "PercuView.h"
 #include "GrilloView.h"
@@ -24,10 +25,25 @@ namespace
     //==============================================================================
     const juce::Colour pearl { 0xfff2f1eb }, graphite { 0xff303d42 };
 
-    struct PearlPower final : Icons::IconButton
+    /** Botón de la cabecera. En un efecto con cara propia es solo el icono, con su tinta. */
+    struct HeaderButton : Icons::IconButton
     {
-        PearlPower() : Icons::IconButton ("power", {}, graphite) {}
+        HeaderButton (const juce::String& name, juce::Colour on = Colours::accent) : Icons::IconButton (name, {}, on), icon (name) {}
+        juce::Colour ink;       // transparente: el botón de siempre
         void paintButton (juce::Graphics& g, bool hover, bool down) override
+        {
+            if (ink.isTransparent()) return paintNormal (g, hover, down);
+            const bool dim = getClickingTogglesState() ? ! getToggleState() : true;
+            Icons::draw (g, icon, getLocalBounds().toFloat().reduced (4.0f), ink.withMultipliedAlpha (hover ? 1.0f : dim ? 0.6f : 0.9f));
+        }
+        virtual void paintNormal (juce::Graphics& g, bool hover, bool down)     { Icons::IconButton::paintButton (g, hover, down); }
+        const juce::String icon;
+    };
+
+    struct PearlPower final : HeaderButton
+    {
+        PearlPower() : HeaderButton ("power", graphite) {}
+        void paintNormal (juce::Graphics& g, bool hover, bool down) override
         {
             auto r = getLocalBounds().toFloat().reduced (0.6f);
             const bool lit = getToggleState();
@@ -1565,13 +1581,26 @@ struct DeviceRack::Box  : public juce::Component
             right.onClick  = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.moveEffect (*p, 1); }); };
             remove.onClick = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.removeEffect (*p); }); };
 
-            for (auto* b : { static_cast<Icons::IconButton*> (&power), &left, &right, &remove })
+            for (auto* b : { static_cast<HeaderButton*> (&power), &left, &right, &remove })
             {
                 b->setWantsKeyboardFocus (false);
                 addAndMakeVisible (b);
             }
 
-            if (auto* e = dynamic_cast<fx::Effect*> (&p))
+            face = faces::create (owner.audio, p);
+
+            if (face != nullptr)
+            {
+                // Con cara propia: sus mandos, su letra y sus colores, también en la cabecera
+                addAndMakeVisible (*face);
+                face->toBack();
+                detail.setVisible (false);
+                const auto look = face->header();
+                title.setFont (look.title);
+                for (auto* b : { static_cast<HeaderButton*> (&power), &left, &right, &remove })
+                    b->ink = look.ink;
+            }
+            else if (auto* e = dynamic_cast<fx::Effect*> (&p))
             {
                 for (int i = 0; i < e->getNumParams(); ++i)
                     addAndMakeVisible (controls.add (new ParamControl (owner.audio, &e->getParam (i), e->getSpecs()[(size_t) i].name,
@@ -1937,7 +1966,7 @@ struct DeviceRack::Box  : public juce::Component
                 live = std::make_unique<LivePlot> (owner.audio, controls, p, landscape);
                 addAndMakeVisible (*live);
             }
-            title.setColour (juce::Label::textColourId, graphite);
+            title.setColour (juce::Label::textColourId, face != nullptr ? face->header().ink : graphite);
             for (auto* control : controls)
             {
                 control->slider.ink = graphite;
@@ -2005,6 +2034,9 @@ struct DeviceRack::Box  : public juce::Component
         if (kickView != nullptr)
             return kickViewWidth;
 
+        if (face != nullptr)
+            return face->idealWidth (owner.compactButton.getToggleState());
+
         int w = 16 + (tuner != nullptr ? 220 : 0) + 0
                    + (reduction != nullptr ? 40 : 0) + (sidechainBox != nullptr ? 0 : 0);
 
@@ -2031,9 +2063,15 @@ struct DeviceRack::Box  : public juce::Component
             shape.addRoundedRectangle (r, 4.0f);
             g.reduceClipRegion (shape);
             g.setColour (external != nullptr ? Colours::panelHi : Colours::panelLight.interpolatedWith (Colours::panelHi, 0.60f));
-            g.fillRect (r.withHeight (30.0f));
-            g.setColour (Colours::line);
-            g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
+            if (face != nullptr)
+                g.setColour (face->header().back);
+            g.fillRect (r.withHeight (face != nullptr && isFolded() ? r.getHeight() : 30.0f));
+
+            if (face == nullptr)
+            {
+                g.setColour (Colours::line);
+                g.fillRect (r.getX(), 30.0f, r.getWidth(), 1.0f);
+            }
         }
 
 
@@ -2041,13 +2079,13 @@ struct DeviceRack::Box  : public juce::Component
         g.setColour (on ? Colours::outline : Colours::line);
         g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
 
-        if (external == nullptr)
+        if (external == nullptr && face == nullptr)
         {
             g.setColour (landscape.ink);
             g.fillRect (1.0f, 9.0f, 2.0f, 12.0f);
         }
 
-        if (! on)
+        if (! on && face == nullptr)
         {
             g.setColour (Colours::background.withAlpha (0.45f));
             g.fillRoundedRectangle (r.withTrimmedTop (31.0f), 4.0f);
@@ -2059,8 +2097,8 @@ struct DeviceRack::Box  : public juce::Component
             juce::Graphics::ScopedSaveState ss (g);
             const float cx = r.getCentreX(), top = 38.0f;
             g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::halfPi, cx, top));
-            g.setColour (on ? Colours::text : Colours::textDim);
-            g.setFont (juce::Font (Fonts::ui (11.5f, true)));
+            g.setColour (face != nullptr ? face->header().ink.withAlpha (on ? 1.0f : 0.6f) : on ? Colours::text : Colours::textDim);
+            g.setFont (face != nullptr ? title.getFont() : juce::Font (Fonts::ui (11.5f, true)));
             g.drawText (title.getText(), juce::Rectangle<float> (cx, top - 8.0f, r.getHeight() - 46.0f, 16.0f),
                         juce::Justification::centredLeft, true);
         }
@@ -2075,7 +2113,7 @@ struct DeviceRack::Box  : public juce::Component
             c->setVisible (! folded && (c != &left && c != &right && c != &remove ? true : effect)
                             && (c != &info || external != nullptr));
 
-        detail.setVisible (! folded && external == nullptr && kickView == nullptr);
+        detail.setVisible (! folded && external == nullptr && kickView == nullptr && face == nullptr);
         open.setVisible (! folded && (external != nullptr || kickView != nullptr));
         change.setVisible (! folded && ! effect);
 
@@ -2089,6 +2127,7 @@ struct DeviceRack::Box  : public juce::Component
         if (synthView) synthView->setVisible (! folded);
         if (kickView) kickView->setVisible (! folded);
         if (live) live->setVisible (! folded);
+        if (face) face->setVisible (! folded);
         if (tuner != nullptr)
             tuner->setVisible (! folded);
 
@@ -2137,7 +2176,7 @@ struct DeviceRack::Box  : public juce::Component
             bar.removeFromRight (4);
         }
 
-        if (external == nullptr && kickView == nullptr)
+        if (external == nullptr && kickView == nullptr && face == nullptr)
         {
             detail.setBounds (bar.removeFromRight (62));
             bar.removeFromRight (4);
@@ -2150,6 +2189,13 @@ struct DeviceRack::Box  : public juce::Component
             expandOrigin.setBounds(bar.removeFromRight(62));
         }
         title.setBounds (bar);
+
+        if (face != nullptr)
+        {
+            face->setBounds (getLocalBounds());
+            return;
+        }
+
         r.removeFromTop (8);
         if (external != nullptr) { info.setBounds (r); return; }
         if (kickView != nullptr) { kickView->setBounds (r.withTrimmedBottom (6)); return; }
@@ -2190,6 +2236,8 @@ struct DeviceRack::Box  : public juce::Component
             if (live->animated != moving) { live->animated = moving; live->repaint(); }
             live->tick();
         }
+        if (face != nullptr && face->isShowing())
+            face->tick (moving);
         if (tuner != nullptr)
             tuner->refresh();
 
@@ -2223,11 +2271,12 @@ struct DeviceRack::Box  : public juce::Component
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label title, info;
     PearlPower power;
-    Icons::IconButton left { "left", {} }, right { "right", {} }, remove { "close", {} };
+    HeaderButton left { "left" }, right { "right" }, remove { "close" };
     juce::TextButton open { "Abrir" }, change { "Cambiar" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
     std::unique_ptr<EqDisplay> eqDisplay;
+    std::unique_ptr<faces::Face> face;              // la cara propia de un efecto (si no tiene, el panel general)
     std::unique_ptr<LivePlot> live;
     std::unique_ptr<SynthView> synthView;
     std::unique_ptr<juce::Component> kickView;      // la vista propia de Kickopotamus, Suricaja, Percuspín o Grillo

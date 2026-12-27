@@ -88,6 +88,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/SelfTestUse.cpp
+    Source/Engine/SelfTestFaces.cpp
     Source/Engine/Fades.cpp
     Source/Engine/ClipAudio.cpp
     Source/Engine/Stretch/StretchCommon.cpp
@@ -139,6 +140,11 @@ target_sources(ValleyS PRIVATE
     Source/UI/AudioClipEditor.cpp
     Source/UI/AudioSettingsWindow.cpp
     Source/UI/DeviceRack.cpp
+    Source/UI/Faces/Face.cpp
+    Source/UI/Faces/Pixels.cpp
+    Source/UI/Faces/TopobajoFace.cpp
+    Source/UI/Faces/SaturatorFace.cpp
+    Source/UI/Faces/HorizonFace.cpp
     Source/UI/MixerView.cpp
     Source/UI/PluginWindow.cpp
     Source/UI/NativeWindows.cpp
@@ -188,6 +194,14 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
     Resources/Fonts/JetBrainsMono-Regular.ttf
+    Resources/Faces/tierra.png
+    Resources/Faces/topo1.png
+    Resources/Faces/topo2.png
+    Resources/Faces/topo3.png
+    Resources/Faces/topo4.png
+    Resources/Faces/topo5.png
+    Resources/Faces/mando_piedra.png
+    Resources/Faces/mando_baquelita.png
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
     Resources/Kick/SampleBridge.js

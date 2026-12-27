@@ -59,7 +59,7 @@ namespace
                 audio->refreshAudioReport();   // la ventana principal avisa de que no hay audio, como allí
             }
 
-            // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp, cortar, manejar o topobajo: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
+            // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp, cortar, manejar, caras o topobajo: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
 
             if (only.isNotEmpty())
@@ -76,6 +76,7 @@ namespace
                 else if (only == "warp")     runWarpTests (*audio, folder, checker());
                 else if (only == "cortar")   runCutTests (*audio, folder, checker());
                 else if (only == "manejar")  runUseTests (*audio, folder, checker());
+                else if (only == "caras")    runFaceTests (*audio, folder, checker());
                 else if (only == "topobajo") runTopobajoTests (*audio, folder, checker());
                 else                         check (false, "VALLEY_SELFTEST_SOLO: no hay pruebas con ese nombre");
 
@@ -3483,6 +3484,7 @@ namespace
             runQualityTests();
             runDropTests (*audio, folder, checker());
             runUseTests (*audio, folder, checker());
+            runFaceTests (*audio, folder, checker());
             std::cout << (failures == 0 ? "== TODO BIEN ==" : "== HAY FALLOS ==") << std::endl;
 
             exporter.reset();

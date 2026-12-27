@@ -341,8 +341,9 @@ void runUseTests (AudioEngine& audio, const juce::File& folder, const SelfTestCh
         const juce::Point<float> at (area->getXForBeat (1.0), area->getRowCentre (*t));
         area->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier),
                            juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, area, area, now, at, now, 1, false });
-        pump (400);
+        // Se mira nada más abrirse: si alguien está usando otra ventana, JUCE cierra los menús a los 10 ms
         auto* menu = juce::Component::getCurrentlyModalComponent();
+        if (! juce::Process::isForegroundProcess()) std::cout << "  ..    (hay otra ventana delante)" << std::endl;
         say (menu != nullptr, txt ("el clic derecho abre su menú"));
 
         if (menu != nullptr)

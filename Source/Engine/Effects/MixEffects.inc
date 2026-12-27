@@ -650,6 +650,14 @@
             dc[0] = dc[1] = dcIn[0] = dcIn[1] = 0.0f;
         }
 
+        /** Curva dura: recta al principio y plana desde ±1. Fuera de ahí hay que recortar antes: el polinomio vuelve a bajar
+            y, con mucho drive, daba la vuelta a la onda. */
+        static float hard (float x)
+        {
+            x = juce::jlimit (-1.0f, 1.0f, x);
+            return 1.5f * x - 0.5f * x * x * x;
+        }
+
         static float shape (int type, float x, float color)
         {
             // El color añade un poco de asimetría (armónicos pares, como en válvulas o cinta)
@@ -660,7 +668,7 @@
                 case 0:  return fast::tanh (x);                                                                 // analógica
                 case 1:  return std::abs (x) < juce::MathConstants<float>::halfPi ? std::sin (x) : (x > 0 ? 1.0f : -1.0f);
                 case 2:  return x / std::sqrt (1.0f + x * x);                                                    // curva media
-                case 3:  return juce::jlimit (-1.0f, 1.0f, 1.5f * x - 0.5f * x * x * x);                        // curva dura
+                case 3:  return hard (x);                                                                         // curva dura
                 case 4:  return std::sin (x);                                                                    // pliegue
                 default: return juce::jlimit (-1.0f, 1.0f, x);                                                   // digital
             }
@@ -710,7 +718,7 @@
                 case 0:  run ([] (float x) { return fast::tanh (x); }); break;
                 case 1:  run ([] (float x) { return std::abs (x) < juce::MathConstants<float>::halfPi ? std::sin (x) : (x > 0 ? 1.0f : -1.0f); }); break;
                 case 2:  run ([] (float x) { return x / std::sqrt (1.0f + x * x); }); break;
-                case 3:  run ([] (float x) { return juce::jlimit (-1.0f, 1.0f, 1.5f * x - 0.5f * x * x * x); }); break;
+                case 3:  run ([] (float x) { return hard (x); }); break;
                 case 4:  run ([] (float x) { return std::sin (x); }); break;
                 default: run ([] (float x) { return juce::jlimit (-1.0f, 1.0f, x); }); break;
             }

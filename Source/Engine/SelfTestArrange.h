@@ -38,4 +38,7 @@ namespace valley
 
     /** Autoprueba: manejar la ventana (elegir el máster y sus efectos, biblioteca, teclado del ordenador, renombrar). */
     void runUseTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
+
+    /** Autoprueba: las caras propias de los efectos. */
+    void runFaceTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 }
