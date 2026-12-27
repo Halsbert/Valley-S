@@ -108,10 +108,11 @@ namespace
     struct MineralDial final : ValleySlider
     {
         juce::Colour ink = graphite;
+        bool copperDial = false;
         void paint (juce::Graphics& g) override
         {
             const auto c = getLocalBounds().toFloat().getCentre();
-            const float radius = juce::jmin (35.0f, 0.5f * (float) juce::jmin (getWidth(), getHeight()) - 3.0f);
+            const float radius = juce::jmin (copperDial ? 58.0f : 35.0f, 0.5f * (float) juce::jmin (getWidth(), getHeight()) - 3.0f);
             if (radius < 5.0f) return;
             const float begin = -2.37f, end = 2.37f;
             const float angle = begin + (end - begin) * (float) valueToProportionOfLength (getValue());
@@ -129,6 +130,39 @@ namespace
                 g.setColour (colour);
                 g.strokePath (p, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             };
+            if (copperDial && radius > 14)
+            {
+                const auto warm = juce::Colour (0xffb77950);
+                arc (end, juce::Colour (0xff90867f), 2.3f);
+                arc (angle, warm, 3.8f);
+                const float d = radius * 0.77f;
+                const auto disc = juce::Rectangle<float> (d*2,d*2).withCentre (c);
+                for (int j = 5; j > 0; --j)
+                {
+                    g.setColour (juce::Colours::black.withAlpha (0.055f));
+                    g.fillEllipse (disc.translated (0, 3).expanded ((float) j));
+                }
+                juce::ColourGradient metal (juce::Colour (0xffaea59b), c.x-d, c.y-d, juce::Colour (0xffd5cbc2), c.x+d, c.y+d, false);
+                metal.addColour (0.28, juce::Colour (0xfffffcf7));
+                metal.addColour (0.50, juce::Colour (0xffc7bdb3));
+                metal.addColour (0.73, juce::Colour (0xfff9f6f1));
+                g.setGradientFill (metal);
+                g.fillEllipse (disc);
+                for (int j = 0; j < 140; ++j)
+                {
+                    const float t = j * juce::MathConstants<float>::twoPi / 140.f;
+                    const float light = std::sin (3*t+0.6f);
+                    g.setColour ((light < 0 ? juce::Colours::black : juce::Colours::white).withAlpha (0.11f*std::abs (light)));
+                    g.drawLine (juce::Line<float> (c,point (t,d-1)), 1.8f);
+                }
+                g.setColour (juce::Colour (0xff8c8176));
+                g.drawEllipse (disc, 1);
+                g.setColour (juce::Colours::white.withAlpha (0.85f));
+                g.drawEllipse (disc.reduced (1.3f), 1);
+                g.setColour (ink);
+                g.drawLine (juce::Line<float> (point (angle,d*0.40f), point (angle,d*0.89f)), d > 32 ? 3.f : 2.f);
+                return;
+            }
             arc (end, graphite, 4.5f);
             arc (angle, pearl.withAlpha (0.26f), 5.3f);
             arc (angle, isMouseOverOrDragging() ? juce::Colours::white : pearl, 2.8f);

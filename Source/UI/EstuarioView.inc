@@ -36,6 +36,12 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
             auto* control = controls.add (new ParamControl (audio, &e.getParam (i), spec.name, &spec));
             control->name.setColour (juce::Label::textColourId, dark);
             control->slider.ink = juce::Colour (0xff7c4a32);
+            control->slider.copperDial = true;
+            if (large)
+            {
+                control->name.setFont (juce::Font (Fonts::ui (15, true)));
+                control->value.setFont (juce::Font (Fonts::ui (15, true)));
+            }
             control->value.setColour (juce::Label::textColourId, dark);
             addAndMakeVisible (control);
         }
@@ -262,6 +268,18 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
                 text (i == 0 ? "ESPACIO" : i == 5 ? "FILTROS" : "SALIDA", { x+10, bank.getY(), 130, 26 }, 13, dark);
             }
         }
+        if (large)
+        {
+            for (int i : { 0,5,7 })
+            {
+                const auto lastIndex = i == 0 ? 4 : i == 5 ? 6 : 8;
+                const auto left = controls[i]->getX();
+                const auto right = controls[lastIndex]->getRight();
+                g.setColour (white.withAlpha (0.48f));
+                g.drawRoundedRectangle ((float) left, (float) bank.getY()+3, (float) (right-left),
+                                        (float) bank.getHeight()-4, 8, 1.3f);
+            }
+        }
         g.setColour (dark.withAlpha (0.18f));
         g.drawHorizontalLine (strip.getBottom()-1, (float) strip.getX(), (float) strip.getRight());
         text ("IR", { blend.getX()-28, strip.getY(), 28, strip.getHeight() }, 13, dark);
@@ -327,6 +345,7 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
         for (size_t j = 0; j < history.size(); j += large ? 1 : 3)
         {
             auto& frame = history[j];
+            if (*std::max_element (frame.begin(), frame.end()) < 0.001f) continue;
             const float depth = (float) j / (history.size()-1);
             juce::Path path;
             for (size_t i = 0; i < frame.size(); ++i)
@@ -339,7 +358,7 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
             g.strokePath (path, juce::PathStrokeType (0.95f));
         }
         const float rt = val (4);
-        const auto curveY = [&] (float time) { return ty+th*(0.05f+0.82f*(1.f-std::exp (-6.907755f*time/rt))); };
+        const auto curveY = [&] (float time) { return ty+th*(0.05f+0.88f*(1.f-std::exp (-1.35f*time/rt))); };
         juce::Path curve;
         curve.startNewSubPath (tx, curveY (0));
         for (int i = 1; i <= 160; ++i) curve.lineTo (tx+tw*i/160.f, curveY (seconds*i/160.f));
