@@ -403,11 +403,13 @@ public:
         {
             fillUnder (g, curve (300, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), base - juce::jlimit (0.0f, 1.0f, f (t)) * high); }), base, r.getY(), top.withMultipliedAlpha (alpha), bottom.withMultipliedAlpha (alpha));
         };
+        // Tres mantos, cada vez más calientes: con más Calor, el de dentro llega más arriba. Con el tipo escrito y fuera de la
+        // lambda: Visual Studio 2026 no lo deduce dentro de una genérica
+        const std::pair<float, juce::Colour> heats[] = { { 1.0f, juce::Colour (0xff8e3416) }, { 0.45f + 0.45f * warm, juce::Colour (0xffcf5f22) }, { 0.10f + 0.62f * warm, juce::Colour (0xffffb35e) } };
         const auto coats = [&] (auto&& in, auto&& out, float alpha)
         {
             layer ([&] (float t) { return out (t) * (1.0f - over (t)); }, juce::Colour (0xebd6c8b8), juce::Colour (0xbf968878), alpha);
-            // Tres mantos, cada vez más calientes: con más Calor, el de dentro llega más arriba
-            for (auto [k, c] : { std::pair { 1.0f, juce::Colour (0xff8e3416) }, { 0.45f + 0.45f * warm, juce::Colour (0xffcf5f22) }, { 0.10f + 0.62f * warm, juce::Colour (0xffffb35e) } })
+            for (auto [k, c] : heats)
                 layer ([&, k = k] (float t) { return out (t) * over (t) * k; }, c, c, alpha);
             dashed (g, curve (300, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), base - juce::jlimit (0.0f, 1.0f, in (t)) * high); }), look.ink.withAlpha (0.46f * alpha), 1.0f);
         };
