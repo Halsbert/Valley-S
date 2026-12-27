@@ -41,13 +41,11 @@ void MenuStrip::paint (juce::Graphics& g)
     g.setColour (Colours::line);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 
-    // Fondo oscuro para mantener el contraste del símbolo sobre la barra clara.
-    g.setColour (juce::Colour (0xff1b1c21));
-    g.fillRoundedRectangle (4.0f, 1.0f, 101.0f, (float) getHeight() - 3.0f, 5.0f);
+    // El logo comparte el fondo de la barra de menús.
     if (logo != nullptr)
         logo->drawWithin (g, { 10.0f, 0.0f, 25.0f, (float) getHeight() - 1.0f },
                           juce::RectanglePlacement::centred, 1.0f);
-    g.setColour (juce::Colours::white);
+    g.setColour (Colours::text);
     g.setFont (juce::Font (Fonts::ui (15.0f, true)));
     g.drawText ("Valley S", 41, 0, 63, getHeight() - 1, juce::Justification::centredLeft);
 

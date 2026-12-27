@@ -497,19 +497,18 @@ namespace
         {
             const auto r = plot();
             if (r.isEmpty()) return;
-            static const auto skin = skinFor ("4OSC");
-            plotSurface (g,getLocalBounds().toFloat(),skin);
+            g.setColour (Colours::panel);
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
             g.setFont (juce::Font (Fonts::ui (11,true)));
-            auto path = [&] (const juce::Path& p, Rect bounds)
+            auto path = [&] (const juce::Path& p, juce::Colour colour)
             {
-                relief (g,p,bounds,skin.ink);
-                g.setColour (graphite);
+                g.setColour (colour);
                 g.strokePath (p,juce::PathStrokeType (1.8f));
             };
             auto dot = [&] (juce::Point<float> pt)
             {
-                g.setColour (graphite); g.fillEllipse (pt.x-5,pt.y-5,10,10);
-                g.setColour (pearl); g.fillEllipse (pt.x-3,pt.y-3,6,6);
+                g.setColour (Colours::accent);
+                g.fillEllipse (pt.x-4,pt.y-4,8,8);
             };
             juce::String status;
             if (page == 0)
@@ -519,10 +518,10 @@ namespace
                     auto* o = synth.oscParams[i];
                     int wave = o->waveShapeValue.get();
                     auto cell = r.withWidth (r.getWidth()/4).translated (i*r.getWidth()/4,0).reduced (2,1);
-                    g.setColour (i == selected ? graphite : Colours::outline);
+                    g.setColour (i == selected ? Colours::accent : Colours::outline);
                     g.drawRoundedRectangle (cell,4,1);
                     auto area = cell.reduced (5,0);
-                    g.setColour (graphite);
+                    g.setColour (wave == 0 ? Colours::textFaint : Colours::text);
                     g.drawText ("OSC "+juce::String (i+1)+"   "+(wave == 0 ? juce::String ("Off") : juce::String (val (o->level),1)+" dB"),area.removeFromTop (16),juce::Justification::centred);
                     juce::Path p;
                     juce::Random rng (i+91);
@@ -536,7 +535,7 @@ namespace
                         auto pt = area.getRelativePoint (t,0.5f-amp*z);
                         if (! j) p.startNewSubPath (pt); else p.lineTo (pt);
                     }
-                    path (p,area);
+                    path (p, i == selected ? Colours::accent : Colours::textDim);
                 }
                 status = "OSC "+juce::String (selected+1)+txt ("    ↔ Afinación  ")+synth.oscParams[selected]->tune->getCurrentValueAsStringWithLabel()+txt ("     ↕ Nivel     ·     Selecciona una voz y elige su forma");
             }
@@ -554,7 +553,8 @@ namespace
                     auto pt = r.getRelativePoint (t,1-clamp ((juce::Decibels::gainToDecibels (m,-48.f)+48)/84));
                     if (! i) p.startNewSubPath (pt); else p.lineTo (pt);
                 }
-                path (p,r); dot (r.getRelativePoint (f,1-q));
+                path (p, Colours::accent);
+                dot (r.getRelativePoint (f,1-q));
                 status = txt ("Filtro · guía     ↔ Corte  ")+synth.filterFreq->getCurrentValueAsStringWithLabel()+txt ("     ↕ Resonancia  ")+synth.filterResonance->getCurrentValueAsStringWithLabel();
             }
             if (page == 2)
@@ -562,13 +562,13 @@ namespace
                 juce::Path p;
                 p.startNewSubPath (r.getRelativePoint (0.0f, 0.9f));
                 p.lineTo (node (0)); p.lineTo (node (1)); p.lineTo (r.getRelativePoint (0.64f, 0.0f).x,node (1).y); p.lineTo (node (2));
-                path (p,r);
+                path (p, Colours::accent);
                 for (int i=0; i<3; ++i) dot (node (i));
                 status = txt ("Ataque    ·    Caída y sostén    ·    Liberación     /     Arrastra los tres puntos");
             }
             if (page == 3)
             {
-                g.setColour (graphite);
+                g.setColour (Colours::text);
                 if (links.isEmpty()) g.drawText (txt ("Sin rutas activas en las voces, la amplitud o el filtro"),r,juce::Justification::centred);
                 auto rows = r.reduced (10,2);
                 for (int i=firstLink; i<links.size() && rows.getHeight()>=16; ++i)
@@ -576,7 +576,9 @@ namespace
                 status = txt ("Modulación    ·    Fuente → destino    ·    Profundidad    /    Rueda para desplazarte");
             }
             auto footer = getLocalBounds().removeFromBottom (16);
-            g.setColour (graphite); g.fillRect (footer); g.setColour (pearl);
+            g.setColour (Colours::chrome);
+            g.fillRect (footer);
+            g.setColour (Colours::textDim);
             g.drawFittedText (status,footer.reduced (4,0),juce::Justification::centred,1);
         }
     };
@@ -1999,11 +2001,9 @@ struct DeviceRack::Box  : public juce::Component
                 live = std::make_unique<LivePlot> (owner.audio, controls, p, landscape);
                 addAndMakeVisible (*live);
             }
-            title.setColour (juce::Label::textColourId, graphite);
             for (auto* control : controls)
             {
-                control->slider.ink = graphite;
-                control->value.setColour (juce::Label::textColourId, graphite);
+                control->value.setColour (juce::Label::textColourId, Colours::text);
                 control->toggle.setColour (juce::TextButton::buttonOnColourId, graphite);
                 control->toggle.setColour (juce::TextButton::textColourOnId, pearl);
             }

@@ -6,9 +6,8 @@
 namespace valley
 {
     /**
-        Aspecto visual de Valley S. («Precisión»): grises pizarra muy escalonados, líneas de 1 px,
-        un radio de 4 px, Inter para la interfaz, JetBrains Mono para números y el ámbar solo
-        para lo activo.
+        Aspecto visual de Valley S: superficies de carbón, verde para los controles activos,
+        Inter para la interfaz y JetBrains Mono para los valores numéricos.
     */
     class ValleyLookAndFeel  : public juce::LookAndFeel_V4
     {

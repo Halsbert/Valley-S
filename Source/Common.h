@@ -18,28 +18,28 @@ namespace valley
         return juce::String::fromUTF8 (buffer);
     }
 
-    /** Colores de la interfaz: Naturaleza digital (mineral, petróleo y turquesa). */
+    /** Paleta de Valley S: carbón, texto claro y verde Pulso. */
     namespace Colours
     {
-        const juce::Colour background   { 0xfff0f0ec };   // fondo del timeline y huecos
-        const juce::Colour panel        { 0xfffafaf7 };   // paneles
-        const juce::Colour panelLight   { 0xffffffff };   // controles
-        const juce::Colour panelHi      { 0xffe5e8e3 };   // seleccionado / encima
-        const juce::Colour chrome       { 0xffedeee9 };   // barra de menús y de estado
-        const juce::Colour line         { 0xffd2d6d1 };   // líneas finas
-        const juce::Colour outline      { 0xffabb9b6 };   // bordes de controles
-        const juce::Colour text         { 0xff26343d };
-        const juce::Colour textDim      { 0xff465e69 };
-        const juce::Colour textFaint    { 0xff526975 };
-        const juce::Colour accent       { 0xff183d49 };   // petróleo: activo, selección
-        const juce::Colour accentAlt    { 0xff006e70 };   // valle: reproducir, encendido
-        const juce::Colour play         { 0xff00736a };
-        const juce::Colour record       { 0xffbd3045 };
-        const juce::Colour solo         { 0xff966000 };
-        const juce::Colour monitor      { 0xff1766a0 };
-        const juce::Colour gridBar      { 0xffa5bec9 };
-        const juce::Colour gridBeat     { 0xffdce5e9 };
-        const juce::Colour meterDark    { 0xff183d49 };
+        const juce::Colour background   { 0xff121417 };   // fondo del timeline y huecos
+        const juce::Colour panel        { 0xff1b1c21 };   // paneles
+        const juce::Colour panelLight   { 0xff26292f };   // controles
+        const juce::Colour panelHi      { 0xff30363d };   // seleccionado / encima
+        const juce::Colour chrome       { 0xff101114 };   // barra de menús y de estado
+        const juce::Colour line         { 0xff30343b };   // líneas finas
+        const juce::Colour outline      { 0xff4b535d };   // bordes de controles
+        const juce::Colour text         { 0xfff2f4f3 };
+        const juce::Colour textDim      { 0xffbec6cc };
+        const juce::Colour textFaint    { 0xff9aa5ae };
+        const juce::Colour accent       { 0xff00f5a0 };   // activo, selección
+        const juce::Colour accentAlt    { 0xff48dca8 };   // acento secundario
+        const juce::Colour play         { 0xff00f5a0 };
+        const juce::Colour record       { 0xffff6371 };
+        const juce::Colour solo         { 0xffffc065 };
+        const juce::Colour monitor      { 0xff76baff };
+        const juce::Colour gridBar      { 0xff3d454e };
+        const juce::Colour gridBeat     { 0xff282d33 };
+        const juce::Colour meterDark    { 0xff163830 };
 
         const juce::Colour turquoise    { 0xff36b9b2 };
 
