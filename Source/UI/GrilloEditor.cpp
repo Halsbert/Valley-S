@@ -353,7 +353,7 @@ namespace
                 const bool undoable = m["undo"];
 
                 if (undoable)
-                    startGesture ("cambiar " + (part < Grillo::patternPart ? plugin.getSoundName (part)
+                    startGesture ("Change " + (part < Grillo::patternPart ? plugin.getSoundName (part)
                                               : part < Grillo::masterPart  ? txt ("the pattern ") + juce::String (part - Grillo::patternPart + 1)
                                               : part == Grillo::masterPart ? txt ("the master") : juce::String ("Grillo")));
 

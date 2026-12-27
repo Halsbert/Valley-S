@@ -14,13 +14,24 @@ namespace
     constexpr int numPads = percu::numPads;
 
     /** El color de cada familia, el de la página (FAMCOL). */
+    juce::String familyLabel (const std::string& f)
+    {
+        if (f == "CERRADO") return "CLOSED";
+        if (f == "ABIERTO") return "OPEN";
+        if (f == "PANDERETA") return "TAMBOURINE";
+        if (f == "PARCHES") return "DRUMS";
+        if (f == "CAMPANA") return "BELL";
+        if (f == "MADERA") return "WOOD";
+        return juce::String::fromUTF8 (f.data(), (int) f.size());
+    }
+
     juce::Colour familyColour (const std::string& f)
     {
-        if (f == "CLOSED" || f == "OPEN" || f == "RIDE" || f == "CRASH")  return juce::Colour (0xfff5d547);
-        if (f == "SHAKER" || f == "TAMBOURINE")                               return juce::Colour (0xff5aa9ff);
-        if (f == "PATCHES")   return juce::Colour (0xffff5d4d);
-        if (f == "BELL")   return juce::Colour (0xff7be0c3);
-        if (f == "WOOD")    return juce::Colour (0xffc8915a);
+        if (f == "CERRADO" || f == "ABIERTO" || f == "RIDE" || f == "CRASH")  return juce::Colour (0xfff5d547);
+        if (f == "SHAKER" || f == "PANDERETA")                               return juce::Colour (0xff5aa9ff);
+        if (f == "PARCHES")   return juce::Colour (0xffff5d4d);
+        if (f == "CAMPANA")   return juce::Colour (0xff7be0c3);
+        if (f == "MADERA")    return juce::Colour (0xffc8915a);
         if (f == "PERC")      return juce::Colour (0xffffa23a);
         return juce::Colour (0xffe9e4d4);
     }
@@ -293,7 +304,7 @@ namespace
             g.drawText (juce::String (i + 1), line.removeFromLeft (12.0f), juce::Justification::centredLeft, false);
             const auto led = line.removeFromRight (8.0f).withSizeKeepingCentre (7.0f, 7.0f);
             g.setFont (juce::Font (Fonts::mono (8.5f)));
-            g.drawText (utf8 (pad.fam), line, juce::Justification::centredLeft, true);
+            g.drawText (familyLabel (pad.fam), line, juce::Justification::centredLeft, true);
             g.setColour (sounding ? colour.brighter (0.5f) : juce::Colours::black.withAlpha (0.4f));
             g.fillEllipse (led);
             g.setColour (silk.withAlpha (audible ? 0.95f : 0.4f));

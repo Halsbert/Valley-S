@@ -81,12 +81,12 @@ namespace
             case EXCEPTION_ACCESS_VIOLATION:         return "invalid memory access";
             case EXCEPTION_IN_PAGE_ERROR:            return "memory page read error";
             case EXCEPTION_ILLEGAL_INSTRUCTION:      return "invalid processor instruction";
-            case EXCEPTION_PRIV_INSTRUCTION:         return "instrucción privilegiada";
-            case EXCEPTION_INT_DIVIDE_BY_ZERO:       return "división entera por cero";
-            case EXCEPTION_INT_OVERFLOW:             return "desbordamiento entero";
-            case EXCEPTION_STACK_OVERFLOW:           return "desbordamiento de pila";
-            case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:    return "fuera de los límites";
-            case EXCEPTION_DATATYPE_MISALIGNMENT:    return "dato desalineado";
+            case EXCEPTION_PRIV_INSTRUCTION:         return "privileged instruction";
+            case EXCEPTION_INT_DIVIDE_BY_ZERO:       return "integer division by zero";
+            case EXCEPTION_INT_OVERFLOW:             return "integer overflow";
+            case EXCEPTION_STACK_OVERFLOW:           return "stack overflow";
+            case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:    return "out of bounds";
+            case EXCEPTION_DATATYPE_MISALIGNMENT:    return "misaligned data";
             case EXCEPTION_FLT_DIVIDE_BY_ZERO:
             case EXCEPTION_FLT_INVALID_OPERATION:
             case EXCEPTION_FLT_OVERFLOW:
@@ -96,7 +96,7 @@ namespace
             case EXCEPTION_FLT_STACK_CHECK:          return "floating-point exception";
             case 0xE06D7363u:                        return "unhandled C++ exception";
             case 0xC0000409u:                        return "stack corruption detected";
-            case 0xC0000374u:                        return "memoria dañada (heap)";
+            case 0xC0000374u:                        return "heap corruption";
             default:                                 return "fallo";
         }
     }
@@ -325,7 +325,7 @@ namespace valley
         {
             const auto kind = rec->ExceptionInformation[0];
             std::snprintf (line, sizeof (line), "  Intento de %s en la dirección 0x%llX\n",
-                           kind == 0 ? "lectura" : kind == 1 ? "escritura" : "ejecución",
+                           kind == 0 ? "lectura" : kind == 1 ? "escritura" : "execution",
                            (unsigned long long) rec->ExceptionInformation[1]);
             s += line;
         }
