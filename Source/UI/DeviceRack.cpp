@@ -1663,22 +1663,33 @@ struct DeviceRack::Box  : public juce::Component
                     reduction = std::make_unique<ReductionMeter> (*e);
                     addAndMakeVisible (*reduction);
                 }
+            }
 
-                if (e->wantsSidechain())
+            if (auto* e = dynamic_cast<fx::Effect*> (&p); e != nullptr && e->wantsSidechain())
+            {
+                sidechainBox = std::make_unique<juce::ComboBox>();
+                sidechainBox->setTooltip (txt ("Sidechain: otra pista controla cuánto comprime (p. ej. el bombo baja el bajo)"));
+                sidechainBox->onChange = [this]
                 {
-                    sidechainBox = std::make_unique<juce::ComboBox>();
-                    sidechainBox->setTooltip (txt ("Sidechain: otra pista controla cuánto comprime (p. ej. el bombo baja el bajo)"));
-                    sidechainBox->onChange = [this]
-                    {
-                        const int id = sidechainBox->getSelectedId();
-                        auto tracks = owner.audio.getTracks();
-                        te::Plugin::Ptr keep (plugin);
-                        auto& a = owner.audio;
-                        te::EditItemID src = (id >= 2 && id - 2 < tracks.size()) ? tracks[id - 2]->itemID : te::EditItemID();
-                        juce::MessageManager::callAsync ([&a, keep, src] { a.setEffectSidechain (*keep, src); });
-                    };
-                    fillSidechainBox();
-                    addAndMakeVisible (*sidechainBox);
+                    const int id = sidechainBox->getSelectedId();
+                    auto tracks = owner.audio.getTracks();
+                    te::Plugin::Ptr keep (plugin);
+                    auto& a = owner.audio;
+                    te::EditItemID src = (id >= 2 && id - 2 < tracks.size()) ? tracks[id - 2]->itemID : te::EditItemID();
+                    juce::MessageManager::callAsync ([&a, keep, src] { a.setEffectSidechain (*keep, src); });
+                };
+                fillSidechainBox();
+                addAndMakeVisible (*sidechainBox);
+
+                if (face != nullptr)
+                {
+                    // Sin caja: solo el texto y la flecha, con la tinta de la cara
+                    const auto ink = face->header().ink;
+                    sidechainBox->setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
+                    sidechainBox->setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+                    sidechainBox->setColour (juce::ComboBox::textColourId, ink.withAlpha (0.8f));
+                    sidechainBox->setColour (juce::ComboBox::arrowColourId, ink.withAlpha (0.8f));
+                    sidechainBox->setJustificationType (juce::Justification::centredRight);
                 }
             }
         }

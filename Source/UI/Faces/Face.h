@@ -11,6 +11,10 @@ namespace valley::faces
 {
     /** Una letra de Windows y su grosor («Light», «Black»…); si no está (Mac), la de Valley. */
     juce::Font face (const juce::String& family, const juce::String& style, float size);
+    /** Lo mismo, con el tamaño como lo mide un programa de diseño (el de la letra, sin el hueco de la línea). */
+    juce::Font sized (const juce::String& family, const juce::String& style, float points);
+    /** Un texto con su línea de base en ese punto. */
+    void write (juce::Graphics&, const juce::String&, juce::Point<float> base, const juce::Font&, juce::Colour, juce::Justification = juce::Justification::left);
 
     /** Los cambios de un parámetro, como un gesto que se puede deshacer y grabar. */
     struct Link
@@ -21,7 +25,8 @@ namespace valley::faces
         float value() const                     { return param->getCurrentValue(); }
         float normalised() const                { return param->getCurrentNormalisedValue(); }
         int choice() const                      { return juce::roundToInt (value()); }
-        juce::String text() const               { return param->getCurrentValueAsStringWithLabel(); }
+        /** El valor como se escribe en español: con coma y con el signo menos de verdad. */
+    juce::String text() const               { return param->getCurrentValueAsStringWithLabel().replaceCharacter ('.', ',').replaceCharacter ('-', (juce::juce_wchar) 0x2212); }
         /** Dos parámetros a la vez (un dibujo que se arrastra): el segundo, dentro del mismo paso de deshacer. */
         void begin (bool newStep = true);
         void move (float realValue)             { param->setParameter (realValue, juce::sendNotificationSync); }
@@ -79,7 +84,42 @@ namespace valley::faces
     };
 
     /** Un mando realista: la pieza, una marca que gira y un arco fino con el valor. */
-    void drawKnob (juce::Graphics&, px::Sprite&, juce::Point<float> centre, float size, float value, juce::Colour mark, juce::Colour track, juce::Colour amount);
+    void drawKnob (juce::Graphics&, px::Sprite&, juce::Point<float> centre, float size, float value, juce::Colour mark, juce::Colour track, juce::Colour amount,
+                   float from = 0.0f, float inner = 0.48f, float outer = 0.80f);
+
+    /** Un mando entero, con su valor y su nombre debajo. */
+    struct KnobStyle
+    {
+        px::Sprite& piece;
+        std::function<juce::Font (float size, bool bold)> words;
+        juce::Colour ink, mark, track, amount;
+        float most = 42.0f, from = 0.0f;
+    };
+    void paintKnob (juce::Graphics&, Dial&, const KnobStyle&);
+
+    /** Un piloto redondo. */
+    void drawLamp (juce::Graphics&, juce::Point<float> centre, float radius, bool on, juce::Colour bright, juce::Colour deep);
+
+    /** Una zona del dibujo que se arrastra: un parámetro a los lados y otro arriba y abajo (o solo uno). */
+    class DragArea  : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        /** Lo que se mueve el parámetro (de 0 a 1) por cada punto, hacia la derecha o hacia arriba. */
+        struct Axis { int index = -1; float perPoint = 0.0f; };
+        DragArea (AudioEngine& a, fx::Effect& e, const juce::String& name, const juce::String& tip);
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        /** Qué se mueve al coger ahí: primero a los lados, luego arriba y abajo. */
+        std::function<std::pair<Axis, Axis> (juce::Point<float>)> axes;
+
+    private:
+        struct Held { std::unique_ptr<Link> link; float perPoint = 0.0f, start = 0.0f; };
+        AudioEngine& audio;
+        fx::Effect& effect;
+        Held across, upward;
+    };
 
     /** La señal que ha pasado por el efecto, a 25 lecturas por segundo. */
     struct Signal
@@ -146,6 +186,11 @@ namespace valley::faces
     std::unique_ptr<Face> createTopobajo (AudioEngine&, fx::Effect&);
     std::unique_ptr<Face> createSaturator (AudioEngine&, fx::Effect&);
     std::unique_ptr<Face> createHorizon (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createCompressor (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createGlue (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createGate (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createLimiter (AudioEngine&, fx::Effect&);
+    std::unique_ptr<Face> createTransient (AudioEngine&, fx::Effect&);
 
     /** La cara de ese efecto, o nada si todavía usa el panel general. */
     std::unique_ptr<Face> create (AudioEngine&, te::Plugin&);

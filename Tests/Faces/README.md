@@ -15,6 +15,9 @@ Compilar (consola de Visual Studio) y calcular una pieza:
 | `topo1` a `topo5` (la pala, en cinco posturas) | 380 × 190 | 160 | (ninguno) |
 | `mando_piedra` | 240 × 240 | 400 | `sombra` |
 | `mando_baquelita` | 360 × 360 | 500 | `sombra` |
+| `mando_acero`, `mando_marfil`, `mando_negro` | 240 × 240 | 420 | `sombra` |
+| `mando_mate` | 240 × 240 | 400 | `sombra` |
+| `mando_grafito` | 400 × 400 | 260 | `sombra` |
 
 Usa 10 hilos. La tierra es la que más tarda (unos tres minutos en el PC de Alberto).
 El esmalte y la ventana de Saturator y el lago de Horizon los calcula Valley al abrir el panel (`Source/UI/Faces/`).

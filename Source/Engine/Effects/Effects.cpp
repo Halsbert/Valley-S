@@ -432,6 +432,7 @@ namespace
             const float ceil = dbToGain (value (1), -100.0f);
             const float rel = onePoleCoef (value (2), rate);
             const int size = look + 1;
+            float lowest = 1.0f;      // para el dibujo: lo más que ha bajado en el bloque
 
             for (int i = 0; i < n; ++i)
             {
@@ -459,6 +460,7 @@ namespace
                 const float smoothG = (float) (boxSum / look);
 
                 env = smoothG < env ? smoothG : env + (smoothG - env) * rel;
+                lowest = std::min (lowest, env);
 
                 // Retardo de «look» muestras
                 const int di = (int) (count % size);
@@ -472,7 +474,7 @@ namespace
             }
 
             extra.process (L, R, n);
-            display.motion.store (env, std::memory_order_relaxed);
+            display.motion.store (lowest, std::memory_order_relaxed);
         }
 
     private:
@@ -871,6 +873,7 @@ namespace
             const float floorGain = dbToGain (value (5), -79.9f);
             const bool flip = isOn (6);
             const float detRel = onePoleCoef (10.0, rate);
+            const int traceStep = std::max (1, (int) (rate * 0.012));
 
             for (int i = 0; i < n; ++i)
             {
@@ -894,6 +897,19 @@ namespace
                 gain += (target - gain) * (target > gain ? atk : rel);
                 L[i] *= gain;
                 R[i] *= gain;
+
+                // Para la pantalla: lo que entra y lo que pasa, un punto cada 12 ms
+                traceIn = std::max (traceIn, in);
+                traceOut = std::max (traceOut, in * gain);
+                if (++traceCount >= traceStep)
+                {
+                    const auto at = display.scopePos.load (std::memory_order_relaxed);
+                    display.oscTrace[0][at & 255u].store (traceIn, std::memory_order_relaxed);
+                    display.oscTrace[1][at & 255u].store (traceOut, std::memory_order_relaxed);
+                    display.scopePos.store (at + 1, std::memory_order_release);
+                    traceIn = traceOut = 0.0f;
+                    traceCount = 0;
+                }
             }
             display.motion.store (gain, std::memory_order_relaxed);
             display.secondary.store (level, std::memory_order_relaxed);
@@ -903,6 +919,8 @@ namespace
         float level = 0.0f, gain = 0.0f;
         bool open = false;
         int holdLeft = 0;
+        float traceIn = 0.0f, traceOut = 0.0f;
+        int traceCount = 0;
     };
 
     //==============================================================================

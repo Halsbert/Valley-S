@@ -46,7 +46,68 @@ namespace valley::faces::px
         return juce::Image (juce::Image::ARGB, juce::jmax (1, w), juce::jmax (1, h), true, juce::SoftwareImageType());
     }
 
+    /** Un píxel que se va pintando, con su transparencia (sirve igual para un fondo que para una pieza suelta). */
+    struct Layer
+    {
+        float r = 0, g = 0, b = 0, a = 0;       // ya multiplicados por a, de 0 a 255 (a, de 0 a 1)
+        void over (float R, float G, float B, float e)      { r += (R - r) * e; g += (G - g) * e; b += (B - b) * e; a += (1.0f - a) * e; }
+        void over (float v, float e)                        { over (v, v, v, e); }
+        void dark (float e)                                 { over (0.0f, 0.0f, 0.0f, e); }
+    };
+
     inline juce::uint8 byte (float v)       { return (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (v)); }
+
+    /** Pinta una zona píxel a píxel: f (x, y en puntos, capa, x, y en píxeles). */
+    template <typename Fn>
+    void shade (juce::Image& image, float scale, juce::Rectangle<float> area, Fn&& f)
+    {
+        juce::Image::BitmapData d (image, juce::Image::BitmapData::readWrite);
+        const int x0 = juce::jlimit (0, d.width, (int) std::floor (area.getX() * scale)), x1 = juce::jlimit (0, d.width, (int) std::ceil (area.getRight() * scale));
+        const int y0 = juce::jlimit (0, d.height, (int) std::floor (area.getY() * scale)), y1 = juce::jlimit (0, d.height, (int) std::ceil (area.getBottom() * scale));
+
+        for (int y = y0; y < y1; ++y)
+        {
+            auto* p = reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x0, y));
+            for (int x = x0; x < x1; ++x, ++p)
+            {
+                Layer c { (float) p->getRed(), (float) p->getGreen(), (float) p->getBlue(), (float) p->getAlpha() / 255.0f };
+                f (((float) x + 0.5f) / scale, ((float) y + 0.5f) / scale, c, x, y);
+                const auto alpha = byte (c.a * 255.0f);
+                p->setARGB (alpha, juce::jmin (alpha, byte (c.r)), juce::jmin (alpha, byte (c.g)), juce::jmin (alpha, byte (c.b)));
+            }
+        }
+    }
+
+    /** Un trozo del dibujo ya calculado, con transparencia: se coloca donde haga falta. */
+    struct Patch
+    {
+        juce::Image image;
+        juce::Rectangle<float> area;
+
+        /** f (x, y en puntos de la cara, capa, x, y en píxeles de la pieza). */
+        template <typename Fn>
+        static Patch make (juce::Rectangle<float> r, float scale, Fn&& f)
+        {
+            const float x = std::floor (r.getX() * scale) / scale, y = std::floor (r.getY() * scale) / scale;
+            const int w = juce::jmax (1, (int) std::ceil ((r.getRight() - x) * scale)), h = juce::jmax (1, (int) std::ceil ((r.getBottom() - y) * scale));
+            Patch p { blank (w, h), { x, y, (float) w / scale, (float) h / scale } };
+            shade (p.image, scale, { (float) w / scale, (float) h / scale }, [&] (float X, float Y, Layer& c, int i, int j) { f (x + X, y + Y, c, i, j); });
+            return p;
+        }
+
+        void draw (juce::Graphics& g, juce::Point<float> move = {}) const
+        {
+            g.setOpacity (1.0f);
+            g.drawImage (image, area + move);
+        }
+    };
+
+    /** De luz a pantalla (0 a 255), con la respuesta de una película: la misma que en Tests/Faces. */
+    float film (float light);
+    /** Lo que refleja un metal visto de frente, según hacia dónde mira. Es el estudio de Tests/Faces; soft lo emborrona. */
+    float mirror (float nx, float ny, float nz, float soft);
+    /** Distancia al borde de un rectángulo redondeado (negativa, dentro). */
+    float toEdge (float x, float y, juce::Rectangle<float>, float corner);
 
     /** Una pieza de Resources/Faces. */
     juce::Image piece (const char* data, int size);

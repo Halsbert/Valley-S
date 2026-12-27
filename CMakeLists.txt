@@ -142,6 +142,11 @@ target_sources(ValleyS PRIVATE
     Source/UI/DeviceRack.cpp
     Source/UI/Faces/Face.cpp
     Source/UI/Faces/Pixels.cpp
+    Source/UI/Faces/CompressorFace.cpp
+    Source/UI/Faces/GlueFace.cpp
+    Source/UI/Faces/GateFace.cpp
+    Source/UI/Faces/LimiterFace.cpp
+    Source/UI/Faces/TransientFace.cpp
     Source/UI/Faces/TopobajoFace.cpp
     Source/UI/Faces/SaturatorFace.cpp
     Source/UI/Faces/HorizonFace.cpp
@@ -203,6 +208,11 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Faces/topo5.png
     Resources/Faces/mando_piedra.png
     Resources/Faces/mando_baquelita.png
+    Resources/Faces/mando_acero.png
+    Resources/Faces/mando_marfil.png
+    Resources/Faces/mando_negro.png
+    Resources/Faces/mando_mate.png
+    Resources/Faces/mando_grafito.png
     Resources/Kick/Bombo.html
     Resources/Kick/KickBridge.js
     Resources/Kick/SampleBridge.js

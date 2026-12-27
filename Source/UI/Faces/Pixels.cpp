@@ -2,6 +2,50 @@
 
 namespace valley::faces::px
 {
+float film (float c)
+{
+    c *= 0.9f;
+    c = c * (2.51f * c + 0.03f) / (c * (2.43f * c + 0.59f) + 0.14f);
+    return 255.0f * std::pow (clamp (c), 1.0f / 2.2f);
+}
+
+float mirror (float nx, float ny, float nz, float soft)
+{
+    struct V
+    {
+        float x, y, z;
+        V (float a, float b, float c)  : x (a), y (b), z (c) {}
+        float operator* (V o) const     { return x * o.x + y * o.y + z * o.z; }
+        V operator^ (V o) const         { return { y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x }; }
+        V normalised() const            { const float l = std::sqrt (*this * *this); return { x / l, y / l, z / l }; }
+    };
+    struct Window { V dir, right, up; float u, v, power; };
+    static const auto windows = []
+    {
+        const auto make = [] (V d, float u, float v, float power)
+        {
+            d = d.normalised();
+            const auto right = (V (0, 1, 0) ^ d).normalised();
+            return Window { d, right, d ^ right, u, v, power };
+        };
+        return std::array<Window, 3> { make ({ -0.55f, 0.95f, 0.75f }, 0.75f, 0.34f, 6.0f),
+                                       make ({ 0.9f, -0.2f, 0.8f }, 0.20f, 0.60f, 1.1f),
+                                       make ({ 0.1f, -0.75f, 0.7f }, 1.20f, 0.10f, 0.9f) };
+    }();
+    const V d (nx * 2.0f * nz, ny * 2.0f * nz, 2.0f * nz * nz - 1.0f);
+    float c = 0.10f + 0.20f * clamp (0.5f + 0.5f * d.y);
+    for (auto& w : windows)
+        if (const float k = d * w.dir; k > 0.05f)
+            c += w.power * smooth (1.0f + soft, 1.0f - soft, std::abs ((d * w.right) / k) / w.u) * smooth (1.0f + soft, 1.0f - soft, std::abs ((d * w.up) / k) / w.v);
+    return c;
+}
+
+float toEdge (float x, float y, juce::Rectangle<float> r, float corner)
+{
+    const float a = std::abs (x - r.getCentreX()) - r.getWidth() * 0.5f + corner, b = std::abs (y - r.getCentreY()) - r.getHeight() * 0.5f + corner;
+    return std::hypot (juce::jmax (a, 0.0f), juce::jmax (b, 0.0f)) + juce::jmin (juce::jmax (a, b), 0.0f) - corner;
+}
+
 juce::Image piece (const char* data, int size)
 {
     auto image = juce::ImageFileFormat::loadFrom (data, (size_t) size);

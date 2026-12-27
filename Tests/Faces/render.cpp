@@ -157,6 +157,39 @@ static F map (V p, Mat* m = nullptr)
         d = roundCyl (V { p.x, p.y, p.z - 0.20f }, 0.80f - 0.12f * p.z, 0.20f, 0.13f) - 0.004f * noise (p * 26.0f);
         if (m != nullptr) { const F grain = noise (p * 38.0f); m->albedo = V { 0.075f, 0.066f, 0.062f } * (0.55f + 0.9f * grain); m->rough = 0.42f + 0.2f * grain; m->f0 = 0.045f; }
     }
+    else if (piece == "mando_acero")
+    {
+        // Metal torneado: los surcos del torno, en círculos, reparten el brillo en abanico
+        d = std::min (roundCyl (V { p.x, p.y, p.z - 0.20f }, 0.78f, 0.20f, 0.045f), roundCyl (V { p.x, p.y, p.z - 0.03f }, 0.84f, 0.035f, 0.02f));
+        if (m != nullptr) { m->albedo = { 0.56f, 0.57f, 0.59f }; m->rough = 0.22f; m->f0 = 0.9f; m->metal = 1; }
+    }
+    else if (piece == "mando_marfil")
+    {
+        // Baquelita marfil, con faldón
+        const F flute = 0.022f * (0.5f + 0.5f * std::cos (a * 24.0f)) * smooth (0.50f, 0.60f, r) * smooth (0.50f, 0.40f, p.z);
+        d = std::min (roundCyl (V { p.x, p.y, p.z - 0.27f }, 0.66f - 0.08f * p.z - flute, 0.27f, 0.08f), roundCyl (V { p.x, p.y, p.z - 0.05f }, 0.84f - 0.5f * p.z, 0.06f, 0.03f));
+        if (m != nullptr) { m->albedo = V { 0.60f, 0.50f, 0.36f } * (0.93f + 0.14f * fbm (p * 4.0f, 3)); m->rough = 0.30f; m->f0 = 0.045f; }
+    }
+    else if (piece == "mando_mate")
+    {
+        // Negro mate, liso, con el canto biselado
+        d = roundCyl (V { p.x, p.y, p.z - 0.30f }, 0.80f - 0.10f * p.z, 0.30f, 0.05f);
+        if (m != nullptr) { m->albedo = { 0.026f, 0.026f, 0.027f }; m->rough = 0.40f; m->f0 = 0.035f; }
+    }
+    else if (piece == "mando_grafito")
+    {
+        // Aluminio anodizado casi negro: el canto fresado y la tapa torneada
+        const F mill = 0.014f * (0.5f + 0.5f * std::cos (a * 96.0f)) * smooth (0.76f, 0.79f, r) * smooth (0.40f, 0.36f, p.z);
+        d = roundCyl (V { p.x, p.y, p.z - 0.24f }, 0.81f - mill, 0.24f, 0.035f);
+        if (m != nullptr) { m->albedo = { 0.115f, 0.125f, 0.145f }; m->rough = 0.24f; m->f0 = 0.9f; m->metal = 1; }
+    }
+    else if (piece == "mando_negro")
+    {
+        // Goma negra satinada, sobre un aro de aluminio
+        const F cap = roundCyl (V { p.x, p.y, p.z - 0.26f }, 0.74f, 0.26f, 0.06f), ring = roundCyl (V { p.x, p.y, p.z - 0.04f }, 0.82f, 0.04f, 0.015f);
+        d = std::min (cap, ring);
+        if (m != nullptr) { if (d == cap) { m->albedo = { 0.020f, 0.020f, 0.021f }; m->rough = 0.46f; } else { m->albedo = { 0.75f, 0.75f, 0.76f }; m->rough = 0.3f; m->f0 = 0.9f; m->metal = 1; } }
+    }
     return d * 0.75f;
 }
 
@@ -234,6 +267,12 @@ static V trace (V o, V d, Rng& rng, V firstHit)
         map (p, &m);
         V n = normalAt (p, 0.0016f);
         if (dot (n, d) > 0) n = n * -1.0f;
+        if (m.metal > 0 && n.z > 0.8f)
+        {
+            // Torneado: el surco reparte el reflejo hacia dentro y hacia fuera, no a los lados
+            const F r = std::sqrt (p.x * p.x + p.y * p.y) + 1e-5f, t = (rng.next() + rng.next() + rng.next() - 1.5f) * 0.42f + 0.05f * (noise (V { r * 90.0f, 1, 1 }) - 0.5f);
+            n = norm (n + V { p.x / r, p.y / r, 0 } * t);
+        }
         const F facing = clamp (-dot (n, d)), fres = m.f0 + (1 - m.f0) * std::pow (1 - facing, 5.0f) * (1 - 0.75f * m.rough);
         const F spec = mix (fres, 1.0f, m.metal);
 

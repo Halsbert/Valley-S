@@ -75,7 +75,7 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
     auto* track = audio.addAudioTrack();
     audio.importAudio (drums (folder), *track, te::BeatPosition());
     audio.selectTrack (track);
-    const char* const names[] = { "Topobajo", "Saturator", "Horizon" };
+    const char* const names[] = { "Topobajo", "Saturator", "Horizon", "Compressor", "Glue Compressor", "Gate", "Limiter", "Transient" };
 
     for (const juce::String name : names)
     {
@@ -218,6 +218,12 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
             e->getParam (0).setParameter (13.0f, juce::sendNotificationSync);
             e->getParam (3).setParameter (35.0f, juce::sendNotificationSync);
         }
+        const auto put = [e] (std::initializer_list<std::pair<int, float>> values) { for (auto [i, v] : values) e->getParam (i).setParameter (v, juce::sendNotificationSync); };
+        if (name == "Compressor") put ({ { 0, -24.0f }, { 4, 10.0f }, { 3, 220.0f } });
+        if (name == "Glue Compressor") put ({ { 0, -20.0f }, { 7, 1.0f } });
+        if (name == "Gate") put ({ { 0, -26.0f }, { 1, 10.0f }, { 3, 20.0f }, { 4, 35.0f } });
+        if (name == "Limiter") put ({ { 0, 9.0f }, { 1, -3.0f }, { 2, 300.0f } });
+        if (name == "Transient") put ({ { 0, 38.0f }, { 1, -40.0f } });
 
         Host window;
         auto* rack = new DeviceRack (audio);
@@ -233,8 +239,24 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
             audio.getTransport().play (false);
             pump (3150);
             say (e->displayState().frame.load() > 0, juce::String (name) + ": recibe la señal");
+
+            if (name == "Compressor" || name == "Glue Compressor" || name == "Gate" || name == "Limiter" || name == "Transient")
+            {
+                // Lo que mueve el dibujo tiene que variar con la batería, no quedarse fijo
+                float low = 1.0e6f, high = -1.0e6f;
+                for (int i = 0; i < 50; ++i)
+                {
+                    pump (20);
+                    const float now = e->hasReductionMeter() ? e->getReductionDb() : e->displayState().motion.load();
+                    low = std::min (low, now);
+                    high = std::max (high, now);
+                }
+                say (high - low > 0.1f, juce::String (name) + fmt (": la lectura en vivo sigue a la batería (de %.2f a %.2f)", low, high));
+            }
             save (*rack, folder.getChildFile (juce::String ("cara_") + name + ".png"));
             pump (330);
+            for (int i = 0; e->hasReductionMeter() && i < 60 && e->getReductionDb() > -8.0f; ++i) pump (15);      // los compresores, en un golpe
+            if (e->hasReductionMeter()) pump (90);
             save (*rack, folder.getChildFile (juce::String ("cara_") + name + "_2.png"));
             audio.getTransport().stop (false, false);
         }
@@ -243,6 +265,11 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         if (name == "Topobajo") for (auto [i, v] : { std::pair<int, float> { 2, 6.0f }, { 9, 1.0f }, { 10, 41.7f } }) e->getParam (i).setParameter (v, juce::sendNotificationSync);
         if (name == "Saturator") for (auto [i, v] : { std::pair<int, float> { 1, 4.0f }, { 0, 20.0f }, { 4, 1.0f } }) e->getParam (i).setParameter (v, juce::sendNotificationSync);
         if (name == "Horizon") for (auto [i, v] : { std::pair<int, float> { 0, 400.0f }, { 3, 95.0f }, { 2, 90.0f } }) e->getParam (i).setParameter (v, juce::sendNotificationSync);
+        if (name == "Compressor") put ({ { 0, -48.0f }, { 1, 20.0f }, { 4, 0.0f }, { 6, 1.0f } });
+        if (name == "Glue Compressor") put ({ { 1, 2.0f }, { 2, 0.0f }, { 3, 1.0f }, { 7, 0.0f } });
+        if (name == "Gate") put ({ { 1, 2.0f }, { 6, 1.0f } });
+        if (name == "Limiter") put ({ { 0, 0.0f }, { 1, -0.3f }, { 3, 2.0f } });
+        if (name == "Transient") put ({ { 0, -70.0f }, { 1, 80.0f }, { 3, -6.0f } });
         for (auto* c : rack->getChildren())
             if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compacto") b->setToggleState (true, juce::sendNotificationSync);
         rack->setSize (720, 266);

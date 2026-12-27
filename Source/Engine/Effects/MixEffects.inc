@@ -781,6 +781,7 @@
             const float fastA = onePoleCoef (0.5, rate), slowA = onePoleCoef (speed, rate);
             const float relShort = onePoleCoef (speed * 1.5, rate), relLong = onePoleCoef (speed * 10.0, rate);
             const float smooth = onePoleCoef (1.0, rate);
+            float attackMost = 0.0f, sustainMost = 0.0f;    // para el dibujo
 
             for (int i = 0; i < n; ++i)
             {
@@ -797,6 +798,8 @@
                 const auto dbRatio = [] (float a, float b) { return fast::gainToDb (std::max (1.0e-6f, a) / std::max (1.0e-6f, b)); };
                 const float attackDiff = std::max (0.0f, dbRatio (e1, e2));
                 const float sustainDiff = std::max (0.0f, dbRatio (e4, e3));
+                attackMost = std::max (attackMost, attackDiff);
+                sustainMost = std::max (sustainMost, sustainDiff);
                 const float target = juce::jlimit (-24.0f, 24.0f, atkAmt * 0.8f * attackDiff + susAmt * 0.6f * sustainDiff);
                 gDb += (target - gDb) * smooth;
 
@@ -804,6 +807,9 @@
                 L[i] = L[i] * (1.0f - wet) + L[i] * g * wet;
                 R[i] = R[i] * (1.0f - wet) + R[i] * g * wet;
             }
+
+            display.motion.store (attackMost, std::memory_order_relaxed);
+            display.secondary.store (sustainMost, std::memory_order_relaxed);
         }
 
     private:

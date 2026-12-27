@@ -19,6 +19,20 @@ juce::Font face (const juce::String& family, const juce::String& style, float si
     return juce::Font (juce::FontOptions (size, heavy ? juce::Font::bold : juce::Font::plain));
 }
 
+juce::Font sized (const juce::String& family, const juce::String& style, float points)
+{
+    return face (family, style, points).withPointHeight (points);
+}
+
+void write (juce::Graphics& g, const juce::String& text, juce::Point<float> base, const juce::Font& font, juce::Colour colour, juce::Justification side)
+{
+    constexpr float reach = 400.0f;
+    const float x = side.testFlags (juce::Justification::right) ? base.x - reach : side.testFlags (juce::Justification::horizontallyCentred) ? base.x - reach * 0.5f : base.x;
+    g.setFont (font);
+    g.setColour (colour);
+    g.drawText (text, juce::Rectangle<float> (x, base.y - font.getAscent(), reach, font.getHeight()), side.getOnlyHorizontalFlags() | juce::Justification::top, false);
+}
+
 //==============================================================================
 namespace
 {
@@ -146,28 +160,105 @@ bool Picker::sync()
 }
 
 //==============================================================================
-void drawKnob (juce::Graphics& g, px::Sprite& sprite, juce::Point<float> c, float size, float value, juce::Colour mark, juce::Colour track, juce::Colour amount)
+void drawKnob (juce::Graphics& g, px::Sprite& sprite, juce::Point<float> c, float size, float value, juce::Colour mark, juce::Colour track, juce::Colour amount,
+               float from, float inner, float outer)
 {
     constexpr float begin = -2.356194f, end = 2.356194f;
     const float angle = begin + (end - begin) * value, radius = size * 0.5f;
-    const auto arc = [&] (float to, juce::Colour colour)
+    const auto arc = [&] (float a, float b, juce::Colour colour)
     {
         juce::Path p;
-        p.addCentredArc (c.x, c.y, radius + 4.5f, radius + 4.5f, 0.0f, begin, to, true);
+        p.addCentredArc (c.x, c.y, radius + 4.5f, radius + 4.5f, 0.0f, juce::jmin (a, b), juce::jmax (a, b), true);
         g.setColour (colour);
         g.strokePath (p, juce::PathStrokeType (1.6f));
     };
-    arc (end, track);
-    arc (angle, amount);
+    arc (begin, end, track);
+    if (std::abs (value - from) > 0.002f) arc (begin + (end - begin) * from, angle, amount);
 
     const float whole = size / 0.70f;       // la pieza lleva alrededor sitio para su sombra
     sprite.draw (g, juce::Rectangle<float> (whole, whole).withCentre (c));
     const auto top = c.translated (0.0f, -size * 0.03f);
     juce::Path line;
-    line.startNewSubPath (top.getPointOnCircumference (radius * 0.48f, angle));
-    line.lineTo (top.getPointOnCircumference (radius * 0.80f, angle));
+    line.startNewSubPath (top.getPointOnCircumference (radius * inner, angle));
+    line.lineTo (top.getPointOnCircumference (radius * outer, angle));
     g.setColour (mark);
     g.strokePath (line, juce::PathStrokeType (juce::jmax (1.6f, size * 0.028f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void paintKnob (juce::Graphics& g, Dial& d, const KnobStyle& s)
+{
+    auto r = d.getLocalBounds().toFloat();
+    const auto name = r.removeFromBottom (15.0f), amount = r.removeFromBottom (16.0f);
+    const float size = juce::jlimit (22.0f, s.most, juce::jmin (r.getHeight() - 13.0f, r.getWidth() - 18.0f));
+    drawKnob (g, s.piece, { r.getCentreX(), r.getBottom() - 6.0f - size * 0.5f }, size, (float) d.getValue(), s.mark, s.track, d.isHot() ? s.amount.brighter (0.35f) : s.amount, s.from, 0.36f, 0.68f);
+    g.setColour (s.ink);
+    g.setFont (s.words (13.5f, true));
+    g.drawFittedText (d.link.text(), amount.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    g.setColour (s.ink.withMultipliedAlpha (0.68f));
+    g.setFont (s.words (12.75f, false));
+    g.drawFittedText (d.getName(), name.toNearestInt(), juce::Justification::centredTop, 1, 0.75f);
+}
+
+void drawLamp (juce::Graphics& g, juce::Point<float> c, float radius, bool on, juce::Colour bright, juce::Colour deep)
+{
+    const auto disc = [&] (float r) { return juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c); };
+    if (on)
+    {
+        g.setGradientFill (juce::ColourGradient (deep.withAlpha (0.5f), c, deep.withAlpha (0.0f), c.translated (radius * 2.4f, 0.0f), true));
+        g.fillEllipse (disc (radius * 2.4f));
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillEllipse (disc (radius * 1.25f));
+    g.setGradientFill (juce::ColourGradient (on ? bright : juce::Colour (0xff918e87), c.translated (-radius * 0.35f, -radius * 0.42f),
+                                             on ? deep : juce::Colour (0xff45443f), c.translated (radius * 0.4f, radius * 0.9f), true));
+    g.fillEllipse (disc (radius));
+}
+
+//==============================================================================
+DragArea::DragArea (AudioEngine& a, fx::Effect& e, const juce::String& name, const juce::String& tip)  : audio (a), effect (e)
+{
+    setTitle (name);
+    setTooltip (tip);
+    setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+}
+
+void DragArea::mouseDown (const juce::MouseEvent& e)
+{
+    if (! e.mods.isLeftButtonDown() || ! axes) return;
+    const auto [x, y] = axes (e.position);
+    bool first = true;
+    const auto hold = [&] (Held& h, Axis a)
+    {
+        h.link.reset();
+        if (a.index < 0) return;
+        h.link = std::make_unique<Link> (audio, effect, a.index);
+        h.link->begin (std::exchange (first, false));
+        h.perPoint = a.perPoint;
+        h.start = h.link->normalised();
+    };
+    hold (across, x);
+    hold (upward, y);
+}
+
+void DragArea::mouseDrag (const juce::MouseEvent& e)
+{
+    const float fine = e.mods.isShiftDown() ? 0.16f : 1.0f;
+    const auto move = [fine] (Held& h, int distance) { if (h.link != nullptr) h.link->moveNormalised (juce::jlimit (0.0f, 1.0f, h.start + (float) distance * h.perPoint * fine)); };
+    move (across, e.getDistanceFromDragStartX());
+    move (upward, -e.getDistanceFromDragStartY());
+}
+
+void DragArea::mouseUp (const juce::MouseEvent&)
+{
+    for (auto* h : { &across, &upward })
+        if (h->link != nullptr) { h->link->end(); h->link.reset(); }
+}
+
+void DragArea::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! axes) return;
+    const auto [x, y] = axes (e.position);
+    for (auto a : { x, y }) if (a.index >= 0) Link (audio, effect, a.index).reset();
 }
 
 //==============================================================================
@@ -279,6 +370,11 @@ std::unique_ptr<Face> create (AudioEngine& a, te::Plugin& p)
         if (name == "Topobajo")  return createTopobajo (a, *e);
         if (name == "Saturator") return createSaturator (a, *e);
         if (name == "Horizon")   return createHorizon (a, *e);
+        if (name == "Compressor") return createCompressor (a, *e);
+        if (name == "Glue Compressor") return createGlue (a, *e);
+        if (name == "Gate")      return createGate (a, *e);
+        if (name == "Limiter")   return createLimiter (a, *e);
+        if (name == "Transient") return createTransient (a, *e);
     }
 
     return {};
