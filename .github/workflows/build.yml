@@ -40,7 +40,17 @@ jobs:
         run: cmake -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($env:RUNNER_TEMP -replace '\\','/')/webview2"
 
       - name: Compilar
-        run: cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare --parallel
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\compilar.log"
+          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare --parallel 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          # Los errores, como aviso en la página de la compilación (se leen sin abrir el registro)
+          if ($code -ne 0) {
+            $bad = @(Select-String -Path $log -Pattern "(error [A-Z]+[0-9]+|fatal error)" | ForEach-Object { $_.Line.Trim() -replace ' \[[^\]]*\]$', '' } | Select-Object -Unique -First 9)
+            foreach ($b in $bad) { Write-Host "::error title=Compilar::$b" }
+            exit 1
+          }
 
       - name: Kickopotamus suena igual que Bombo (el motor en C++ contra el JavaScript original)
         shell: pwsh
