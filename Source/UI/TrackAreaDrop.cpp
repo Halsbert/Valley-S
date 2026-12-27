@@ -5,6 +5,7 @@
 //   de estos instrumentos, al salir del arreglo vuelve a verse; y parándose sobre la cabecera de una, se abre la suya.
 #include "TrackArea.h"
 #include "AudioDrop.h"
+#include "Engine/Effects/Estuario.h"
 
 namespace valley
 {
@@ -50,7 +51,11 @@ TrackArea::ClipDrop::~ClipDrop() = default;
 te::Plugin* TrackArea::getDropInstrument (te::AudioTrack* t) const
 {
     auto* p = t != nullptr ? AudioEngine::getInstrumentOf (*t) : nullptr;
-    return audiodrop::canTakeAudio (p) ? p : nullptr;
+    if (audiodrop::canTakeAudio (p)) return p;
+    if (t != nullptr)
+        for (auto* effect : t->pluginList.getPlugins())
+            if (dynamic_cast<fx::ImpulseEditor*> (effect)) return effect;
+    return nullptr;
 }
 
 void TrackArea::prepareClipDrop (te::Clip& clip, te::AudioTrack* trackBefore)
@@ -98,7 +103,8 @@ bool TrackArea::handleClipDrop (const juce::MouseEvent& e)
     if (target == nullptr && e.y >= getHeight())
     {
         // Por debajo del arreglo: que se vea el módulo de la pista de la que se venía
-        if (auto* t = findTrack (d.trackBefore); t != audio.getSelectedTrack() && getDropInstrument (t) != nullptr)
+        if (d.masterBefore) audio.selectMaster();
+        else if (auto* t = findTrack (d.trackBefore); t != audio.getSelectedTrack() && getDropInstrument (t) != nullptr)
             audio.selectTrack (t);
     }
     else if (target == nullptr && e.x >= 0 && e.x < headerWidth && e.y >= rulerHeight)

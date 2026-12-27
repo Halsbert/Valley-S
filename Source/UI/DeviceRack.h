@@ -47,6 +47,7 @@ namespace valley
         juce::Component content;
         juce::OwnedArray<Box> boxes;
         juce::OwnedArray<Box> floatingInstruments;
+        juce::OwnedArray<juce::DocumentWindow> reverbs;
         void pruneFloatingInstruments();
 
         void showAddMenu();

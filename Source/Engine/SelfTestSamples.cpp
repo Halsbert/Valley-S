@@ -3,6 +3,8 @@
 // guarde con él y se deshaga; y el gesto entero con el ratón, en la ventana principal y en las de los instrumentos.
 #include "SelfTestArrange.h"
 #include "ClipAudio.h"
+#include "Effects/Estuario.h"
+#include "Effects/Effects.h"
 #include "Fades.h"
 #include "Grillo/Grillo.h"
 #include "Kick/KickSamples.h"
@@ -366,6 +368,67 @@ void runSampleTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         say (! clipaudio::canRead (midi.get()), txt ("de un clip MIDI no se saca nada"));
     }
 
+    {
+        auto* track = audio.addAudioTrack();
+        auto* e = track ? dynamic_cast<fx::Effect*> (audio.addEffect (track->pluginList, "valleyEstuario")) : nullptr;
+        auto* ir = dynamic_cast<fx::ImpulseEditor*> (e);
+        say (ir && e->getNumParams() == 12, "Estuario: crear el efecto");
+        if (ir)
+        {
+            juce::String error;
+            say (audiodrop::give (*e, piece, error) && ! ir->missing && std::abs (ir->duration-1) < 0.001,
+                 "Estuario: impulso del tramo visible");
+            ir->editImpulse (0.25f, 0.75f, true);
+            audio.getEdit().getUndoManager().undo();
+            say (! ir->reversed && ir->begin == 0, "Estuario: deshacer el recorte");
+            audio.getEdit().getUndoManager().redo();
+            say (ir->reversed && ir->begin == 0.25f && ir->end == 0.75f, "Estuario: rehacer el recorte");
+            const auto render = [&] (int block, float route, float balance, float mix)
+            {
+                e->getParam (0).setParameter (route, juce::dontSendNotification);
+                e->getParam (1).setParameter (balance, juce::dontSendNotification);
+                e->getParam (11).setParameter (mix, juce::dontSendNotification);
+                e->baseClassInitialise ({ te::TimePosition(), 48000, block });
+                juce::AudioBuffer<float> data (2, 72000);
+                data.clear();
+                data.setSample (0, 0, 1);
+                data.setSample (1, 0, 1);
+                for (int i = 0; i < data.getNumSamples(); i += block)
+                {
+                    const int countNow = std::min (block, data.getNumSamples()-i);
+                    e->applyToBuffer (te::PluginRenderContext (&data, i, countNow, nullptr, 0.0,
+                        { te::TimePosition::fromSeconds (i / 48000.), te::TimePosition::fromSeconds ((i+countNow) / 48000.) },
+                        false, false, false, false));
+                }
+                e->baseClassDeinitialise();
+                return data;
+            };
+            auto dry = render (128, 0, 0, 0);
+            say (dry.getSample (0,0) == 1 && dry.getMagnitude (1, 71999) == 0, "Estuario: mezcla seca exacta");
+            auto conv = render (257, 0, 0, 100);
+            say (conv.getMagnitude (0, 700) == 0 && conv.getMagnitude (768, 24000) > 0.0001f
+                && conv.getMagnitude (30000, 42000) < 0.00001f, "Estuario: pre-delay, IR a 44,1 kHz recortada y remuestreada a 48 kHz");
+            auto para = render (512, 0, 100, 100);
+            auto series = render (64, 1, 100, 100);
+            const auto p = para.getRMSLevel (0, 30000, 40000), s = series.getRMSLevel (0, 30000, 40000);
+            say (p > 1.e-7f && s > 1.e-7f && std::abs (p-s) > 1.e-9f && std::isfinite (p+s),
+                 "Estuario: colas distintas en paralelo y serie");
+            const auto project = folder.getChildFile ("Estuario" + juce::String (projectExtension));
+            bool saved = false, done = false;
+            audio.saveProjectAs (project, [&] (bool ok) { saved = ok; done = true; });
+            waitFor ([&] { return done; }, 5000);
+            say (saved && kick::SampleStore::projectSamples (project).getChildFile (piece.makeId()+".wav").existsAsFile(),
+                 "Estuario: WAV copiado con el proyecto");
+            audio.newProject();
+            bool restored = false;
+            if (audio.openProject (project))
+                for (auto* plugin : te::getAllPlugins (audio.getEdit(), false))
+                    if (auto* editor = dynamic_cast<fx::ImpulseEditor*> (plugin))
+                        restored = ! editor->missing && editor->reversed && editor->begin == 0.25f && editor->end == 0.75f;
+            say (restored, "Estuario: abrir de nuevo el impulso y sus ajustes");
+        }
+    }
+
     //--- 2. Kickopotamus, Suricaja y Percuspín
     const auto layers = [&] (const char* type, auto* kind)
     {
@@ -504,6 +567,54 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
 
     const auto inArea = [&] (juce::Component& c, juce::Point<int> p) { return area->getLocalPoint (&c, p).toFloat(); };
     const auto clipCentre = [&] (Scene& s) { return juce::Point<float> (area->getXForBeat (2.0), area->getRowCentre (*s.clips)); };
+
+    {
+        auto s = makeScene (audio, wav, Kickopotamus::xmlTypeName);
+        auto* track = audio.addAudioTrack();
+        auto* e = track ? audio.addEffect (track->pluginList, "valleyEstuario") : nullptr;
+        auto* ir = dynamic_cast<fx::ImpulseEditor*> (e);
+        if (ir && s.clip)
+        {
+            const auto original = s.clip->state.toXmlString();
+            audio.selectTrack (track);
+            pump (200);
+            Hand hand { *area };
+            const auto start = clipCentre (s);
+            hand.down (start);
+            hand.drag (start + juce::Point<float> (90,0));
+            hand.drag ({ start.x, (float) area->getHeight()+60 });
+            pump (250);
+            auto* module = dynamic_cast<juce::Component*> (findChild<AudioDropTarget> (window));
+            if (module && module->getComponentID() == "estuarioRack")
+            {
+                const juce::Point<int> point (110, 40);
+                bringToFront (*module, point);
+                const auto dest = inArea (*module, point);
+                hand.drag (dest);
+                hand.up (dest);
+                pump (150);
+                picture (*module, folder.getChildFile ("Estuario.png"));
+                if (auto* button = dynamic_cast<juce::Button*> (module->getParentComponent()->findChildWithID ("openEstuario")))
+                    button->triggerClick();
+                pump (400);
+                bool opened = false;
+                for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i)
+                    if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::TopLevelWindow::getTopLevelWindow (i)))
+                        if (auto* page = w->getContentComponent(); page && page->getComponentID() == "estuarioEditor")
+                        {
+                            opened = true;
+                            picture (*page, folder.getChildFile ("Estuario-editor.png"));
+                            w->closeButtonPressed();
+                            break;
+                        }
+                say (opened, "Estuario: abrir la ventana ampliada");
+            }
+            else hand.up (start);
+            say (std::abs (ir->duration-1) < 0.001 && s.clip->state.toXmlString() == original,
+                 "Estuario: gesto desde otra pista, sin desplazar el clip");
+        }
+        else say (false, "Estuario: escena de arrastre");
+    }
 
     for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName })
     {

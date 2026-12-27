@@ -1,4 +1,5 @@
 #include "AudioDrop.h"
+#include "Engine/Effects/Estuario.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Engine/Kick/KickSamples.h"
 #include "Engine/Kick/Kickopotamus.h"
@@ -27,6 +28,9 @@ double getMaxSeconds (te::Plugin& p)
 
 bool give (te::Plugin& p, const AudioPiece& piece, juce::String& error)
 {
+    if (auto* ir = dynamic_cast<fx::ImpulseEditor*> (&p))
+        return ir->setImpulse (piece, error);
+
     if (auto* k = dynamic_cast<kick::Kickopotamus*> (&p))
         return k->addSampleLayer (piece, error);
 

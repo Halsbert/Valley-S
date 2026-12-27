@@ -2,6 +2,8 @@
 #include "Engine/Effects/OriginSlices.h"
 #include "Engine/Effects/OriginLayout.h"
 #include "DeviceRack.h"
+#include "AudioDrop.h"
+#include "Engine/Effects/Estuario.h"
 #include "Engine/Benchmark.h"
 #include "Engine/VirtualDevice.h"
 #include <iostream>
@@ -307,6 +309,8 @@ namespace
     };
 
     //==============================================================================
+#include "EstuarioView.inc"
+
     // Panel de edición en coordenadas normalizadas. La curva es una guía estática;
     // los cortes modulados y el nivel proceden del último bloque procesado.
     // Editor del 4OSC. Usa los parámetros de Tracktion para conservar automatización
@@ -1573,7 +1577,7 @@ struct DeviceRack::Box  : public juce::Component
 
             if (auto* e = dynamic_cast<fx::Effect*> (&p))
             {
-                for (int i = 0; i < e->getNumParams(); ++i)
+                for (int i = 0; i < e->getNumParams() && ! dynamic_cast<fx::ImpulseEditor*> (e); ++i)
                     addAndMakeVisible (controls.add (new ParamControl (owner.audio, &e->getParam (i), e->getSpecs()[(size_t) i].name,
                                                                        &e->getSpecs()[(size_t) i])));
 
@@ -1900,6 +1904,30 @@ struct DeviceRack::Box  : public juce::Component
                 synthView = std::make_unique<SynthView> (owner.audio,*osc);
                 addAndMakeVisible (*synthView);
             }
+            else if (dynamic_cast<fx::ImpulseEditor*> (&p))
+            {
+                open.setComponentID ("openEstuario");
+                auto& effectRef = dynamic_cast<fx::Effect&> (p);
+                kickView = std::make_unique<EstuarioView> (owner.audio, effectRef, false);
+                kickViewWidth = 906;
+                addAndMakeVisible (*kickView);
+                open.setTooltip (txt ("Abrir Estuario en una ventana independiente"));
+                open.setWantsKeyboardFocus (false);
+                open.onClick = [this]
+                {
+                    for (auto* w : owner.reverbs)
+                        if (static_cast<EstuarioWindow*> (w)->keep.get() == plugin.get())
+                        {
+                            w->setVisible (true);
+                            w->toFront (true);
+                            return;
+                        }
+                    auto* w = owner.reverbs.add (new EstuarioWindow (owner.audio, dynamic_cast<fx::Effect&> (*plugin)));
+                    w->setVisible (true);
+                    w->toFront (true);
+                };
+                addAndMakeVisible (open);
+            }
             else if (auto* k = dynamic_cast<kick::Kickopotamus*> (&p))
             {
                 kickView = createKickView (owner.audio, *k);
@@ -2206,6 +2234,7 @@ struct DeviceRack::Box  : public juce::Component
         if (e.y < 30 || isFolded())
             return setFolded (! isFolded());
 
+        if (dynamic_cast<fx::ImpulseEditor*> (plugin.get())) return open.triggerClick();
         if (open.isEnabled() && (external != nullptr || kickView != nullptr))
             plugin->showWindowExplicitly();
     }
@@ -2291,6 +2320,7 @@ DeviceRack::~DeviceRack()
 
 void DeviceRack::clear()
 {
+    reverbs.clear();
     floatingInstruments.clear();
     boxes.clear();
 }
@@ -2580,6 +2610,15 @@ void DeviceRack::resized()
 
 void DeviceRack::pruneFloatingInstruments()
 {
+    if (! reverbs.isEmpty())
+    {
+        const auto plugins = te::getAllPlugins (audio.getEdit(), false);
+        for (int i = reverbs.size(); --i >= 0;)
+        {
+            auto* w = static_cast<EstuarioWindow*> (reverbs[i]);
+            if (! w->isVisible() || ! plugins.contains (w->keep.get())) reverbs.remove (i);
+        }
+    }
     if(floatingInstruments.isEmpty())return;
     const auto tracks=audio.getTracks();
     for(int i=floatingInstruments.size();--i>=0;)

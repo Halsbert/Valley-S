@@ -2176,6 +2176,7 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
     }
     auto tracks = audio.getTracks();
     auto& tempo = audio.getEdit().tempoSequence;
+    const bool masterBefore = audio.isMasterSelected();
     auto* const trackBefore = audio.getSelectedTrack();
     clipDrop.reset();
 
@@ -2295,7 +2296,12 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                                                                                             : txt ("Mover clips"));
 
             if (drag == Drag::moveClips)
+            {
                 prepareClipDrop (*hit.clip, trackBefore);
+                if (masterBefore)
+                    for (auto* p : audio.getMasterPlugins().getPlugins())
+                        if (p->getPluginType() == "valleyEstuario") clipDrop->masterBefore = true;
+            }
             break;
         }
 
