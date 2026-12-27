@@ -82,7 +82,7 @@ Benchmark::~Benchmark()
 void Benchmark::start (const Options& o)
 {
     getLogFile().replaceWithText ({});
-    log ("Inicio de la prueba" + juce::String (driver != nullptr ? " (tarjeta virtual)" : ""));
+    log ("Inicio of la prueba" + juce::String (driver != nullptr ? " (tarjeta virtual)" : ""));
     options = o;
     results.clear();
     stage = 0;
@@ -292,11 +292,11 @@ void Benchmark::timerCallback()
         const int tracks = options.trackCounts[stage];
 
         if (onProgress)
-            onProgress (txt ("Montando ") + juce::String (tracks) + txt (" pistas…"));
+            onProgress (txt ("Building ") + juce::String (tracks) + txt (" tracks…"));
 
-        log ("Montando " + juce::String (tracks) + " pistas (memoria " + juce::String (juce::roundToInt (nativeProcessMemoryMB())) + " MB)");
+        log ("Building " + juce::String (tracks) + " tracks (memory " + juce::String (juce::roundToInt (nativeProcessMemoryMB())) + " MB)");
         buildProject (tracks);
-        log ("Montado; empieza a sonar");
+        log ("Ready to play");
         audio.getTransport().setPosition (te::TimePosition());
         audio.getTransport().play (false);
         beginMeasure();
@@ -310,9 +310,9 @@ void Benchmark::timerCallback()
         if (wasSettling && cpuStart >= 0.0)
         {
             if (onProgress)
-                onProgress (txt ("Midiendo ") + juce::String (options.trackCounts[stage]) + txt (" pistas…"));
+                onProgress (txt ("Measuring ") + juce::String (options.trackCounts[stage]) + txt (" tracks…"));
 
-            log ("Midiendo " + juce::String (options.trackCounts[stage]) + " pistas");
+            log ("Measuring " + juce::String (options.trackCounts[stage]) + " tracks");
         }
 
         return;
@@ -328,23 +328,23 @@ void Benchmark::finishStage()
 {
     auto r = endMeasure (options.trackCounts[stage]);
     audio.getTransport().stop (false, false);
-    log ("Parado. Carga media " + juce::String (r.avgLoad * 100.0, 1) + " %, peor bloque " + juce::String (r.maxLoad * 100.0, 1)
-         + " %, cortes " + juce::String (r.xruns) + txt (", núcleos ") + juce::String (r.coresUsed, 2) + ", memoria " + juce::String (juce::roundToInt (r.memoryMB)) + " MB");
+    log ("Stopped. Average load " + juce::String (r.avgLoad * 100.0, 1) + " %, worst block " + juce::String (r.maxLoad * 100.0, 1)
+         + " %, dropouts " + juce::String (r.xruns) + txt (", cores ") + juce::String (r.coresUsed, 2) + ", memory " + juce::String (juce::roundToInt (r.memoryMB)) + " MB");
 
     if (options.offlineRender)
     {
         if (onProgress)
-            onProgress (txt ("Render offline de ") + juce::String (r.tracks) + txt (" pistas…"));
+            onProgress (txt ("Offline render for ") + juce::String (r.tracks) + txt (" tracks…"));
 
-        log ("Render offline");
+        log ("Offline render");
         r.offlineRealtimeFactor = renderOffline (8.0);
-        log ("Render offline hecho");
+        log ("Offline render complete");
     }
 
     results.push_back (r);
 
     if (onProgress)
-        onProgress (juce::String::formatted ("%d pistas: carga media %.0f %%, peor bloque %.0f %%", r.tracks, r.avgLoad * 100.0, r.maxLoad * 100.0));
+        onProgress (juce::String::formatted ("%d tracks: average load %.0f %%, worst block %.0f %%", r.tracks, r.avgLoad * 100.0, r.maxLoad * 100.0));
 
     ++stage;
 
@@ -391,10 +391,10 @@ void Benchmark::startTuning()
 
     candidateIndex = 0;
     phase = Phase::tuning;
-    log ("Autoajuste con " + juce::String (tuneTracks) + " pistas");
+    log ("Auto-tune with " + juce::String (tuneTracks) + " tracks");
 
     if (onProgress)
-        onProgress (txt ("Autoajuste: preparando ") + juce::String (tuneTracks) + txt (" pistas…"));
+        onProgress (txt ("Auto-tune: preparing ") + juce::String (tuneTracks) + txt (" tracks…"));
 
     buildProject (tuneTracks);
     audio.setEngineTuning (candidates[0].tuning, false);
@@ -420,13 +420,13 @@ void Benchmark::tuningTick (double now)
     // Solo lo que depende del motor (bloques que no llegaron a tiempo); los cortes del controlador
     // (DirectSound, sonido integrado...) son aleatorios y no dicen qué reparto es mejor
     c.overruns = r.overloads;
-    log ("Autoajuste " + describe (c.tuning) + ": carga media " + juce::String (c.avgLoad * 100.0, 1) + " %, peor bloque "
+    log ("Auto-tune " + describe (c.tuning) + ": average load " + juce::String (c.avgLoad * 100.0, 1) + " %, worst block "
          + juce::String (c.maxLoad * 100.0, 1) + " %");
 
     if (++candidateIndex < candidates.size())
     {
         if (onProgress)
-            onProgress (txt ("Autoajuste: probando ") + juce::String ((int) candidateIndex + 1) + txt (" de ")
+            onProgress (txt ("Auto-tune: testing ") + juce::String ((int) candidateIndex + 1) + txt (" of ")
                         + juce::String ((int) candidates.size()) + txt ("…"));
 
         audio.setEngineTuning (candidates[candidateIndex].tuning, false);
@@ -451,15 +451,15 @@ void Benchmark::tuningTick (double now)
     const bool better = best != &def && score (*best) < score (def) * 0.95 && best->avgLoad <= def.avgLoad;
     const auto chosen = better ? best->tuning : AudioEngine::EngineTuning();
 
-    tuningSummary = "Autoajuste (" + juce::String (tuneTracks) + " pistas): por defecto " + juce::String (def.avgLoad * 100.0, 1)
-                  + " % de carga media; ";
+    tuningSummary = "Auto-tune (" + juce::String (tuneTracks) + " tracks): default " + juce::String (def.avgLoad * 100.0, 1)
+                  + " % average load; ";
 
     if (better)
-        tuningSummary << "mejor " << describe (best->tuning) << " con " << juce::String (best->avgLoad * 100.0, 1)
+        tuningSummary << "best " << describe (best->tuning) << " with " << juce::String (best->avgLoad * 100.0, 1)
                       << txt (" % (") << juce::String (juce::roundToInt ((1.0 - best->avgLoad / juce::jmax (1.0e-6, def.avgLoad)) * 100.0))
-                      << txt (" % menos de carga). ") << (options.saveTuning ? txt ("Guardado para este ordenador.") : juce::String());
+                      << txt (" % lower load). ") << (options.saveTuning ? txt ("Saved for this computer.") : juce::String());
     else
-        tuningSummary << txt ("ninguna otra forma de repartir el trabajo mejora más de un 5 %: se queda la de siempre.");
+        tuningSummary << txt ("No strategy improved performance by more than 5%. Keeping the default.");
 
     audio.setEngineTuning (chosen, options.saveTuning);
     previousTuning = chosen;
@@ -474,7 +474,7 @@ void Benchmark::finish()
     if (cancelled)
         audio.setEngineTuning (previousTuning, false);
 
-    log ("Fin de la prueba");
+    log ("Test complete");
 
     if (onFinished)
         onFinished (makeReport());
@@ -482,61 +482,61 @@ void Benchmark::finish()
 
 juce::String Benchmark::describe (const AudioEngine::EngineTuning& t)
 {
-    static const char* names[] = { "variable de condición", "tiempo real", "híbrida", "semáforo", "semáforo ligero", "semáforo ligero híbrido" };
+    static const char* names[] = { "condition variable", "real time", "hybrid", "semaphore", "lightweight semaphore", "hybrid lightweight semaphore" };
     const int s = t.threadStrategy < 0 ? 5 : juce::jlimit (0, 5, t.threadStrategy);
-    return txt ("estrategia «") + txt (names[s]) + txt ("»")
-         + (t.cpus > 0 ? ", " + juce::String (t.cpus) + " hilos" : juce::String (", todos los hilos"));
+    return txt ("strategy «") + txt (names[s]) + txt ("»")
+         + (t.cpus > 0 ? ", " + juce::String (t.cpus) + " threads" : juce::String (", all threads"));
 }
 
 juce::String Benchmark::makeReport() const
 {
     juce::String s;
-    s << txt ("Valley S. · Prueba de rendimiento\n");
+    s << txt ("Valley S. · Performance Test\n");
     s << juce::Time::getCurrentTime().toString (true, true) << "\n";
-    s << "Sistema: " << juce::SystemStats::getOperatingSystemName() << txt (" · ") << juce::SystemStats::getCpuModel()
-      << txt (" · ") << juce::SystemStats::getNumCpus() << " hilos (" << juce::SystemStats::getNumPhysicalCpus() << txt (" núcleos)\n");
+    s << "System: " << juce::SystemStats::getOperatingSystemName() << txt (" · ") << juce::SystemStats::getCpuModel()
+      << txt (" · ") << juce::SystemStats::getNumCpus() << " threads (" << juce::SystemStats::getNumPhysicalCpus() << txt (" cores)\n");
 
     if (driver != nullptr)
-        s << txt ("Audio: tarjeta virtual (cada bloque cronometrado) · ") << driver->getSampleRate() << txt (" Hz · búfer ")
+        s << txt ("Audio: virtual device (timing each block) · ") << driver->getSampleRate() << txt (" Hz · buffer ")
           << driver->getBlockSize() << " (" << juce::String (driver->getBlockSeconds() * 1000.0, 1) << " ms)\n";
     else if (auto* d = const_cast<AudioEngine&> (audio).getDeviceManager().getCurrentAudioDevice())
-        s << "Audio: " << d->getTypeName() << txt (" · ") << d->getName() << txt (" · ") << d->getCurrentSampleRate() << txt (" Hz · búfer ")
+        s << "Audio: " << d->getTypeName() << txt (" · ") << d->getName() << txt (" · ") << d->getCurrentSampleRate() << txt (" Hz · buffer ")
           << d->getCurrentBufferSizeSamples() << " (" << juce::String (d->getCurrentBufferSizeSamples() * 1000.0 / juce::jmax (1.0, d->getCurrentSampleRate()), 1) << " ms)\n";
     else
-        s << "Audio: sin dispositivo\n";
+        s << "Audio: no device\n";
 
-    s << txt ("Cada pista: EQ Eight + Compressor + Saturator (+ Delay 1 de cada 4); mitad sinte con acordes, mitad audio.\n\n");
+    s << txt ("Each track: EQ Eight + Compressor + Saturator (+ Delay on every fourth track); mitad sinte with acordes, mitad audio.\n\n");
     const bool withOffline = std::any_of (results.begin(), results.end(), [] (const Result& r) { return r.offlineRealtimeFactor > 0.0; });
-    s << txt ("Pistas | Carga media | Peor bloque | Cortes | Bloques >98 % | Núcleos usados | Memoria")
-      << (withOffline ? " | Render offline" : "") << "\n";
+    s << txt ("Tracks | Average load | Worst block | Dropouts | Blocks >98 % | Cores used | Memory")
+      << (withOffline ? " | Offline render" : "") << "\n";
 
     for (auto& r : results)
     {
         s << juce::String (r.tracks).paddedLeft (' ', 6) << " | "
           << juce::String (r.avgLoad * 100.0, 1).paddedLeft (' ', 9) << " % | "
           << juce::String (r.maxLoad * 100.0, 1).paddedLeft (' ', 9) << " % | "
-          << (r.xruns < 0 ? juce::String ("n/d") : juce::String (r.xruns)).paddedLeft (' ', 6) << " | "
+          << (r.xruns < 0 ? juce::String ("n/a") : juce::String (r.xruns)).paddedLeft (' ', 6) << " | "
           << juce::String (r.overloads).paddedLeft (' ', 13) << " | "
           << juce::String (r.coresUsed, 2).paddedLeft (' ', 14) << " | "
           << (juce::String (juce::roundToInt (r.memoryMB)) + " MB").paddedLeft (' ', 7);
 
         if (withOffline)
-            s << " | " << juce::String (r.offlineRealtimeFactor, 1) << "x tiempo real";
+            s << " | " << juce::String (r.offlineRealtimeFactor, 1) << "x real time";
 
         s << "\n";
     }
 
     if (stoppedEarly)
-        s << txt ("(Se paró antes de llegar al final: la última etapa ya no iba bien.)\n");
+        s << txt ("(Stopped early due to overload in the last stage.)\n");
 
     if (cancelled)
-        s << "(Cancelada antes de terminar.)\n";
+        s << "(Canceled before completion.)\n";
 
     if (tuningSummary.isNotEmpty())
         s << "\n" << tuningSummary << "\n";
 
-    s << txt ("\nCarga: parte del tiempo de cada búfer que tarda el audio (100 % = corte). Peor bloque: el que más tardó. "
-              "Núcleos usados: tiempo de CPU del proceso entre tiempo real (1,0 = un núcleo entero).\n");
+    s << txt ("\nLoad: audio processing time as a percentage of the buffer duration (100 % = dropout). Worst block: longest processing time. "
+              "Cores used: process CPU time divided by elapsed time (1.0 = one full core).\n");
     return s;
 }
 }

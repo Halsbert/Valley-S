@@ -94,28 +94,28 @@ void paintBrowser(juce::Graphics& g)
     g.setColour(graphite);
     g.setFont(juce::FontOptions(15.f,juce::Font::bold));
     auto header=plot.reduced(6,0).withTrimmedTop(42).removeFromTop(40);
-    g.drawText(txt("BANCO DE FÁBRICA    /    ")+juce::String(resultCount)+" de "+juce::String(entries.size()),
+    g.drawText(txt("FACTORY BANK    /    ")+juce::String(resultCount)+" de "+juce::String(entries.size()),
                header,juce::Justification::centredLeft);
-    g.drawText(onB()?txt("Cargar en B"):txt("Cargar en A"),header,juce::Justification::centredRight);
-    if(!resultCount)g.drawText(txt("Sin coincidencias. Prueba otro filtro o pulsa Limpiar."),plot,juce::Justification::centred);
+    g.drawText(onB()?txt("Load into B"):txt("Load into A"),header,juce::Justification::centredRight);
+    if(!resultCount)g.drawText(txt("No matches. Change filters or click Clear."),plot,juce::Justification::centred);
 }
 
 void setupBrowser()
 {
     const char* tags[]={
-        "Bajo · Vocal","Bajo · Cálido","Tecla · Brillante","Tecla · Espacial",
-        "Atmósfera · Oscuro","Atmósfera · Suave","Bajo · Vocal","Tecla · Suave",
-        "Bajo · Neuro","Atmósfera · Espacial","Secuencia · Metálico","Atmósfera · Oscuro",
-        "Bajo · Vocal","Lead · Cálido","Bajo · Neuro","Atmósfera · Espacial",
-        "Percusión · Metálico","Bajo · Vocal","Percusión · Orgánico","Percusión · Metálico",
-        "Percusión · Oscuro","Atmósfera · Orgánico","Atmósfera · Orgánico","Bajo · Neuro",
-        "Atmósfera · Suave","Bajo · Neuro","Percusión · Brillante","Atmósfera · Espacial",
-        "Bajo · Neuro","Percusión · Metálico","Atmósfera · Cálido"
+        "Bass · Vocal","Bass · Warm","Keys · Bright","Keys · Spacious",
+        "Atmosphere · Dark","Atmosphere · Soft","Bass · Vocal","Keys · Soft",
+        "Bass · Neuro","Atmosphere · Spacious","Sequence · Metallic","Atmosphere · Dark",
+        "Bass · Vocal","Lead · Warm","Bass · Neuro","Atmosphere · Spacious",
+        "Percussion · Metallic","Bass · Vocal","Percussion · Organic","Percussion · Metallic",
+        "Percussion · Dark","Atmosphere · Organic","Atmosphere · Organic","Bass · Neuro",
+        "Atmosphere · Soft","Bass · Neuro","Percussion · Bright","Atmosphere · Spacious",
+        "Bass · Neuro","Percussion · Metallic","Atmosphere · Warm"
     };
     juce::StringArray types, colours;
     for(int i=0;i<sounds.getNumItems();++i)
     {
-        auto desc=txt(i<int(std::size(tags))?tags[i]:"Otros · Otros");
+        auto desc=txt(i<int(std::size(tags))?tags[i]:"Other · Other");
         descriptions.add(desc);
         types.addIfNotAlreadyThere(desc.upToFirstOccurrenceOf(txt(" · "),false,false));
         colours.addIfNotAlreadyThere(desc.fromFirstOccurrenceOf(txt(" · "),false,false));
@@ -130,12 +130,12 @@ void setupBrowser()
     }
     types.sort(true);
     colours.sort(true);
-    soundType.addItem(txt("Todos los tipos"),1);
+    soundType.addItem(txt("All Types"),1);
     soundType.addItemList(types,2);
-    soundColour.addItem(txt("Cualquier carácter"),1);
+    soundColour.addItem(txt("All Characters"),1);
     soundColour.addItemList(colours,2);
-    resetSearch.setButtonText(txt("Limpiar"));
-    closeBrowser.setButtonText(txt("Volver"));
+    resetSearch.setButtonText(txt("Clear"));
+    closeBrowser.setButtonText(txt("Back"));
     resetSearch.onClick=[this]{
         soundType.setSelectedId(1,juce::dontSendNotification);
         soundColour.setSelectedId(1,juce::dontSendNotification);
@@ -144,7 +144,7 @@ void setupBrowser()
     };
     resetSearch.onClick();
     soundType.onChange=soundColour.onChange=searchSound.onTextChange=[this]{filterSounds();};
-    searchSound.setTextToShowWhenEmpty(txt("Buscar sonido o carácter"),graphite.withAlpha(.65f));
+    searchSound.setTextToShowWhenEmpty(txt("Search sounds or tags"),graphite.withAlpha(.65f));
     searchSound.onEscapeKey=[this]{closeBrowser.triggerClick();};
     searchSound.onReturnKey=[this]{
         for(auto* item:entries)

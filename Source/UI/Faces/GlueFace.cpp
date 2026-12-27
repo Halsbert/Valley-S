@@ -19,17 +19,17 @@ class GlueFace final  : public Face
 public:
     GlueFace (AudioEngine& a, fx::Effect& e)
         : Face (a, e), ivory (BinaryData::mando_marfil_png, BinaryData::mando_marfil_pngSize),
-          scene (a, e, "Medidor", txt ("Arrastra la aguja: a la derecha, más compresión (baja el umbral)"))
+          scene (a, e, "Meter", txt ("Drag the needle right to lower the threshold and increase compression."))
     {
-        const std::pair<int, const char*> order[] = { { threshold, "Umbral" }, { makeup, "Ganancia" }, { range, "Rango" }, { mix, "Mezcla" } };
+        const std::pair<int, const char*> order[] = { { threshold, "Threshold" }, { makeup, "Makeup" }, { range, "Range" }, { mix, "Dry/Wet" } };
         for (auto [index, name] : order)
             dial (index, txt (name), [this] (juce::Graphics& g, Dial& d)
             {
                 paintKnob (g, d, { ivory, words, ink, juce::Colour (0xff3a120f), juce::Colour (0x801e0606), ink, 52.0f });
             });
-        dials[2]->setTooltip (txt ("Lo máximo que puede llegar a comprimir"));
+        dials[2]->setTooltip (txt ("Maximum gain reduction"));
 
-        for (auto [index, name] : { std::pair<int, const char*> { ratio, "Ratio" }, { attack, "Ataque" }, { release, "Liberación" } })
+        for (auto [index, name] : { std::pair<int, const char*> { ratio, "Ratio" }, { attack, "Attack" }, { release, "Release" } })
         {
             auto& p = picker (index, txt (name));
             p.cell = [&p] (int i) { const float w = (float) p.getWidth() / 7.0f; return juce::Rectangle<float> (w * (float) i, 0.0f, w, (float) p.getHeight()); };
@@ -42,7 +42,7 @@ public:
         }
 
         auto& clip = picker (softclip, "Soft clip");
-        clip.setTooltip (txt ("Redondea los picos a la salida"));
+        clip.setTooltip (txt ("Soft-clip output peaks"));
         clip.cell = [&clip] (int i) { return i == 0 ? clip.getLocalBounds().toFloat() : juce::Rectangle<float>(); };
         clip.draw = [&clip] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool, bool over)
         {
@@ -142,7 +142,7 @@ public:
             g.drawLine (juce::Line<float> (pivot.getPointOnCircumference (from, a), pivot.getPointOnCircumference (from + (major ? 12.0f : i % 2 == 0 ? 7.0f : 5.0f) * k, a)), major ? 1.8f : 1.0f);
             if (major) write (g, juce::String (i), pivot.getPointOnCircumference (radius + 17.0f * k, a).translated (0.0f, 4.0f), words (juce::jmax (11.0f, 15.0f * k)), print, juce::Justification::horizontallyCentred);
         }
-        write (g, txt ("dB de compresión"), { pivot.x, pivot.y - radius + 58.0f * k }, slanted (juce::jmax (11.0f, 14.0f * k)), print.withAlpha (0.82f), juce::Justification::horizontallyCentred);
+        write (g, txt ("dB of gain reduction"), { pivot.x, pivot.y - radius + 58.0f * k }, slanted (juce::jmax (11.0f, 14.0f * k)), print.withAlpha (0.82f), juce::Justification::horizontallyCentred);
 
         // Por delante de la aguja: la tapa del eje y el reflejo del cristal
         const float capY = meter.getBottom() + 4.0f * k, capTop = meter.getBottom() - 46.0f * k;

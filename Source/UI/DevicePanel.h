@@ -60,8 +60,8 @@ namespace valley
         juce::Label octaveLabel;
         juce::TextButton octaveDown { "-" }, octaveUp { "+" };
         juce::MidiKeyboardComponent keyboard;
-        juce::TextButton instrumentTab { valley::txt ("Dispositivos") }, mixerTab { valley::txt ("Mezclador") },
-                         pianoRollTab { valley::txt ("Piano roll") }, audioClipTab { valley::txt ("Clip de audio") };
+        juce::TextButton instrumentTab { valley::txt ("Devices") }, mixerTab { valley::txt ("Mixer") },
+                         pianoRollTab { valley::txt ("Piano roll") }, audioClipTab { valley::txt ("Audio Clip") };
         PianoRoll pianoRoll;
         AudioClipEditor audioClipEditor;
         DeviceRack rack;

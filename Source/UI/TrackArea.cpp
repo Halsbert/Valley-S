@@ -44,7 +44,7 @@ struct TrackArea::TrackHeader  : public juce::Component
     TrackHeader (TrackArea& o, AudioEngine& a, te::AudioTrack& t, int idx)  : owner (o), audio (a), track (t), keepTrack (&t), index (idx)
     {
         // Selector del parámetro de automatización (visible en modo automatización)
-        paramBox.setTooltip (txt ("Parámetro que se ve y se dibuja en la pista (el último mando que toques también lo elige)"));
+        paramBox.setTooltip (txt ("Choose the track automation parameter or touch a control to select it."));
         paramBox.setWantsKeyboardFocus (false);
         paramBox.setMouseClickGrabsKeyboardFocus (false);
         paramBox.getGroups = [this]
@@ -79,14 +79,14 @@ struct TrackArea::TrackHeader  : public juce::Component
         volume.setRange (-60.0, 6.0, 0.1);
         volume.setSkewFactorFromMidPoint (-12.0);
         volume.setDoubleClickReturnValue (true, 0.0);
-        volume.setTooltip (txt ("Volumen de la pista (doble clic: 0 dB)"));
+        volume.setTooltip (txt ("Track Volume (Double-click for Unity)"));
 
         if (auto* vp = track.getVolumePlugin())
             volume.setValue (vp->getVolumeDb(), juce::dontSendNotification);
 
         volume.onDragStart = [this]
         {
-            track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista"));
+            track.edit.getUndoManager().beginNewTransaction (txt ("Track Volume"));
 
             if (auto* vp = track.getVolumePlugin())
                 audio.beginParameterGesture (*vp->volParam);
@@ -105,12 +105,12 @@ struct TrackArea::TrackHeader  : public juce::Component
         volume.onRightClick = [this] (const juce::MouseEvent&)
         {
             juce::PopupMenu m;
-            m.addItem (1, txt ("Volver a 0 dB"));
+            m.addItem (1, txt ("Reset to 0 dB"));
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (volume), [this] (int r)
             {
                 if (r == 1)
                 {
-                    track.edit.getUndoManager().beginNewTransaction (txt ("Volumen de pista"));
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Track Volume"));
                     volume.setValue (0.0, juce::sendNotificationSync);
                 }
             });
@@ -125,7 +125,7 @@ struct TrackArea::TrackHeader  : public juce::Component
             addAndMakeVisible (b);
         }
 
-        muteButton.setTooltip (txt ("Silenciar pista"));
+        muteButton.setTooltip (txt ("Mute Track"));
         soloButton.setTooltip (txt ("Solo"));
         muteButton.setToggleState (track.isMuted (false), juce::dontSendNotification);
         soloButton.setToggleState (track.isSolo (false), juce::dontSendNotification);
@@ -137,7 +137,7 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         if (kind == AudioEngine::TrackKind::audio || kind == AudioEngine::TrackKind::instrument)
         {
-            recButton.setTooltip (txt ("Armar para grabar (puedes armar varias). Sin ninguna armada, graba la pista seleccionada"));
+            recButton.setTooltip (txt ("Arm one or more tracks. If none are armed, record on the selected track."));
             recButton.setColour (juce::TextButton::buttonOnColourId, Colours::record);
             recButton.setColour (juce::TextButton::textColourOnId, Colours::text);
             recButton.onClick = [this]
@@ -151,8 +151,8 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         if (kind == AudioEngine::TrackKind::instrument)
         {
-            monitorButton.setTooltip (txt ("Tocar este instrumento con el teclado aunque no esté seleccionado "
-                                           "(p. ej. para grabar su sonido en una pista de audio)"));
+            monitorButton.setTooltip (txt ("Play this instrument from the keyboard even when deselected. "
+                                           "(e.g. to record it on an audio track)"));
             monitorButton.setColour (juce::TextButton::buttonOnColourId, Colours::monitor);
             monitorButton.onClick = [this]
             {
@@ -165,7 +165,7 @@ struct TrackArea::TrackHeader  : public juce::Component
 
         if (kind == AudioEngine::TrackKind::audio)
         {
-            monitorButton.setTooltip (txt ("Escuchar la entrada mientras se graba"));
+            monitorButton.setTooltip (txt ("Monitor Input While Recording"));
             monitorButton.setColour (juce::TextButton::buttonOnColourId, Colours::monitor);
             monitorButton.onClick = [this]
             {
@@ -184,7 +184,7 @@ struct TrackArea::TrackHeader  : public juce::Component
         if (AudioEngine::getTrackKind (track) == AudioEngine::TrackKind::stack)
         {
             foldButton.setWantsKeyboardFocus (false);
-            foldButton.setTooltip (txt ("Plegar o desplegar las pistas del Track Stack"));
+            foldButton.setTooltip (txt ("Collapse or expand tracks in this stack"));
             foldButton.onClick = [this] { audio.setStackFolded (track, ! AudioEngine::isStackFolded (track)); };
             addAndMakeVisible (foldButton);
         }
@@ -227,7 +227,7 @@ struct TrackArea::TrackHeader  : public juce::Component
         {
             const float db = vp->getVolumeDb();
             g.setColour (Colours::textDim);
-            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1).replaceCharacter ('.', ','),
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1),
                         dbBounds, juce::Justification::centredRight);
         }
 
@@ -239,7 +239,7 @@ struct TrackArea::TrackHeader  : public juce::Component
             {
                 case AudioEngine::TrackKind::audio:  info = txt ("AUDIO"); break;
                 case AudioEngine::TrackKind::aux:    info = txt ("AUX · ") + audio.getBusName (AudioEngine::getAuxBus (track)).toUpperCase(); break;
-                case AudioEngine::TrackKind::stack:  info = txt ("TRACK STACK · ") + juce::String (audio.getStackChildren (track).size()) + txt (" PISTAS"); break;
+                case AudioEngine::TrackKind::stack:  info = txt ("TRACK STACK · ") + juce::String (audio.getStackChildren (track).size()) + txt (" TRACKS"); break;
                 default: break;
             }
 
@@ -254,7 +254,7 @@ struct TrackArea::TrackHeader  : public juce::Component
                 info << "  G" << grp;
 
             if (info.isEmpty())
-                info = txt ("INSTRUMENTO");
+                info = txt ("INSTRUMENT");
 
             const bool frozen = AudioEngine::isFrozen (track);
 
@@ -444,55 +444,55 @@ struct TrackArea::TrackHeader  : public juce::Component
 
             const auto kind = AudioEngine::getTrackKind (track);
             juce::PopupMenu m;
-            m.addItem (1, txt ("Renombrar"));
-            m.addItem (5, txt ("Duplicar pista\tCtrl+Mayús+D"), kind != AudioEngine::TrackKind::stack);
-            m.addItem (6, txt ("Duplicar pista sin contenido"), kind != AudioEngine::TrackKind::stack);
-            m.addItem (2, kind == AudioEngine::TrackKind::stack ? txt ("Eliminar el Track Stack y sus pistas")
-                                                                : txt ("Eliminar pista"),
+            m.addItem (1, txt ("Rename"));
+            m.addItem (5, txt ("Duplicate Track\tCtrl+Shift+D"), kind != AudioEngine::TrackKind::stack);
+            m.addItem (6, txt ("Duplicate Track Without Clips"), kind != AudioEngine::TrackKind::stack);
+            m.addItem (2, kind == AudioEngine::TrackKind::stack ? txt ("Delete Track Stack and Tracks")
+                                                                : txt ("Delete Track"),
                        audio.getTracks().size() > 1);
             m.addSeparator();
 
             {
                 juce::PopupMenu below;
                 TrackArea::addNewTrackItems (below, 10);
-                m.addSubMenu (txt ("Nueva pista debajo"), below);
+                m.addSubMenu (txt ("New Track Below"), below);
             }
 
             {
                 juce::PopupMenu colours;
-                static const char* names[] = { "Pizarra", "Musgo", "Arcilla", "Ámbar", "Cielo", "Roca" };
+                static const char* names[] = { "Slate", "Moss", "Clay", "Amber", "Sky", "Rock" };
                 const int current = AudioEngine::getTrackColourIndex (track);
 
                 for (int c = 0; c < 6; ++c)
                     colours.addColouredItem (20 + c, txt (names[c]), Colours::forTrack (c), true, current == c);
 
                 colours.addSeparator();
-                colours.addItem (26, txt ("Automático (según la posición)"), true, current < 0);
+                colours.addItem (26, txt ("Auto (by position)"), true, current < 0);
                 m.addSubMenu (txt ("Color"), colours);
             }
 
             if (AudioEngine::canFreeze (track))
-                m.addItem (40, txt ("Congelar pista (ahorra CPU)"), true, AudioEngine::isFrozen (track));
+                m.addItem (40, txt ("Freeze Track (Save CPU)"), true, AudioEngine::isFrozen (track));
 
-            m.addItem (7, txt ("Subir pista"));
-            m.addItem (8, txt ("Bajar pista"));
-            m.addItem (9, txt ("Ocultar en el arreglo (sigue en el mezclador)"));
+            m.addItem (7, txt ("Move Track Up"));
+            m.addItem (8, txt ("Move Track Down"));
+            m.addItem (9, txt ("Hide in Arrangement (Keep in Mixer)"));
 
             {
                 juce::PopupMenu xf;
                 const int side = AudioEngine::getCrossfadeSide (track);
-                xf.addItem (30, txt ("Ninguno"), true, side == 0);
-                xf.addItem (31, txt ("Lado A"), true, side == 1);
-                xf.addItem (32, txt ("Lado B"), true, side == 2);
+                xf.addItem (30, txt ("None"), true, side == 0);
+                xf.addItem (31, txt ("Side A"), true, side == 1);
+                xf.addItem (32, txt ("Side B"), true, side == 2);
                 m.addSubMenu (txt ("Crossfader"), xf);
             }
 
             m.addSeparator();
             owner.addRoutingMenuItems (m, track);
             m.addSeparator();
-            m.addItem (3, txt ("Mostrar «") + (shown != nullptr ? AudioEngine::getParameterDisplayName (*shown) : juce::String())
-                              + txt ("» en un carril aparte"), shown != nullptr);
-            m.addItem (4, txt ("Borrar toda la automatización de este parámetro"),
+            m.addItem (3, txt ("Show “") + (shown != nullptr ? AudioEngine::getParameterDisplayName (*shown) : juce::String())
+                              + txt ("” in a separate lane"), shown != nullptr);
+            m.addItem (4, txt ("Clear All Automation for This Parameter"),
                        shown != nullptr && shown->getCurve().getNumPoints() > 0);
 
             juce::Component::SafePointer<TrackHeader> self (this);
@@ -533,7 +533,7 @@ struct TrackArea::TrackHeader  : public juce::Component
                         if (r == 26)  a.setTrackColourIndex (*t, -1);
                         if (r == 7)  a.moveTrackBy (*t, -1);
                         if (r == 8)  a.moveTrackBy (*t, 1);
-                        if (r == 9)  { a.getEdit().getUndoManager().beginNewTransaction (txt ("Ocultar pista")); a.setTrackHidden (*t, true); }
+                        if (r == 9)  { a.getEdit().getUndoManager().beginNewTransaction (txt ("Hide Track")); a.setTrackHidden (*t, true); }
                         if (r >= 30 && r <= 32)  a.setCrossfadeSide (*t, r - 30);
                         if (r == 40)  TrackArea::toggleFreeze (a, *t);
                     });
@@ -562,7 +562,7 @@ struct TrackArea::TrackHeader  : public juce::Component
 
                 if (r == 4 && shown != nullptr)
                 {
-                    track.edit.getUndoManager().beginNewTransaction (txt ("Borrar automatización"));
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Clear Automation"));
                     shown->getCurve().clear (&track.edit.getUndoManager());
                     owner.repaint();
                 }
@@ -663,15 +663,15 @@ void TrackArea::repaintHeaders()
 //==============================================================================
 TrackArea::TrackArea (AudioEngine& a)  : audio (a)
 {
-    addTrackButton.setTooltip (txt ("Añadir una pista (también con clic derecho debajo de las pistas)"));
+    addTrackButton.setTooltip (txt ("Add a track or right-click below the tracks"));
     addTrackButton.setWantsKeyboardFocus (false);
     addTrackButton.setMouseClickGrabsKeyboardFocus (false);
     addTrackButton.onClick = [this] { showNewTrackMenu (&addTrackButton); };
 
     // Quitar de golpe todos los solos, mutes o armados (se encienden si hay alguno)
-    clearSoloButton.setTooltip (txt ("Quitar todos los solos"));
-    clearMuteButton.setTooltip (txt ("Quitar todos los mutes"));
-    clearArmButton.setTooltip (txt ("Desarmar todas las pistas"));
+    clearSoloButton.setTooltip (txt ("Clear All Solos"));
+    clearMuteButton.setTooltip (txt ("Unmute All"));
+    clearArmButton.setTooltip (txt ("Disarm All Tracks"));
     clearSoloButton.setColour (juce::TextButton::buttonOnColourId, Colours::solo);
     clearMuteButton.setColour (juce::TextButton::buttonOnColourId, Colours::textDim);
     clearArmButton.setColour (juce::TextButton::buttonOnColourId, Colours::record);
@@ -1200,10 +1200,10 @@ void TrackArea::paintAutomationLane (juce::Graphics& g, const AutoLane& lane)
         auto pname = AudioEngine::getParameterDisplayName (*lane.param);
 
         if (lane.track == nullptr)
-            pname = pname.replace (txt ("Pista"), txt ("Máster"));
+            pname = pname.replace (txt ("Track"), txt ("Master"));
 
         g.drawText (pname + "  " + lane.param->getCurrentValueAsStringWithLabel()
-                      + txt ("  ·  clic para añadir puntos"), area.reduced (6, 2),
+                      + txt ("  ·  click to add points"), area.reduced (6, 2),
                     lane.isMain ? juce::Justification::bottomRight : juce::Justification::topLeft);
         return;
     }
@@ -1282,7 +1282,7 @@ bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
 
         if (AutomationCurves::canBend (curve, curveIndex))
         {
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Curvar automatización"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Curve Automation"));
             curveStart = curve.getPointCurve (curveIndex);
             curveStartY = e.y;
             drag = Drag::autoCurve;
@@ -1316,7 +1316,7 @@ bool TrackArea::handleAutomationMouseDown (const juce::MouseEvent& e)
             if (s.param == lane.param)
                 movingPoints.push_back (s);
 
-        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mover automatización"));
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Move Automation"));
         drag = Drag::autoPoints;
     }
     else
@@ -1338,7 +1338,7 @@ void TrackArea::deleteSelectedPoints()
         return;
 
     auto* um = &audio.getEdit().getUndoManager();
-    um->beginNewTransaction (txt ("Borrar automatización"));
+    um->beginNewTransaction (txt ("Clear Automation"));
 
     for (auto& s : selectedPoints)
     {
@@ -1422,7 +1422,7 @@ void TrackArea::nudgeSelected (int direction)
     // Un paso de la rejilla (con la rejilla apagada, una semicorchea)
     const double step = getSnapSize() > 0.0 ? getSnapSize() : 0.25;
     auto& tempo = audio.getEdit().tempoSequence;
-    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mover clips"));
+    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Move Clips"));
     beginClipEdit();
 
     for (auto* c : getSelectedClips())
@@ -1555,11 +1555,11 @@ void TrackArea::paint (juce::Graphics& g)
     g.fillRect (0, rulerHeight - 1, headerWidth, 1);
     g.setColour (Colours::textFaint);
     g.setFont (juce::Font (Fonts::ui (9.5f)));
-    g.drawText (txt ("VISTA GENERAL"), 0, 0, headerWidth - 12, overviewHeight, juce::Justification::centredRight);
+    g.drawText (txt ("OVERVIEW"), 0, 0, headerWidth - 12, overviewHeight, juce::Justification::centredRight);
     g.setFont (juce::Font (Fonts::ui (10.5f)));
     {
         const int hiddenCount = audio.getHiddenTracks().size(), shownCount = tracks.size() - hiddenCount;
-        g.drawText (juce::String (shownCount) + (shownCount == 1 ? txt (" pista") : txt (" pistas"))
+        g.drawText (juce::String (shownCount) + (shownCount == 1 ? txt (" track") : txt (" tracks"))
                       + (hiddenCount > 0 ? txt ("  ·  ") + juce::String (hiddenCount) + (hiddenCount == 1 ? txt (" oculta") : txt (" ocultas")) : juce::String()),
                     12, overviewHeight, headerWidth - 24, rulerHeight - overviewHeight, juce::Justification::centredLeft);
     }
@@ -1700,14 +1700,14 @@ void TrackArea::paint (juce::Graphics& g)
             g.setColour (Colours::accent);
             g.drawLine (x, (float) tl.getY(), x, (float) tl.getBottom(), 2.0f);
             g.setFont (juce::FontOptions (12.0f));
-            g.drawText (txt ("Soltar para importar audio"), (int) x + 6, dropPosition.y - 8, 200, 16, juce::Justification::centredLeft);
+            g.drawText (txt ("Drop to Import Audio"), (int) x + 6, dropPosition.y - 8, 200, 16, juce::Justification::centredLeft);
         }
 
         if (tracks.size() == 1 && tracks[0]->getClips().isEmpty())
         {
             g.setColour (Colours::textDim.withAlpha (0.6f));
             g.setFont (juce::FontOptions (13.0f));
-            g.drawText (txt ("Doble clic para crear un clip, pulsa R para grabar, o arrastra aquí un archivo de audio."),
+            g.drawText (txt ("Double-click to create a clip, press R to record or drop an audio file here."),
                         tl.getX() + 16, getRowTop (0), tl.getWidth() - 32, getMainHeight(), juce::Justification::centredLeft);
         }
     }
@@ -2127,7 +2127,7 @@ void TrackArea::paintTakeLanes (juce::Graphics& g, te::Clip& clip, int rowTop)
 
         g.setColour (isCurrent || usedInComp ? Colours::text : Colours::textDim);
         g.setFont (juce::FontOptions (11.0f, isCurrent ? juce::Font::bold : juce::Font::plain));
-        auto label = comp::isMidi (clip) ? txt ("Toma ") + juce::String (i + 1) : ClipHelpers::getTakeName (clip, i);
+        auto label = comp::isMidi (clip) ? txt ("Take ") + juce::String (i + 1) : ClipHelpers::getTakeName (clip, i);
         const int lx = juce::jmax (lane.getX(), getTimelineBounds().getX()) + 5;
         g.drawText (label, lx, lane.getY() + 1, juce::jmax (60, lane.getRight() - lx - 5), 12, juce::Justification::centredLeft, true);
     }
@@ -2232,7 +2232,7 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
         case Hit::takeLane:
             if (hit.clip != nullptr)
             {
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Elegir toma"));
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Select Take"));
                 ClipHelpers::setCurrentTake (*hit.clip, hit.takeIndex);
                 selectOnly (hit.clip);
             }
@@ -2290,9 +2290,9 @@ void TrackArea::mouseDown (const juce::MouseEvent& e)
                 dragOriginals.add ({ c->itemID, fades::getLogicalRange (*c).getStart().inBeats(), fades::getLogicalRange (*c).getEnd().inBeats(),
                                      tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())) });
 
-            audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips || drag == Drag::trimStart ? txt ("Cambiar duración")
-                                                                  : drag == Drag::loopClips ? txt ("Bucle del clip")
-                                                                                            : txt ("Mover clips"));
+            audio.getEdit().getUndoManager().beginNewTransaction (drag == Drag::resizeClips || drag == Drag::trimStart ? txt ("Change Length")
+                                                                  : drag == Drag::loopClips ? txt ("Clip Loop")
+                                                                                            : txt ("Move Clips"));
 
             if (drag == Drag::moveClips)
             {
@@ -2725,7 +2725,7 @@ void TrackArea::mouseUp (const juce::MouseEvent& e)
             auto time = tempo.toTime (te::BeatPosition::fromBeats (beat));
             auto value = autoYToValue (*lane.param, (float) e.y, lane.area);
 
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir punto de automatización"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Add Automation Point"));
             lane.param->getCurve().addPoint (time, value, AutomationCurves::startingCurve (*lane.param), &audio.getEdit().getUndoManager());
             selectedPoints.clear();
             selectedPoints.add ({ lane.param, time.inSeconds(), value, AutomationCurves::startingCurve (*lane.param) });
@@ -2842,7 +2842,7 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
     {
         if (auto* c = getFadeClip (h); c != nullptr && h.kind == FadeHandle::curve)
         {
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Forma del fundido"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Fade Shape"));
             fades::setCurve (*c, h.side, te::AudioFadeCurve::linear);
             repaint();
         }
@@ -2888,7 +2888,7 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
             if (pi >= 0)
             {
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar punto de automatización"));
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Delete Automation Point"));
                 lane.param->getCurve().removePoint (pi, &audio.getEdit().getUndoManager());
                 selectedPoints.clear();
                 repaint();
@@ -2901,7 +2901,7 @@ void TrackArea::mouseDoubleClick (const juce::MouseEvent& e)
 
                 if (seg >= 0)
                 {
-                    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Enderezar automatización"));
+                    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Straighten Automation"));
                     lane.param->getCurve().setCurveValue (seg, 0.0f, &audio.getEdit().getUndoManager());
                     repaint();
                 }
@@ -2989,7 +2989,7 @@ void TrackArea::showRenameEditor (te::Clip& clip, juce::Rectangle<int> area)
         {
             if (auto* c = findClip (id))
             {
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Renombrar clip"));
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Rename Clip"));
                 c->setName (text);
             }
         }
@@ -3036,7 +3036,7 @@ void TrackArea::paintWaveform (juce::Graphics& g, te::WaveAudioClip& clip, juce:
     {
         g.setColour (Colours::textDim);
         g.setFont (juce::FontOptions (11.0f));
-        g.drawText (txt ("Cargando…"), area, juce::Justification::centred);
+        g.drawText (txt ("Loading…"), area, juce::Justification::centred);
         return;
     }
 
@@ -3127,7 +3127,7 @@ void TrackArea::importFilesAt (const juce::Array<juce::File>& files, int trackIn
         return;
 
     auto& edit = audio.getEdit();
-    edit.getUndoManager().beginNewTransaction (txt ("Importar audio"));
+    edit.getUndoManager().beginNewTransaction (txt ("Import Audio"));
 
     // El audio va a una pista de audio: la de debajo del ratón si lo es; si no, una nueva
     auto tracks = audio.getTracks();
@@ -3182,9 +3182,9 @@ void TrackArea::createClipAt (int trackIndex, double beat)
     auto start = std::floor (beat / bpb) * bpb;   // empieza en el compás
     auto range = edit.tempoSequence.toTime (te::BeatRange (te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (bpb)));
 
-    edit.getUndoManager().beginNewTransaction (txt ("Crear clip"));
+    edit.getUndoManager().beginNewTransaction (txt ("Create Clip"));
 
-    if (auto clip = tracks[trackIndex]->insertMIDIClip (txt ("Clip MIDI"), range, nullptr))
+    if (auto clip = tracks[trackIndex]->insertMIDIClip (txt ("MIDI Clip"), range, nullptr))
         selectOnly (clip.get());
 
     updateScrollBars();
@@ -3198,7 +3198,7 @@ void TrackArea::deleteSelected()
     if (clips.isEmpty())
         return;
 
-    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar clips"));
+    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Delete Clips"));
     beginClipEdit();
 
     for (auto* c : clips)
@@ -3253,7 +3253,7 @@ void TrackArea::paste()
     int baseTrack = juce::jmax (0, tracks.indexOf (audio.getSelectedTrack()));
     auto baseBeat = snapBeat (edit.tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats());
 
-    edit.getUndoManager().beginNewTransaction (txt ("Pegar"));
+    edit.getUndoManager().beginNewTransaction (txt ("Paste"));
     selectedClips.clear();
     beginClipEdit();
     std::map<te::EditItemID, te::EditItemID> copies;
@@ -3308,7 +3308,7 @@ void TrackArea::duplicateSelected()
     // La copia va justo detrás, ajustada a la rejilla
     auto offset = std::ceil ((last - first) / getSnapSize() - 1.0e-6) * getSnapSize();
 
-    edit.getUndoManager().beginNewTransaction (txt ("Duplicar"));
+    edit.getUndoManager().beginNewTransaction (txt ("Duplicate"));
     beginClipEdit();
     selectedClips.clear();
     std::map<te::EditItemID, te::EditItemID> copies;
@@ -3342,43 +3342,43 @@ void TrackArea::showClipMenu (te::Clip& clip)
         selectOnly (&clip);
 
     juce::PopupMenu m;
-    m.addItem (1, txt ("Copiar\tCtrl+C"));
-    m.addItem (2, txt ("Duplicar\tCtrl+D"));
-    m.addItem (3, txt ("Borrar\tSupr"));
+    m.addItem (1, txt ("Copy\tCtrl+C"));
+    m.addItem (2, txt ("Duplicate\tCtrl+D"));
+    m.addItem (3, txt ("Delete\tDel"));
     m.addSeparator();
-    m.addItem (6, getSelectedClips().size() > 1 ? txt ("Bounce in situ de los clips seleccionados…")
-                                                : txt ("Bounce in situ del clip…"));
-    m.addItem (12, timeSelection.isRange() ? txt ("Dividir en los bordes de la selección\tCtrl+E") : txt ("Dividir aquí\tCtrl+E"), ! hasTakes);
-    m.addItem (11, txt ("Dividir en el cursor\tCtrl+T"), ! hasTakes);
-    m.addItem (7, timeSelection.isRange() ? txt ("Unir la selección en un clip\tCtrl+J") : txt ("Unir en un clip\tCtrl+J"), canJoin());
+    m.addItem (6, getSelectedClips().size() > 1 ? txt ("Bounce Selected Clips in Place…")
+                                                : txt ("Bounce Clip in Place…"));
+    m.addItem (12, timeSelection.isRange() ? txt ("Split at Selection Boundaries\tCtrl+E") : txt ("Split Here\tCtrl+E"), ! hasTakes);
+    m.addItem (11, txt ("Split at Playhead\tCtrl+T"), ! hasTakes);
+    m.addItem (7, timeSelection.isRange() ? txt ("Join Selection\tCtrl+J") : txt ("Join Clips\tCtrl+J"), canJoin());
     m.addSeparator();
-    m.addItem (8, clip.isMuted() ? txt ("Activar el clip\t0") : txt ("Desactivar el clip\t0"));
+    m.addItem (8, clip.isMuted() ? txt ("Enable Clip\t0") : txt ("Desactivar el clip\t0"));
     addFadeMenuItems (m, clip);
-    m.addItem (10, txt ("Renombrar"), true, false, Icons::create ("pencil", Colours::text));
+    m.addItem (10, txt ("Rename"), true, false, Icons::create ("pencil", Colours::text));
 
     {
         juce::PopupMenu colours;
-        static const char* names[] = { "Pizarra", "Musgo", "Arcilla", "Ámbar", "Cielo", "Roca" };
+        static const char* names[] = { "Slate", "Moss", "Clay", "Amber", "Sky", "Rock" };
         const int current = (int) clip.state.getProperty ("valleyColour", -1);
 
         for (int ci = 0; ci < 6; ++ci)
             colours.addColouredItem (40 + ci, txt (names[ci]), Colours::forTrack (ci), true, current == ci);
 
         colours.addSeparator();
-        colours.addItem (46, txt ("El de la pista"), true, current < 0);
+        colours.addItem (46, txt ("Track Default"), true, current < 0);
         m.addSubMenu (txt ("Color"), colours);
     }
 
     if (clip.isLooping())
-        m.addItem (9, txt ("Quitar el bucle"));
+        m.addItem (9, txt ("Remove Loop"));
 
     if (hasTakes)
     {
         m.addSeparator();
-        m.addItem (4, expandedClips.contains (id) ? txt ("Plegar tomas") : txt ("Desplegar tomas"));
+        m.addItem (4, expandedClips.contains (id) ? txt ("Collapse Takes") : txt ("Expand Takes"));
         juce::PopupMenu folder;
         addCompMenuItems (folder, clip, ClipHelpers::getCurrentTake (clip), 1000);
-        m.addSubMenu (txt ("Carpeta de tomas"), folder);
+        m.addSubMenu (txt ("Take Folder"), folder);
     }
 
     const int currentTake = ClipHelpers::getCurrentTake (clip);
@@ -3417,7 +3417,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
             case 11: splitAtPlayhead(); break;
             case 12: splitAtSelection(); break;
             case 40: case 41: case 42: case 43: case 44: case 45: case 46:
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Color del clip"));
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Clip Color"));
 
                 for (auto* sc : getSelectedClips())
                 {
@@ -3429,7 +3429,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
                 break;
             case 8: toggleSelectedClipsActive(); break;
             case 9:
-                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Quitar el bucle"));
+                audio.getEdit().getUndoManager().beginNewTransaction (txt ("Remove Loop"));
                 beginClipEdit();
 
                 for (auto* sc : getSelectedClips())
@@ -3442,7 +3442,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
                 break;
             case 5:
                 {
-                    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Aplanar tomas"));
+                    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Flatten Takes"));
                     ClipHelpers::keepOnlyCurrentTake (*c);
                     expandedClips.removeFirstMatchingValue (id);
                     resized();
@@ -3461,7 +3461,7 @@ bool TrackArea::handleKey (const juce::KeyPress& key)
 
     if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && selectedTempoPoint > 0)
     {
-        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Borrar cambio de tempo"));
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Delete Tempo Change"));
         audio.removeTempoPoint (selectedTempoPoint);
         selectedTempoPoint = -1;
         repaint();
@@ -3637,7 +3637,7 @@ void TrackArea::toggleFreeze (AudioEngine& audio, te::Track& track)
 
     if (error.isNotEmpty())
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                freeze ? txt ("Congelar pista") : txt ("Descongelar pista"), error,
+                                                freeze ? txt ("Freeze Track") : txt ("Unfreeze Track"), error,
                                                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
 
     if (audio.onTracksChanged)

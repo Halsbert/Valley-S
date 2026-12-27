@@ -25,7 +25,7 @@ void setupConsole(juce::ComboBox& bank)
         tabs[i]->setVisible(false);
         if(i!=browserPage)sections.addItem(tabs[i]->getButtonText(),i+1);
     }
-    sections.setTextWhenNothingSelected(txt("Más módulos"));
+    sections.setTextWhenNothingSelected(txt("More Modules"));
     sections.onChange=[this]{
         if(sections.getSelectedId()>0){page=sections.getSelectedId()-1;refresh();}
     };
@@ -56,27 +56,27 @@ void populateConsole()
     {
         const int base=6+o*6;
         addQuick(base,"");
-        addQuick(base+1,"Nivel");
-        addQuick(base+2,"Tono");
-        addQuick(base+3,"Fino");
-        addQuick(base+4,"Forma");
+        addQuick(base+1,"Level");
+        addQuick(base+2,"Pitch");
+        addQuick(base+3,"Fine");
+        addQuick(base+4,"Shape");
         addQuick(base+5,"Pan");
     }
     addRange(30,4);
     addRange(24,3);
     addQuick(34,"Env");
-    addQuick(36,"Ciclo");
-    addQuick(37,"Corte");
+    addQuick(36,"Cycle");
+    addQuick(37,"Cutoff");
     addQuick(38,"FM");
     addQuick(39,"Vocal");
     addRange(origin::macros,4);
     addQuick(origin::reactor,"Reactor");
-    addQuick(origin::reactor+1,"Indice");
+    addQuick(origin::reactor+1,"Index");
     addQuick(origin::organism,"Organism");
-    addQuick(origin::matter,"Materia");
+    addQuick(origin::matter,"Matter");
     addQuick(0,"Sub");
-    addQuick(3,"Espacio");
-    addQuick(5,"Salida");
+    addQuick(3,"Space");
+    addQuick(5,"Output");
 }
 juce::Rectangle<int> moduleBox(int index) const
 {
@@ -115,7 +115,7 @@ void layoutConsole()
 }
 void paintConsole(juce::Graphics& g)
 {
-    const char* names[]={"OSC A","OSC B","OSC C","AMPLITUD","FILTRO A","LFO PRINCIPAL","MACROS     /     MOTORES     /     SALIDA"};
+    const char* names[]={"OSC A","OSC B","OSC C","AMPLITUDE","FILTRO A","MAIN LFO","MACROS     /     ENGINES     /     OUTPUT"};
     auto& meter=engine.displayState();
     const auto pos=(meter.scopePos.load(std::memory_order_acquire)+3u)>>2;
     for(int i=0;i<7;++i)
@@ -162,7 +162,7 @@ void paintConsole(juce::Graphics& g)
             g.fillEllipse(pt.x-5,pt.y-5,10,10);
             g.setColour(pearl);
             g.setFont(juce::FontOptions(11.f));
-            g.drawText(txt("Corte  /  Resonancia"),area.toNearestInt().reduced(4),juce::Justification::topLeft);
+            g.drawText(txt("Cutoff  /  Resonance"),area.toNearestInt().reduced(4),juce::Justification::topLeft);
             continue;
         }
         else for(int j=0;j<256;++j)
@@ -185,7 +185,7 @@ void paintConsole(juce::Graphics& g)
             g.fillEllipse(pt.x-4,pt.y-4,8,8);
             g.setColour(pearl);
             g.setFont(juce::FontOptions(11.f));
-            g.drawText(txt("Forma  /  Nivel"),area.toNearestInt().reduced(4),juce::Justification::topLeft);
+            g.drawText(txt("Shape  /  Level"),area.toNearestInt().reduced(4),juce::Justification::topLeft);
         }
     }
 }

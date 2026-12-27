@@ -229,17 +229,17 @@ void glue (te::MidiList& list, const juce::Array<te::MidiNote*>& notes, juce::Un
 const std::vector<Scale>& getScales()
 {
     static const std::vector<Scale> scales = {
-        { "Mayor",              { 0, 2, 4, 5, 7, 9, 11 } },
-        { "Menor natural",      { 0, 2, 3, 5, 7, 8, 10 } },
-        { "Menor armónica",     { 0, 2, 3, 5, 7, 8, 11 } },
-        { "Menor melódica",     { 0, 2, 3, 5, 7, 9, 11 } },
-        { "Dórica",             { 0, 2, 3, 5, 7, 9, 10 } },
-        { "Frigia",             { 0, 1, 3, 5, 7, 8, 10 } },
-        { "Lidia",              { 0, 2, 4, 6, 7, 9, 11 } },
-        { "Mixolidia",          { 0, 2, 4, 5, 7, 9, 10 } },
-        { "Locria",             { 0, 1, 3, 5, 6, 8, 10 } },
-        { "Pentatónica mayor",  { 0, 2, 4, 7, 9 } },
-        { "Pentatónica menor",  { 0, 3, 5, 7, 10 } },
+        { "Major",              { 0, 2, 4, 5, 7, 9, 11 } },
+        { "Natural Minor",      { 0, 2, 3, 5, 7, 8, 10 } },
+        { "Harmonic Minor",     { 0, 2, 3, 5, 7, 8, 11 } },
+        { "Melodic Minor",     { 0, 2, 3, 5, 7, 9, 11 } },
+        { "Dorian",             { 0, 2, 3, 5, 7, 9, 10 } },
+        { "Phrygian",             { 0, 1, 3, 5, 7, 8, 10 } },
+        { "Lydian",              { 0, 2, 4, 6, 7, 9, 11 } },
+        { "Mixolydian",          { 0, 2, 4, 5, 7, 9, 10 } },
+        { "Locrian",             { 0, 1, 3, 5, 6, 8, 10 } },
+        { "Major Pentatonic",  { 0, 2, 4, 7, 9 } },
+        { "Minor Pentatonic",  { 0, 3, 5, 7, 10 } },
         { "Blues",              { 0, 3, 5, 6, 7, 10 } },
     };
 

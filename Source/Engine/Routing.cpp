@@ -290,7 +290,7 @@ te::AudioTrack* AudioEngine::createTrackStack (juce::Array<te::AudioTrack*> chos
     if (members.isEmpty())
         return nullptr;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Crear Track Stack"));
+    edit->getUndoManager().beginNewTransaction (txt ("Create Track Stack"));
     const int firstIndex = all.indexOf (members.getFirst());
     auto* before = firstIndex > 0 ? all[firstIndex - 1] : nullptr;
 
@@ -352,7 +352,7 @@ void AudioEngine::addToStack (te::AudioTrack& t, te::AudioTrack& stack)
     if (isBusTrack (t) || getTrackKind (stack) != TrackKind::stack || reaches (*this, &stack, &t))
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Meter en el Track Stack"));
+    edit->getUndoManager().beginNewTransaction (txt ("Move into Track Stack"));
     auto children = getStackChildren (stack);
     edit->moveTrack (&t, te::TrackInsertPoint (nullptr, children.isEmpty() ? &stack : children.getLast()));
     t.getOutput().setOutputToTrack (&stack);
@@ -368,7 +368,7 @@ void AudioEngine::removeFromStack (te::AudioTrack& t)
     if (stack == nullptr)
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Sacar del Track Stack"));
+    edit->getUndoManager().beginNewTransaction (txt ("Remove from Track Stack"));
     auto children = getStackChildren (*stack);
 
     // Sale a donde va el stack, y se coloca detrás del último de sus hermanos
@@ -389,7 +389,7 @@ void AudioEngine::dissolveStack (te::AudioTrack& stack)
     if (getTrackKind (stack) != TrackKind::stack)
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Deshacer el Track Stack"));
+    edit->getUndoManager().beginNewTransaction (txt ("Unpack Track Stack"));
     auto* dest = getTrackDestination (stack);
 
     for (auto* t : getStackChildren (stack))
@@ -441,7 +441,7 @@ int AudioEngine::getMixGroup (te::Track& t)
 
 void AudioEngine::setMixGroup (te::AudioTrack& t, int group)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Grupo de mezcla"));
+    edit->getUndoManager().beginNewTransaction (txt ("Mix Group"));
     t.state.setProperty (groupID, juce::jlimit (0, maxMixGroups, group), &edit->getUndoManager());
 
     if (onTracksChanged)
@@ -507,7 +507,7 @@ void AudioEngine::setTrackInputSource (te::AudioTrack& t, te::AudioTrack* source
     if (source == &t || (source != nullptr && reaches (*this, &t, source)))   // grabar de sí misma haría un bucle
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Entrada de la pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Track Input"));
 
     if (source != nullptr)
         t.state.setProperty (inputID, source->itemID.toString(), &edit->getUndoManager());
@@ -571,7 +571,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     };
 
     if (getTrackKind (track) == TrackKind::aux)
-        return fail (txt ("Un Aux no se puede pasar a audio (recibe envíos de otras pistas). Usa un Track Stack o graba desde el bus."));
+        return fail (txt ("Aux tracks receive sends. Use a track stack or record the bus instead."));
 
     // Pistas que suenan: la pista y, si es un Track Stack, las suyas
     juce::Array<te::AudioTrack*> sources { &track };
@@ -587,7 +587,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
                 clips.add (c);
 
     if (clips.isEmpty())
-        return fail (txt ("No hay clips que pasar a audio."));
+        return fail (txt ("No clips to render."));
 
     auto range = clips.getFirst()->getEditTimeRange();
 
@@ -602,7 +602,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     auto& um = edit->getUndoManager();
 
     if (! o.joinInPlace)
-        um.beginNewTransaction (txt ("Bounce in situ"));
+        um.beginNewTransaction (txt ("Bounce in Place"));
 
     // Lo que no se incluye se apaga solo durante el render
     juce::Array<te::Plugin*> disabled;
@@ -650,7 +650,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     if (dest != nullptr)
         track.getOutput().setOutputToDefaultDevice (false);
 
-    auto file = te::Renderer::renderToFile (txt ("Bounce in situ"), params);
+    auto file = te::Renderer::renderToFile (txt ("Bounce in Place"), params);
 
     if (dest != nullptr)
         track.getOutput().setOutputToTrack (dest);
@@ -659,7 +659,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
         p->setEnabled (true);
 
     if (! file.existsAsFile())
-        return fail (txt ("No se pudo pasar a audio."));
+        return fail (txt ("Render failed."));
 
     // Resultado
     const auto name = track.getName() + txt (" (bounce)");
@@ -696,7 +696,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
             c->removeFromParent();
 
         if (! placeOn (track))
-            return fail (txt ("No se pudo colocar el audio."));
+            return fail (txt ("Could not place audio."));
 
         if (o.includeEffects)
             for (auto* p : getEffects (track.pluginList))
@@ -722,7 +722,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
     auto newPtr = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, after), nullptr);
 
     if (newPtr == nullptr)
-        return fail (txt ("No se pudo crear la pista."));
+        return fail (txt ("Could not create track."));
 
     auto* nt = newPtr.get();
     nt->state.setProperty (typeID, "audio", &um);
@@ -732,7 +732,7 @@ te::AudioTrack* AudioEngine::bounceInPlace (te::AudioTrack& track, juce::Array<t
         nt->getOutput().setOutputToTrack (dest);
 
     if (! placeOn (*nt))
-        return fail (txt ("No se pudo colocar el audio."));
+        return fail (txt ("Could not place audio."));
 
     if (o.newTrack)
     {
@@ -802,7 +802,7 @@ juce::Array<te::AudioTrack*> AudioEngine::getHiddenTracks() const
 
 te::AudioTrack* AudioEngine::duplicateTrack (te::AudioTrack& src, bool withContent)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Duplicar pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Duplicate Track"));
     te::Track::Ptr keep (&src);
     auto copy = edit->copyTrack (keep, te::TrackInsertPoint (src.getParentTrack(), &src));
     auto* t = dynamic_cast<te::AudioTrack*> (copy.get());
@@ -955,10 +955,10 @@ bool AudioEngine::moveTracks (const juce::Array<te::AudioTrack*>& chosen, te::Au
     if (order == all && entering.isEmpty() && leaving.isEmpty())
         return false;
 
-    edit->getUndoManager().beginNewTransaction (! entering.isEmpty() ? txt ("Meter en el Track Stack")
-                                                : ! leaving.isEmpty() ? txt ("Sacar del Track Stack")
-                                                : roots.size() > 1    ? txt ("Mover pistas")
-                                                                      : txt ("Mover pista"));
+    edit->getUndoManager().beginNewTransaction (! entering.isEmpty() ? txt ("Move into Track Stack")
+                                                : ! leaving.isEmpty() ? txt ("Remove from Track Stack")
+                                                : roots.size() > 1    ? txt ("Move Tracks")
+                                                                      : txt ("Move Track"));
 
     // Las salidas de proyectos antiguos solo guardan la posición: antes de cambiarla, que lleven el identificador
     for (auto* t : all)
@@ -1018,7 +1018,7 @@ void AudioEngine::moveTrackBy (te::AudioTrack& t, int delta)
     if (! juce::isPositiveAndBelow (j, tracks.size()))
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Mover pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Move Track"));
 
     if (delta < 0)
         moveTrackAfter (t, j > 0 ? tracks[j - 1] : nullptr);
@@ -1039,7 +1039,7 @@ juce::Colour AudioEngine::getTrackColour (te::Track& t, int index)
 
 void AudioEngine::setTrackColourIndex (te::AudioTrack& t, int paletteIndex)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Color de pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Track Color"));
 
     if (paletteIndex < 0)
         t.state.removeProperty (colourID, &edit->getUndoManager());
@@ -1084,10 +1084,10 @@ void AudioEngine::setMasterLanes (const juce::StringArray& lanes)
 juce::Array<AudioEngine::MasterParamChoice> AudioEngine::getMasterParamChoices()
 {
     juce::Array<MasterParamChoice> list;
-    list.add ({ "tempo", txt ("Tempo de la canción"), txt ("Mezcla") });
-    list.add ({ "vol",   txt ("Volumen"),             txt ("Mezcla") });
-    list.add ({ "pan",   txt ("Panorama"),            txt ("Mezcla") });
-    list.add ({ "xfade", txt ("Crossfader"),          txt ("Mezcla") });
+    list.add ({ "tempo", txt ("Song Tempo"), txt ("Dry/Wet") });
+    list.add ({ "vol",   txt ("Volume"),             txt ("Dry/Wet") });
+    list.add ({ "pan",   txt ("Pan"),            txt ("Dry/Wet") });
+    list.add ({ "xfade", txt ("Crossfader"),          txt ("Dry/Wet") });
 
     for (auto* p : getEffects (getMasterPlugins()))
         for (auto* param : p->getAutomatableParameters())
@@ -1120,7 +1120,7 @@ juce::String AudioEngine::getMasterParamName (const juce::String& id)
 {
     for (auto& c : getMasterParamChoices())
         if (c.id == id)
-            return c.group == txt ("Mezcla") ? c.name : c.group + " · " + c.name;
+            return c.group == txt ("Dry/Wet") ? c.name : c.group + " · " + c.name;
 
     return id;
 }

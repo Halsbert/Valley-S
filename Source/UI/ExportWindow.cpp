@@ -5,7 +5,7 @@ namespace valley
 
 ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
 {
-    title.setText (txt ("Exportar canción"), juce::dontSendNotification);
+    title.setText (txt ("Export Song"), juce::dontSendNotification);
     title.setFont (juce::FontOptions (17.0f, juce::Font::bold));
     addAndMakeVisible (title);
 
@@ -16,11 +16,11 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
         addAndMakeVisible (l);
     };
 
-    setupLabel (formatLabel, "Formato");
-    setupLabel (qualityLabel, "Calidad");
-    setupLabel (rateLabel, "Frecuencia");
-    setupLabel (rangeLabel, "Qué exportar");
-    setupLabel (loudnessLabel, "Volumen");
+    setupLabel (formatLabel, "Format");
+    setupLabel (qualityLabel, "Quality");
+    setupLabel (rateLabel, "Frequency");
+    setupLabel (rangeLabel, "Export Range");
+    setupLabel (loudnessLabel, "Volume");
 
     formatBox.addItem ("WAV", 1);
     formatBox.addItem ("MP3", 2);
@@ -29,13 +29,13 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     formatBox.onChange = [this] { updateQualityOptions(); updateInfo(); };
     addAndMakeVisible (formatBox);
 
-    rateBox.addItem ("44.100 Hz", 1);
-    rateBox.addItem ("48.000 Hz", 2);
+    rateBox.addItem ("44,100 Hz", 1);
+    rateBox.addItem ("48,000 Hz", 2);
     rateBox.setSelectedId (2, juce::dontSendNotification);
     addAndMakeVisible (rateBox);
 
-    rangeBox.addItem (txt ("Toda la canción"), 1);
-    rangeBox.addItem (txt ("Solo el ciclo"), 2);
+    rangeBox.addItem (txt ("Entire Song"), 1);
+    rangeBox.addItem (txt ("Loop Region Only"), 2);
     rangeBox.setSelectedId (audio.isCycleOn() ? 2 : 1, juce::dontSendNotification);
     rangeBox.onChange = [this] { updateInfo(); };
     addAndMakeVisible (rangeBox);
@@ -44,12 +44,12 @@ ExportPanel::ExportPanel (AudioEngine& a)  : audio (a), exporter (a.getEdit())
     updateQualityOptions();
 
     // Volumen final: tal cual o normalizado a LUFS (sin que el pico real pase de -1 dBTP)
-    loudnessBox.addItem (txt ("Tal cual"), 1);
+    loudnessBox.addItem (txt ("As Is"), 1);
     loudnessBox.addItem (txt ("-14 LUFS (streaming: Spotify, YouTube…)"), 2);
-    loudnessBox.addItem (txt ("-9 LUFS (muy fuerte, club)"), 3);
+    loudnessBox.addItem (txt ("-9 LUFS (loud club mix)"), 3);
     loudnessBox.setSelectedId (1, juce::dontSendNotification);
-    loudnessBox.setTooltip (txt ("Normaliza el volumen percibido (LUFS) sin limitar: si el pico real llegaría a -1 dBTP, "
-                                 "se queda un poco más bajo. Al terminar se muestran los LUFS y el pico real del archivo."));
+    loudnessBox.setTooltip (txt ("Normalize loudness (LUFS) without limiting. If true peak would exceed -1 dBTP, "
+                                 "the level will be reduced. Final LUFS and true peak are shown after export."));
     addAndMakeVisible (loudnessBox);
 
     info.setColour (juce::Label::textColourId, Colours::textDim);
@@ -92,14 +92,14 @@ void ExportPanel::updateQualityOptions()
     {
         qualityBox.addItem ("128 kbps", 128);
         qualityBox.addItem ("192 kbps", 192);
-        qualityBox.addItem (txt ("320 kbps (máxima)"), 320);
+        qualityBox.addItem (txt ("320 kbps (highest)"), 320);
         qualityBox.setSelectedId (320, juce::dontSendNotification);
     }
     else
     {
         qualityBox.addItem ("16 bits (CD)", 16);
-        qualityBox.addItem (txt ("24 bits (estudio)"), 24);
-        qualityBox.addItem (txt ("32 bits coma flotante (sin recortes)"), 32);
+        qualityBox.addItem (txt ("24-bit (studio)"), 24);
+        qualityBox.addItem (txt ("32-bit float (unclipped)"), 32);
         qualityBox.setSelectedId (24, juce::dontSendNotification);
     }
 }
@@ -124,10 +124,10 @@ void ExportPanel::updateInfo()
 {
     auto r = exporter.getRange (getSettings());
     auto secs = r.getLength().inSeconds();
-    auto text = txt ("Duración: ") + juce::String ((int) secs / 60) + ":" + juce::String ((int) secs % 60).paddedLeft ('0', 2);
+    auto text = txt ("Length: ") + juce::String ((int) secs / 60) + ":" + juce::String ((int) secs % 60).paddedLeft ('0', 2);
 
     if (! Exporter::canExportMp3())
-        text << txt ("   ·   MP3 no disponible en esta versión");
+        text << txt ("   ·   MP3 unavailable in this build");
 
     info.setText (text, juce::dontSendNotification);
 }
@@ -139,8 +139,8 @@ void ExportPanel::startExport()
     auto folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Valley S");
     folder.createDirectory();
 
-    auto name = audio.isUntitled() ? txt ("Mi canción") : audio.getProjectName();
-    chooser = std::make_unique<juce::FileChooser> (txt ("Exportar como"), folder.getChildFile (name + ext), "*" + ext);
+    auto name = audio.isUntitled() ? txt ("My Song") : audio.getProjectName();
+    chooser = std::make_unique<juce::FileChooser> (txt ("Export As"), folder.getChildFile (name + ext), "*" + ext);
 
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this, s, ext] (const juce::FileChooser& fc)
@@ -160,7 +160,7 @@ void ExportPanel::startExport()
         showButton.setVisible (false);
         repaint();
         status.setColour (juce::Label::textColourId, Colours::text);
-        status.setText (txt ("Exportando…"), juce::dontSendNotification);
+        status.setText (txt ("Exporting…"), juce::dontSendNotification);
         startTimerHz (15);
 
         exporter.start (f, s, [this, f] (juce::String error)
@@ -175,14 +175,14 @@ void ExportPanel::startExport()
                 lastExport = f;
                 showButton.setVisible (true);
                 status.setColour (juce::Label::textColourId, Colours::play);
-                status.setText (txt ("Exportado: ") + f.getFileName(), juce::dontSendNotification);
+                status.setText (txt ("Exported: ") + f.getFileName(), juce::dontSendNotification);
                 repaint();
             }
             else
             {
                 progressValue = 0.0;
                 status.setColour (juce::Label::textColourId, Colours::record);
-                status.setText (error.isNotEmpty() ? error : txt ("No se pudo exportar."), juce::dontSendNotification);
+                status.setText (error.isNotEmpty() ? error : txt ("Export failed."), juce::dontSendNotification);
             }
 
             // Se vuelve a preparar el audio para seguir tocando
@@ -215,10 +215,10 @@ void ExportPanel::paint (juce::Graphics& g)
         g.drawText (label, box.removeFromTop (22), juce::Justification::centred);
         g.setColour (Colours::text);
         g.setFont (juce::Font (Fonts::mono (19.f)));
-        g.drawText (juce::String (value, 1).replaceCharacter ('.', ',') + unit, box, juce::Justification::centred);
+        g.drawText (juce::String (value, 1) + unit, box, juce::Justification::centred);
     };
-    drawValue (cards.removeFromLeft (cards.getWidth()/2).withTrimmedRight (4), "Volumen integrado", loud.integratedLufs, " LUFS");
-    drawValue (cards.withTrimmedLeft (4), "Pico real", loud.truePeakDb, " dBTP");
+    drawValue (cards.removeFromLeft (cards.getWidth()/2).withTrimmedRight (4), "Integrated Loudness", loud.integratedLufs, " LUFS");
+    drawValue (cards.withTrimmedLeft (4), "True Peak", loud.truePeakDb, " dBTP");
 }
 
 void ExportPanel::resized()
@@ -257,7 +257,7 @@ void ExportPanel::resized()
 void ExportPanel::show (AudioEngine& audio)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle = txt ("Exportar");
+    o.dialogTitle = txt ("Export");
     o.dialogBackgroundColour = Colours::panel;
     o.content.setOwned (new ExportPanel (audio));
     o.useNativeTitleBar = true;

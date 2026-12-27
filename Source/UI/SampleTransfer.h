@@ -37,7 +37,7 @@ namespace valley::kick
             if (u->stereo) right.assign (x + n, x + 2 * n);
 
             if (! SampleStore::get().add (id, std::move (left), std::move (right), u->sampleRate))
-                juce::Logger::writeToLog (instrument + txt (": la muestra no se ha podido guardar"));
+                juce::Logger::writeToLog (instrument + txt (": could not save sample"));
         }
 
     private:

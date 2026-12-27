@@ -1,7 +1,7 @@
 // The strip edits the same twelve slots as the patch bay.
 juce::ComboBox liveSource, liveRoutes;
 juce::Slider liveAmount;
-juce::TextButton liveRemove {"Quitar"};
+juce::TextButton liveRemove {"Remove"};
 juce::Rectangle<int> liveBar;
 int liveDrag=0, hoverTarget=-1;
 bool routesFull=false;
@@ -47,7 +47,7 @@ void setupLive()
     const auto& names=engine.getSpecs()[origin::routes].choices;
     for(int i=1;i<names.size();++i)liveSource.addItem(names[i],i);
     liveSource.setSelectedId(1,juce::dontSendNotification);
-    liveRoutes.setTextWhenNothingSelected(txt("Sin rutas"));
+    liveRoutes.setTextWhenNothingSelected(txt("No Routes"));
     liveRoutes.onChange=[this]{
         if(liveRoutes.getSelectedId()>0)routeIndex=liveRoutes.getSelectedId()-1;
         syncLive();
@@ -57,13 +57,13 @@ void setupLive()
     liveAmount.setRange(-100,100,.1);
     liveAmount.setTextBoxStyle(juce::Slider::TextBoxRight,false,68,24);
     liveAmount.setTextValueSuffix(" %");
-    liveAmount.onDragStart=[this]{engine.getUndoManager()->beginNewTransaction("Origin profundidad");};
+    liveAmount.onDragStart=[this]{engine.getUndoManager()->beginNewTransaction("Origin Depth");};
     liveAmount.onValueChange=[this]{
         if(parameter(liveBase())>0)write(liveBase()+2,float(liveAmount.getValue()));
         repaint(plot);
     };
     liveRemove.onClick=[this]{
-        engine.getUndoManager()->beginNewTransaction("Origin quitar ruta");
+        engine.getUndoManager()->beginNewTransaction("Origin Remove Route");
         write(liveBase(),0);
         syncLive();
         repaint();
@@ -158,14 +158,14 @@ void paintOverChildren(juce::Graphics& g) override
         g.setColour(liveDrag==sources[i]?copper:graphite);
         g.fillRoundedRectangle(box.toFloat(),5);
         g.setColour(pearl);
-        g.drawFittedText(i==0?txt("Arrastra"):names[sources[i]],box.reduced(3),juce::Justification::centred,1);
+        g.drawFittedText(i==0?txt("Drag"):names[sources[i]],box.reduced(3),juce::Justification::centred,1);
     }
     if(routesFull)
     {
         g.setColour(graphite);
         g.fillRoundedRectangle(liveBar.toFloat(),5);
         g.setColour(pearl);
-        g.drawFittedText(txt("12 rutas ocupadas. Selecciona una y pulsa Quitar."),liveBar,juce::Justification::centred,1);
+        g.drawFittedText(txt("All 12 routes are in use. Select one and click Remove."),liveBar,juce::Justification::centred,1);
     }
     for(int i=0;i<controls.size();++i)
     {

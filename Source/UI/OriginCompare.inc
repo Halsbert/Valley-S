@@ -32,7 +32,7 @@ void syncComparison()
     const auto name=currentSound();
     browseSounds.setButtonText(comparisonError.isNotEmpty()?comparisonError:
         (name.isEmpty()?txt("Presets"):name)+txt("  ▾"));
-    copySound.setButtonText(b?txt("Copiar B a A"):txt("Copiar A a B"));
+    copySound.setButtonText(b?txt("Copy B to A"):txt("Copy A to B"));
     if(page==browserPage)highlightSounds();
 }
 
@@ -72,7 +72,7 @@ void switchSound(bool toB)
             if(source.isEmpty())engine.clearOriginSource();
             else if(!juce::File::isAbsolutePath(source) || !engine.importSource(juce::File(source)))
             {
-                comparisonError=txt("Falta audio");
+                comparisonError=txt("Missing Audio");
                 syncComparison();
                 return;
             }
@@ -95,18 +95,18 @@ void switchSound(bool toB)
 
 void setupComparison()
 {
-    browseSounds.setTooltip(txt("Abrir o cerrar el banco de presets"));
+    browseSounds.setTooltip(txt("Toggle preset browser"));
     compareA.onClick=[this]{switchSound(false);};
     compareB.onClick=[this]{switchSound(true);};
     copySound.onClick=[this]{
         auto* undo=engine.getUndoManager();
-        undo->beginNewTransaction("ORIGIN copiar sonido");
+        undo->beginNewTransaction("Copy ORIGIN Patch");
         engine.state.setProperty("originAlternate",captureAlternate(),undo);
         comparisonError.clear();
         syncComparison();
-        copySound.setButtonText(txt("Copiado"));
+        copySound.setButtonText(txt("Copied"));
     };
-    copySound.setTooltip(txt("Sustituye la otra versión con el sonido actual. Puedes deshacerlo."));
+    copySound.setTooltip(txt("Overwrite the other version with this sound. You can undo this."));
     for(auto* b:{&compareA,&compareB,&browseSounds})addAndMakeVisible(b);
     syncComparison();
 }

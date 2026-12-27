@@ -20,11 +20,11 @@ public:
                              juce::Colour (0x381d1a12), juce::Colour (0xff1d1a12), juce::Colour (0xfff6efdc), 50.0f },
                      { 208.0f, 158.0f, 46.0f, 190.0f, -30.0f, 1.16f, 0.44f, 620.0f, 3.0f, 0.0f, 0.90f },
                      BinaryData::mando_baquelita_png, BinaryData::mando_baquelita_pngSize, { 620, 530 },
-                     txt ("Arrastra: a los lados, el Tono; arriba y abajo, el Drive"))
+                     txt ("Drag horizontally for Pitch, vertically for Drive."))
     {
         corner = 6.0f;
         dial (drive, "Drive", [this] (juce::Graphics& g, Dial& d) { paintBig (g, d); });
-        knob (tone, "Tono"); knob (lowCut, "Graves"); knob (output, "Volumen", 0.667f); knob (mix, "Mezcla");
+        knob (tone, "Tone"); knob (lowCut, "Low Cut"); knob (output, "Volume", 0.667f); knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { tone, 1.0f / 300.0f }, DragArea::Axis { drive, 1.0f / 150.0f } }; };
     }
 
@@ -139,13 +139,13 @@ public:
                              juce::Colour (0x3324272a), juce::Colour (0xff24272a), juce::Colour (0xfff4f1ea), 50.0f },
                      { 172.0f, 174.0f, 172.0f, 180.0f, -20.0f, 1.10f, 0.24f, 620.0f, 5.0f, 2.0f, 0.94f },
                      BinaryData::mando_negro_png, BinaryData::mando_negro_pngSize, { 600, 440 },
-                     txt ("Arrastra: a los lados, el Submuestreo; arriba y abajo, los Bits"))
+                     txt ("Drag horizontally for Downsample, vertically for Bit Depth."))
     {
         sunk = false;
         corner = 3.0f;
         knob (bits, "Bits").words = [] (float x) { return juce::String (juce::roundToInt (x)); };
-        knob (downsample, "Submuestreo").words = [] (float x) { return juce::String (x, x < 10.0f ? 1 : 0).replaceCharacter ('.', ',') + txt ("×"); };
-        knob (mix, "Mezcla");
+        knob (downsample, "Downsample").words = [] (float x) { return juce::String (x, x < 10.0f ? 1 : 0) + txt ("×"); };
+        knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { downsample, 1.0f / 300.0f }, DragArea::Axis { bits, 1.0f / 120.0f } }; };
     }
 
@@ -272,11 +272,11 @@ public:
                              juce::Colour (0x8c0c060e), juce::Colour (0xffe08fc0), juce::Colour (0xfff4f1ea), 46.0f },
                      { 62.0f, 44.0f, 66.0f, 330.0f, -20.0f, 1.24f, 0.66f },
                      BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize, { 660, 520 },
-                     txt ("Arrastra: a los lados, el Corte; arriba y abajo, el Plegado"))
+                     txt ("Drag horizontally for Cutoff, vertically for Fold."))
     {
-        knob (fold, "Plegado"); knob (back, "Retorno").words = [] (float x) { return juce::String (juce::roundToInt (x)); }; knob (cut, "Corte");
-        knob (downsample, "Submuestreo").words = [] (float x) { return juce::String (juce::jmax (1, (int) x)); };
-        knob (mix, "Mezcla");
+        knob (fold, "Fold"); knob (back, "Feedback").words = [] (float x) { return juce::String (juce::roundToInt (x)); }; knob (cut, "Cutoff");
+        knob (downsample, "Downsample").words = [] (float x) { return juce::String (juce::jmax (1, (int) x)); };
+        knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { cut, 1.0f / 300.0f }, DragArea::Axis { fold, 1.0f / 150.0f } }; };
     }
 
@@ -335,8 +335,8 @@ public:
             line (g, curve (600, [&] (float t) { return juce::Point<float> (b.getX() + t * b.getWidth(), b.getCentreY() - half * s (t)); }), look.ink.withAlpha (0.24f), 1.0f);
             line (g, curve (1000, [&] (float t) { return juce::Point<float> (b.getX() + t * b.getWidth(), b.getCentreY() - half * (s (t) + (0.70f * std::sin (s (t) * gain) + 0.26f * s (t) - s (t)) * wet)); }), hot.withAlpha (0.72f), 1.3f);
         }
-        write (g, "Entra", { screens[0].getRight() - 52.0f, screens[0].getY() + 17.0f }, look.words (12.0f), look.ink.withAlpha (0.55f), juce::Justification::right);
-        write (g, "Sale", { screens[0].getRight() - 14.0f, screens[0].getY() + 17.0f }, look.words (12.0f), hot, juce::Justification::right);
+        write (g, "In", { screens[0].getRight() - 52.0f, screens[0].getY() + 17.0f }, look.words (12.0f), look.ink.withAlpha (0.55f), juce::Justification::right);
+        write (g, "Out", { screens[0].getRight() - 14.0f, screens[0].getY() + 17.0f }, look.words (12.0f), hot, juce::Justification::right);
     }
 
 private:
@@ -355,9 +355,9 @@ public:
                              juce::Colour (0x80100804), juce::Colour (0xfff0a868), juce::Colour (0xff24140a), 46.0f },
                      { 74.0f, 56.0f, 45.0f, 198.0f, -20.0f, 1.24f, 0.62f, 620.0f, 3.0f, 2.0f, 0.82f, 0.35f },
                      BinaryData::mando_bronce_png, BinaryData::mando_bronce_pngSize, { 660, 520 },
-                     txt ("Arrastra: junto a la línea del Cruce o la del Corte, a los lados, su frecuencia; arriba y abajo, el Calor"))
+                     txt ("Drag horizontally for crossover or cutoff, vertically for warmth."))
     {
-        knob (cross, "Cruce"); knob (heat, "Calor"); knob (body, "Cuerpo"); knob (cut, "Corte"); knob (mix, "Mezcla");
+        knob (cross, "Crossover"); knob (heat, "Warmth"); knob (body, "Body"); knob (cut, "Cutoff"); knob (mix, "Dry/Wet");
         scene.axes = [this] (juce::Point<float> at)
         {
             const auto r = plot();
@@ -429,7 +429,7 @@ public:
 
         const auto font = look.words (12.0f);
         const auto ink = juce::Colour (0xfff8efe4);
-        for (auto [x, words, turn] : { std::tuple { xc, juce::String ("Cruce ") + hzText (v (cross)), xt - xc < 124.0f && xc > screens[0].getX() + 116.0f }, { xt, juce::String ("Corte ") + hzText (v (cut)), xt > screens[0].getRight() - 120.0f } })
+        for (auto [x, words, turn] : { std::tuple { xc, juce::String ("Crossover ") + hzText (v (cross)), xt - xc < 124.0f && xc > screens[0].getX() + 116.0f }, { xt, juce::String ("Cutoff ") + hzText (v (cut)), xt > screens[0].getRight() - 120.0f } })
         {
             const float y = screens[0].getY() + 14.0f;
             g.setColour (ink);

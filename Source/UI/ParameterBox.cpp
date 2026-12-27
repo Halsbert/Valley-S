@@ -52,7 +52,7 @@ namespace
 
 ParameterBox::ParameterBox()
 {
-    setTooltip (txt ("Parámetro que se automatiza"));
+    setTooltip (txt ("Automation Target"));
 }
 
 void ParameterBox::show (te::AutomatableParameter* p, const juce::String& name)
@@ -109,9 +109,9 @@ juce::PopupMenu ParameterBox::createMenu (std::vector<std::function<te::Automata
     // Con pocos parámetros ya se ven en la lista
     if (! automated.items.empty() && actions.size() > 24)
     {
-        m.addSectionHeader (txt ("Con automatización"));
+        m.addSectionHeader (txt ("Include Automation"));
         automated.addTo (m);
-        m.addSectionHeader ("Todos");
+        m.addSectionHeader ("All");
     }
 
     all.addTo (m);

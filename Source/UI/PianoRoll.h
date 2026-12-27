@@ -49,9 +49,9 @@ namespace valley
         juce::Label titleLabel;
         juce::ComboBox gridBox;
         juce::TextButton toolButton;
-        juce::TextButton functionsButton { valley::txt ("Funciones MIDI ▾") };
+        juce::TextButton functionsButton { valley::txt ("MIDI Tools ▾") };
         juce::TextButton clipButton { valley::txt ("Clip ▾") };
-        juce::TextButton automationButton { valley::txt ("Automatización") };
+        juce::TextButton automationButton { valley::txt ("Automation") };
         ParameterBox paramBox;
         te::AutomatableParameter::Ptr automationParam;
         juce::String automationParamID, automationPluginType;   // para elegir el mismo al abrir otro clip

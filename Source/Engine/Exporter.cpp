@@ -17,13 +17,13 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (source));
 
     if (reader == nullptr)
-        return txt ("No se pudo leer el audio renderizado.");
+        return txt ("Could not read rendered audio.");
 
     const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
     auto* lame = lame_init();
 
     if (lame == nullptr)
-        return txt ("No se pudo iniciar el codificador de MP3.");
+        return txt ("Could not start MP3 encoder.");
 
     lame_set_in_samplerate (lame, (int) reader->sampleRate);
     lame_set_num_channels (lame, channels);
@@ -34,7 +34,7 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
     if (lame_init_params (lame) < 0)
     {
         lame_close (lame);
-        return txt ("Ajustes de MP3 no válidos.");
+        return txt ("Invalid MP3 settings.");
     }
 
     dest.deleteFile();
@@ -43,7 +43,7 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
     if (! out.openedOk())
     {
         lame_close (lame);
-        return txt ("No se puede escribir en ") + dest.getFullPathName();
+        return txt ("Cannot write to ") + dest.getFullPathName();
     }
 
     const int blockSize = 4096;
@@ -56,7 +56,7 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
     {
         if (shouldStop)
         {
-            error = txt ("Exportación cancelada.");
+            error = txt ("Export canceled.");
             break;
         }
 
@@ -71,7 +71,7 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
 
         if (bytes < 0)
         {
-            error = txt ("Error al codificar el MP3.");
+            error = txt ("MP3 encoding failed.");
             break;
         }
 
@@ -97,7 +97,7 @@ juce::String encodeToMp3 (const juce::File& source, const juce::File& dest, int 
     return error;
    #else
     juce::ignoreUnused (source, dest, kbps, progress, shouldStop);
-    return txt ("Esta versión de Valley S. no incluye el codificador de MP3.");
+    return txt ("MP3 encoder unavailable in this build.");
    #endif
 }
 
@@ -165,10 +165,10 @@ juce::String Exporter::getStage() const
 
     switch (postStage.load())
     {
-        case 1:  return txt ("Midiendo el volumen…");
-        case 2:  return txt ("Guardando…");
-        case 3:  return txt ("Codificando MP3…");
-        default: return txt ("Renderizando…");
+        case 1:  return txt ("Measuring loudness…");
+        case 2:  return txt ("Saving…");
+        case 3:  return txt ("Encoding MP3…");
+        default: return txt ("Rendering…");
     }
 }
 
@@ -209,14 +209,14 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
     if (range.getLength().inSeconds() < 0.1 || ! hasClips)
     {
         if (onFinished)
-            onFinished (txt ("No hay nada que exportar: el proyecto está vacío."));
+            onFinished (txt ("Nothing to export. The project is empty."));
         return;
     }
 
     if (s.format == ExportSettings::Format::mp3 && ! canExportMp3())
     {
         if (onFinished)
-            onFinished (txt ("Esta versión de Valley S. no incluye el codificador de MP3."));
+            onFinished (txt ("MP3 encoder unavailable in this build."));
         return;
     }
 
@@ -260,7 +260,7 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
         juce::String error;
 
         if (! result.has_value())
-            error = cancelled ? txt ("Exportación cancelada.") : juce::String (result.error());
+            error = cancelled ? txt ("Export canceled.") : juce::String (result.error());
 
         juce::MessageManager::callAsync ([this, aliveFlag, error, isMp3, destination, kbps, bitDepth, targetLufs, ceiling, onFinished]
         {
@@ -299,7 +299,7 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
                     auto measured = measureLoudness (owner.tempWav, &owner.cancelled, &owner.postProgress);
 
                     if (owner.cancelled)
-                        return txt ("Exportación cancelada.");
+                        return txt ("Export canceled.");
 
                     // 2. Ganancia para llegar al objetivo, sin que el pico real pase del techo
                     double gainDb = 0.0;
@@ -356,7 +356,7 @@ void Exporter::start (const juce::File& destination, const ExportSettings& s, st
     });
 
     if (renderHandle == nullptr)
-        finish (txt ("No se pudo iniciar el render."), onFinished);
+        finish (txt ("Could not start render."), onFinished);
 }
 
 }

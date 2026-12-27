@@ -103,7 +103,7 @@ namespace
                     {
                         ready = true;
                         getProperties().set ("pageReady", true);   // para la autoprueba
-                        juce::Logger::writeToLog (plugin.getName() + ": ventana lista");
+                        juce::Logger::writeToLog (plugin.getName() + ": editor ready");
                     });
 
                 browser = std::make_unique<webpage::Browser> (options, title);
@@ -114,7 +114,7 @@ namespace
 
             if (browser == nullptr)
             {
-                message.setText (webpage::missingEngineText (plugin.getName(), txt ("El instrumento suena igual: los kits se pueden elegir en su dispositivo, abajo.")),
+                message.setText (webpage::missingEngineText (plugin.getName(), txt ("Audio is unchanged. Choose kits in the device rack.")),
                                  juce::dontSendNotification);
                 message.setJustificationType (juce::Justification::centred);
                 message.setColour (juce::Label::textColourId, juce::Colour (0xffebe6d6));

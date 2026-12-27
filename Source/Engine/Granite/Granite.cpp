@@ -203,7 +203,7 @@ void Granite::refresh()
 {
     const auto text = state[sampleKey].toString();
     const auto id = text.upToFirstOccurrenceOf ("|", false, false);
-    label = id.isEmpty() ? txt ("Cuerdas en Do") : text.fromFirstOccurrenceOf ("|", false, false);
+    label = id.isEmpty() ? txt ("Strings in C") : text.fromFirstOccurrenceOf ("|", false, false);
 
     if (loaded && ! missing && id == sourceId && taken.isEmpty()) { publish (kept.front()); return; }
 
@@ -252,15 +252,15 @@ bool Granite::setSample (const AudioPiece& piece, juce::String& error)
         for (float x : *c) if (std::isfinite (x)) peak = juce::jmax (peak, std::abs (x));
     if (piece.isEmpty() || ! (piece.sampleRate > 0) || peak < 1.0e-6f)
     {
-        error = txt ("Ese audio está en silencio.");
+        error = txt ("The source is silent.");
         return false;
     }
 
     const auto id = piece.makeId();
     if (! kick::SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate, maxSeconds))
-        juce::Logger::writeToLog (txt ("Granite: la muestra no se ha podido guardar en ") + kick::SampleStore::get().getFolder().getFullPathName());
+        juce::Logger::writeToLog (txt ("Granite: could not save sample to ") + kick::SampleStore::get().getFolder().getFullPathName());
 
-    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("Muestra de Granite"));
+    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("Granite Sample"));
     const juce::String value = id + "|" + piece.name;
     if (state[sampleKey].toString() == value) cancelCapture();
     else state.setProperty (sampleKey, value, getUndoManager());
@@ -269,7 +269,7 @@ bool Granite::setSample (const AudioPiece& piece, juce::String& error)
 
 void Granite::clearSample()
 {
-    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("Muestra de Granite"));
+    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("Granite Sample"));
     state.setProperty (sampleKey, "", getUndoManager());
 }
 
@@ -297,7 +297,7 @@ bool Granite::capture (juce::String& error)
     const auto n = (int) juce::jmin (end, (juce::int64) (r != nullptr ? r->rate * getCaptureSeconds() : 0));
     AudioPiece p;
     p.sampleRate = r != nullptr ? r->rate : 0;
-    p.name = "Captura " + juce::Time::getCurrentTime().formatted ("%H.%M.%S");
+    p.name = "Capture " + juce::Time::getCurrentTime().formatted ("%H.%M.%S");
     float peak = 0.0f;
 
     if (n > 0)
@@ -316,7 +316,7 @@ bool Granite::capture (juce::String& error)
 
     if (peak < 1.0e-4f)
     {
-        error = isListening() ? txt ("Todavía no ha sonado nada en la fuente.") : txt ("Elige primero la fuente.");
+        error = isListening() ? txt ("No signal received from the source yet.") : txt ("Select a source first.");
         return false;
     }
 

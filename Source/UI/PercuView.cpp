@@ -16,11 +16,11 @@ namespace
     /** El color de cada familia, el de la página (FAMCOL). */
     juce::Colour familyColour (const std::string& f)
     {
-        if (f == "CERRADO" || f == "ABIERTO" || f == "RIDE" || f == "CRASH")  return juce::Colour (0xfff5d547);
-        if (f == "SHAKER" || f == "PANDERETA")                               return juce::Colour (0xff5aa9ff);
-        if (f == "PARCHES")   return juce::Colour (0xffff5d4d);
-        if (f == "CAMPANA")   return juce::Colour (0xff7be0c3);
-        if (f == "MADERA")    return juce::Colour (0xffc8915a);
+        if (f == "CLOSED" || f == "OPEN" || f == "RIDE" || f == "CRASH")  return juce::Colour (0xfff5d547);
+        if (f == "SHAKER" || f == "TAMBOURINE")                               return juce::Colour (0xff5aa9ff);
+        if (f == "PATCHES")   return juce::Colour (0xffff5d4d);
+        if (f == "BELL")   return juce::Colour (0xff7be0c3);
+        if (f == "WOOD")    return juce::Colour (0xffc8915a);
         if (f == "PERC")      return juce::Colour (0xffffa23a);
         return juce::Colour (0xffe9e4d4);
     }
@@ -65,10 +65,10 @@ namespace
     public:
         explicit PercuView (Percuspin& p)  : plugin (p), keep (&p)
         {
-            prev.setTooltip (txt ("Kit anterior"));
-            next.setTooltip (txt ("Kit siguiente"));
-            name.setTooltip (txt ("Elegir un kit de Percuspín (por estilos)"));
-            open.setTooltip (txt ("Abrir Percuspín: la interfaz completa"));
+            prev.setTooltip (txt ("Previous Kit"));
+            next.setTooltip (txt ("Next Kit"));
+            name.setTooltip (txt ("Choose a Percuspín kit by style"));
+            open.setTooltip (txt ("Open Percuspín editor"));
             prev.onClick = [this] { step (-1); };
             next.onClick = [this] { step (1); };
             name.onClick = [this] { showKitMenu(); };
@@ -123,7 +123,7 @@ namespace
         juce::String getTooltip() override
         {
             const int i = padAt (getMouseXYRelative());
-            return i < 0 ? juce::String() : txt ("Pad ") + juce::String (i + 1) + ": " + padName (i) + txt (". Clic: elegir y tocar. Suelta un clip o un archivo encima para añadirlo como capa");
+            return i < 0 ? juce::String() : txt ("Pad ") + juce::String (i + 1) + ": " + padName (i) + txt (". Click to select and play. Drop a clip or file to add a layer.");
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -172,7 +172,7 @@ namespace
         Percuspin& plugin;
         te::Plugin::Ptr keep;
         percu::Kit kit;
-        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, open { txt ("ABRIR PERCUSPÍN") };
+        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, open { txt ("OPEN PERCUSPÍN") };
         juce::Rectangle<int> lcdArea;
         std::array<juce::Rectangle<int>, numPads> padAreas;
         juce::String header, subline;
@@ -239,7 +239,7 @@ namespace
             {
                 g.setColour (ink.withAlpha (0.62f));
                 g.setFont (juce::Font (Fonts::mono (9.5f)));
-                g.drawText (txt ("CALCULANDO…"), top.removeFromRight (90.0f), juce::Justification::centredRight, true);
+                g.drawText (txt ("CALCULATING…"), top.removeFromRight (90.0f), juce::Justification::centredRight, true);
             }
 
             g.setColour (ink.withAlpha (0.92f));
@@ -311,7 +311,7 @@ namespace
                 g.setColour (juce::Colours::white);
                 g.drawRoundedRectangle (r.reduced (1.0f), 5.0f, 2.0f);
                 g.setFont (juce::Font (Fonts::ui (12.0f, true)));
-                g.drawText (txt ("Capa nueva"), r, juce::Justification::centred, false);
+                g.drawText (txt ("New Layer"), r, juce::Justification::centred, false);
             }
         }
 
@@ -376,7 +376,7 @@ namespace
         void choose (int index)
         {
             if (auto* um = plugin.getUndoManager())
-                um->beginNewTransaction (txt ("Kit de Percuspín"));
+                um->beginNewTransaction (txt ("Percuspín Kit"));
 
             plugin.loadPreset (index);
         }
@@ -403,7 +403,7 @@ namespace
             }
 
             m.addSeparator();
-            m.addItem (-1, txt ("Más (sonidos, aleatorio, capas, efectos, ritmos...): abrir Percuspín"));
+            m.addItem (-1, txt ("Open Percuspín for sounds, randomization, layers, effects and rhythms."));
 
             juce::Component::SafePointer<PercuView> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name), [safe] (int r)

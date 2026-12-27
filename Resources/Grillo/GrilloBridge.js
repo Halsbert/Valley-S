@@ -74,8 +74,8 @@
       for (let i = 0; i < PARTS; i++) sendPart(i);
       if (open) { open = false; clearTimeout(idle); send('commit'); }
     },
-    undo() { this.commit(); send('undo'); this.msg('DESHACER'); },
-    redo() { this.commit(); send('redo'); this.msg('REHACER'); },
+    undo() { this.commit(); send('undo'); this.msg('UNDO'); },
+    redo() { this.commit(); send('redo'); this.msg('REDO'); },
     save() {}, dirty() {},
     play() { this.flush(); send('play'); },
     stop() { send('stop'); this.lastLane = null; },
@@ -275,7 +275,7 @@
     const ok = () => { unask(); o.ok(field ? field.value : true); };
     const shade = h('div', { class: 'shade vask', onpointerdown: (e) => { if (e.target === shade) unask(); } },
       h('div', { class: 'modal' }, h('div', { class: 'mdb' }, h('p', null, text), field,
-        h('div', { class: 'zf' }, UI.key(o.no || 'CANCELAR', { cls: 'sm', on: unask }), UI.key(o.yes || 'ACEPTAR', { cls: 'sm pri', on: ok })))));
+        h('div', { class: 'zf' }, UI.key(o.no || 'CANCEL', { cls: 'sm', on: unask }), UI.key(o.yes || 'OK', { cls: 'sm pri', on: ok })))));
     $('#ov').append(shade); asking = { shade, ok };
     if (field) { field.focus(); field.select(); } else if (document.activeElement) document.activeElement.blur();
   }
@@ -364,7 +364,7 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
   UI.buildHeader = function () {
     const hdr = buildHeader.call(this);
     hdr.querySelector('.brand').after(
-      h('div', { class: 'vtabs' }, [['mod', 'MODULACIÓN Y EFECTOS'], ['auto', 'AUTOMATIZACIÓN']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => setTab(k) }, t))),
+      h('div', { class: 'vtabs' }, [['mod', 'MODULACIÓN Y EFECTOS'], ['auto', 'AUTOMATION']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => setTab(k) }, t))),
       hdr.querySelector('.transport'), h('span', { class: 'vsync', title: 'Reproducir, tempo y posición son los de Valley' }, 'SIGUE A VALLEY · ', h('b')));
     return hdr;
   };
@@ -436,7 +436,7 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     this.menu(e, [{ h: 'PROYECTO DE GRILLO' },
       { t: 'Nuevo proyecto vacío', f: () => IO.newEmpty() }, { t: 'Nuevo desde la demo', f: () => IO.newDemo() },
       { t: 'Abrir .grillo…', f: () => IO.open() }, { t: 'Guardar como .grillo…', f: () => IO.save() }, { t: 'Exportar MIDI…', f: () => IO.exportMidi() },
-      { h: 'MUESTRAS' }, { t: 'Importar audios a la biblioteca…', f: () => LIB.importDialog() }]);
+      { h: 'SAMPLES' }, { t: 'Importar audios a la biblioteca…', f: () => LIB.importDialog() }]);
   };
   UI.settings = function () {
     const S = App.set, save = () => localStorage.setItem('grillo.set', JSON.stringify(S));
@@ -444,24 +444,24 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     const seg = (opts, value, set) => { const el = h('div', { class: 'seg' }); const draw = () => { el.textContent = ''; opts.forEach(([v, t]) => el.append(h('button', { class: value() === v ? 'on' : '', onclick: () => { set(v); save(); draw(); } }, t))); }; draw(); return el; };
     const names = V.inputs, ins = names.slice(0, -1).map((n, i) => [i + ',' + (i + 1), n + ' + ' + names[i + 1]]).filter((_, i) => i % 2 === 0).concat(names.map((n, i) => [i + ',' + i, n]));
     const inSel = h('select', { onchange: (e) => { S.vIn = e.target.value; save(); AU.restartMic(); } }, ins.map(([v, t]) => h('option', { value: v, selected: v === (S.vIn || '0,1') }, t)));
-    this.modal('AJUSTES', h('div', { class: 'settings' },
+    this.modal('SETTINGS', h('div', { class: 'settings' },
       h('div', { class: 'scol' },
-        h('h4', null, 'ASPECTO'),
-        row('Tema', seg([['grafito', 'GRAFITO'], ['verde', 'VERDE PCB'], ['hueso', 'HUESO']], () => S.theme, (v) => { S.theme = v; this.applyTheme(); this.refreshPads(); this.refreshKeys(); })),
+        h('h4', null, 'APPEARANCE'),
+        row('Theme', seg([['grafito', 'GRAPHITE'], ['verde', 'VERDE PCB'], ['hueso', 'BONE']], () => S.theme, (v) => { S.theme = v; this.applyTheme(); this.refreshPads(); this.refreshKeys(); })),
         row('Distribución', seg([['compacta', 'COMPACTA'], ['original', 'ORIGINAL']], () => (compact() ? 'compacta' : 'original'), (v) => { S.layout = v; this.fit(); this.renderAll(); }), 'La compacta cabe entera en la ventana. La original necesita una pantalla grande.'),
         h('h4', null, 'ENTRADA DE AUDIO'),
-        row('Entrada', names.length ? inSel : h('p', { class: 'note' }, 'Valley no tiene ninguna entrada abierta. Se elige en sus ajustes de audio.')),
-        row('Ganancia de entrada', seg([[-6, '-6 dB'], [0, '0 dB'], [6, '+6'], [12, '+12'], [18, '+18']], () => S.inGain || 0, (v) => { S.inGain = v; AU.restartMic(); })),
-        row('Escuchar la entrada', seg([[false, 'NO'], [true, 'SÍ']], () => !!S.monitor, (v) => { S.monitor = v; send('monitor', { on: v }); }), 'Con altavoces puede acoplarse: mejor con auriculares.')),
+        row('Input', names.length ? inSel : h('p', { class: 'note' }, 'Valley no tiene ninguna entrada abierta. Se elige en sus ajustes de audio.')),
+        row('Input Gain', seg([[-6, '-6 dB'], [0, '0 dB'], [6, '+6'], [12, '+12'], [18, '+18']], () => S.inGain || 0, (v) => { S.inGain = v; AU.restartMic(); })),
+        row('Escuchar la entrada', seg([[false, 'NO'], [true, 'YES']], () => !!S.monitor, (v) => { S.monitor = v; send('monitor', { on: v }); }), 'Con altavoces puede acoplarse: mejor con auriculares.')),
       h('div', { class: 'scol' },
         h('h4', null, 'GRABACIÓN DE MUESTRAS'),
-        row('Fuente', seg([[0, 'MICRO / ENTRADA'], [1, 'REMUESTREO (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
-        row('Canales', seg([[false, 'ESTÉREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'En mono, si solo entra señal por un lado se usa ese lado; si no, se mezclan los dos.'),
+        row('Source', seg([[0, 'MICRO / ENTRADA'], [1, 'REMUESTREO (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
+        row('Canales', seg([[false, 'STEREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'En mono, si solo entra señal por un lado se usa ese lado; si no, se mezclan los dos.'),
         row('Empezar al detectar sonido', seg([[0, 'NO'], [-50, '-50 dB'], [-40, '-40'], [-30, '-30'], [-20, '-20']], () => S.recThr, (v) => { S.recThr = v; })),
-        row('Recortar silencios', seg([[true, 'SÍ'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
-        row('Normalizar volumen', seg([[true, 'SÍ'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
-        row('Trocear al cargar (modo troceado)', seg([[true, 'SÍ'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
-        h('h4', null, 'DATOS'),
+        row('Recortar silencios', seg([[true, 'YES'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
+        row('Normalizar volumen', seg([[true, 'YES'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
+        row('Trocear al cargar (modo troceado)', seg([[true, 'YES'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
+        h('h4', null, 'DATA'),
         h('p', { class: 'note sm' }, 'El proyecto de Grillo va dentro del de Valley, con las muestras que usa. La biblioteca está en Documentos, en la carpeta de Valley.'))), { cls: 'wide' });
   };
   const help = UI.help;

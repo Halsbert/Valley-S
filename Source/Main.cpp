@@ -96,22 +96,22 @@ namespace valley
         static void writeCrashReport (void* exceptionInfo)
         {
             juce::String s;
-            s << txt ("Valley S. se ha cerrado por un fallo\n")
+            s << txt ("Valley S. crashed\n")
               << juce::Time::getCurrentTime().toString (true, true, true, true) << "\n"
               << juce::SystemStats::getOperatingSystemName() << txt (" · ") << juce::SystemStats::getCpuModel()
-              << txt (" · versión ") << JUCE_APPLICATION_VERSION_STRING << "\n\n";
+              << txt (" · version ") << JUCE_APPLICATION_VERSION_STRING << "\n\n";
 
             const auto native = nativeDescribeCrash (exceptionInfo);
 
             if (! native.empty())
                 s << juce::String::fromUTF8 (native.c_str());
             else
-                s << "Pila de llamadas:\n" << juce::SystemStats::getStackBacktrace() << "\n";
+                s << "Call stack:\n" << juce::SystemStats::getStackBacktrace() << "\n";
 
             auto logFile = Benchmark::getLogFile();
 
             if (logFile.existsAsFile() && logFile.getLastModificationTime() > juce::Time::getCurrentTime() - juce::RelativeTime::hours (1))
-                s << txt ("\nPrueba de rendimiento (últimos pasos):\n") << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
+                s << txt ("\nBenchmark (last steps):\n") << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
 
             juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
                 .getChildFile ("Valley S - fallo.txt").replaceWithText (s);
@@ -221,7 +221,7 @@ namespace valley
                 b.buildTestProject (tracks);
                 const double t0 = juce::Time::getMillisecondCounterHiRes();
                 const double factor = b.measureOfflineRender (seconds);
-                std::cout << "Render de " << tracks << " pistas, " << seconds << " s: " << factor << "x tiempo real ("
+                std::cout << "Render of " << tracks << " pistas, " << seconds << " s: " << factor << "x real time ("
                           << (juce::Time::getMillisecondCounterHiRes() - t0) << " ms)" << std::endl;
                 quit();
                 return;
@@ -503,8 +503,8 @@ namespace valley
                     juce::Timer::callAfterDelay (5000, [this]
                     {
                         auto& d = valley::stretch::debugCounters();
-                        std::cout << "bloques " << d.blocks.load() << " reinicios " << d.resets.load() << " lecturas fallidas " << d.failedReads.load()
-                                  << " pico " << d.peak.load() << " peor bloque " << d.worstMs.load() << " ms" << std::endl;
+                        std::cout << "bloques " << d.blocks.load() << " reinicios " << d.resets.load() << " failed reads " << d.failedReads.load()
+                                  << " pico " << d.peak.load() << " worst block " << d.worstMs.load() << " ms" << std::endl;
                         audio->getTransport().stop (false, false);
                         quit();
                     });

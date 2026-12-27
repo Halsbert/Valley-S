@@ -162,7 +162,7 @@ void TrackArea::returnClips()
         clipEditActive = false;
         editPairs.clear();
         um.undoCurrentTransactionOnly();
-        um.beginNewTransaction (txt ("Mover clips"));
+        um.beginNewTransaction (txt ("Move Clips"));
     }
 
     dragCopied = false;
@@ -207,7 +207,7 @@ bool TrackArea::finishClipDrop (const juce::MouseEvent& e)
     bool ok = clipaudio::readClip (*clip, piece, target != nullptr ? target->getMaxSeconds() : audiodrop::getMaxSeconds (*instrument));
 
     if (! ok)
-        error = txt ("No se ha podido leer el audio de este clip.");
+        error = txt ("Could not read audio from this clip.");
     else if (target != nullptr)
         ok = component != nullptr && target->audioDropped (piece, component->getLocalPoint (nullptr, e.getScreenPosition()), error);
     else
@@ -216,7 +216,7 @@ bool TrackArea::finishClipDrop (const juce::MouseEvent& e)
     juce::MouseCursor::hideWaitCursor();
 
     if (! ok)
-        audiodrop::showError (txt ("Añadir audio"), error);
+        audiodrop::showError (txt ("Add Audio"), error);
     else if (instrument != nullptr)
         audio.selectTrack (findTrack (d->header));
 

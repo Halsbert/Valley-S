@@ -5,8 +5,8 @@ ForgeBank::Trace ink {};
 std::array<float,ForgeBank::size> forgeWave {};
 int forgeFrame=0, forgeDrag=0, previousIndex=-1;
 float previousInk=0;
-juce::TextButton forgeAudio {"Fuente"}, forgeTake {"Toma"}, forgeTable {"Leer tabla"},
-    forgeBridge {"Unir 1 y 16"}, forgeUndo {"Deshacer"}, forgeApply {"Crear WAV"}, forgeTilt {"Brillo"}, forgeSpin {"Dispersar"};
+juce::TextButton forgeAudio {"Source"}, forgeTake {"Take"}, forgeTable {"Load Wavetable"},
+    forgeBridge {"Link 1 and 16"}, forgeUndo {"Undo"}, forgeApply {"Create WAV"}, forgeTilt {"Brightness"}, forgeSpin {"Scatter"};
 juce::ComboBox forgeTarget, forgeView;
 juce::Label forgeInfo;
 std::array<juce::Component*,11> forgeTools()
@@ -36,7 +36,7 @@ void importForge(bool take,bool table)
     bool trimmed=false;
     if(take)
     {
-        if(!engine.copyOriginTake(audio,sr)){forgeStatus(txt("Graba primero en Resample"));return;}
+        if(!engine.copyOriginTake(audio,sr)){forgeStatus(txt("Record in Resample first"));return;}
     }
     else
     {
@@ -47,14 +47,14 @@ void importForge(bool take,bool table)
     const double period=sr/(440.*std::exp2((parameter(44)-69.)/12.));
     if(!next.load(audio,period,table))
     {
-        forgeStatus(table?txt("Usa una tabla de ciclos de 2048 muestras"):txt("Revisa la duración, el nivel y la raíz MIDI"));
+        forgeStatus(table?txt("Use a wavetable with 2048 samples per cycle"):txt("Check length, level and MIDI root"));
         return;
     }
     saveForgeStep();
     forge=next;
     forgeFrame=0;
     refreshForge();
-    forgeStatus(trimmed?txt("Leídos los primeros 20 s"):txt("16 ciclos listos. Pulsa Crear WAV para aplicarlos."));
+    forgeStatus(trimmed?txt("First 20 seconds loaded"):txt("16 cycles ready. Click Create WAV to apply."));
 }
 void applyForge()
 {
@@ -62,13 +62,13 @@ void applyForge()
     const auto file=folder.getChildFile("Forge-"+juce::Uuid().toString()+".wav");
     if(folder.createDirectory().failed() || !writeOriginWav(file,forge.exportTable(),48000) || !engine.importSource(file))
     {
-        forgeStatus(txt("Error al crear o cargar la tabla WAV"));
+        forgeStatus(txt("Could not create or load wavetable WAV"));
         return;
     }
     engine.getUndoManager()->beginNewTransaction("ORIGIN Forge");
     write(forgeOsc(),6);
     write(forgeOsc()+4,100.f*forgeFrame/(ForgeBank::frames-1));
-    forgeStatus(txt("Tabla activa en ")+forgeTarget.getText()+txt("    ·    Música / Valley S / ORIGIN / ")+file.getFileName());
+    forgeStatus(txt("Active wavetable in ")+forgeTarget.getText()+txt("    ·    Music / Valley S / ORIGIN / ")+file.getFileName());
 }
 void setupForge()
 {
@@ -76,25 +76,25 @@ void setupForge()
     forgeTarget.addItemList(juce::StringArray{"OSC A","OSC B","OSC C"},1);
     forgeTarget.setSelectedId(1,juce::dontSendNotification);
     forgeTarget.onChange=[this]{if(page==16)refresh();};
-    forgeView.addItemList(juce::StringArray{"Amplitud","Fase"},1);
+    forgeView.addItemList(juce::StringArray{"Amplitude","Phase"},1);
     forgeView.setSelectedId(1,juce::dontSendNotification);
     forgeView.onChange=[this]{repaint(plot);};
     forgeAudio.onClick=[this]{importForge(false,false);};
     forgeTake.onClick=[this]{importForge(true,false);};
     forgeTable.onClick=[this]{importForge(false,true);};
-    forgeBridge.onClick=[this]{saveForgeStep();forge.bridge();refreshForge();forgeStatus(txt("Ciclos intermedios interpolados en amplitud y fase"));};
+    forgeBridge.onClick=[this]{saveForgeStep();forge.bridge();refreshForge();forgeStatus(txt("Intermediate cycles interpolated in amplitude and phase"));};
     forgeUndo.onClick=[this]{
         if(forgeHistory.empty())return;
         forge=forgeHistory.back();
         forgeHistory.pop_back();
         refreshForge();
-        forgeStatus(txt("Edición recuperada. Crear WAV aplica los cambios."));
+        forgeStatus(txt("Edits recovered. Click Create WAV to apply."));
     };
-    forgeTilt.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,false);refreshForge();forgeStatus(txt("Realce progresivo de armónicos. Crear WAV aplica los cambios."));};
-    forgeSpin.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,true);refreshForge();forgeStatus(txt("Fases dispersadas. Crear WAV aplica los cambios."));};
+    forgeTilt.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,false);refreshForge();forgeStatus(txt("Harmonics boosted. Click Create WAV to apply."));};
+    forgeSpin.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,true);refreshForge();forgeStatus(txt("Phase scattered. Click Create WAV to apply."));};
     forgeApply.onClick=[this]{applyForge();};
     forgeInfo.setColour(juce::Label::textColourId,graphite);
-    forgeStatus(txt("Dibuja arriba o edita los armónicos abajo. Ajusta la raíz MIDI antes de analizar audio."));
+    forgeStatus(txt("Draw above or edit harmonics below. Set the MIDI root before analyzing audio."));
     refreshForge();
 }
 void layoutForge(juce::Rectangle<int>& area)
@@ -190,8 +190,8 @@ void editForge(juce::Point<float> pt,bool begin)
     previousIndex=index;
     previousInk=value;
     if(forgeDrag==3)
-        forgeStatus(txt("Armónico ")+juce::String(index+1)+txt("    ·    Amplitud ")+juce::String(frame.amplitude[index],3)
-                    +txt("    ·    Fase ")+juce::String(frame.phase[index]*360./ForgeBank::tau,1)+txt(" grados"));
-    else forgeStatus(txt("Ciclo editado. Pulsa Crear WAV para aplicar la tabla."));
+        forgeStatus(txt("Harmonic ")+juce::String(index+1)+txt("    ·    Amplitude ")+juce::String(frame.amplitude[index],3)
+                    +txt("    ·    Phase ")+juce::String(frame.phase[index]*360./ForgeBank::tau,1)+txt(" grados"));
+    else forgeStatus(txt("Cycle edited. Click Create WAV to apply the wavetable."));
     refreshForge();
 }

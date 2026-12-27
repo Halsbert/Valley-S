@@ -69,8 +69,8 @@ namespace valley
 
         juce::Label bpmLabel;
         juce::Slider bpmSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-        juce::TextButton detectButton { valley::txt ("Detectar") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
-        juce::TextButton clearMarkersButton { valley::txt ("Quitar marcadores") };
+        juce::TextButton detectButton { valley::txt ("Detect") }, halfButton { valley::txt ("÷2") }, doubleButton { valley::txt ("×2") };
+        juce::TextButton clearMarkersButton { valley::txt ("Remove Markers") };
 
         juce::Label transposeLabel, centsLabel, gainLabel;
         valley::ValleySlider transpose, cents, gain;
@@ -79,7 +79,7 @@ namespace valley
         juce::TextButton nudgeLeft { valley::txt ("◀") }, nudgeRight { valley::txt ("▶") };
 
         // Envolventes del clip (como en Ableton)
-        juce::TextButton envelopesButton { valley::txt ("Envolventes") };
+        juce::TextButton envelopesButton { valley::txt ("Envelopes") };
         juce::ComboBox envParamBox, envLoopBox;
         juce::Array<te::AutomatableParameter::Ptr> envParams;
         void applyEnvelopeLoops (int editedPoint = -1);

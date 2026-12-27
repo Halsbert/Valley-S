@@ -53,7 +53,7 @@ juce::String LoudnessInfo::describe() const
 
     auto num = [] (double v) { return juce::String (v, 1).replaceCharacter ('.', ','); };
     return (integratedLufs <= -69.9 ? txt ("silencio") : num (integratedLufs) + " LUFS")
-           + txt (" · pico real ") + num (truePeakDb) + " dBTP";
+           + txt (" · true peak ") + num (truePeakDb) + " dBTP";
 }
 
 LoudnessInfo measureLoudness (const juce::File& file, std::atomic<bool>* shouldStop, std::atomic<float>* progress)
@@ -187,7 +187,7 @@ juce::String writeWithGain (const juce::File& source, const juce::File& dest, in
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (source));
 
     if (reader == nullptr)
-        return txt ("No se pudo leer el render.");
+        return txt ("Could not read render.");
 
     const int channels = (int) reader->numChannels;
     dest.deleteFile();
@@ -195,13 +195,13 @@ juce::String writeWithGain (const juce::File& source, const juce::File& dest, in
     std::unique_ptr<juce::OutputStream> os (dest.createOutputStream());
 
     if (os == nullptr)
-        return txt ("No se pudo escribir el archivo.");
+        return txt ("Could not write file.");
 
     std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (os.get(), reader->sampleRate, (unsigned int) channels,
                                                                           bitDepth, reader->metadataValues, 0));
 
     if (writer == nullptr)
-        return txt ("No se pudo escribir el archivo.");
+        return txt ("Could not write file.");
 
     os.release();
 
@@ -215,7 +215,7 @@ juce::String writeWithGain (const juce::File& source, const juce::File& dest, in
     for (juce::int64 pos = 0; pos < total; pos += chunk)
     {
         if (shouldStop != nullptr && shouldStop->load())
-            return txt ("Exportación cancelada.");
+            return txt ("Export canceled.");
 
         const int n = (int) juce::jmin ((juce::int64) chunk, total - pos);
         reader->read (&buf, 0, n, pos, true, true);
@@ -238,7 +238,7 @@ juce::String writeWithGain (const juce::File& source, const juce::File& dest, in
         }
 
         if (! writer->writeFromAudioSampleBuffer (buf, 0, n))
-            return txt ("No se pudo escribir el archivo.");
+            return txt ("Could not write file.");
 
         if (progress != nullptr)
             progress->store ((float) ((double) (pos + n) / (double) total));

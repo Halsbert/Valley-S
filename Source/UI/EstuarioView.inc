@@ -6,8 +6,8 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
     fx::ImpulseEditor& ir;
     bool large, over = false;
     juce::OwnedArray<ParamControl> controls;
-    juce::TextButton play { "Probar" }, reverse { "Invertir" }, reset { "Restaurar" },
-                     serial { "Serie" }, parallel { "Paralelo" }, freeze { "Freeze" };
+    juce::TextButton play { "Audition" }, reverse { "Reverse" }, reset { "Reset" },
+                     serial { "Serial" }, parallel { "Parallel" }, freeze { "Freeze" };
     juce::Slider blend;
     juce::ComboBox presets;
     static constexpr float settings[5][12] {
@@ -54,10 +54,10 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
             button->setColour (juce::TextButton::textColourOffId, dark);
             addAndMakeVisible (button);
         }
-        play.setTooltip (txt ("Excitar la reverb con un impulso corto"));
+        play.setTooltip (txt ("Excite the reverb with a short impulse"));
         play.onClick = [this] { ir.audition(); };
         reverse.onClick = [this] { ir.editImpulse (ir.begin, ir.end, ! ir.reversed); };
-        reset.setTooltip (txt ("Volver a la cámara de madera"));
+        reset.setTooltip (txt ("Restore Wooden Chamber"));
         reset.onClick = [this] { ir.resetImpulse(); };
         serial.onClick = [this] { set (0, 1); };
         parallel.onClick = [this] { set (0, 0); };
@@ -74,15 +74,15 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
         addAndMakeVisible (blend);
         if (large)
         {
-            presets.addItemList ({ txt ("Cámara de madera"), "Nave de piedra", "Sala corta", "Metal en fuga", "Horizonte lento" }, 1);
-            presets.setTextWhenNothingSelected ("Personalizado");
+            presets.addItemList ({ txt ("Wooden Chamber"), "Stone Hall", "Short Room", "Runaway Metal", "Slow Horizon" }, 1);
+            presets.setTextWhenNothingSelected ("Custom");
             presets.setWantsKeyboardFocus (false);
-            presets.setTooltip (txt ("Cambiar los parámetros sin sustituir el impulso"));
+            presets.setTooltip (txt ("Change settings without replacing the impulse"));
             presets.onChange = [this]
             {
                 const int index = presets.getSelectedItemIndex();
                 if (index < 0) return;
-                fxp.getUndoManager()->beginNewTransaction (txt ("Preset de Estuario"));
+                fxp.getUndoManager()->beginNewTransaction (txt ("Estuario Preset"));
                 for (int i = 0; i < 12; ++i)
                     fxp.getParam (i).setParameter (settings[index][i], juce::sendNotificationSync);
                 sync();
@@ -257,15 +257,15 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
         if (large)
         {
             text ("Valley S     /     Estuario", { 22, 3, 340, 39 }, 21, dark);
-            text (txt ("REVERB HÍBRIDA"), { 292, 4, 190, 38 }, 13, graphite);
+            text (txt ("HYBRID REVERB"), { 292, 4, 190, 38 }, 13, graphite);
             if (getWidth() >= 1030)
-                text (txt ("Arrastra un clip o archivo   ·   primeros 8 s"), { getWidth()-560, 4, 318, 38 }, 13, graphite, juce::Justification::centredRight);
+                text (txt ("Drop a clip or file   ·   first 8 s"), { getWidth()-560, 4, 318, 38 }, 13, graphite, juce::Justification::centredRight);
             for (int i : { 0,5,7 })
             {
                 auto x = controls[i]->getX();
                 g.setColour (dark.withAlpha (0.20f));
                 if (i) g.drawVerticalLine (x-3, (float) bank.getY()+5, (float) bank.getBottom()-5);
-                text (i == 0 ? "ESPACIO" : i == 5 ? "FILTROS" : "SALIDA", { x+10, bank.getY(), 130, 26 }, 13, dark);
+                text (i == 0 ? "SPACE" : i == 5 ? "FILTERS" : "OUTPUT", { x+10, bank.getY(), 130, 26 }, 13, dark);
             }
         }
         if (large)
@@ -283,15 +283,15 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
         g.setColour (dark.withAlpha (0.18f));
         g.drawHorizontalLine (strip.getBottom()-1, (float) strip.getX(), (float) strip.getRight());
         text ("IR", { blend.getX()-28, strip.getY(), 28, strip.getHeight() }, 13, dark);
-        text ("Cola  " + juce::String (juce::roundToInt (val (1))) + "%", { blend.getRight()+6, strip.getY(), 88, strip.getHeight() }, 13, dark);
+        text ("Tail  " + juce::String (juce::roundToInt (val (1))) + "%", { blend.getRight()+6, strip.getY(), 88, strip.getHeight() }, 13, dark);
         if (screen.getHeight() < 36) return;
         g.setColour (dark);
         g.fillRoundedRectangle (screen.toFloat(), 8);
         g.setColour (white.withAlpha (0.18f));
         g.drawVerticalLine (tail.getX()-18, (float) screen.getY()+8, (float) screen.getBottom()-8);
-        text ((large ? juce::String ("IMPULSO    /    ") : juce::String()) + ir.label,
+        text ((large ? juce::String ("IMPULSE    /    ") : juce::String()) + ir.label,
               { wave.getX(), play.getY(), play.getX()-wave.getX()-5, play.getHeight() }, large ? 14.f : 12.f, white);
-        text (large ? txt ("COLA ALGORÍTMICA") : txt ("Cola"), { tail.getX(), play.getY(), 210, play.getHeight() }, 14, white);
+        text (large ? txt ("ALGORITHMIC TAIL") : txt ("Tail"), { tail.getX(), play.getY(), 210, play.getHeight() }, 14, white);
         text (freeze.getToggleState() ? "FREEZE" : juce::String (val (4), 2) + " s",
               { tail.getRight()-86, play.getY(), 86, play.getHeight() }, 14, copper, juce::Justification::centredRight);
         if (wave.getHeight() < 5 || tail.getHeight() < 5) return;
@@ -323,7 +323,7 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
             g.fillRect (wave);
             g.setColour (copper);
             g.drawRect (wave, 2);
-            text (over ? txt ("Soltar como impulso  ·  máx. 8 s") : txt ("Falta la muestra. Arrastra otro clip"),
+            text (over ? txt ("Drop as impulse  ·  max 8 s") : txt ("Missing sample. Drop another clip."),
                   wave, 15, copper, juce::Justification::centred);
         }
         const float tx = (float) tail.getX(), ty = (float) tail.getY(), tw = (float) tail.getWidth(), th = (float) tail.getHeight();
@@ -366,7 +366,7 @@ struct EstuarioView final : juce::Component, AudioDropTarget, juce::FileDragAndD
         g.strokePath (curve, juce::PathStrokeType (1.8f));
         g.fillEllipse (tx+tw*rt/seconds-5, curveY (rt)-5, 10, 10);
         if (large)
-            text (txt ("Espectro  50 Hz — 20 kHz"), { tail.getX()+6, tail.getBottom()-23, 205, 20 }, 11, white);
+            text (txt ("Spectrum  50 Hz — 20 kHz"), { tail.getX()+6, tail.getBottom()-23, 205, 20 }, 11, white);
         for (int c = 0; c < 2; ++c)
         {
             auto r = meter.withWidth (meter.getWidth()/2).translated (c*meter.getWidth()/2, 0).reduced (3, 0);

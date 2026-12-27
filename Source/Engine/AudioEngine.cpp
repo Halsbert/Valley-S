@@ -183,7 +183,7 @@ namespace ClipHelpers
     juce::String getTakeName (te::Clip& c, int i)
     {
         auto t = audioTakes (c).getChild (i);
-        return txt ("Toma ") + juce::String (i + 1)
+        return txt ("Take ") + juce::String (i + 1)
              + (t.isValid() ? txt ("  ·  ") + juce::File (t.getProperty ("file").toString()).getFileNameWithoutExtension() : juce::String());
     }
 
@@ -1036,7 +1036,7 @@ juce::File AudioEngine::createUntitledFile() const
 juce::String AudioEngine::getProjectName() const
 {
     if (edit == nullptr || untitled)
-        return txt ("Sin título");
+        return txt ("Untitled");
 
     return edit->editFileRetriever().getFileNameWithoutExtension();
 }
@@ -1191,7 +1191,7 @@ juce::Array<AudioEngine::AutosaveCopy> AudioEngine::getAutosaveCopies() const
     for (auto& f : getAutosaveFolder().findChildFiles (juce::File::findFiles, false, juce::String ("autoguardado-*") + projectExtension))
     {
         auto info = juce::StringArray::fromLines (f.withFileExtension (".txt").loadFileAsString());
-        result.add ({ f, info[0].isNotEmpty() ? info[0] : txt ("Sin título"), f.getLastModificationTime(),
+        result.add ({ f, info[0].isNotEmpty() ? info[0] : txt ("Untitled"), f.getLastModificationTime(),
                       info[1].isNotEmpty() ? juce::File (info[1]) : juce::File() });
     }
 
@@ -1311,7 +1311,7 @@ void AudioEngine::prepareEdit()
             continue;   // las pistas de audio, Aux y Track Stacks no llevan sinte
 
         if (track->getName().isEmpty() || track->getName().startsWith ("Track"))
-            track->setName (txt ("Sinte ") + juce::String (n));
+            track->setName (txt ("Synth ") + juce::String (n));
 
         addInstrumentTo (*track);
         ++n;
@@ -1405,14 +1405,14 @@ void AudioEngine::addInstrumentTo (te::AudioTrack& track)
 te::AudioTrack* AudioEngine::addInstrumentTrack()
 {
     auto tracks = getTracks();
-    edit->getUndoManager().beginNewTransaction (txt ("Añadir pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Add Track"));
 
     auto newTrack = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks.getLast()), nullptr);
 
     if (newTrack == nullptr)
         return nullptr;
 
-    newTrack->setName (txt ("Sinte ") + juce::String (tracks.size() + 1));
+    newTrack->setName (txt ("Synth ") + juce::String (tracks.size() + 1));
     addInstrumentTo (*newTrack);
 
     selectedTrackID = {};   // fuerza el aviso de cambio
@@ -1428,7 +1428,7 @@ bool AudioEngine::isAudioTrack (te::Track& t)
 te::AudioTrack* AudioEngine::addAudioTrack()
 {
     auto tracks = getTracks();
-    edit->getUndoManager().beginNewTransaction (txt ("Añadir pista de audio"));
+    edit->getUndoManager().beginNewTransaction (txt ("Add Audio Track"));
 
     auto newTrack = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, tracks.getLast()), nullptr);
 
@@ -1524,26 +1524,26 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
     auto role = p->state.getProperty ("valleyRole").toString();
     bool isPan = param.paramID.contains ("pan");
 
-    if (role == "clipGain")   return isPan ? txt ("Clip: panorama") : txt ("Clip: ganancia");
-    if (role == "clipPitch")  return txt ("Clip: transposición");
+    if (role == "clipGain")   return isPan ? txt ("Clip Pan") : txt ("Clip Gain");
+    if (role == "clipPitch")  return txt ("Clip Transpose");
 
     if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr)
-        return isPan ? txt ("Pista: panorama") : txt ("Pista: volumen");
+        return isPan ? txt ("Track Pan") : txt ("Track Volume");
 
     if (auto* send = dynamic_cast<te::AuxSendPlugin*> (p))
     {
         auto bus = p->edit.getAuxBusName (send->getBusNumber());
-        return txt ("Envío ") + (bus.isNotEmpty() ? bus : "Bus " + juce::String (send->getBusNumber() + 1));
+        return txt ("Send ") + (bus.isNotEmpty() ? bus : "Bus " + juce::String (send->getBusNumber() + 1));
     }
 
     if (auto* g = dynamic_cast<grillo::Grillo*> (p))
         return p->getName() + ": " + g->getHostParamName (param);
 
     static const std::pair<const char*, const char*> names[] = {
-        { "filterFreq", "Corte del filtro" }, { "filterResonance", "Resonancia" },
-        { "ampAttack", "Ataque" }, { "ampDecay", "Caída" }, { "ampSustain", "Sostén" }, { "ampRelease", "Liberación" },
-        { "reverbMix", "Reverb" }, { "delayMix", "Delay" }, { "chorusMix", "Chorus" }, { "distortion", "Distorsión" },
-        { "masterLevel", "Nivel del sinte" } };
+        { "filterFreq", "Filter Cutoff" }, { "filterResonance", "Resonance" },
+        { "ampAttack", "Attack" }, { "ampDecay", "Decay" }, { "ampSustain", "Sustain" }, { "ampRelease", "Release" },
+        { "reverbMix", "Reverb" }, { "delayMix", "Delay" }, { "chorusMix", "Chorus" }, { "distortion", "Distortion" },
+        { "masterLevel", "Synth Level" } };
 
     for (auto& [k, v] : names)
         if (param.paramID == k)
@@ -1614,7 +1614,7 @@ juce::Array<juce::PluginDescription> AudioEngine::getExternalPlugins (bool instr
 
 te::Plugin* AudioEngine::addExternalEffect (te::PluginList& list, const juce::PluginDescription& d)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Añadir plugin"));
+    edit->getUndoManager().beginNewTransaction (txt ("Add Plug-in"));
     auto plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, d));
 
     if (plugin == nullptr)
@@ -1637,7 +1637,7 @@ te::Plugin* AudioEngine::setInstrument (te::AudioTrack& track, const juce::Plugi
     if (getTrackKind (track) != TrackKind::instrument)
         return nullptr;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
+    edit->getUndoManager().beginNewTransaction (txt ("Change Instrument"));
     const int index = removeInstrument (track);
     auto plugin = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::create (engine, *d));
     return insertInstrument (track, plugin, index);
@@ -1648,7 +1648,7 @@ te::Plugin* AudioEngine::setNativeInstrument (te::AudioTrack& track, const juce:
     if (getTrackKind (track) != TrackKind::instrument)
         return nullptr;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Cambiar instrumento"));
+    edit->getUndoManager().beginNewTransaction (txt ("Change Instrument"));
     const int index = removeInstrument (track);
     auto plugin = edit->getPluginCache().createNewPlugin (xmlType, {});
 
@@ -1786,7 +1786,7 @@ namespace
 
 void AudioEngine::flattenTakeFolder (te::Clip& c, bool merge)
 {
-    edit->getUndoManager().beginNewTransaction (merge ? txt ("Aplanar y unir") : txt ("Aplanar"));
+    edit->getUndoManager().beginNewTransaction (merge ? txt ("Flatten and Merge") : txt ("Flatten"));
     auto* track = dynamic_cast<te::AudioTrack*> (c.getTrack());
 
     if (merge || comp::getActiveComp (c) < 0 || track == nullptr)
@@ -1914,7 +1914,7 @@ te::AudioTrack* AudioEngine::takeToNewTrack (te::Clip& c, int take, bool move)
     if (src == nullptr)
         return nullptr;
 
-    edit->getUndoManager().beginNewTransaction (move ? txt ("Mover a una pista nueva") : txt ("Exportar a una pista nueva"));
+    edit->getUndoManager().beginNewTransaction (move ? txt ("Move to New Track") : txt ("Export to New Track"));
     const bool isComp = take < 0;
 
     if (isComp)
@@ -1925,7 +1925,7 @@ te::AudioTrack* AudioEngine::takeToNewTrack (te::Clip& c, int take, bool move)
         comp::realise (c);
     }
 
-    const auto label = isComp ? comp::getCompName (c, comp::getActiveComp (c)) : txt ("Toma ") + juce::String (take + 1);
+    const auto label = isComp ? comp::getCompName (c, comp::getActiveComp (c)) : txt ("Take ") + juce::String (take + 1);
     auto* t = addTrackLike (*src, src->getName() + " - " + label, src);
 
     if (t == nullptr)
@@ -1989,7 +1989,7 @@ void AudioEngine::unpackTakeFolder (te::Clip& c)
     if (src == nullptr || n == 0)
         return;
 
-    edit->getUndoManager().beginNewTransaction (txt ("Desempaquetar tomas"));
+    edit->getUndoManager().beginNewTransaction (txt ("Unpack Takes"));
     te::AudioTrack* after = src;
     te::Clip::Ptr keep (&c);
 
@@ -2009,7 +2009,7 @@ void AudioEngine::unpackTakeFolder (te::Clip& c)
         after = t;
     }
 
-    edit->getUndoManager().beginNewTransaction (txt ("Desempaquetar tomas"));
+    edit->getUndoManager().beginNewTransaction (txt ("Unpack Takes"));
     flattenTakeFolder (c, true);
 }
 
@@ -2020,7 +2020,7 @@ juce::File AudioEngine::getPluginScanCrashFile() const
 
 te::Plugin* AudioEngine::addEffect (te::PluginList& list, const juce::String& xmlType)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Añadir efecto"));
+    edit->getUndoManager().beginNewTransaction (txt ("Add Effect"));
     auto plugin = edit->getPluginCache().createNewPlugin (xmlType, {});
 
     if (plugin == nullptr)
@@ -2036,7 +2036,7 @@ te::Plugin* AudioEngine::addEffect (te::PluginList& list, const juce::String& xm
 
 void AudioEngine::removeEffect (te::Plugin& p)
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Quitar efecto"));
+    edit->getUndoManager().beginNewTransaction (txt ("Remove Effect"));
 
     if (lastTouched != nullptr && lastTouched->getPlugin() == &p)
         lastTouched = nullptr;
@@ -2061,7 +2061,7 @@ void AudioEngine::moveEffect (te::Plugin& p, int delta)
         return;
 
     // Se intercambia con el efecto vecino (los demás plugins de la cadena no se mueven)
-    edit->getUndoManager().beginNewTransaction (txt ("Mover efecto"));
+    edit->getUndoManager().beginNewTransaction (txt ("Move Effect"));
     auto plugins = list->getPlugins();
     const int target = plugins.indexOf (te::Plugin::Ptr (effects[j]));
     te::Plugin::Ptr keep (&p);
@@ -2106,7 +2106,7 @@ void AudioEngine::moveEffectTo (te::Plugin& p, int newIndex)
         return;
 
     // Se inserta en el sitio del efecto que ocupa esa posición (los demás plugins no se mueven)
-    edit->getUndoManager().beginNewTransaction (txt ("Mover efecto"));
+    edit->getUndoManager().beginNewTransaction (txt ("Move Effect"));
     te::Plugin::Ptr keep (&p);
     te::Plugin::Ptr anchor (effects[newIndex]);
     p.removeFromParent();
@@ -2313,7 +2313,7 @@ void AudioEngine::deleteTrack (te::AudioTrack* t)
         return;
 
     keyboardState.allNotesOff (0);
-    edit->getUndoManager().beginNewTransaction (txt ("Borrar pista"));
+    edit->getUndoManager().beginNewTransaction (txt ("Delete Track"));
 
     bool wasSelected = (t->itemID == selectedTrackID);
     edit->deleteTrack (t);
@@ -2426,7 +2426,7 @@ juce::Array<te::AudioTrack*> AudioEngine::getRecordTargets() const
 
 void AudioEngine::clearAllSolo()
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Quitar los solos"));
+    edit->getUndoManager().beginNewTransaction (txt ("Clear All Solos"));
 
     for (auto* t : getTracks())
         if (t->isSolo (false))
@@ -2435,7 +2435,7 @@ void AudioEngine::clearAllSolo()
 
 void AudioEngine::clearAllMute()
 {
-    edit->getUndoManager().beginNewTransaction (txt ("Quitar los mutes"));
+    edit->getUndoManager().beginNewTransaction (txt ("Unmute All"));
 
     for (auto* t : getTracks())
         if (t->isMuted (false))
@@ -2824,7 +2824,7 @@ juce::String AudioEngine::setFrozen (te::Track& track, bool shouldBeFrozen)
     auto* at = dynamic_cast<te::AudioTrack*> (&track);
 
     if (at == nullptr || ! canFreeze (track))
-        return txt ("Solo se pueden congelar pistas de instrumento o de audio.");
+        return txt ("Only audio and instrument tracks can be frozen.");
 
     if (isFrozen (track) == shouldBeFrozen)
         return {};
@@ -2832,13 +2832,13 @@ juce::String AudioEngine::setFrozen (te::Track& track, bool shouldBeFrozen)
     if (shouldBeFrozen)
     {
         if (at->getClips().isEmpty())
-            return txt ("La pista no tiene nada que congelar: está vacía.");
+            return txt ("Cannot freeze an empty track.");
 
         if (at->getOutput().getDestinationTrack() != nullptr)
-            return txt ("Esta pista sale a otra pista (un Aux o un Track Stack): congela esa en su lugar.");
+            return txt ("This track feeds an aux or stack. Freeze the destination track instead.");
 
         if (edit->getTransport().isRecording())
-            return txt ("No se puede congelar mientras se graba.");
+            return txt ("Cannot freeze while recording.");
     }
 
     // Se renderiza con el transporte parado; si sonaba, vuelve a sonar después
@@ -2870,10 +2870,10 @@ juce::String AudioEngine::setFrozen (te::Track& track, bool shouldBeFrozen)
     }
 
     if (result.failed())
-        return txt ("No se ha podido congelar «") + track.getName() + txt ("»: ") + result.getErrorMessage();
+        return txt ("Could not freeze “") + track.getName() + txt ("”: ") + result.getErrorMessage();
 
     if (shouldBeFrozen && ! isFrozen (track))
-        return txt ("No se ha podido congelar «") + track.getName() + txt ("»: el render no ha dado sonido.");
+        return txt ("Could not freeze “") + track.getName() + txt ("”. Render produced silence.");
 
     return {};
 }
@@ -2933,7 +2933,7 @@ AudioEngine::CpuReport AudioEngine::getCpuReport() const
     for (auto* t : getTracks())
         addRow (t->getName(), t->pluginList, isFrozen (*t));
 
-    addRow (txt ("Máster"), edit->getMasterPluginList(), false);
+    addRow (txt ("Master"), edit->getMasterPluginList(), false);
 
     std::stable_sort (r.rows.begin(), r.rows.end(), [] (auto& a, auto& b) { return a.load > b.load; });
     return r;
@@ -2973,7 +2973,7 @@ void AudioEngine::finishAudioRecording (te::AudioTrack& track)
     for (auto* nc : newClips)
     {
         if (nc->getName().contains ("Recording"))
-            nc->setName (nc->getName().replace ("Recording", txt ("Grabación")));
+            nc->setName (nc->getName().replace ("Recording", txt ("Recording")));
 
         // Grabación en ciclo: Tracktion deja una toma por vuelta (de proyecto); pasan a tomas de Valley S.
         juce::Array<juce::File> files;
@@ -3061,7 +3061,7 @@ void AudioEngine::finishTrackRecording (te::AudioTrack& trackRef)
     // Nombres en español
     for (auto* c : newClips)
         if (c->getName().contains ("Recording"))
-            c->setName (c->getName().replace ("Recording", txt ("Grabación")));
+            c->setName (c->getName().replace ("Recording", txt ("Recording")));
 
     if (recordSettings.mode != RecordMode::takes)
         return;
@@ -3270,8 +3270,8 @@ void AudioEngine::checkCrashedPlugins()
 
                 const auto name = ext->getName();
                 crashedPlugins.add (name + (trackName.isNotEmpty() ? " (" + trackName + ")" : juce::String()));
-                std::cout << "Plugin desactivado por un fallo: " << name << " en " << trackName
-                          << fmt (" (código 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
+                std::cout << "Plug-in disabled after a crash: " << name << " en " << trackName
+                          << fmt (" (code 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
 
                 if (onPluginCrashed)
                     onPluginCrashed (name, trackName);
@@ -3318,7 +3318,7 @@ void AudioEngine::setTimeSignature (const juce::String& s)
 {
     if (auto* ts = edit->tempoSequence.getTimeSig (0))
     {
-        edit->getUndoManager().beginNewTransaction (txt ("Cambiar compás"));
+        edit->getUndoManager().beginNewTransaction (txt ("Change Time Signature"));
         ts->setStringTimeSig (s);
     }
 }

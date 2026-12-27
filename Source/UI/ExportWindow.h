@@ -29,8 +29,8 @@ namespace valley
         juce::Label title, formatLabel, qualityLabel, rateLabel, rangeLabel, loudnessLabel, info, status;
         juce::ComboBox formatBox, qualityBox, rateBox, rangeBox, loudnessBox;
         juce::ProgressBar progressBar { progressValue };
-        juce::TextButton exportButton { valley::txt ("Exportar…") }, cancelButton { valley::txt ("Cancelar") },
-                         showButton { valley::txt ("Abrir carpeta") };
+        juce::TextButton exportButton { valley::txt ("Export…") }, cancelButton { valley::txt ("Cancel") },
+                         showButton { valley::txt ("Open Folder") };
 
         ExportSettings getSettings() const;
         void updateQualityOptions();

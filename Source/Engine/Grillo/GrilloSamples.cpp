@@ -488,16 +488,16 @@ std::vector<FactorySample> makeFactorySamples()
 
     std::vector<FactorySample> list;
     const auto add = [&list] (const char* key, const char* name, Buffer l, Buffer r = {}) { list.push_back ({ key, name, std::move (l), std::move (r) }); };
-    add ("bajo", "BAJO DO2", bass());
-    add ("campana", "CAMPANA DO5", bell());
-    add ("coro", "CORO AAH", std::move (chL), std::move (chR));
-    add ("vocales", "VOCALES AEIOU", vowels (noise));
-    add ("bombo", "BOMBO", kick (noise));
-    add ("caja", "CAJA", snare (noise));
-    add ("hat", "HAT CERRADO", hat (noise, 0.12, 0.028));
-    add ("hato", "HAT ABIERTO", hat (noise, 0.6, 0.2));
-    add ("palmas", "PALMAS", clap (noise));
-    add ("viento", "VIENTO", std::move (wdL), std::move (wdR));
+    add ("bajo", "BASS C2", bass());
+    add ("campana", "BELL C5", bell());
+    add ("coro", "CHOIR AAH", std::move (chL), std::move (chR));
+    add ("vocales", "VOWELS AEIOU", vowels (noise));
+    add ("bombo", "KICK", kick (noise));
+    add ("caja", "SNARE", snare (noise));
+    add ("hat", "CLOSED HAT", hat (noise, 0.12, 0.028));
+    add ("hato", "OPEN HAT", hat (noise, 0.6, 0.2));
+    add ("palmas", "CLAPS", clap (noise));
+    add ("viento", "WIND", std::move (wdL), std::move (wdR));
     add ("break", "BREAK 100", std::move (brL), std::move (brR));
 
     for (auto& s : list)

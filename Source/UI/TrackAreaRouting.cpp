@@ -72,7 +72,7 @@ void TrackArea::addRoutingMenuItems (juce::PopupMenu& m, te::AudioTrack& t)
 
     // Salida
     juce::PopupMenu out;
-    out.addItem (outMaster, txt ("Máster"), true, dest == nullptr);
+    out.addItem (outMaster, txt ("Master"), true, dest == nullptr);
 
     for (int b : buses)
     {
@@ -81,19 +81,19 @@ void TrackArea::addRoutingMenuItems (juce::PopupMenu& m, te::AudioTrack& t)
                      aux != &t, aux != nullptr && dest == aux);
     }
 
-    out.addItem (outNewBus, txt ("Bus nuevo"));
+    out.addItem (outNewBus, txt ("New Bus"));
 
     if (auto* stack = audio.getStackOf (t))
-        out.addItem (outNewBus + 1, txt ("Ahora va a su Track Stack: ") + stack->getName(), false, true);
+        out.addItem (outNewBus + 1, txt ("Now routed to Track Stack: ") + stack->getName(), false, true);
 
-    m.addSubMenu (txt ("Salida"), out);
+    m.addSubMenu (txt ("Output"), out);
 
     // Entrada (solo pistas de audio): la tarjeta o la salida de un bus / otra pista
     if (kind == AudioEngine::TrackKind::audio)
     {
         juce::PopupMenu in;
         auto* src = audio.getTrackInputSource (t);
-        in.addItem (inCard, txt ("Tarjeta de audio (la entrada elegida en Grabación)"), true, src == nullptr);
+        in.addItem (inCard, txt ("Audio Device (Input Selected in Recording)"), true, src == nullptr);
         in.addSeparator();
 
         auto cands = inputCandidates (audio, t);
@@ -103,11 +103,11 @@ void TrackArea::addRoutingMenuItems (juce::PopupMenu& m, te::AudioTrack& t)
             auto* c = cands[i];
             auto label = AudioEngine::getTrackKind (*c) == AudioEngine::TrackKind::aux
                            ? audio.getBusName (AudioEngine::getAuxBus (*c)) + txt (" (") + c->getName() + ")"
-                           : txt ("Salida de «") + c->getName() + txt ("»");
+                           : txt ("Output of “") + c->getName() + txt ("»");
             in.addItem (inTrack + i, label, true, src == c);
         }
 
-        m.addSubMenu (txt ("Entrada para grabar"), in);
+        m.addSubMenu (txt ("Recording Input"), in);
     }
 
     // Envíos (también desde un Aux a otro bus)
@@ -118,37 +118,37 @@ void TrackArea::addRoutingMenuItems (juce::PopupMenu& m, te::AudioTrack& t)
             if (audio.getAuxTrack (b) != &t)
                 sends.addItem (sendBus + b, audio.getBusName (b));
 
-        sends.addItem (sendNewBus, txt ("Bus nuevo"));
-        m.addSubMenu (txt ("Añadir envío"), sends);
+        sends.addItem (sendNewBus, txt ("New Bus"));
+        m.addSubMenu (txt ("Add Send"), sends);
     }
 
     // Grupo de mezcla
     juce::PopupMenu groups;
     const int g = AudioEngine::getMixGroup (t);
-    groups.addItem (groupBase, txt ("Ninguno"), true, g == 0);
+    groups.addItem (groupBase, txt ("None"), true, g == 0);
 
     for (int i = 1; i <= AudioEngine::maxMixGroups; ++i)
-        groups.addItem (groupBase + i, txt ("Grupo ") + juce::String (i), true, g == i);
+        groups.addItem (groupBase + i, txt ("Group ") + juce::String (i), true, g == i);
 
-    m.addSubMenu (txt ("Grupo de mezcla (volumen, mute y solo enlazados)"), groups);
+    m.addSubMenu (txt ("Mix Group (Link Volume, Mute and Solo)"), groups);
 
     // Track Stacks
     m.addSeparator();
 
     if (kind == AudioEngine::TrackKind::stack)
     {
-        m.addItem (stackDissolve, txt ("Deshacer el Track Stack (sus pistas se quedan)"));
+        m.addItem (stackDissolve, txt ("Unpack Track Stack (Keep Tracks)"));
     }
     else if (kind != AudioEngine::TrackKind::aux)
     {
         const int n = juce::jmax (1, selectedTrackIDs.size());
-        m.addItem (stackCreate, n > 1 ? txt ("Crear Track Stack con las ") + juce::String (n) + txt (" pistas seleccionadas")
-                                      : txt ("Crear Track Stack (Ctrl + clic para elegir varias pistas)"),
+        m.addItem (stackCreate, n > 1 ? txt ("Create Track Stack with ") + juce::String (n) + txt (" selected tracks")
+                                      : txt ("Create Track Stack (Ctrl-click to select multiple tracks)"),
                    audio.getStackOf (t) == nullptr);
 
         if (audio.getStackOf (t) != nullptr)
         {
-            m.addItem (stackLeave, txt ("Sacar del Track Stack"));
+            m.addItem (stackLeave, txt ("Remove from Track Stack"));
         }
         else if (auto list = stacks (audio); ! list.isEmpty())
         {
@@ -157,12 +157,12 @@ void TrackArea::addRoutingMenuItems (juce::PopupMenu& m, te::AudioTrack& t)
             for (int i = 0; i < list.size(); ++i)
                 join.addItem (stackJoin + i, list[i]->getName());
 
-            m.addSubMenu (txt ("Meter en el Track Stack"), join);
+            m.addSubMenu (txt ("Move into Track Stack"), join);
         }
     }
 
     m.addSeparator();
-    m.addItem (bounce, txt ("Bounce in situ…"), kind != AudioEngine::TrackKind::aux);
+    m.addItem (bounce, txt ("Bounce in Place…"), kind != AudioEngine::TrackKind::aux);
 }
 
 void TrackArea::handleRoutingMenu (int r, te::EditItemID id)
@@ -180,7 +180,7 @@ void TrackArea::handleRoutingMenu (int r, te::EditItemID id)
 
     if (r == outMaster || (r >= outBus && r < outBus + AudioEngine::maxBuses) || r == outNewBus)
     {
-        um.beginNewTransaction (txt ("Salida de la pista"));
+        um.beginNewTransaction (txt ("Track Output"));
         const int bus = r == outMaster ? -1 : r == outNewBus ? audio.getFreeBus() : r - outBus;
 
         if (audio.getStackOf (*t) != nullptr && bus >= 0)
@@ -201,11 +201,11 @@ void TrackArea::handleRoutingMenu (int r, te::EditItemID id)
     }
     else if ((r >= sendBus && r < sendBus + AudioEngine::maxBuses) || r == sendNewBus)
     {
-        um.beginNewTransaction (txt ("Añadir envío"));
+        um.beginNewTransaction (txt ("Add Send"));
 
         if (audio.addSend (*t, r == sendNewBus ? audio.getFreeBus() : r - sendBus) == nullptr)
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Envío"),
-                                                    txt ("Ese envío haría un bucle (el audio volvería a la misma pista)."),
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Send"),
+                                                    txt ("This send would create a feedback loop."),
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
     }
     else if (r >= groupBase && r <= groupBase + AudioEngine::maxMixGroups)
@@ -298,8 +298,8 @@ void TrackArea::paintBusRow (juce::Graphics& g, te::AudioTrack& t, int trackInde
 
     g.setColour (Colours::textDim.withAlpha (0.7f));
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ((from.isEmpty() ? txt ("Aux: sin envíos todavía (añade un envío desde otra pista)")
-                                : txt ("Recibe: ") + from.joinIntoString (", ")),
+    g.drawText ((from.isEmpty() ? txt ("No sends to this aux yet. Add a send from another track.")
+                                : txt ("Input: ") + from.joinIntoString (", ")),
                 tl.getX() + 12, top, tl.getWidth() - 24, getMainHeight(), juce::Justification::centredLeft, true);
 }
 
@@ -311,8 +311,8 @@ namespace
         BouncePanel (AudioEngine& a, te::AudioTrack& t, juce::Array<te::EditItemID> clipIDs)
             : audio (a), trackID (t.itemID), clips (std::move (clipIDs))
         {
-            title.setText (txt ("Bounce in situ: ") + t.getName()
-                             + (clips.isEmpty() ? txt ("  (toda la pista)") : txt ("  (") + juce::String (clips.size()) + txt (" clips seleccionados)")),
+            title.setText (txt ("Bounce in Place: ") + t.getName()
+                             + (clips.isEmpty() ? txt ("  (entire track)") : txt ("  (") + juce::String (clips.size()) + txt (" selected clips)")),
                            juce::dontSendNotification);
             title.setFont (juce::FontOptions (14.0f, juce::Font::bold));
             addAndMakeVisible (title);
@@ -333,9 +333,9 @@ namespace
             newTrack.onStateChange = [this] { muteOriginal.setEnabled (newTrack.getToggleState()); };
 
             if (! clips.isEmpty())
-                muteOriginal.setButtonText (clips.size() == 1 ? txt ("Silenciar el clip original") : txt ("Silenciar los clips originales"));
+                muteOriginal.setButtonText (clips.size() == 1 ? txt ("Mute Original Clip") : txt ("Mute Original Clips"));
 
-            tailLabel.setText (txt ("Cola (reverbs, delays):"), juce::dontSendNotification);
+            tailLabel.setText (txt ("Tail (reverb, delay):"), juce::dontSendNotification);
             addAndMakeVisible (tailLabel);
             int id = 1;
 
@@ -388,7 +388,7 @@ namespace
             close();
 
             if (result == nullptr)
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Bounce in situ"), error,
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Bounce in Place"), error,
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
         }
 
@@ -421,12 +421,12 @@ namespace
         te::EditItemID trackID;
         juce::Array<te::EditItemID> clips;
         juce::Label title, tailLabel;
-        juce::ToggleButton newTrack { txt ("Pista nueva") }, replace { txt ("Reemplazar") },
-                           effects { txt ("Incluir los efectos de la pista") },
-                           volumePan { txt ("Incluir volumen y panorama") },
-                           muteOriginal { txt ("Silenciar la pista original") };
+        juce::ToggleButton newTrack { txt ("New Track") }, replace { txt ("Replace") },
+                           effects { txt ("Include Track Effects") },
+                           volumePan { txt ("Include Volume and Pan") },
+                           muteOriginal { txt ("Mute Original Track") };
         juce::ComboBox tail;
-        juce::TextButton go { txt ("Pasar a audio") }, cancel { txt ("Cancelar") };
+        juce::TextButton go { txt ("Render to Audio") }, cancel { txt ("Cancel") };
     };
 }
 
@@ -440,7 +440,7 @@ void TrackArea::showBounceDialog (te::AudioTrack& t)
             clips.add (c->itemID);
 
     juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle = txt ("Bounce in situ");
+    o.dialogTitle = txt ("Bounce in Place");
     o.dialogBackgroundColour = Colours::panel;
     o.content.setOwned (new BouncePanel (audio, t, clips));
     o.useNativeTitleBar = true;
@@ -468,7 +468,7 @@ void TrackArea::toggleSelectedClipsActive()
     for (auto* c : clips)
         anyActive = anyActive || ! c->isMuted();
 
-    audio.getEdit().getUndoManager().beginNewTransaction (anyActive ? txt ("Desactivar clips") : txt ("Activar clips"));
+    audio.getEdit().getUndoManager().beginNewTransaction (anyActive ? txt ("Disable Clips") : txt ("Enable Clips"));
 
     for (auto* c : clips)
         c->setMuted (anyActive);

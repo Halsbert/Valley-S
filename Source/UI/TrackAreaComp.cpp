@@ -126,7 +126,7 @@ void TrackArea::paintCompBar (juce::Graphics& g, te::Clip& c, int rowTop)
     g.fillRoundedRectangle (menu.toFloat(), 3.0f);
     g.setColour (active >= 0 ? Colours::accent : Colours::textDim);
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText ((active >= 0 ? comp::getCompName (c, active) : txt ("Sin comp")) + txt (" ▾"), menu.reduced (4, 0),
+    g.drawText ((active >= 0 ? comp::getCompName (c, active) : txt ("No Comp")) + txt (" ▾"), menu.reduced (4, 0),
                 juce::Justification::centredLeft, true);
 
     g.setColour (st.quickSwipe ? Colours::accent : Colours::panelLight);
@@ -258,7 +258,7 @@ bool TrackArea::handleCompMouseDown (const juce::MouseEvent& e, const Hit& hit)
 
         if (b >= 0)
         {
-            um.beginNewTransaction (txt ("Mover el borde del comp"));
+            um.beginNewTransaction (txt ("Move Comp Boundary"));
             compIndex = b;
             comp::setEditing (true);
             drag = Drag::compBoundary;
@@ -279,14 +279,14 @@ bool TrackArea::handleCompMouseDown (const juce::MouseEvent& e, const Hit& hit)
 
         if (std::abs ((float) e.x - xs) <= 5.0f || std::abs ((float) e.x - xe) <= 5.0f)
         {
-            um.beginNewTransaction (txt ("Recortar toma"));
+            um.beginNewTransaction (txt ("Trim Take"));
             trimOriginal = trim;
             comp::setEditing (true);
             drag = std::abs ((float) e.x - xs) <= std::abs ((float) e.x - xe) ? Drag::takeTrimStart : Drag::takeTrimEnd;
             return true;
         }
 
-        um.beginNewTransaction (txt ("Elegir toma"));
+        um.beginNewTransaction (txt ("Select Take"));
         ClipHelpers::setCurrentTake (c, compTake);
         repaint();
         return true;
@@ -433,13 +433,13 @@ void TrackArea::mouseDoubleClickOnTake (te::Clip& c, int take)
 
     if (comp::getSettings (c).quickSwipe)
     {
-        um.beginNewTransaction (txt ("Comping: toma entera"));
+        um.beginNewTransaction (txt ("Comp Entire Take"));
         const auto r = comp::getRange (c);
         comp::swipe (c, take, r.getStart(), r.getEnd());
     }
     else
     {
-        um.beginNewTransaction (txt ("Elegir toma"));
+        um.beginNewTransaction (txt ("Select Take"));
         ClipHelpers::setCurrentTake (c, take);
     }
 
@@ -455,12 +455,12 @@ void TrackArea::showSectionMenu (te::Clip& c, int section)
         return;
 
     juce::PopupMenu m;
-    m.addSectionHeader (txt ("Esta sección suena con…"));
+    m.addSectionHeader (txt ("Use Take for Section…"));
 
     for (int i = 0; i < ClipHelpers::getNumTakes (c); ++i)
-        m.addItem (i + 1, txt ("Toma ") + juce::String (i + 1), true, secs[(size_t) section].take == i);
+        m.addItem (i + 1, txt ("Take ") + juce::String (i + 1), true, secs[(size_t) section].take == i);
 
-    m.addItem (1000, txt ("Silencio"), true, secs[(size_t) section].take < 0);
+    m.addItem (1000, txt ("Silence"), true, secs[(size_t) section].take < 0);
     auto id = c.itemID;
 
     m.showMenuAsync (juce::PopupMenu::Options(), [this, id, section] (int r)
@@ -470,7 +470,7 @@ void TrackArea::showSectionMenu (te::Clip& c, int section)
         if (clip == nullptr || r <= 0)
             return;
 
-        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Comping: cambiar la toma de una sección"));
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Comping: Switch Take for Section"));
         comp::setSectionTake (*clip, section, r == 1000 ? -1 : r - 1);
         repaint();
     });
@@ -487,32 +487,32 @@ void TrackArea::addCompMenuItems (juce::PopupMenu& m, te::Clip& c, int take, int
     for (int i = 0; i < numComps; ++i)
         m.addItem (base + 100 + i, comp::getCompName (c, i), true, i == active);
 
-    m.addItem (base + 1, txt ("Nuevo comp"));
-    m.addItem (base + 2, txt ("Duplicar comp"), active >= 0);
-    m.addItem (base + 3, txt ("Renombrar comp…"), active >= 0);
-    m.addItem (base + 4, txt ("Borrar comp"), active >= 0);
+    m.addItem (base + 1, txt ("New Comp"));
+    m.addItem (base + 2, txt ("Duplicate Comp"), active >= 0);
+    m.addItem (base + 3, txt ("Rename Comp…"), active >= 0);
+    m.addItem (base + 4, txt ("Delete Comp"), active >= 0);
     m.addSeparator();
     m.addItem (base + 5, txt ("Quick Swipe Comping"), true, st.quickSwipe);
 
     juce::PopupMenu fades;
 
     for (int ms : { 0, 5, 10, 20, 50, 100 })
-        fades.addItem (base + 200 + ms, ms == 0 ? txt ("Sin fundido") : juce::String (ms) + " ms", true, std::abs (st.xfadeMs - ms) < 0.5);
+        fades.addItem (base + 200 + ms, ms == 0 ? txt ("No Fade") : juce::String (ms) + " ms", true, std::abs (st.xfadeMs - ms) < 0.5);
 
     fades.addSeparator();
-    fades.addItem (base + 400, txt ("Potencia constante"), true, st.curve == comp::Curve::equalPower);
-    fades.addItem (base + 401, txt ("Lineal"), true, st.curve == comp::Curve::linear);
-    fades.addItem (base + 402, txt ("En S"), true, st.curve == comp::Curve::sCurve);
-    m.addSubMenu (txt ("Fundido entre secciones"), fades, ! comp::isMidi (c));
+    fades.addItem (base + 400, txt ("Equal Power"), true, st.curve == comp::Curve::equalPower);
+    fades.addItem (base + 401, txt ("Linear"), true, st.curve == comp::Curve::linear);
+    fades.addItem (base + 402, txt ("S-Curve"), true, st.curve == comp::Curve::sCurve);
+    m.addSubMenu (txt ("Section Crossfade"), fades, ! comp::isMidi (c));
 
     m.addSeparator();
-    m.addItem (base + 10, txt ("Aplanar"));
-    m.addItem (base + 11, txt ("Aplanar y unir"));
-    m.addItem (base + 12, txt ("Exportar comp a pista nueva"), active >= 0);
-    m.addItem (base + 13, txt ("Mover comp a pista nueva"), active >= 0);
-    m.addItem (base + 14, txt ("Exportar toma ") + juce::String (take + 1) + txt (" a pista nueva"), take >= 0);
-    m.addItem (base + 15, txt ("Mover toma ") + juce::String (take + 1) + txt (" a pista nueva"), take >= 0);
-    m.addItem (base + 16, txt ("Desempaquetar en pistas nuevas"));
+    m.addItem (base + 10, txt ("Flatten"));
+    m.addItem (base + 11, txt ("Flatten and Merge"));
+    m.addItem (base + 12, txt ("Export Comp to New Track"), active >= 0);
+    m.addItem (base + 13, txt ("Move Comp to New Track"), active >= 0);
+    m.addItem (base + 14, txt ("Export Take ") + juce::String (take + 1) + txt (" to New Track"), take >= 0);
+    m.addItem (base + 15, txt ("Move Take ") + juce::String (take + 1) + txt (" to New Track"), take >= 0);
+    m.addItem (base + 16, txt ("Unpack to New Tracks"));
 }
 
 void TrackArea::showCompMenu (te::Clip& c, int take)
@@ -541,41 +541,41 @@ void TrackArea::handleCompMenuResult (int r, te::EditItemID id, int take, int ba
 
     if (r >= 100 && r < 200)
     {
-        um.beginNewTransaction (txt ("Elegir comp"));
+        um.beginNewTransaction (txt ("Select Comp"));
         comp::setActiveComp (*c, r - 100);
     }
     else if (r >= 200 && r < 400)
     {
-        um.beginNewTransaction (txt ("Fundido del comp"));
+        um.beginNewTransaction (txt ("Comp Fade"));
         auto st = comp::getSettings (*c);
         st.xfadeMs = r - 200;
         comp::setSettings (*c, st);
     }
     else if (r >= 400 && r < 410)
     {
-        um.beginNewTransaction (txt ("Curva del fundido"));
+        um.beginNewTransaction (txt ("Fade Curve"));
         auto st = comp::getSettings (*c);
         st.curve = (comp::Curve) (r - 400);
         comp::setSettings (*c, st);
     }
     else switch (r)
     {
-        case 1:  um.beginNewTransaction (txt ("Nuevo comp"));     comp::createComp (*c); break;
-        case 2:  um.beginNewTransaction (txt ("Duplicar comp"));  comp::duplicateComp (*c, active); break;
-        case 4:  um.beginNewTransaction (txt ("Borrar comp"));    comp::deleteComp (*c, active); break;
+        case 1:  um.beginNewTransaction (txt ("New Comp"));     comp::createComp (*c); break;
+        case 2:  um.beginNewTransaction (txt ("Duplicate Comp"));  comp::duplicateComp (*c, active); break;
+        case 4:  um.beginNewTransaction (txt ("Delete Comp"));    comp::deleteComp (*c, active); break;
 
         case 3:
         {
-            auto* w = new juce::AlertWindow (txt ("Renombrar comp"), {}, juce::MessageBoxIconType::NoIcon);
+            auto* w = new juce::AlertWindow (txt ("Rename Comp"), {}, juce::MessageBoxIconType::NoIcon);
             w->addTextEditor ("name", comp::getCompName (*c, active));
-            w->addButton (txt ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
-            w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->addButton (txt ("OK"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton (txt ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
             w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, id, active] (int result)
             {
                 if (result == 1)
                     if (auto* clip = findClip (id))
                     {
-                        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Renombrar comp"));
+                        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Rename Comp"));
                         comp::renameComp (*clip, active, w->getTextEditorContents ("name"));
                         repaint();
                     }

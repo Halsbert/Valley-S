@@ -26,7 +26,7 @@ namespace valley::faces
         float normalised() const                { return param->getCurrentNormalisedValue(); }
         int choice() const                      { return juce::roundToInt (value()); }
         /** El valor como se escribe en español: con coma y con el signo menos de verdad. */
-    juce::String text() const               { return param->getCurrentValueAsStringWithLabel().replaceCharacter ('.', ',').replaceCharacter ('-', (juce::juce_wchar) 0x2212); }
+    juce::String text() const               { return param->getCurrentValueAsStringWithLabel().replaceCharacter ('-', (juce::juce_wchar) 0x2212); }
         /** Dos parámetros a la vez (un dibujo que se arrastra): el segundo, dentro del mismo paso de deshacer. */
         void begin (bool newStep = true);
         void move (float realValue)             { param->setParameter (realValue, juce::sendNotificationSync); }

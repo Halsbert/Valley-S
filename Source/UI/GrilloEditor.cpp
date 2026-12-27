@@ -26,7 +26,7 @@ namespace
     public:
         MissingEditor()
         {
-            message.setText (webpage::missingEngineText ("Grillo", txt ("El instrumento suena igual, y en su dispositivo, abajo, están los sonidos, los patrones y los mandos principales.")),
+            message.setText (webpage::missingEngineText ("Grillo", txt ("Audio is unchanged. Access sounds, patterns and main controls in the device rack.")),
                              juce::dontSendNotification);
             message.setJustificationType (juce::Justification::centred);
             message.setColour (juce::Label::textColourId, juce::Colour (0xffebe6d6));
@@ -354,8 +354,8 @@ namespace
 
                 if (undoable)
                     startGesture ("cambiar " + (part < Grillo::patternPart ? plugin.getSoundName (part)
-                                              : part < Grillo::masterPart  ? txt ("el patrón ") + juce::String (part - Grillo::patternPart + 1)
-                                              : part == Grillo::masterPart ? txt ("el máster") : juce::String ("Grillo")));
+                                              : part < Grillo::masterPart  ? txt ("the pattern ") + juce::String (part - Grillo::patternPart + 1)
+                                              : part == Grillo::masterPart ? txt ("the master") : juce::String ("Grillo")));
 
                 if (plugin.setPartFromWindow (part, m["json"].toString(), undoable))
                     seen[(size_t) part] = plugin.getPartRevision (part);
@@ -425,10 +425,10 @@ namespace
                 ready = true;
                 getProperties().set ("pageReady", true);   // para la autoprueba
                 browser.grabKeyboardFocus();
-                juce::Logger::writeToLog ("Grillo: ventana lista en " + m["ms"].toString() + " ms");
+                juce::Logger::writeToLog ("Grillo: editor ready in " + m["ms"].toString() + " ms");
             }
             else if (type == "error")
-                juce::Logger::writeToLog ("Grillo: error en la ventana: " + m["msg"].toString());
+                juce::Logger::writeToLog ("Grillo editor error: " + m["msg"].toString());
         }
 
         //==============================================================================
@@ -448,7 +448,7 @@ namespace
             if (! (bpm > 0))
                 return;
 
-            startGesture ("cambiar el tempo");
+            startGesture ("change tempo");
             plugin.edit.tempoSequence.getTempoAt (plugin.edit.getTransport().getPosition()).setBpm (juce::jlimit (20.0, 300.0, bpm));
         }
 
@@ -461,7 +461,7 @@ namespace
             if (u.stereo) r.assign (x + n, x + 2 * n);
 
             if (! Library::get().add (id, u.info, std::move (l), std::move (r), u.sampleRate))
-                say (txt ("LA MUESTRA NO SE HA PODIDO GUARDAR"));
+                say (txt ("COULD NOT SAVE SAMPLE"));
 
             seenLibrary = Library::get().getRevision();                     // la página ya la tiene
         }
@@ -472,7 +472,7 @@ namespace
             {
                 if (auto* other = dynamic_cast<Grillo*> (p); other != nullptr && other != &plugin && other->getAllSamples().contains (id))
                 {
-                    say ("EN USO EN OTRO GRILLO: NO SE BORRA");
+                    say ("IN USE BY ANOTHER GRILLO INSTANCE");
                     send ({ { "t", "lib" } });
                     return;
                 }
@@ -497,7 +497,7 @@ namespace
                                           return;
 
                                       folder = file.getParentDirectory();
-                                      say (file.replaceWithData (data.getData(), data.getSize()) ? "GUARDADO: " + file.getFileName() : juce::String ("NO SE HA PODIDO GUARDAR"));
+                                      say (file.replaceWithData (data.getData(), data.getSize()) ? "SAVED: " + file.getFileName() : juce::String ("SAVE FAILED"));
                                   });
         }
 

@@ -6,7 +6,7 @@ namespace valley
 juce::String AudioDeviceReport::getSummary() const
 {
     if (! ok)
-        return txt ("Sin salida de audio. ") + (lastError.isNotEmpty() ? lastError : txt ("Motivo desconocido."));
+        return txt ("No audio output. ") + (lastError.isNotEmpty() ? lastError : txt ("Unknown reason."));
 
     return deviceName + "  (" + typeName + ")  "
          + juce::String (juce::roundToInt (sampleRate)) + " Hz, buffer "
@@ -27,7 +27,7 @@ AudioDeviceReport describeCurrentDevice (juce::AudioDeviceManager& adm)
     }
     else
     {
-        r.lastError = txt ("No hay ningún dispositivo de salida abierto.");
+        r.lastError = txt ("No audio output device is open.");
     }
 
     return r;
@@ -80,7 +80,7 @@ AudioDeviceReport findWorkingAudioSetup (juce::AudioDeviceManager& adm)
 
         if (outputs.isEmpty())
         {
-            report.attempts.add (type->getTypeName() + txt (": no hay salidas."));
+            report.attempts.add (type->getTypeName() + txt (": no outputs."));
             continue;
         }
 
@@ -125,7 +125,7 @@ AudioDeviceReport findWorkingAudioSetup (juce::AudioDeviceManager& adm)
                         return report;
                     }
 
-                    report.lastError = error.isNotEmpty() ? error : txt ("El dispositivo no se abrió.");
+                    report.lastError = error.isNotEmpty() ? error : txt ("Could not open device.");
                     report.attempts.add (label + " -> " + report.lastError);
                 }
             }
@@ -135,7 +135,7 @@ AudioDeviceReport findWorkingAudioSetup (juce::AudioDeviceManager& adm)
     report.ok = false;
 
     if (report.lastError.isEmpty())
-        report.lastError = txt ("No se ha encontrado ninguna salida de audio en el sistema.");
+        report.lastError = txt ("No audio outputs found.");
 
     return report;
 }

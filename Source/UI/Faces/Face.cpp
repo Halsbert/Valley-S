@@ -98,7 +98,7 @@ Dial::Dial (AudioEngine& a, fx::Effect& e, int index, const juce::String& name) 
     onRightClick = [this] (const juce::MouseEvent&)
     {
         juce::PopupMenu m;
-        m.addItem (1, txt ("Valor por defecto"));
+        m.addItem (1, txt ("Default Value"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this),
                          [safe = juce::Component::SafePointer<Dial> (this)] (int r)
                          {

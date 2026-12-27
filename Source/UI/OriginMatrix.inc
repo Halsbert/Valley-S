@@ -35,7 +35,7 @@ void paintReactor(juce::Graphics& g)
     g.setColour(pearl);
     g.setFont(juce::FontOptions(14.f,juce::Font::bold));
     auto left=reactorGrid();
-    g.drawText(txt("FUENTE  →  columna      DESTINO  →  fila"),int(left.getX()),plot.getY()+12,int(left.getWidth()),26,juce::Justification::centredLeft);
+    g.drawText(txt("SOURCE → column      DESTINATION → row"),int(left.getX()),plot.getY()+12,int(left.getWidth()),26,juce::Justification::centredLeft);
     for(int i=0;i<8;++i)
     {
         g.setColour(i==opIndex?warm:pearl);
@@ -63,12 +63,12 @@ void paintReactor(juce::Graphics& g)
     g.setColour(pearl);g.fillRoundedRectangle(right.toFloat(),7);
     g.setColour(graphite);
     right.reduce(10,0);
-    g.drawText(txt("OPERADOR  ")+juce::String(opIndex+1),right.removeFromTop(42),juce::Justification::centredLeft);
+    g.drawText(txt("OPERATOR  ")+juce::String(opIndex+1),right.removeFromTop(42),juce::Justification::centredLeft);
     right.removeFromTop(2*h);
-    g.drawText(txt("REACTOR    /    MEZCLA"),right.removeFromTop(36),juce::Justification::centredLeft);
+    g.drawText(txt("REACTOR    /    MIX"),right.removeFromTop(36),juce::Justification::centredLeft);
     right.removeFromTop(2*h);
     g.setFont(juce::FontOptions(12.f));
-    g.drawFittedText(txt("Elige una fila. Arrastra una celda en vertical para modular. Doble clic para borrar. La diagonal controla el retorno. Caída 0 sostiene el nivel."),
+    g.drawFittedText(txt("Select a row. Drag a cell vertically to modulate. Double-click to clear. The diagonal controls feedback. Zero decay holds the level."),
                      right.reduced(3),juce::Justification::centredLeft,3);
 }
 void startLink(const juce::MouseEvent& e)

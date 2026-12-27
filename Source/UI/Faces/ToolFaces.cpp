@@ -43,9 +43,9 @@ class EqFace final  : public PanelFace
     {
         explicit Graph (EqFace& f)  : face (f)
         {
-            setName ("Pantalla");
+            setName ("Display");
             setMouseCursor (juce::MouseCursor::PointingHandCursor);
-            setTooltip (txt ("Arrastra un punto: a los lados, su frecuencia; arriba y abajo, su ganancia (en los cortes, su Q). Doble clic: encender o apagar. Rueda: Q"));
+            setTooltip (txt ("Drag for frequency and gain (Q on cut filters). Double-click to toggle. Scroll for Q."));
         }
         ~Graph() override   { mouseUp (dummy()); }
         juce::MouseEvent dummy()
@@ -120,7 +120,7 @@ class EqFace final  : public PanelFace
     /** Los números de las bandas: elegir una. El piloto de debajo la enciende. */
     struct Tabs final  : juce::Component, juce::SettableTooltipClient
     {
-        explicit Tabs (EqFace& f)  : face (f)   { setTooltip (txt ("Elegir la banda")); }
+        explicit Tabs (EqFace& f)  : face (f)   { setTooltip (txt ("Select Band")); }
         void mouseDown (const juce::MouseEvent& e) override     { face.select (juce::jlimit (0, bands - 1, (int) (e.position.x * (float) bands / (float) getWidth()))); }
         EqFace& face;
     };
@@ -141,9 +141,9 @@ public:
         for (int b = 0; b < bands; ++b)
         {
             const auto n = " " + juce::String (b + 1);
-            for (auto [i, name, from] : { std::tuple { freq (b), "Frecuencia", 0.0f }, { gain (b), "Ganancia", 0.5f }, { q (b), "Q", 0.0f } }) knob (i, name, from).setTitle (juce::String (name) + n);
+            for (auto [i, name, from] : { std::tuple { freq (b), "Frequency", 0.0f }, { gain (b), "Gain", 0.5f }, { q (b), "Q", 0.0f } }) knob (i, name, from).setTitle (juce::String (name) + n);
 
-            auto& t = picker (type (b), "Tipo" + n);
+            auto& t = picker (type (b), "Type" + n);
             t.cell = [&t] (int i) { const float w = (float) t.getWidth() / 4.0f; return juce::Rectangle<float> (w * (float) (i % 4), i < 4 ? 0.0f : 23.0f, w, 23.0f); };
             t.draw = [this] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
             {
@@ -151,12 +151,12 @@ public:
                 icon (g, i, r.withSizeKeepingCentre (20.0f, r.getHeight()), chosen ? look.accent : look.ink.withAlpha (over ? 0.95f : 0.55f));
             };
 
-            auto& p = picker (on (b), "Banda" + n);
+            auto& p = picker (on (b), "Band" + n);
             p.cell = [&p] (int) { return p.getLocalBounds().toFloat(); };
             p.draw = [&p] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool, bool) { if (i == 1) drawLamp (g, r.getCentre(), 3.8f, p.link.choice() == 1, juce::Colour (0xfffff6d6), juce::Colour (0xffd9a81e)); };
             p.toFront (false);
         }
-        knob (output, "Salida", 0.5f);
+        knob (output, "Output", 0.5f);
         select (2);
     }
 
@@ -318,16 +318,16 @@ public:
                              juce::Colour (0x21ffffff), juce::Colour (0xffece8df), juce::Colour (0xff2a2015) },
                      { 38.0f, 40.0f, 39.0f, 200.0f, -20.0f, 1.2f, 0.6f, 520.0f, 2.0f, 2.5f, 0.75f },
                      BinaryData::mando_marfil_png, BinaryData::mando_marfil_pngSize, { 560, 440 },
-                     txt ("Arrastra a los lados: la referencia (La 4). Doble clic: 440 Hz"))
+                     txt ("Drag horizontally to tune A4. Double-click for 440 Hz."))
     {
         sunk = false;
         corner = 6.0f;
-        dial (0, "Referencia", [this] (juce::Graphics& g, Dial& d)
+        dial (0, "Reference", [this] (juce::Graphics& g, Dial& d)
         {
             const float y = (float) d.getHeight() * 0.5f;
             drawKnob (g, piece, { 34.0f, y }, juce::jmin (46.0f, (float) d.getHeight() - 14.0f), d.link.normalised(), look.mark, look.track, look.amount, 0.0f, 0.36f, 0.68f);
-            write (g, juce::String (d.link.value(), 1).replaceCharacter ('.', ',') + " Hz", { 74.0f, y - 1.0f }, look.words (16.0f, true), look.ink);
-            write (g, "Referencia", { 74.0f, y + 16.0f }, look.words (13.0f), d.isHot() ? look.ink : look.dim());
+            write (g, juce::String (d.link.value(), 1) + " Hz", { 74.0f, y - 1.0f }, look.words (16.0f, true), look.ink);
+            write (g, "Reference", { 74.0f, y + 16.0f }, look.words (13.0f), d.isHot() ? look.ink : look.dim());
         });
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { 0, 1.0f / 400.0f }, DragArea::Axis {} }; };
     }
@@ -397,18 +397,18 @@ public:
         const float low = p.getBottom() - 13.0f;
         if (reading.valid)
         {
-            static const char* const names[] = { "Do", "Do", "Re", "Re", "Mi", "Fa", "Fa", "Sol", "Sol", "La", "La", "Si" };
+            static const char* const names[] = { "C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B" };
             const int n = ((reading.midiNote % 12) + 12) % 12;
             const bool sharp = juce::String ("010100101010")[n] == '1', good = std::abs (reading.cents) < 3.0;
             const float size = juce::jlimit (28.0f, 72.0f, (p.getBottom() - scaleY() - 28.0f) * 0.92f);
             write (g, names[n], { p.getCentreX() + 2.0f, low }, sized ("Bahnschrift", "Light", size), print, juce::Justification::right);
             write (g, (sharp ? txt ("♯ ") : juce::String()) + juce::String (reading.midiNote / 12 - 1), { p.getCentreX() + 8.0f, low }, sized ("Bahnschrift", "Light", size * 0.56f), print);
-            write (g, juce::String (reading.frequency, 1).replaceCharacter ('.', ',') + " Hz", { p.getX() + 20.0f, low - 2.0f }, look.words (16.0f), print.withAlpha (0.78f));
+            write (g, juce::String (reading.frequency, 1) + " Hz", { p.getX() + 20.0f, low - 2.0f }, look.words (16.0f), print.withAlpha (0.78f));
             const int cents = juce::roundToInt (reading.cents);
             write (g, (cents > 0 ? "+" : cents < 0 ? juce::String::charToString ((juce::juce_wchar) 0x2212) : juce::String()) + juce::String (std::abs (cents)) + " cents", { p.getRight() - 20.0f, low - 2.0f }, look.words (16.0f), good ? green : juce::Colour (0xffa8321f), juce::Justification::right);
         }
         else
-            write (g, "Toca una nota", { p.getCentreX(), low - 6.0f }, look.words (16.0f), print.withAlpha (0.55f), juce::Justification::horizontallyCentred);
+            write (g, "Play a note", { p.getCentreX(), low - 6.0f }, look.words (16.0f), print.withAlpha (0.55f), juce::Justification::horizontallyCentred);
 
         const float x = toX (needle), end = scaleY() + 4.0f;
         for (float w : { 5.0f, 3.4f, 1.8f }) { g.setColour (juce::Colour (0x24321808)); g.fillRect (x + 3.0f - w * 0.5f + 1.0f, p.getY(), w, end - p.getY() + 3.0f); }
@@ -423,7 +423,7 @@ public:
         // Las cuerdas de una guitarra
         const float from = (float) dials[0]->getRight() + 40.0f, step = ((float) getWidth() - 44.0f - from) / 5.0f, y = (float) dials[0]->getBounds().getCentreY();
         int i = 0;
-        for (auto [midi, name] : { std::pair { 40, "Mi 2" }, { 45, "La 2" }, { 50, "Re 3" }, { 55, "Sol 3" }, { 59, "Si 3" }, { 64, "Mi 4" } })
+        for (auto [midi, name] : { std::pair { 40, "E2" }, { 45, "A2" }, { 50, "D3" }, { 55, "G3" }, { 59, "B3" }, { 64, "E4" } })
         {
             const bool now = reading.valid && reading.midiNote == midi;
             const float x = from + step * (float) i++;
@@ -452,13 +452,13 @@ public:
                              juce::Colour (0x3323282c), juce::Colour (0xff1f7a6d), juce::Colour (0xfff4f1ea), 54.0f },
                      { 172.0f, 181.0f, 184.0f, 156.0f, -20.0f, 1.12f, 0.28f, 620.0f, 3.0f, 2.2f, 0.94f },
                      BinaryData::mando_negro_png, BinaryData::mando_negro_pngSize, { 520, 480 },
-                     txt ("Arrastra: a los lados, el Panorama; arriba y abajo, la Anchura"))
+                     txt ("Drag horizontally for Pan, vertically for Width."))
     {
         sunk = clip = false;
-        knob (gain, "Ganancia", 0.5f);
-        knob (pan, "Panorama", 0.5f).words = [] (float x) { const int n = juce::roundToInt (x); return n == 0 ? juce::String ("C") : juce::String (std::abs (n)) + (n < 0 ? " I" : " D"); };
-        knob (width, "Anchura");
-        for (auto [i, name] : { std::pair { mono, "Mono" }, { invertL, "Invertir I" }, { invertR, "Invertir D" } })
+        knob (gain, "Gain", 0.5f);
+        knob (pan, "Pan", 0.5f).words = [] (float x) { const int n = juce::roundToInt (x); return n == 0 ? juce::String ("C") : juce::String (std::abs (n)) + (n < 0 ? " L" : " R"); };
+        knob (width, "Width");
+        for (auto [i, name] : { std::pair { mono, "Mono" }, { invertL, "Invert L" }, { invertR, "Invert R" } })
             lampSwitch (picker (i, name), look, name, juce::Colour (0xffd5fff4), juce::Colour (0xff1f8a78), 14.0f);
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { pan, 1.0f / 200.0f }, DragArea::Axis { width, 1.0f / 200.0f } }; };
     }
@@ -503,8 +503,8 @@ public:
         g.drawLine (c.x - q, c.y - q, c.x + q, c.y + q, 0.9f);
         g.drawLine (c.x + q, c.y - q, c.x - q, c.y + q, 0.9f);
         g.drawLine (c.x, c.y - a, c.x, c.y + a, 0.9f);
-        write (g, "I", { c.x - R * 0.70f - 8.0f, c.y - R * 0.70f + 2.0f }, look.words (14.0f, true), look.dim(), juce::Justification::right);
-        write (g, "D", { c.x + R * 0.70f + 8.0f, c.y - R * 0.70f + 2.0f }, look.words (14.0f, true), look.dim());
+        write (g, "L", { c.x - R * 0.70f - 8.0f, c.y - R * 0.70f + 2.0f }, look.words (14.0f, true), look.dim(), juce::Justification::right);
+        write (g, "R", { c.x + R * 0.70f + 8.0f, c.y - R * 0.70f + 2.0f }, look.words (14.0f, true), look.dim());
     }
 
     bool listen (bool on) override

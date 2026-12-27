@@ -76,11 +76,11 @@ public:
             g.drawText (unit, row.withTrimmedBottom (3.5f), juce::Justification::bottomLeft, false);
             g.drawText (d.getName(), r.withTrimmedTop (1.0f), juce::Justification::topLeft, false);
         };
-        dial (tiempo, "Tiempo", number).setTooltip (txt ("Lo que tarda en volver la última reflexión de cada vuelta"));
-        dial (retorno, "Retorno", number).setTooltip (txt ("Cuánto vuelve a entrar: con más, el sonido tarda más en irse"));
-        dial (absorcion, txt ("Absorción"), number).setTooltip ("Los agudos que se pierden en cada vuelta");
-        dial (cruce, "Cruce", number).setTooltip ("Cuánto pasa de un lado al otro");
-        dial (mezcla, "Mezcla", number);
+        dial (tiempo, "Time", number).setTooltip (txt ("Time between successive reflections"));
+        dial (retorno, "Feedback", number).setTooltip (txt ("Higher feedback extends the tail"));
+        dial (absorcion, txt ("Damping"), number).setTooltip ("High-frequency loss per repeat");
+        dial (cruce, "Crossover", number).setTooltip ("Crossfeed between channels");
+        dial (mezcla, "Dry/Wet", number);
     }
 
     Header header() const override                  { return { juce::Colour (0xff4d6478), ink, words (15.5f) }; }
@@ -254,8 +254,8 @@ private:
     {
         explicit Lake (HorizonFace& f)  : sideways (f.audio, f.effect, tiempo), upDown (f.audio, f.effect, retorno)
         {
-            setTitle ("Horizonte");
-            setTooltip (txt ("Arrastra: a los lados, Tiempo; arriba y abajo, Retorno"));
+            setTitle ("Horizon");
+            setTooltip (txt ("Drag horizontally for Time, vertically for Feedback."));
             setMouseCursor (juce::MouseCursor::DraggingHandCursor);
         }
 

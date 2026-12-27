@@ -14,8 +14,8 @@ static bool writeOriginWav(const juce::File& file,const std::vector<float>& samp
         return file.replaceWithData(wav.getData(),wav.getDataSize());
 }
 
-juce::TextButton frameA {"Ciclo A"}, frameB {"Ciclo B"}, tableSave {"Crear tabla"};
-juce::TextButton record {"Grabar 4 s"}, useRecording {"Usar toma"}, patchSave {"Guardar"}, patchOpen {"Abrir"};
+juce::TextButton frameA {"Cycle A"}, frameB {"Cycle B"}, tableSave {"Build Wavetable"};
+juce::TextButton record {"Record 4 s"}, useRecording {"Use Take"}, patchSave {"Save"}, patchOpen {"Open"};
 std::array<float,64> frames[2] {};
 int selectedFrame=0;
 
@@ -37,7 +37,7 @@ void choosePatch(bool saving)
             for(int i=0;i<synth.getNumParams();++i)
                 xml.setAttribute(synth.getSpecs()[size_t(i)].id,double(synth.getParam(i).getCurrentValue()));
             xml.setAttribute("originFile",synth.state.getProperty("originFile").toString());
-            weak->patchSave.setButtonText(xml.writeTo(path)?"Guardado":"Error");
+            weak->patchSave.setButtonText(xml.writeTo(path)?"Saved":"Error");
         }
         else
         {
@@ -59,7 +59,7 @@ void choosePatch(bool saving)
             const auto source=xml->getStringAttribute("originFile");
             if(source.isNotEmpty() && (!juce::File::isAbsolutePath(source) || !synth.importSource(juce::File(source))))
             {
-                weak->patchOpen.setButtonText("Sin audio");
+                weak->patchOpen.setButtonText("No Audio");
                 return;
             }
             if(source.isEmpty())synth.clearOriginSource();
@@ -67,7 +67,7 @@ void choosePatch(bool saving)
             for(int i=0;i<synth.getNumParams();++i)
                 synth.getParam(i).setParameter(values[size_t(i)],juce::sendNotificationSync);
             synth.state.setProperty("originSoundName",path.getFileNameWithoutExtension(),synth.getUndoManager());
-            weak->patchOpen.setButtonText("Abrir");
+            weak->patchOpen.setButtonText("Open");
         }
     });
 }
@@ -113,7 +113,7 @@ void saveSource(bool table)
         weak->engine.getUndoManager()->beginNewTransaction("Origin audio");
         weak->write(6,table?6.f:5.f);
         weak->write(10,0);
-        weak->tableSave.setButtonText("Crear tabla");
+        weak->tableSave.setButtonText("Build Wavetable");
     });
 }
 

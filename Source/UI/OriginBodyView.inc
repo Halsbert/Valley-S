@@ -32,7 +32,7 @@ void moveSplit(juce::Point<float> pt,bool start)
         if(!plot.contains(pt.toInt()))return;
         for(int i:{0,6})
             if(std::abs(pt.x-splitX(i))<22)splitIndex=i;
-        if(splitIndex>=0)engine.getUndoManager()->beginNewTransaction("Origin cruce");
+        if(splitIndex>=0)engine.getUndoManager()->beginNewTransaction("Origin Crossover");
     }
     if(splitIndex<0)return;
     const auto r=bodyGraph();
@@ -42,7 +42,7 @@ void moveSplit(juce::Point<float> pt,bool start)
 }
 void paintBody(juce::Graphics& g)
 {
-    const char* names[]={"GRAVES","MEDIOS","AGUDOS","MEZCLA"};
+    const char* names[]={"LOWS","MIDS","HIGHS","DRY/WET"};
     const juce::Colour colours[]={juce::Colour(0xffffc38e),juce::Colour(0xffd5bfea),juce::Colour(0xffe6e2d6)};
     g.setColour(graphite);
     g.fillRoundedRectangle(plot.toFloat(),9);
@@ -75,9 +75,9 @@ void paintBody(juce::Graphics& g)
     }
     g.setColour(pearl);
     auto top=plot.reduced(24,5).removeFromTop(28);
-    g.drawText(txt("PICOS POR BANDA"),top,juce::Justification::centredLeft);
-    g.drawText(parameter(origin::body+10)>0?txt("ESCUCHA AISLADA"):
-               parameter(origin::body+9)==0?txt("MEZCLA AL 0 %"):txt("SUB LIMPIO"),top,juce::Justification::centredRight);
+    g.drawText(txt("BAND PEAKS"),top,juce::Justification::centredLeft);
+    g.drawText(parameter(origin::body+10)>0?txt("SOLO AUDITION"):
+               parameter(origin::body+9)==0?txt("MIX AT 0%"):txt("CLEAN SUB"),top,juce::Justification::centredRight);
     for(int i:{0,6})
     {
         const float pos=splitX(i);

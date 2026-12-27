@@ -31,7 +31,7 @@ namespace valley
         juce::String selectionSummary() const
         {
             if (selectedClips.size() > 1)
-                return juce::String (selectedClips.size()) + txt (" clips seleccionados");
+                return juce::String (selectedClips.size()) + txt (" selected clips");
             if (! selectedClips.isEmpty())
                 if (auto* clip = findClip (selectedClips[0]))
                     return txt (dynamic_cast<te::MidiClip*> (clip) ? "MIDI · " : "Audio · ") + clip->getName();
@@ -203,7 +203,7 @@ namespace valley
 
         struct TrackHeader;
         juce::OwnedArray<TrackHeader> headers;
-        juce::TextButton addTrackButton { valley::txt ("+ Pista") };
+        juce::TextButton addTrackButton { valley::txt ("+ Track") };
         juce::TextButton clearSoloButton { "S" }, clearMuteButton { "M" }, clearArmButton { "R" };   // quitar todos
         juce::ScrollBar hScroll { false }, vScroll { true };
 

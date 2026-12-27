@@ -50,15 +50,15 @@ public:
             g.setFont (words (12.5f));
             g.drawFittedText (d.getName(), name.toNearestInt(), juce::Justification::centredTop, 1, 0.75f);
         };
-        dial (bajo, "Bajo", paint).setTooltip (txt ("Mezcla: cuánto bajo y cuánta batería original"));
-        dial (tono1, "Tono 1", paint).setTooltip (txt ("Qué parte de la batería mueve el bajo: solo el bombo, o también la caja y los platos"));
-        dial (tono2, "Tono 2", paint).setTooltip ("Brillo del bajo");
-        dial (color, "Color", paint).setTooltip (txt ("Saturación"));
-        dial (caida, txt ("Caída"), paint).setTooltip (txt ("Cuánto dura el bajo después de cada golpe"));
-        dial (movimiento, "Movimiento", paint).setTooltip (txt ("Cuánto abre los filtros cada golpe"));
-        dial (pegada, "Pegada", paint).setTooltip ("Cuánto baja el tono en el ataque de cada golpe");
+        dial (bajo, "Bass", paint).setTooltip (txt ("Balance bass and original drums"));
+        dial (tono1, "Tone 1", paint).setTooltip (txt ("Select the drum range that triggers bass, from kick only to the full kit."));
+        dial (tono2, "Tone 2", paint).setTooltip ("Bass Brightness");
+        dial (color, "Color", paint).setTooltip (txt ("Saturation"));
+        dial (caida, txt ("Decay"), paint).setTooltip (txt ("Bass decay after each hit"));
+        dial (movimiento, "Motion", paint).setTooltip (txt ("Filter envelope depth per hit"));
+        dial (pegada, "Punch", paint).setTooltip ("Pitch drop at the start of each hit");
 
-        auto& s = picker (estilo, "Estilo");
+        auto& s = picker (estilo, "Style");
         s.cell = [&s] (int i)
         {
             const float h = (float) s.getHeight() / 7.0f;
@@ -76,12 +76,12 @@ public:
             g.drawFittedText (s.link.spec().choices[i], r.withTrimmedLeft (juce::jmin (18.0f, r.getWidth() * 0.15f)).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         };
 
-        auto& t = picker (afinar, "Afinar");
-        t.setTooltip (txt ("Por notas, o en tono libre (en Hz) para automatizar subidas y bajadas"));
+        auto& t = picker (afinar, "Tune");
+        t.setTooltip (txt ("Use notes or free frequency in Hz for pitch sweeps"));
         t.cell = [&t] (int i) { return i == 0 ? juce::Rectangle<float> (0.0f, 0.0f, 68.0f, (float) t.getHeight()) : juce::Rectangle<float> (68.0f, 0.0f, 42.0f, (float) t.getHeight()); };
         t.draw = [] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
         {
-            const juce::String text (i == 0 ? "Por notas" : "Libre");
+            const juce::String text (i == 0 ? "Notes" : "Free");
             const auto font = words (13.0f);
             g.setColour (bone.withAlpha (chosen || over ? 1.0f : 0.6f));
             g.setFont (font);
@@ -304,8 +304,8 @@ private:
     {
         explicit Scene (TopobajoFace& f)  : owner (f)
         {
-            setTitle ("Nota");
-            setTooltip (txt ("Arrastra arriba o abajo para cambiar la nota. Con Mayúsculas, más fino. Doble clic: valor por defecto"));
+            setTitle ("Note");
+            setTooltip (txt ("Drag vertically for pitch. Shift for fine adjustment. Double-click to reset."));
             setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
         }
 

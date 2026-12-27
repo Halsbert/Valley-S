@@ -62,7 +62,7 @@ namespace
     }
 
     constexpr int numCurves = 6;
-    const char* const curveNames[] = { "Analógica", "Seno", "Media", "Dura", "Pliegue", "Digital" };
+    const char* const curveNames[] = { "Analog", "Sine", "Medium", "Hard", "Fold", "Digital" };
 }
 
 class SaturatorFace final  : public Face
@@ -100,13 +100,13 @@ public:
             drawKnob (g, knob, { 26.0f, r.getCentreY() }, size, (float) d.getValue(), mark, engraved.withAlpha (0.5f), d.isHot() ? juce::Colours::white : ivory);
             label (g, r, d.getName(), d.link.text());
         };
-        dial (color, "Color", small).setTooltip (txt ("Desigualdad de la curva: añade armónicos pares, como una válvula"));
-        dial (output, "Salida", small);
-        dial (mix, "Mezcla", small);
+        dial (color, "Color", small).setTooltip (txt ("Asymmetric shaping adds even harmonics like a tube"));
+        dial (output, "Output", small);
+        dial (mix, "Dry/Wet", small);
         addAndMakeVisible (window);
 
-        auto& t = picker (type, "Curva");
-        t.setTooltip (txt ("La forma de la curva"));
+        auto& t = picker (type, "Curve");
+        t.setTooltip (txt ("Curve shape"));
         t.cell = [&t] (int i)
         {
             const float w = (float) t.getWidth() / (float) numCurves;
@@ -148,7 +148,7 @@ public:
         };
 
         auto& soft = picker (softclip, "Soft clip");
-        soft.setTooltip (txt ("Redondea los picos a la salida"));
+        soft.setTooltip (txt ("Soft-clip output peaks"));
         soft.cell = [&soft] (int i) { return i == 0 ? soft.getLocalBounds().toFloat() : juce::Rectangle<float>(); };
         soft.draw = [&soft] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool, bool over)
         {
@@ -166,7 +166,7 @@ public:
             g.setGradientFill (juce::ColourGradient (on ? juce::Colour (0xffffe0b0) : juce::Colour (0xff8d8983).brighter (over ? 0.3f : 0.0f), c.translated (-3.0f, -3.5f),
                                                      on ? juce::Colour (0xfff07018) : juce::Colour (0xff3b3a38), c.translated (3.0f, 7.0f), true));
             g.fillEllipse (disc (15.2f));
-            label (g, r, "Soft clip", on ? txt ("Sí") : juce::String ("No"));
+            label (g, r, "Soft clip", on ? txt ("Yes") : juce::String ("No"));
         };
     }
 
@@ -358,8 +358,8 @@ private:
     {
         explicit Window (SaturatorFace& f)  : sideways (f.audio, f.effect, drive), upDown (f.audio, f.effect, color)
         {
-            setTitle ("Curva");
-            setTooltip (txt ("Arrastra: a los lados, Drive; arriba y abajo, Color"));
+            setTitle ("Curve");
+            setTooltip (txt ("Drag horizontally for Drive, vertically for Color."));
             setMouseCursor (juce::MouseCursor::DraggingHandCursor);
         }
 

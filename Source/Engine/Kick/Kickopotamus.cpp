@@ -83,7 +83,7 @@ juce::String PresetLibrary::styleName (const juce::String& id) const
         if (s.id == id)
             return s.name;
 
-    return id == "libre" ? juce::String ("LIBRE") : id.toUpperCase();
+    return id == "libre" ? juce::String ("FREE") : id.toUpperCase();
 }
 
 int PresetLibrary::defaultIndex() const
@@ -459,7 +459,7 @@ bool Kickopotamus::addSampleLayer (const AudioPiece& piece, juce::String& error)
 {
     if (piece.isEmpty())
     {
-        error = txt ("No se ha podido leer ese audio.");
+        error = txt ("Could not read the audio.");
         return false;
     }
 
@@ -468,7 +468,7 @@ bool Kickopotamus::addSampleLayer (const AudioPiece& piece, juce::String& error)
 
         if (desired.kick != nullptr && (int) desired.kick->parts.size() >= maxLayers)
         {
-            error = getName() + txt (" ya tiene ") + juce::String (maxLayers) + txt (" capas, que es el máximo. Quita una para añadir este audio.");
+            error = getName() + txt (" already has ") + juce::String (maxLayers) + txt (" layers. Remove a layer to add this audio.");
             return false;
         }
     }
@@ -478,15 +478,15 @@ bool Kickopotamus::addSampleLayer (const AudioPiece& piece, juce::String& error)
 
     if (json.isEmpty())
     {
-        error = txt ("No se ha podido añadir el audio.");
+        error = txt ("Could not add audio.");
         return false;
     }
 
     if (! SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate))
-        juce::Logger::writeToLog (getName() + txt (": la muestra no se ha podido guardar en ") + SampleStore::get().getFolder().getFullPathName());
+        juce::Logger::writeToLog (getName() + txt (": could not save sample to ") + SampleStore::get().getFolder().getFullPathName());
 
     if (auto* um = getUndoManager())
-        um->beginNewTransaction (txt ("Añadir audio a ") + getName());
+        um->beginNewTransaction (txt ("Add audio to ") + getName());
 
     return setKickJson (json, -1, true);
 }
@@ -501,7 +501,7 @@ void Kickopotamus::saveSamplesWith (te::Edit& e, const juce::File& project)
 
     if (! ids.isEmpty())
         if (const int failed = SampleStore::get().copyTo (SampleStore::projectSamples (project), ids); failed > 0)
-            juce::Logger::writeToLog (juce::String (failed) + txt (" muestras no se han podido copiar con el proyecto"));
+            juce::Logger::writeToLog (juce::String (failed) + txt (" samples could not be copied to the project"));
 }
 
 //==============================================================================

@@ -11,7 +11,7 @@ namespace
 
     juce::String percent (double v)
     {
-        return juce::String (v * 100.0, v < 0.1 ? 1 : 0).replaceCharacter ('.', ',') + " %";
+        return juce::String (v * 100.0, v < 0.1 ? 1 : 0) + " %";
     }
 }
 
@@ -61,7 +61,7 @@ struct CpuMonitorPanel::List  : public juce::Component
         {
             g.setColour (Colours::textFaint);
             g.setFont (juce::Font (Fonts::ui (12.0f)));
-            g.drawText (txt ("No hay pistas."), getLocalBounds(), juce::Justification::centred);
+            g.drawText (txt ("No tracks."), getLocalBounds(), juce::Justification::centred);
             return;
         }
 
@@ -222,11 +222,11 @@ void CpuMonitorPanel::paint (juce::Graphics& g)
     r.removeFromTop (4);
     g.setColour (Colours::textDim);
     g.setFont (juce::Font (Fonts::ui (11.5f)));
-    g.drawText (txt ("Instrumentos y efectos: ") + juce::String (report.total, 2).replaceCharacter ('.', ',')
-                  + txt (" núcleos en total (100 % = un núcleo entero, en tiempo real)"),
+    g.drawText (txt ("Instruments & Effects: ") + juce::String (report.total, 2)
+                  + txt (" cores total (100% = one full CPU core in real time)"),
                 r.removeFromTop (16), juce::Justification::centredLeft, true);
     g.setColour (Colours::textFaint);
-    g.drawText (txt ("Clic para desplegar efectos. El copo indica una pista congelada."),
+    g.drawText (txt ("Click to expand effects. A snowflake indicates a frozen track."),
                 r.removeFromTop (16), juce::Justification::centredLeft, true);
 }
 
@@ -251,7 +251,7 @@ void CpuMonitorPanel::show (AudioEngine& audio)
     }
 
     juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle = txt ("Monitor de CPU");
+    o.dialogTitle = txt ("CPU Monitor");
     o.dialogBackgroundColour = Colours::panel;
     o.content.setOwned (new CpuMonitorPanel (audio));
     o.useNativeTitleBar = true;

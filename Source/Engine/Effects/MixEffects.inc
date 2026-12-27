@@ -55,8 +55,8 @@
     /** Tipos de banda de EQ Eight (como en Ableton). */
     enum EqType { lowCut48, lowCut12, lowShelf, bell, notch, highShelf, highCut12, highCut48 };
 
-    const juce::StringArray eqTypeNames { "Corte graves 48", "Corte graves 12", "Estante graves", "Campana",
-                                          "Notch", "Estante agudos", "Corte agudos 12", "Corte agudos 48" };
+    const juce::StringArray eqTypeNames { "Low Cut 48", "Low Cut 12", "Low Shelf", "Bell",
+                                          "Notch", "High Shelf", "High Cut 12", "High Cut 48" };
 
     /** Coeficientes de una etapa de la banda (las de 48 dB/oct usan 4 etapas Butterworth). */
     Biquad designStage (int type, double f, double gainDb, double q, double sr, int stage)
@@ -140,16 +140,16 @@
             };
 
             // Los cortes empiezan apagados (no cambian el sonido al ponerlo); las campanas, a 0 dB
-            s.push_back (mk ("b" + n + "on", txt ("Banda ") + n, 0.0f, 1.0f, (b == 0 || b == 7) ? 0.0f : 1.0f, Unit::toggle));
-            auto t = mk ("b" + n + "type", txt ("Tipo ") + n, 0.0f, 7.0f, (float) types[b], Unit::choice);
+            s.push_back (mk ("b" + n + "on", txt ("Band ") + n, 0.0f, 1.0f, (b == 0 || b == 7) ? 0.0f : 1.0f, Unit::toggle));
+            auto t = mk ("b" + n + "type", txt ("Type ") + n, 0.0f, 7.0f, (float) types[b], Unit::choice);
             t.choices = eqTypeNames;
             s.push_back (t);
-            s.push_back (mk ("b" + n + "freq", txt ("Frecuencia ") + n, 20.0f, 20000.0f, freqs[b], Unit::hz, 1000.0f));
-            s.push_back (mk ("b" + n + "gain", txt ("Ganancia ") + n, -15.0f, 15.0f, 0.0f, Unit::dB));
+            s.push_back (mk ("b" + n + "freq", txt ("Frequency ") + n, 20.0f, 20000.0f, freqs[b], Unit::hz, 1000.0f));
+            s.push_back (mk ("b" + n + "gain", txt ("Gain ") + n, -15.0f, 15.0f, 0.0f, Unit::dB));
             s.push_back (mk ("b" + n + "q", "Q " + n, 0.1f, 18.0f, 0.71f, Unit::plain, 1.0f));
         }
 
-        s.push_back (p ("out", "Salida", -12.0f, 12.0f, 0.0f, Unit::dB));
+        s.push_back (p ("out", "Output", -12.0f, 12.0f, 0.0f, Unit::dB));
         return s;
     }
 
@@ -344,15 +344,15 @@
         VALLEY_EFFECT_NAMES ("Compressor", "valleyCompressor")
 
         explicit Compressor (te::PluginCreationInfo info)
-            : Effect (info, { p ("threshold", "Umbral", -60.0f, 0.0f, -18.0f, Unit::dB),
+            : Effect (info, { p ("threshold", "Threshold", -60.0f, 0.0f, -18.0f, Unit::dB),
                               p ("ratio", "Ratio", 1.0f, 30.0f, 4.0f, Unit::ratio, 4.0f),
-                              p ("attack", "Ataque", 0.05f, 200.0f, 10.0f, Unit::ms, 10.0f),
-                              p ("release", "Liberación", 1.0f, 3000.0f, 100.0f, Unit::ms, 150.0f),
-                              p ("knee", "Codo", 0.0f, 24.0f, 6.0f, Unit::dB),
-                              p ("makeup", "Ganancia", -12.0f, 24.0f, 0.0f, Unit::dB),
-                              choice ("mode", "Detector", { "Pico", "RMS" }, 0),
-                              p ("schp", "Filtro SC", 20.0f, 1000.0f, 20.0f, Unit::hz, 120.0f),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+                              p ("attack", "Attack", 0.05f, 200.0f, 10.0f, Unit::ms, 10.0f),
+                              p ("release", "Release", 1.0f, 3000.0f, 100.0f, Unit::ms, 150.0f),
+                              p ("knee", "Knee", 0.0f, 24.0f, 6.0f, Unit::dB),
+                              p ("makeup", "Makeup", -12.0f, 24.0f, 0.0f, Unit::dB),
+                              choice ("mode", "Detector", { "Peak", "RMS" }, 0),
+                              p ("schp", "SC Filter", 20.0f, 1000.0f, 20.0f, Unit::hz, 120.0f),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         bool wantsSidechain() const override   { return true; }
         bool hasReductionMeter() const override  { return true; }
@@ -420,13 +420,13 @@
         VALLEY_EFFECT_NAMES ("Glue Compressor", "valleyGlue")
 
         explicit GlueCompressor (te::PluginCreationInfo info)
-            : Effect (info, { p ("threshold", "Umbral", -40.0f, 0.0f, -10.0f, Unit::dB),
+            : Effect (info, { p ("threshold", "Threshold", -40.0f, 0.0f, -10.0f, Unit::dB),
                               choice ("ratio", "Ratio", { "2:1", "4:1", "10:1" }, 1),
-                              choice ("attack", "Ataque", { "0,01 ms", "0,1 ms", "0,3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 4),
-                              choice ("release", "Liberación", { "0,1 s", "0,2 s", "0,4 s", "0,6 s", "0,8 s", "1,2 s", "Auto" }, 6),
-                              p ("makeup", "Ganancia", 0.0f, 20.0f, 0.0f, Unit::dB),
-                              p ("range", "Rango", -60.0f, 0.0f, -60.0f, Unit::dB),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent),
+                              choice ("attack", "Attack", { "0.01 ms", "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 4),
+                              choice ("release", "Release", { "0.1 s", "0.2 s", "0.4 s", "0.6 s", "0.8 s", "1.2 s", "Auto" }, 6),
+                              p ("makeup", "Makeup", 0.0f, 20.0f, 0.0f, Unit::dB),
+                              p ("range", "Range", -60.0f, 0.0f, -60.0f, Unit::dB),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent),
                               p ("clip", "Soft clip", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
 
         bool wantsSidechain() const override     { return true; }
@@ -514,18 +514,18 @@
         VALLEY_EFFECT_NAMES ("Delay", "valleyDelay")
 
         explicit StereoDelay (te::PluginCreationInfo info)
-            : Effect (info, { p ("sync", "Sincro", 0.0f, 1.0f, 1.0f, Unit::toggle),
-                              choice ("divL", "Izquierda", divisionNames, 4),
-                              choice ("divR", "Derecha", divisionNames, 4),
-                              p ("msL", "Tiempo izq.", 1.0f, 2000.0f, 250.0f, Unit::ms, 250.0f),
-                              p ("msR", "Tiempo der.", 1.0f, 2000.0f, 250.0f, Unit::ms, 250.0f),
-                              p ("feedback", "Realim.", 0.0f, 100.0f, 40.0f, Unit::percent),
+            : Effect (info, { p ("sync", "Sync", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              choice ("divL", "Left", divisionNames, 4),
+                              choice ("divR", "Right", divisionNames, 4),
+                              p ("msL", "Left Time", 1.0f, 2000.0f, 250.0f, Unit::ms, 250.0f),
+                              p ("msR", "Right Time", 1.0f, 2000.0f, 250.0f, Unit::ms, 250.0f),
+                              p ("feedback", "Feedback", 0.0f, 100.0f, 40.0f, Unit::percent),
                               p ("pingpong", "Ping-pong", 0.0f, 1.0f, 0.0f, Unit::toggle),
-                              p ("filter", "Filtro", 0.0f, 1.0f, 1.0f, Unit::toggle),
-                              p ("freq", "Frecuencia", 50.0f, 18000.0f, 1000.0f, Unit::hz, 1000.0f),
-                              p ("width", "Anchura", 0.5f, 9.0f, 6.0f, Unit::plain, 3.0f),
-                              p ("mod", "Modulación", 0.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 35.0f, Unit::percent) }) {}
+                              p ("filter", "Filter", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              p ("freq", "Frequency", 50.0f, 18000.0f, 1000.0f, Unit::hz, 1000.0f),
+                              p ("width", "Width", 0.5f, 9.0f, 6.0f, Unit::plain, 3.0f),
+                              p ("mod", "Modulation", 0.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 35.0f, Unit::percent) }) {}
 
         void prepare (double sr, int) override
         {
@@ -624,11 +624,11 @@
 
         explicit Saturator (te::PluginCreationInfo info)
             : Effect (info, { p ("drive", "Drive", -36.0f, 36.0f, 0.0f, Unit::dB),
-                              choice ("type", "Curva", { txt ("Analógica"), "Seno suave", "Curva media", "Curva dura", "Pliegue", "Digital" }, 0),
-                              p ("output", "Salida", -36.0f, 12.0f, 0.0f, Unit::dB),
+                              choice ("type", "Curve", { txt ("Analog"), "Soft Sine", "Medium Curve", "Hard Clip", "Fold", "Digital" }, 0),
+                              p ("output", "Output", -36.0f, 12.0f, 0.0f, Unit::dB),
                               p ("color", "Color", 0.0f, 100.0f, 0.0f, Unit::percent),
                               p ("softclip", "Soft clip", 0.0f, 1.0f, 0.0f, Unit::toggle),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         void prepare (double, int maxBlock) override
         {
@@ -766,11 +766,11 @@
         VALLEY_EFFECT_NAMES ("Transient", "valleyTransient")
 
         explicit Transient (te::PluginCreationInfo info)
-            : Effect (info, { p ("attack", "Ataque", -100.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("sustain", "Cola", -100.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("speed", "Velocidad", 1.0f, 100.0f, 30.0f, Unit::ms, 30.0f),
-                              p ("output", "Salida", -24.0f, 12.0f, 0.0f, Unit::dB),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+            : Effect (info, { p ("attack", "Attack", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("sustain", "Sustain", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("speed", "Speed", 1.0f, 100.0f, 30.0f, Unit::ms, 30.0f),
+                              p ("output", "Output", -24.0f, 12.0f, 0.0f, Unit::dB),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         void prepare (double, int) override   { clear(); }
         void clear() override                 { e1 = e2 = e3 = e4 = 0.0f; gDb = 0.0f; }

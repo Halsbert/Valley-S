@@ -207,7 +207,7 @@ namespace
     public:
         explicit Screen (Grillo& g)  : plugin (g)
         {
-            setTooltip (txt ("Doble clic: abrir Grillo"));
+            setTooltip (txt ("Double-click to open Grillo"));
         }
 
         /** El proyecto ha cambiado, o el sonido o el patrón que se enseña. */
@@ -215,7 +215,7 @@ namespace
         {
             sound = newSound;
             pattern = newPattern;
-            title = sound < 0 ? txt ("MS MÁSTER") : twoDigits (sound + 1) + " " + plugin.getSoundName (sound).substring (0, 14);
+            title = sound < 0 ? txt ("MASTER MS") : twoDigits (sound + 1) + " " + plugin.getSoundName (sound).substring (0, 14);
             steps = sound < 0 ? Grillo::Steps() : plugin.getSteps (sound, pattern);
             engine = mode = {};
             slices.clear();
@@ -230,7 +230,7 @@ namespace
                 const int number = juce::jlimit (0, engines.numOptions - 1, juce::roundToInt (value ("engine", 0)));
                 const bool chopped = json["mode"].toString() == "chop";
                 engine = txt (engines.options[number]);
-                mode = chopped ? txt ("TROCEADO") : txt ("MELÓDICO");
+                mode = chopped ? txt ("SLICED") : txt ("MELODIC");
                 start = chopped ? 0.0 : value ("start", 0);
                 end = chopped ? 1.0 : start + value ("len", 1);
 
@@ -371,7 +371,7 @@ namespace
             g.setFont (mono (8.0f, true));
             g.drawText ("PAT", juce::Rectangle<float> (22.0f, 6.0f, 20.0f, 10.0f), juce::Justification::centredLeft, false);
             g.drawText ("BPM", juce::Rectangle<float> (71.0f, 6.0f, 20.0f, 10.0f), juce::Justification::centredLeft, false);
-            g.drawText ("PASO", juce::Rectangle<float> (143.0f, 6.0f, 24.0f, 10.0f), juce::Justification::centredLeft, false);
+            g.drawText ("STEP", juce::Rectangle<float> (143.0f, 6.0f, 24.0f, 10.0f), juce::Justification::centredLeft, false);
             g.drawText (engine, juce::Rectangle<float> (w - 78.0f, titleY - 2.0f, 70.0f, 9.0f), juce::Justification::centredRight, false);
             g.setColour (lcdInk.withAlpha (0.42f));
             g.setFont (mono (7.5f));
@@ -547,7 +547,7 @@ namespace
         Dial (AudioEngine& a, Grillo& g, Screen& s, const char* paramId)  : audio (a), plugin (g), screen (s)
         {
             ref.id = paramId;
-            setTooltip (txt ("Arrastra para cambiarlo (con Mayús, más fino). Doble clic: por defecto. Clic derecho: automatizarlo"));
+            setTooltip (txt ("Drag to adjust. Shift for fine control. Double-click to reset. Right-click for automation."));
         }
 
         /** El mando del sonido elegido. En el máster solo hay volumen. */
@@ -645,7 +645,7 @@ namespace
             if (e.mods.isPopupMenu())
             {
                 juce::PopupMenu m;
-                m.addItem (1, "Automatizar en la pista");
+                m.addItem (1, "Automate on Track");
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<Dial> (this)] (int r)
                 {
                     if (safe != nullptr && r == 1)
@@ -745,7 +745,7 @@ namespace
     public:
         Pad (Grillo& g, int i)  : plugin (g), index (i)
         {
-            setTooltip (txt ("Clic: elegirlo y tocarlo (las notas MIDI de la pista tocan el sonido elegido). Clic derecho: silenciar o solo"));
+            setTooltip (txt ("Click to select and audition. Track MIDI plays the selected sound. Right-click to mute or solo."));
         }
 
         void refresh (bool isSelected, int pattern)
@@ -848,7 +848,7 @@ namespace
             {
                 juce::PopupMenu m;
                 m.addSectionHeader (twoDigits (index + 1) + txt (" · ") + name);
-                m.addItem (1, "Silenciar", true, muted);
+                m.addItem (1, "Mute", true, muted);
                 m.addItem (2, "Solo", true, solo);
                 juce::Component::SafePointer<Pad> safe (this);
 
@@ -948,11 +948,11 @@ namespace
         {
             addAndMakeVisible (screen);
 
-            record.setTooltip (txt ("Grabar en el patrón lo que toques, con MIDI o con los pads, mientras Valley reproduce"));
+            record.setTooltip (txt ("Record MIDI or pad input into the pattern during playback"));
             record.onClick = [this] { plugin.setRecording (! plugin.isRecording()); };
-            open.setTooltip (txt ("Abrir Grillo: la interfaz completa"));
+            open.setTooltip (txt ("Open Grillo editor"));
             open.onClick = [this] { plugin.showWindowExplicitly(); };
-            chain.setTooltip (txt ("Tocar los patrones en el orden de la cadena. Apagada, se repite el patrón elegido"));
+            chain.setTooltip (txt ("Play the pattern chain in order. Disable to loop the selected pattern."));
             chain.onClick = [this]
             {
                 plugin.beginChange ("cadena");
@@ -968,7 +968,7 @@ namespace
             for (int i = 0; i < grillo::numPatterns; ++i)
             {
                 auto* b = patterns.add (new PatternButton (i));
-                b->setTooltip (txt ("Elegir este patrón. Si está sonando otro, entra cuando acabe"));
+                b->setTooltip (txt ("Select a pattern. If another is playing, switch at the end of that pattern."));
                 b->onClick = [this, i] { plugin.setPattern (i); };
                 addAndMakeVisible (b);
             }
@@ -1029,7 +1029,7 @@ namespace
             const auto title = mono (9.0f, true).withExtraKerningFactor (0.08f);
             g.setFont (title);
             g.setColour (silk.withAlpha (0.6f));
-            g.drawText (txt ("PATRÓN"), patternTitle, juce::Justification::centredLeft, false);
+            g.drawText (txt ("PATTERN"), patternTitle, juce::Justification::centredLeft, false);
 
             // La cadena, con el que suena resaltado; si no cabe entera, lo de alrededor
             if (chainOn)
@@ -1116,7 +1116,7 @@ namespace
         }
 
         Screen screen;
-        Key record { "GRABAR", true }, open { "ABRIR GRILLO", false, true }, chain { "CADENA", true };
+        Key record { "RECORD", true }, open { "OPEN GRILLO", false, true }, chain { "CHAIN", true };
         juce::OwnedArray<Pad> pads;
         juce::OwnedArray<PatternButton> patterns;
         juce::OwnedArray<Dial> dials;

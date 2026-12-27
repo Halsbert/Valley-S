@@ -39,21 +39,21 @@ namespace valley
         AudioEngine& audio;
 
         Icons::IconButton inspectorButton { "inspector", valley::txt ("Inspector") },
-                          browserButton   { "browser", valley::txt ("Navegador") },
-                          editorButton    { "editor", valley::txt ("Panel inferior: dispositivos y editores") },
-                          toStartButton   { "start", valley::txt ("Ir al inicio (Enter)") },
-                          rewindButton    { "rew", valley::txt ("Un compás atrás") },
-                          forwardButton   { "ff", valley::txt ("Un compás adelante") },
-                          stopButton      { "stop", valley::txt ("Parar (si ya está parado, vuelve al inicio)"), Colours::text, Colours::text },
-                          playButton      { "play", valley::txt ("Reproducir (barra espaciadora)"), Colours::play, Colours::play },
-                          recordButton    { "rec", valley::txt ("Grabar en la pista seleccionada (R)"), Colours::record, Colours::record },
-                          recordOptions   { "chev", valley::txt ("Modo de grabación, cuenta atrás, cuantización y entrada") },
-                          cycleButton     { "cycle", valley::txt ("Ciclo (C). Arrastra en la parte alta de la regla para marcarlo.") },
-                          metronomeButton { "metro", valley::txt ("Metrónomo (K)") },
-                          automationButton { "auto", valley::txt ("Modo automatización (Mayús+A)"), Colours::accentAlt },
-                          mixerButton     { "mixer", valley::txt ("Mezclador") },
-                          keyboardButton  { "typing", valley::txt ("Tocar con el teclado del ordenador (M)") },
-                          midiLed         { "midi", valley::txt ("Se enciende al llegar notas de un teclado MIDI (los teclados se eligen en Audio)"), Colours::play };
+                          browserButton   { "browser", valley::txt ("Browser") },
+                          editorButton    { "editor", valley::txt ("Lower Panel · Devices and Editors") },
+                          toStartButton   { "start", valley::txt ("Go to Start (Enter)") },
+                          rewindButton    { "rew", valley::txt ("Back One Bar") },
+                          forwardButton   { "ff", valley::txt ("Forward One Bar") },
+                          stopButton      { "stop", valley::txt ("Stop (Press Again to Return to Start)"), Colours::text, Colours::text },
+                          playButton      { "play", valley::txt ("Play (Space)"), Colours::play, Colours::play },
+                          recordButton    { "rec", valley::txt ("Record on Selected Track (R)"), Colours::record, Colours::record },
+                          recordOptions   { "chev", valley::txt ("Recording mode, count-in, quantization and input") },
+                          cycleButton     { "cycle", valley::txt ("Cycle (C). Drag the upper ruler to set the loop region.") },
+                          metronomeButton { "metro", valley::txt ("Metronome (K)") },
+                          automationButton { "auto", valley::txt ("Automation Mode (Shift+A)"), Colours::accentAlt },
+                          mixerButton     { "mixer", valley::txt ("Mixer") },
+                          keyboardButton  { "typing", valley::txt ("Play with Computer Keyboard (M)") },
+                          midiLed         { "midi", valley::txt ("Lights up on incoming MIDI notes. Select keyboards in Audio Settings."), Colours::play };
         juce::TextButton countInButton { "1 2 3 4" }, audioButton;
         std::unique_ptr<Lcd> lcd;
         std::unique_ptr<MasterMeter> meter;

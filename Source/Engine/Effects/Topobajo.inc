@@ -47,17 +47,17 @@ public:
     }
 
     explicit Topobajo (te::PluginCreationInfo info)
-        : Effect (info, { p ("bajo", "Bajo", 0.0f, 100.0f, 70.0f, Unit::percent),
-                          choice ("nota", "Nota", noteNames(), 33 - lowestNote),   // A1, 55 Hz
-                          choice ("estilo", "Estilo", { "Resonador", "Sub", "Growl", "Neuro", "Reese", "Triturado", "Monstruo" }, neuro),
-                          p ("tono1", "Tono 1", 60.0f, 8000.0f, 900.0f, Unit::hz, 700.0f),
-                          p ("tono2", "Tono 2", 80.0f, 12000.0f, 2200.0f, Unit::hz, 1000.0f),
+        : Effect (info, { p ("bajo", "Bass", 0.0f, 100.0f, 70.0f, Unit::percent),
+                          choice ("nota", "Note", noteNames(), 33 - lowestNote),   // A1, 55 Hz
+                          choice ("estilo", "Style", { "Resonator", "Sub", "Growl", "Neuro", "Reese", "Crush", "Monster" }, neuro),
+                          p ("tono1", "Tone 1", 60.0f, 8000.0f, 900.0f, Unit::hz, 700.0f),
+                          p ("tono2", "Tone 2", 80.0f, 12000.0f, 2200.0f, Unit::hz, 1000.0f),
                           p ("color", "Color", 0.0f, 100.0f, 35.0f, Unit::percent),
-                          p ("caida", "Caída", 50.0f, 4000.0f, 600.0f, Unit::ms, 600.0f),
-                          p ("movimiento", "Movimiento", 0.0f, 100.0f, 60.0f, Unit::percent),
-                          p ("pegada", "Pegada", 0.0f, 100.0f, 20.0f, Unit::percent),
-                          choice ("afinar", "Afinar", { "Nota", "Libre" }, 0),
-                          p ("libre", "Tono libre", 25.0f, 262.0f, 55.0f, Unit::hz, 81.0f) }) {}
+                          p ("caida", "Decay", 50.0f, 4000.0f, 600.0f, Unit::ms, 600.0f),
+                          p ("movimiento", "Motion", 0.0f, 100.0f, 60.0f, Unit::percent),
+                          p ("pegada", "Punch", 0.0f, 100.0f, 20.0f, Unit::percent),
+                          choice ("afinar", "Tune", { "Note", "Free" }, 0),
+                          p ("libre", "Free Pitch", 25.0f, 262.0f, 55.0f, Unit::hz, 81.0f) }) {}
 
     double tailSeconds() const override     { return 1.0; }   // cuenta desde que la salida ya está en silencio
     bool noTail() override                  { return false; }

@@ -24,10 +24,10 @@ namespace
     juce::String spanishParamName (const juce::String& id, const juce::String& fallback)
     {
         static const std::pair<const char*, const char*> names[] = {
-            { "filterFreq", "Corte del filtro" }, { "filterResonance", "Resonancia" },
-            { "ampAttack", "Ataque" }, { "ampDecay", "Caída" }, { "ampSustain", "Sostén" }, { "ampRelease", "Liberación" },
-            { "reverbMix", "Reverb" }, { "delayMix", "Delay" }, { "chorusMix", "Chorus" }, { "distortion", "Distorsión" },
-            { "masterLevel", "Nivel del sinte" }, { "volume", "Volumen de pista" }, { "pan", "Panorama" } };
+            { "filterFreq", "Filter Cutoff" }, { "filterResonance", "Resonance" },
+            { "ampAttack", "Attack" }, { "ampDecay", "Decay" }, { "ampSustain", "Sustain" }, { "ampRelease", "Release" },
+            { "reverbMix", "Reverb" }, { "delayMix", "Delay" }, { "chorusMix", "Chorus" }, { "distortion", "Distortion" },
+            { "masterLevel", "Synth Level" }, { "volume", "Track Volume" }, { "pan", "Pan" } };
 
         for (auto& [k, v] : names)
             if (id == k)
@@ -86,7 +86,7 @@ namespace
                 addAndMakeVisible (toggle);
             }
 
-            applyButton.setButtonText (txt ("Aplicar"));
+            applyButton.setButtonText (txt ("Apply"));
             applyButton.setColour (juce::TextButton::buttonColourId, Colours::accent);
             applyButton.setColour (juce::TextButton::textColourOffId, Colours::background);
             applyButton.onClick = [this]
@@ -142,37 +142,37 @@ PianoRoll::PianoRoll (AudioEngine& a)  : audio (a)
     titleLabel.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     addAndMakeVisible (titleLabel);
 
-    gridBox.addItem (txt ("Rejilla 1/4"), 1);
-    gridBox.addItem (txt ("Rejilla 1/8"), 2);
-    gridBox.addItem (txt ("Rejilla 1/16"), 3);
-    gridBox.addItem (txt ("Rejilla 1/32"), 4);
-    gridBox.addItem (txt ("Rejilla 1/8 tresillo"), 5);
-    gridBox.addItem (txt ("Rejilla 1/16 tresillo"), 6);
+    gridBox.addItem (txt ("1/4 Grid"), 1);
+    gridBox.addItem (txt ("1/8 Grid"), 2);
+    gridBox.addItem (txt ("1/16 Grid"), 3);
+    gridBox.addItem (txt ("1/32 Grid"), 4);
+    gridBox.addItem (txt ("1/8 Triplet Grid"), 5);
+    gridBox.addItem (txt ("1/16 Triplet Grid"), 6);
     gridBox.setSelectedId (3, juce::dontSendNotification);
-    gridBox.setTooltip (txt ("Rejilla para crear, mover y cuantizar notas"));
+    gridBox.setTooltip (txt ("Grid for drawing, moving and quantizing notes"));
     gridBox.onChange = [this] { repaint(); };
     addAndMakeVisible (gridBox);
 
-    toolButton.setTooltip (txt ("Herramienta (Esc o clic derecho en las notas abre el menú, como en Logic)"));
+    toolButton.setTooltip (txt ("Tool menu (Esc or right-click notes)"));
     toolButton.onClick = [this] { showToolMenu (false); };
     addAndMakeVisible (toolButton);
     setTool (Tool::pointer);
 
-    clipButton.setTooltip (txt ("Cuantización y swing del clip (sin cambiar las notas), escala y ajustes de edición"));
+    clipButton.setTooltip (txt ("Non-destructive clip quantization and swing, scale and editing settings"));
     clipButton.onClick = [this] { showClipPanel(); };
     addAndMakeVisible (clipButton);
 
-    functionsButton.setTooltip (txt ("Cuantizar, humanizar, transponer, velocidad... (sobre las notas seleccionadas, o todas)"));
+    functionsButton.setTooltip (txt ("Quantize, humanize, transpose and edit velocity for selected notes or all notes."));
     functionsButton.onClick = [this] { showFunctionsMenu(); };
     addAndMakeVisible (functionsButton);
 
     automationButton.setClickingTogglesState (true);
-    automationButton.setTooltip (txt ("Muestra el carril de automatización debajo de las notas"));
+    automationButton.setTooltip (txt ("Show the automation lane below the notes"));
     automationButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
     automationButton.onClick = [this] { paramBox.setEnabled (showAutomation()); resized(); repaint(); };
     addAndMakeVisible (automationButton);
 
-    paramBox.setTooltip (txt ("Parámetro que se automatiza"));
+    paramBox.setTooltip (txt ("Automation Target"));
     paramBox.getGroups = [this] { return getParameterGroups(); };
     paramBox.onChosen = [this] (te::AutomatableParameter& p) { setAutomationParam (&p); };
     paramBox.setEnabled (false);
@@ -478,7 +478,7 @@ void PianoRoll::paint (juce::Graphics& g)
     {
         g.setColour (Colours::textDim);
         g.setFont (juce::FontOptions (14.0f));
-        g.drawText (txt ("Haz doble clic en un clip MIDI para editar sus notas aquí."),
+        g.drawText (txt ("Double-click a MIDI clip to edit notes here."),
                     getLocalBounds().withTrimmedTop (toolbarHeight), juce::Justification::centred);
         return;
     }
@@ -734,7 +734,7 @@ void PianoRoll::paintVelocity (juce::Graphics& g)
     g.fillRect (0, area.getY(), keysWidth, area.getHeight());
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (txt ("Velocidad"), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft);
+    g.drawText (txt ("Velocity"), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft);
 
     g.reduceClipRegion (area);
     g.setColour (Colours::background.darker (0.2f));
@@ -787,7 +787,7 @@ std::vector<ParameterBox::Group> PianoRoll::getParameterGroups()
         add (*instrument, instrument->getName() + ": ");
 
     if (auto* vp = track->getVolumePlugin())
-        add (*vp, txt ("Pista: "));
+        add (*vp, txt ("Track: "));
 
     return groups;
 }
@@ -880,7 +880,7 @@ void PianoRoll::paintAutomation (juce::Graphics& g)
     g.fillRect (0, area.getY(), keysWidth, area.getHeight());
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (11.0f));
-    g.drawFittedText (txt ("Autom."), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft, 1);
+    g.drawFittedText (txt ("Auto."), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft, 1);
 
     g.reduceClipRegion (area);
     g.setColour (Colours::background.darker (0.35f));
@@ -904,7 +904,7 @@ void PianoRoll::paintAutomation (juce::Graphics& g)
         g.setColour (Colours::accent.withAlpha (0.5f));
         g.drawDashedLine ({ (float) area.getX(), y, (float) area.getRight(), y }, dashes, 2, 1.0f);
         g.setColour (Colours::textDim);
-        g.drawText (txt ("Clic para añadir puntos de automatización · ") + p->getCurrentValueAsStringWithLabel(),
+        g.drawText (txt ("Click to add automation points · ") + p->getCurrentValueAsStringWithLabel(),
                     area.reduced (8, 4), juce::Justification::topLeft);
         return;
     }
@@ -977,7 +977,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
         for (auto* sn : getSelectedNotes())
             originals.push_back ({ sn->state, sn->getNoteNumber(), sn->getStartBeat().inBeats(), sn->getLengthBeats().inBeats(), sn->getVelocity() });
 
-        beginTransaction (drag == Drag::resizeNotes ? txt ("Cambiar duración de notas") : txt ("Mover notas"));
+        beginTransaction (drag == Drag::resizeNotes ? txt ("Change Note Length") : txt ("Move Notes"));
         previewNote (n.getNoteNumber(), n.getVelocity());
         setHelpForNote (n, pos);
     };
@@ -1041,7 +1041,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
 
                     if (start >= 0.0)
                     {
-                        beginTransaction (txt ("Crear nota"));
+                        beginTransaction (txt ("Create Note"));
                         auto pitch = yToPitch ((float) e.y);
 
                         if (auto* created = list->addNote (pitch, te::BeatPosition::fromBeats (start),
@@ -1072,7 +1072,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
             }
 
             case Tool::eraser:
-                beginTransaction (txt ("Borrar notas"));
+                beginTransaction (txt ("Delete Notes"));
                 drag = Drag::erase;
                 mouseDrag (e);
                 break;
@@ -1084,7 +1084,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                     // Si la nota está seleccionada, corta todas las seleccionadas en ese punto.
                     auto at = snap (beat, allowSnap) - getContentStart();
                     auto targets = isSelected (*n) ? getSelectedNotes() : juce::Array<te::MidiNote*> { n };
-                    beginTransaction (txt ("Cortar notas"));
+                    beginTransaction (txt ("Split Notes"));
 
                     for (auto* t : targets)
                         MidiFunctions::split (*list, *t, at, um());
@@ -1116,7 +1116,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                             targets.add (next);
                     }
 
-                    beginTransaction (txt ("Unir notas"));
+                    beginTransaction (txt ("Join Notes"));
                     MidiFunctions::glue (*list, targets, um());
                     selected.clear();
                 }
@@ -1131,7 +1131,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                     for (auto* sn : getSelectedNotes())
                         originals.push_back ({ sn->state, sn->getNoteNumber(), sn->getStartBeat().inBeats(), sn->getLengthBeats().inBeats(), sn->getVelocity() });
 
-                    beginTransaction (txt ("Cambiar velocidad"));
+                    beginTransaction (txt ("Change Velocity"));
                     drag = Drag::velocityTool;
                     previewNote (n->getNoteNumber(), n->getVelocity());
                     setHelpForNote (*n, pos);
@@ -1143,7 +1143,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                 {
                     auto targets = isSelected (*n) ? getSelectedNotes() : juce::Array<te::MidiNote*> { n };
                     bool mute = ! n->isMute();
-                    beginTransaction (mute ? txt ("Silenciar notas") : txt ("Activar notas"));
+                    beginTransaction (mute ? txt ("Mute Notes") : txt ("Unmute Notes"));
 
                     for (auto* t : targets)
                         t->setMute (mute, um());
@@ -1151,7 +1151,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                 break;
 
             case Tool::brush:
-                beginTransaction (txt ("Pintar notas"));
+                beginTransaction (txt ("Paint Notes"));
                 brushLastBeat = -1.0;
                 drag = Drag::brush;
                 mouseDrag (e);
@@ -1161,7 +1161,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
     else if (getVelocityArea().contains (pos))
     {
         drag = Drag::velocity;
-        beginTransaction (txt ("Cambiar velocidad"));
+        beginTransaction (txt ("Change Velocity"));
         mouseDrag (e);
     }
     else if (showAutomation() && getAutomationArea().contains (pos))
@@ -1176,7 +1176,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
 
                 if (AutomationCurves::canBend (curve, curveIndex))
                 {
-                    beginTransaction (txt ("Curvar automatización"));
+                    beginTransaction (txt ("Curve Automation"));
                     curveStart = curve.getPointCurve (curveIndex);
                     curveStartY = e.y;
                     drag = Drag::autoCurve;
@@ -1186,7 +1186,7 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
                 return;
             }
 
-            beginTransaction (txt ("Automatización"));
+            beginTransaction (txt ("Automation"));
             autoPointIndex = automationPointAt (pos);
 
             if (autoPointIndex < 0)
@@ -1407,7 +1407,7 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
                 {
                     n->setVelocity (vel, um());
                     lastVelocity = vel;
-                    helpText = txt ("Velocidad: ") + juce::String (vel);
+                    helpText = txt ("Velocity: ") + juce::String (vel);
                     helpPos = pos;
                 }
             }
@@ -1511,7 +1511,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
         if (auto* n = noteAt (pos))
         {
             // Doble clic sobre una nota: borrarla (como en Ableton)
-            beginTransaction (txt ("Borrar nota"));
+            beginTransaction (txt ("Delete Note"));
             selected.removeFirstMatchingValue (n->state);
             list->removeNote (*n, um());
         }
@@ -1523,7 +1523,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
 
             if (start >= 0.0)
             {
-                beginTransaction (txt ("Crear nota"));
+                beginTransaction (txt ("Create Note"));
                 auto pitch = yToPitch ((float) e.y);
 
                 if (auto* n = list->addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (lastLength),
@@ -1545,7 +1545,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
 
             if (i >= 0)
             {
-                beginTransaction (txt ("Borrar punto"));
+                beginTransaction (txt ("Delete Point"));
                 p->getCurve().removePoint (i, um());
             }
             else if (e.mods.isAltDown())
@@ -1556,7 +1556,7 @@ void PianoRoll::mouseDoubleClick (const juce::MouseEvent& e)
 
                 if (seg >= 0)
                 {
-                    beginTransaction (txt ("Enderezar automatización"));
+                    beginTransaction (txt ("Straighten Automation"));
                     p->getCurve().setCurveValue (seg, 0.0f, um());
                 }
             }
@@ -1601,7 +1601,7 @@ void PianoRoll::deleteSelected()
     if (notes.isEmpty())
         return;
 
-    beginTransaction (txt ("Borrar notas"));
+    beginTransaction (txt ("Delete Notes"));
 
     for (auto* n : notes)
         getList()->removeNote (*n, um());
@@ -1639,7 +1639,7 @@ void PianoRoll::paste()
     auto at = snap (audio.getEdit().tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats()) - getContentStart();
     at = juce::jmax (0.0, at);
 
-    beginTransaction (txt ("Pegar notas"));
+    beginTransaction (txt ("Paste Notes"));
     selected.clear();
 
     for (auto& d : clipboard)
@@ -1674,7 +1674,7 @@ void PianoRoll::duplicateSelected()
     for (auto* n : notes)
         copies.push_back ({ n->getNoteNumber(), n->getStartBeat().inBeats() + offset, n->getLengthBeats().inBeats(), n->getVelocity() });
 
-    beginTransaction (txt ("Duplicar notas"));
+    beginTransaction (txt ("Duplicate Notes"));
     selected.clear();
 
     for (auto& c : copies)
@@ -1691,7 +1691,7 @@ void PianoRoll::moveSelected (double beats, int semitones)
     if (notes.isEmpty())
         return;
 
-    beginTransaction (semitones != 0 ? txt ("Transponer") : txt ("Mover notas"));
+    beginTransaction (semitones != 0 ? txt ("Transpose") : txt ("Move Notes"));
 
     for (auto* n : notes)
     {
@@ -1747,7 +1747,7 @@ bool PianoRoll::handleKey (const juce::KeyPress& key)
         auto strength = lastValues().quantiseStrength / 100.0;
         auto ends = lastValues().quantiseEnds;
         auto grid = getGrid();
-        applyFunction (txt ("Cuantizar"), [this, grid, strength, ends] (auto& notes)
+        applyFunction (txt ("Quantize"), [this, grid, strength, ends] (auto& notes)
                        { MidiFunctions::quantise (notes, grid, strength, ends, um()); });
         return true;
     }
@@ -1776,52 +1776,52 @@ void PianoRoll::showFunctionsMenu()
     bool hasSelection = ! getSelectedNotes().isEmpty();
 
     juce::PopupMenu m;
-    m.addSectionHeader (hasSelection ? txt ("Sobre las notas seleccionadas") : txt ("Sobre todas las notas del clip"));
-    m.addItem (1, txt ("Cuantizar…\tQ"));
-    m.addItem (2, txt ("Humanizar…"));
-    m.addItem (3, txt ("Transponer…"));
+    m.addSectionHeader (hasSelection ? txt ("Selected Notes") : txt ("All Notes in Clip"));
+    m.addItem (1, txt ("Quantize…\tQ"));
+    m.addItem (2, txt ("Humanize…"));
+    m.addItem (3, txt ("Transpose…"));
     m.addSeparator();
 
     juce::PopupMenu vel;
-    vel.addItem (4, txt ("Fijar velocidad…"));
-    vel.addItem (5, txt ("Sumar / restar velocidad…"));
-    vel.addItem (6, txt ("Escalar velocidad (%)…"));
-    m.addSubMenu (txt ("Velocidad"), vel);
+    vel.addItem (4, txt ("Set Velocity…"));
+    vel.addItem (5, txt ("Offset Velocity…"));
+    vel.addItem (6, txt ("Scale Velocity (%)…"));
+    m.addSubMenu (txt ("Velocity"), vel);
 
     juce::PopupMenu len;
-    len.addItem (7, txt ("Legato (hasta la siguiente nota)"));
-    len.addItem (8, txt ("Fijar duración…"));
-    m.addSubMenu (txt ("Duración"), len);
+    len.addItem (7, txt ("Legato (Extend to Next Note)"));
+    len.addItem (8, txt ("Set Length…"));
+    m.addSubMenu (txt ("Length"), len);
 
-    m.addItem (9, txt ("Invertir en el tiempo"));
+    m.addItem (9, txt ("Reverse in Time"));
     m.addSeparator();
 
     juce::PopupMenu notesMenu;
-    notesMenu.addItem (11, txt ("Repetir notas (Note Repeat)…"));
-    notesMenu.addItem (12, txt ("Quitar solapamientos"));
-    notesMenu.addItem (13, txt ("Borrar notas duplicadas"));
-    m.addSubMenu (txt ("Notas"), notesMenu);
+    notesMenu.addItem (11, txt ("Note Repeat…"));
+    notesMenu.addItem (12, txt ("Remove Overlaps"));
+    notesMenu.addItem (13, txt ("Delete Duplicate Notes"));
+    m.addSubMenu (txt ("Notes"), notesMenu);
 
-    m.addItem (14, txt ("Cuantizar a la escala del clip"), getScaleRoot() >= 0);
+    m.addItem (14, txt ("Quantize to Clip Scale"), getScaleRoot() >= 0);
     m.addSeparator();
-    m.addItem (10, txt ("Seleccionar todo\tCtrl+A"));
+    m.addItem (10, txt ("Select All\tCtrl+A"));
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (functionsButton), [this] (int r)
     {
         if (r == 7)
             applyFunction (txt ("Legato"), [this] (auto& notes) { MidiFunctions::legato (notes, um()); });
         else if (r == 9)
-            applyFunction (txt ("Invertir"), [this] (auto& notes) { MidiFunctions::reverse (notes, um()); });
+            applyFunction (txt ("Reverse"), [this] (auto& notes) { MidiFunctions::reverse (notes, um()); });
         else if (r == 10)
             handleKey (juce::KeyPress ('A', juce::ModifierKeys::commandModifier, 0));
         else if (r == 12)
-            applyFunction (txt ("Quitar solapamientos"), [this] (auto& notes) { MidiFunctions::removeOverlaps (notes, um()); });
+            applyFunction (txt ("Remove Overlaps"), [this] (auto& notes) { MidiFunctions::removeOverlaps (notes, um()); });
         else if (r == 13)
-            applyFunction (txt ("Borrar duplicadas"), [this] (auto& notes) { MidiFunctions::removeDuplicates (*getList(), notes, um()); });
+            applyFunction (txt ("Delete Duplicates"), [this] (auto& notes) { MidiFunctions::removeDuplicates (*getList(), notes, um()); });
         else if (r == 14)
         {
             auto root = getScaleRoot(), scale = getScaleIndex();
-            applyFunction (txt ("Cuantizar a escala"), [this, root, scale] (auto& notes)
+            applyFunction (txt ("Quantize to Scale"), [this, root, scale] (auto& notes)
                            { MidiFunctions::quantiseToScale (notes, root, scale, um()); });
         }
         else if (r > 0)
@@ -1840,31 +1840,31 @@ void PianoRoll::showFunctionPanel (int id)
         case 1:
         {
             auto grid = getGrid();
-            panel = std::make_unique<FunctionPanel> (txt ("Cuantizar a ") + gridBox.getText().fromFirstOccurrenceOf (" ", false, false),
-                std::vector<P> { { txt ("Fuerza"), 0.0, 100.0, lv.quantiseStrength, 1.0, " %" } },
-                txt ("Cuantizar también el final de las notas"), lv.quantiseEnds,
+            panel = std::make_unique<FunctionPanel> (txt ("Quantize To ") + gridBox.getText().fromFirstOccurrenceOf (" ", false, false),
+                std::vector<P> { { txt ("Strength"), 0.0, 100.0, lv.quantiseStrength, 1.0, " %" } },
+                txt ("Quantize Note Ends"), lv.quantiseEnds,
                 [this, grid] (std::vector<double> v, bool ends)
                 {
                     lastValues().quantiseStrength = v[0];
                     lastValues().quantiseEnds = ends;
-                    applyFunction (txt ("Cuantizar"), [this, grid, v, ends] (auto& notes)
+                    applyFunction (txt ("Quantize"), [this, grid, v, ends] (auto& notes)
                                    { MidiFunctions::quantise (notes, grid, v[0] / 100.0, ends, um()); });
                 });
             break;
         }
 
         case 2:
-            panel = std::make_unique<FunctionPanel> (txt ("Humanizar"),
-                std::vector<P> { { txt ("Posición ±"), 0.0, 240.0, lv.humanPos, 1.0, " ticks" },
-                                 { txt ("Velocidad ±"), 0.0, 64.0, lv.humanVel, 1.0, "" },
-                                 { txt ("Duración ±"), 0.0, 240.0, lv.humanLen, 1.0, " ticks" } },
+            panel = std::make_unique<FunctionPanel> (txt ("Humanize"),
+                std::vector<P> { { txt ("Position ±"), 0.0, 240.0, lv.humanPos, 1.0, " ticks" },
+                                 { txt ("Velocity ±"), 0.0, 64.0, lv.humanVel, 1.0, "" },
+                                 { txt ("Length ±"), 0.0, 240.0, lv.humanLen, 1.0, " ticks" } },
                 juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().humanPos = v[0];
                     lastValues().humanVel = v[1];
                     lastValues().humanLen = v[2];
-                    applyFunction (txt ("Humanizar"), [this, v] (auto& notes)
+                    applyFunction (txt ("Humanize"), [this, v] (auto& notes)
                     {
                         juce::Random r;
                         MidiFunctions::humanise (notes, v[0], (int) v[1], v[2], um(), r);
@@ -1873,57 +1873,57 @@ void PianoRoll::showFunctionPanel (int id)
             break;
 
         case 3:
-            panel = std::make_unique<FunctionPanel> (txt ("Transponer"),
-                std::vector<P> { { txt ("Semitonos"), -48.0, 48.0, lv.transpose, 1.0, "" } }, juce::String(), false,
+            panel = std::make_unique<FunctionPanel> (txt ("Transpose"),
+                std::vector<P> { { txt ("Semitones"), -48.0, 48.0, lv.transpose, 1.0, "" } }, juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().transpose = v[0];
-                    applyFunction (txt ("Transponer"), [this, v] (auto& notes) { MidiFunctions::transpose (notes, (int) v[0], um()); });
+                    applyFunction (txt ("Transpose"), [this, v] (auto& notes) { MidiFunctions::transpose (notes, (int) v[0], um()); });
                 });
             break;
 
         case 4:
-            panel = std::make_unique<FunctionPanel> (txt ("Fijar velocidad"),
-                std::vector<P> { { txt ("Velocidad"), 1.0, 127.0, lv.velSet, 1.0, "" } }, juce::String(), false,
+            panel = std::make_unique<FunctionPanel> (txt ("Set Velocity"),
+                std::vector<P> { { txt ("Velocity"), 1.0, 127.0, lv.velSet, 1.0, "" } }, juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().velSet = v[0];
-                    applyFunction (txt ("Fijar velocidad"), [this, v] (auto& notes) { MidiFunctions::setVelocity (notes, (int) v[0], um()); });
+                    applyFunction (txt ("Set Velocity"), [this, v] (auto& notes) { MidiFunctions::setVelocity (notes, (int) v[0], um()); });
                 });
             break;
 
         case 5:
-            panel = std::make_unique<FunctionPanel> (txt ("Sumar / restar velocidad"),
-                std::vector<P> { { txt ("Cantidad"), -127.0, 127.0, lv.velAdd, 1.0, "" } }, juce::String(), false,
+            panel = std::make_unique<FunctionPanel> (txt ("Offset Velocity"),
+                std::vector<P> { { txt ("Amount"), -127.0, 127.0, lv.velAdd, 1.0, "" } }, juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().velAdd = v[0];
-                    applyFunction (txt ("Sumar velocidad"), [this, v] (auto& notes) { MidiFunctions::addVelocity (notes, (int) v[0], um()); });
+                    applyFunction (txt ("Add Velocity"), [this, v] (auto& notes) { MidiFunctions::addVelocity (notes, (int) v[0], um()); });
                 });
             break;
 
         case 6:
-            panel = std::make_unique<FunctionPanel> (txt ("Escalar velocidad"),
-                std::vector<P> { { txt ("Escala"), 10.0, 300.0, lv.velScale, 1.0, " %" } }, juce::String(), false,
+            panel = std::make_unique<FunctionPanel> (txt ("Scale Velocity"),
+                std::vector<P> { { txt ("Scale"), 10.0, 300.0, lv.velScale, 1.0, " %" } }, juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().velScale = v[0];
-                    applyFunction (txt ("Escalar velocidad"), [this, v] (auto& notes) { MidiFunctions::scaleVelocity (notes, v[0], um()); });
+                    applyFunction (txt ("Scale Velocity"), [this, v] (auto& notes) { MidiFunctions::scaleVelocity (notes, v[0], um()); });
                 });
             break;
 
         case 11:
         {
             auto grid = getGrid();
-            panel = std::make_unique<FunctionPanel> (txt ("Repetir notas"),
-                std::vector<P> { { txt ("Repeticiones"), 1.0, 32.0, lv.repeatCount, 1.0, "" },
-                                 { txt ("Cada (pasos)"), 1.0, 32.0, lv.repeatSteps, 1.0, txt (" de rejilla") } },
+            panel = std::make_unique<FunctionPanel> (txt ("Repeat Notes"),
+                std::vector<P> { { txt ("Repeats"), 1.0, 32.0, lv.repeatCount, 1.0, "" },
+                                 { txt ("Every (steps)"), 1.0, 32.0, lv.repeatSteps, 1.0, txt (" grid") } },
                 juce::String(), false,
                 [this, grid] (std::vector<double> v, bool)
                 {
                     lastValues().repeatCount = v[0];
                     lastValues().repeatSteps = v[1];
-                    applyFunction (txt ("Repetir notas"), [this, v, grid] (auto& notes)
+                    applyFunction (txt ("Repeat Notes"), [this, v, grid] (auto& notes)
                                    { MidiFunctions::repeat (*getList(), notes, (int) v[0], v[1] * grid, um()); });
                     extendClipToNotes();
                 });
@@ -1931,12 +1931,12 @@ void PianoRoll::showFunctionPanel (int id)
         }
 
         case 8:
-            panel = std::make_unique<FunctionPanel> (txt ("Fijar duración"),
-                std::vector<P> { { txt ("Duración"), 0.0625, 8.0, lv.length, 0.0625, txt (" tiempos") } }, juce::String(), false,
+            panel = std::make_unique<FunctionPanel> (txt ("Set Length"),
+                std::vector<P> { { txt ("Length"), 0.0625, 8.0, lv.length, 0.0625, txt (" beats") } }, juce::String(), false,
                 [this] (std::vector<double> v, bool)
                 {
                     lastValues().length = v[0];
-                    applyFunction (txt ("Fijar duración"), [this, v] (auto& notes) { MidiFunctions::setLength (notes, v[0], um()); });
+                    applyFunction (txt ("Set Length"), [this, v] (auto& notes) { MidiFunctions::setLength (notes, v[0], um()); });
                 });
             break;
 
@@ -1952,14 +1952,14 @@ juce::String PianoRoll::getToolName (Tool t)
 {
     switch (t)
     {
-        case Tool::pointer:  return txt ("Puntero");
-        case Tool::pencil:   return txt ("Lápiz");
-        case Tool::eraser:   return txt ("Goma");
-        case Tool::scissors: return txt ("Tijeras");
-        case Tool::glue:     return txt ("Pegamento");
-        case Tool::velocity: return txt ("Velocidad");
-        case Tool::mute:     return txt ("Silenciar");
-        case Tool::brush:    return txt ("Pincel");
+        case Tool::pointer:  return txt ("Pointer");
+        case Tool::pencil:   return txt ("Pencil");
+        case Tool::eraser:   return txt ("Rubber");
+        case Tool::scissors: return txt ("Scissors");
+        case Tool::glue:     return txt ("Glue");
+        case Tool::velocity: return txt ("Velocity");
+        case Tool::mute:     return txt ("Mute");
+        case Tool::brush:    return txt ("Brush");
     }
 
     return {};
@@ -1976,12 +1976,12 @@ void PianoRoll::showToolMenu (bool atMouse)
 {
     const Tool tools[] = { Tool::pointer, Tool::pencil, Tool::eraser, Tool::scissors,
                            Tool::glue, Tool::velocity, Tool::mute, Tool::brush };
-    const char* hints[] = { "seleccionar, mover, alargar", "clic crea, arrastra para la duración", "borrar notas",
-                            "cortar notas en dos", "unir notas del mismo tono", "arrastrar arriba/abajo",
-                            "silenciar notas sin borrarlas", "pintar notas en la rejilla" };
+    const char* hints[] = { "select, move, resize", "click to create, drag to set length", "delete notes",
+                            "split notes", "join notes of the same pitch", "drag up/down",
+                            "mute notes without deleting them", "paint notes on the grid" };
 
     juce::PopupMenu m;
-    m.addSectionHeader (txt ("Herramienta"));
+    m.addSectionHeader (txt ("Tool"));
 
     for (int i = 0; i < 8; ++i)
         m.addItem (i + 1, getToolName (tools[i]) + "   (" + txt (hints[i]) + ")", true, tool == tools[i]);
@@ -2073,9 +2073,9 @@ juce::String PianoRoll::formatLength (double beats) const
 
 void PianoRoll::setHelpForNote (te::MidiNote& n, juce::Point<int> pos)
 {
-    helpText = txt ("Nota: ") + juce::MidiMessage::getMidiNoteName (n.getNoteNumber(), true, true, 4)
-             + txt ("\nPosición: ") + formatPosition (getContentStart() + n.getStartBeat().inBeats())
-             + txt ("\nDuración: ") + formatLength (n.getLengthBeats().inBeats())
+    helpText = txt ("Note: ") + juce::MidiMessage::getMidiNoteName (n.getNoteNumber(), true, true, 4)
+             + txt ("\nPosition: ") + formatPosition (getContentStart() + n.getStartBeat().inBeats())
+             + txt ("\nDuration: ") + formatLength (n.getLengthBeats().inBeats())
              + txt ("\nVelocidad: ") + juce::String (n.getVelocity());
     helpPos = pos;
 }
@@ -2097,13 +2097,13 @@ namespace
                 addAndMakeVisible (l);
             };
 
-            title.setText (txt ("Ajustes del clip"), juce::dontSendNotification);
+            title.setText (txt ("Clip Settings"), juce::dontSendNotification);
             title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
             addAndMakeVisible (title);
 
             // Cuantización no destructiva (como en el inspector de región de Logic)
-            addLabel (quantLabel, "Cuantizar (sin cambiar las notas)");
-            const char* qNames[] = { "Desactivada", "Negras (1/4)", "Corcheas (1/8)", "Tresillos de corchea", "Semicorcheas (1/16)", "Fusas (1/32)" };
+            addLabel (quantLabel, "Non-destructive Quantization");
+            const char* qNames[] = { "Off", "Quarter Notes (1/4)", "Eighth Notes (1/8)", "8th Triplets", "16th Notes (1/16)", "32nd Notes (1/32)" };
             const char* qTypes[] = { "(none)", "1 beat", "1/2 beat", "1/3 beat", "1/4 beat", "1/8 beat" };
 
             for (int i = 0; i < 6; ++i)
@@ -2117,7 +2117,7 @@ namespace
             quantBox.onChange = [this] { apply(); };
             addAndMakeVisible (quantBox);
 
-            addLabel (strengthLabel, "Fuerza");
+            addLabel (strengthLabel, "Strength");
             strength.setRange (0.0, 100.0, 1.0);
             strength.setTextValueSuffix (" %");
             strength.setValue (clip->getQuantisation().getProportion() * 100.0, juce::dontSendNotification);
@@ -2126,7 +2126,7 @@ namespace
 
             // Swing (plantillas de groove de Tracktion)
             addLabel (swingLabel, "Swing");
-            swingBox.addItem (txt ("Sin swing"), 1);
+            swingBox.addItem (txt ("No Swing"), 1);
             auto grooves = engine.getGrooveTemplateManager().getTemplateNames();
 
             for (auto& name : { juce::String ("Basic 8th Swing"), juce::String ("Basic 16th Swing") })
@@ -2134,7 +2134,7 @@ namespace
                     grooveNames.add (name);
 
             for (int i = 0; i < grooveNames.size(); ++i)
-                swingBox.addItem (grooveNames[i].contains ("8th") ? txt ("Swing de corcheas") : txt ("Swing de semicorcheas"), i + 2);
+                swingBox.addItem (grooveNames[i].contains ("8th") ? txt ("8th Note Swing") : txt ("16th Note Swing"), i + 2);
 
             swingBox.setSelectedId (juce::jmax (1, grooveNames.indexOf (clip->getGrooveTemplate()) + 2), juce::dontSendNotification);
             swingBox.onChange = [this] { apply(); };
@@ -2147,9 +2147,9 @@ namespace
             addAndMakeVisible (swingAmount);
 
             // Escala
-            addLabel (scaleLabel, "Escala");
-            rootBox.addItem (txt ("Ninguna"), 1);
-            const char* roots[] = { "Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si" };
+            addLabel (scaleLabel, "Scale");
+            rootBox.addItem (txt ("None"), 1);
+            const char* roots[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
             for (int i = 0; i < 12; ++i)
                 rootBox.addItem (txt (roots[i]), i + 2);
@@ -2168,7 +2168,7 @@ namespace
             addAndMakeVisible (scaleBox);
 
             // Edición
-            snapLength.setButtonText (txt ("Ajustar la duración de las notas a la rejilla"));
+            snapLength.setButtonText (txt ("Snap note lengths to grid"));
             snapLength.setToggleState (snapLengthNow, juce::dontSendNotification);
             snapLength.onClick = [this] { if (snapChanged) snapChanged (snapLength.getToggleState()); };
             addAndMakeVisible (snapLength);
@@ -2217,7 +2217,7 @@ namespace
         void apply()
         {
             auto* um = &clip->edit.getUndoManager();
-            um->beginNewTransaction (txt ("Ajustes del clip"));
+            um->beginNewTransaction (txt ("Clip Settings"));
 
             auto q = clip->getQuantisation();
             q.setType (types[quantBox.getSelectedId() - 1]);

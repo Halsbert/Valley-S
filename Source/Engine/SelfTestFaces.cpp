@@ -180,12 +180,12 @@ namespace
         // Auto: al coger un mando, su vista
         click ("Auto");
         if (auto* c = child ("Flt Freq")) drag (*c, { 30, 30 }, { 30, 20 });
-        const bool right = child ("Pantalla") == nullptr;
+        const bool right = child ("Display") == nullptr;
         if (auto* c = child ("Position")) drag (*c, { 30, 30 }, { 30, 20 });
-        say (right && child ("Pantalla") != nullptr, "Granite: con Auto, cada mando trae su vista");
+        say (right && child ("Display") != nullptr, "Granite: con Auto, cada mando trae su vista");
 
         // Pulsar en la onda
-        if (auto* w = child ("Pantalla"))
+        if (auto* w = child ("Display"))
         {
             const float x = (float) w->getWidth() * 0.4f, before = g->getParam (position).getCurrentValue();
             undo.beginNewTransaction();
@@ -277,7 +277,7 @@ namespace
             g->setOwnOutput (false);
         }
         for (auto* c : rack->getChildren())
-            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compacto") b->setToggleState (true, juce::sendNotificationSync);
+            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compact") b->setToggleState (true, juce::sendNotificationSync);
         rack->setSize (960, 266);
         for (const juce::String view : { "Muestra", "Moduladores", "Matriz" })
         {
@@ -417,7 +417,7 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         juce::Component* scene = nullptr;
         for (auto* c : face->getChildren())
             if (dynamic_cast<faces::Dial*> (c) == nullptr && dynamic_cast<faces::Picker*> (c) == nullptr && c->isVisible())
-                if (dynamic_cast<faces::DragArea*> (scene) == nullptr && (scene == nullptr || scene->getName() != "Pantalla")) scene = c;
+                if (dynamic_cast<faces::DragArea*> (scene) == nullptr && (scene == nullptr || scene->getName() != "Display")) scene = c;
         std::vector<float> before, during, after;
         const auto all = [&] (std::vector<float>& to) { for (int i = 0; i < e->getNumParams(); ++i) to.push_back (e->getParam (i).getCurrentValue()); };
         all (before);
@@ -559,7 +559,7 @@ void runFaceTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         if (name == "Morph") put ({ { 1, -5.0f }, { 3, 50.0f } });
         if (name == "Strata") put ({ { 0, 500.0f }, { 3, 1500.0f }, { 1, 95.0f } });
         for (auto* c : rack->getChildren())
-            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compacto") b->setToggleState (true, juce::sendNotificationSync);
+            if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compact") b->setToggleState (true, juce::sendNotificationSync);
         rack->setSize (wide, 266);
         pump (150);
         save (*rack, folder.getChildFile (juce::String ("cara_") + name + "_compacto.png"));

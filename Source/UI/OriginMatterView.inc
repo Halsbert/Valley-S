@@ -21,8 +21,8 @@ void paintMatter(juce::Graphics& g)
     const float x=pad.getX()+pad.getWidth()*px;
     const float y=pad.getBottom()-pad.getHeight()*py;
     g.setColour(pearl);
-    g.drawText(txt("CONTACTO   /   DUREZA"),int(pad.getX()),plot.getY()+9,int(pad.getWidth()),22,juce::Justification::centredLeft);
-    g.drawText(txt("RESONANCIAS   /   ENERGÍA POR MODO"),int(r.getX()),plot.getY()+9,int(r.getWidth()),22,juce::Justification::centredLeft);
+    g.drawText(txt("CONTACT   /   HARDNESS"),int(pad.getX()),plot.getY()+9,int(pad.getWidth()),22,juce::Justification::centredLeft);
+    g.drawText(txt("RESONANCES   /   MODE ENERGY"),int(r.getX()),plot.getY()+9,int(r.getWidth()),22,juce::Justification::centredLeft);
     g.setColour(pearl.withAlpha(.06f));
     g.fillRoundedRectangle(pad,6);
     for(int i=1;i<8;++i)
@@ -51,7 +51,7 @@ void paintMatter(juce::Graphics& g)
     g.setColour(amber);g.drawEllipse(x-10,y-10,20,20,1.5f);
     g.setColour(pearl);g.fillEllipse(x-4,y-4,8,8);
     const auto caption=parameter(origin::matter)>0?
-        txt("Contacto ")+juce::String(px*100,0)+" %     /     "+txt("Dureza ")+juce::String(py*100,0)+" %":
-        txt("Sube Materia y toca una nota");
+        txt("Contact ")+juce::String(px*100,0)+" %     /     "+txt("Hardness ")+juce::String(py*100,0)+" %":
+        txt("Raise Matter and play a note");
     g.drawText(caption,int(pad.getX()),int(pad.getBottom()+5),int(pad.getWidth()),20,juce::Justification::centredLeft);
 }

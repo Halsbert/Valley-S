@@ -48,7 +48,7 @@ void drawPatch(juce::Graphics& g)
     if(dragSource) cable(port(true,dragSource-1).getCentre(),cableEnd,true);
     g.setColour(pearl);
     auto label=plot.reduced(16,6);
-    g.drawText(txt("Arrastra una fuente hacia un destino"),label.removeFromTop(24),juce::Justification::centredLeft);
+    g.drawText(txt("Drag a source to a destination"),label.removeFromTop(24),juce::Justification::centredLeft);
     g.drawText(routeMessage,label.removeFromBottom(24),juce::Justification::centredLeft);
 }
 void connectRoute(int from,int to)
@@ -60,7 +60,7 @@ void connectRoute(int from,int to)
         if(int(parameter(base))==from && int(parameter(base+1))==to)
         {
             routeIndex=i;
-            routeMessage=txt("Ruta existente seleccionada");
+            routeMessage=txt("Existing route selected");
             refresh();
             return;
         }
@@ -69,15 +69,15 @@ void connectRoute(int from,int to)
     if(slot<0)
     {
         routesFull=true;
-        routeMessage=txt("12 rutas ocupadas. Libera una fuente en Rutas.");
+        routeMessage=txt("All 12 routes are in use. Clear a source in Routes.");
         return;
     }
     routeIndex=slot;
     const int base=origin::routes+slot*3;
-    engine.getUndoManager()->beginNewTransaction("Origin conectar");
+    engine.getUndoManager()->beginNewTransaction("Origin Connect");
     write(base+1,float(to));
     write(base+2,25);
     write(base,float(from));
-    routeMessage=txt("Ruta ")+juce::String(slot+1)+txt(" creada. Ajusta la profundidad debajo.");
+    routeMessage=txt("Routing ")+juce::String(slot+1)+txt(" created. Adjust depth below.");
     refresh();
 }

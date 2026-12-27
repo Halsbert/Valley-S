@@ -26,7 +26,7 @@ MenuStrip::~MenuStrip()
 void MenuStrip::timerCallback()
 {
     const float c = (float) audio.getEngine().getDeviceManager().getCpuUsage();
-    const auto p = audio.getProjectName() + (audio.hasUnsavedChanges() ? txt ("  · editado") : juce::String());
+    const auto p = audio.getProjectName() + (audio.hasUnsavedChanges() ? txt ("  · edited") : juce::String());
 
     if (std::abs (c - cpu) > 0.005f || p != project)
     {
@@ -108,26 +108,26 @@ void StatusBar::timerCallback()
         const double sr = dev->getCurrentSampleRate();
         const int buf = dev->getCurrentBufferSizeSamples();
         const int bits = dev->getCurrentBitDepth();
-        l << juce::String (sr / 1000.0, 1).replace (".0", "").replaceCharacter ('.', ',') << " kHz";
+        l << juce::String (sr / 1000.0, 1).replace (".0", "") << " kHz";
 
         if (bits > 0)
             l << txt (" · ") << bits << " bit";
 
-        l << txt ("|Búfer ") << buf << txt (" · ") << juce::String (1000.0 * buf / juce::jmax (1.0, sr), 1).replaceCharacter ('.', ',') << " ms";
+        l << txt ("|Buffer ") << buf << txt (" · ") << juce::String (1000.0 * buf / juce::jmax (1.0, sr), 1) << " ms";
         l << "|" << dev->getName();
 
         const auto input = audio.getChosenAudioInput();
 
         if (input.isNotEmpty())
-            l << "|" << txt ("Entrada: ") << input;
+            l << "|" << txt ("Input: ") << input;
     }
     else
     {
-        l = txt ("Sin dispositivo de audio: ábrelo en Audio");
+        l = txt ("No audio device. Open Audio Settings.");
     }
 
-    r = audio.isUntitled() ? txt ("Proyecto sin guardar")
-                           : audio.hasUnsavedChanges() ? txt ("Cambios sin guardar (se autoguarda)") : txt ("Guardado");
+    r = audio.isUntitled() ? txt ("Unsaved Project")
+                           : audio.hasUnsavedChanges() ? txt ("Unsaved changes (autosave enabled)") : txt ("Saved");
 
     if (l != left || r != right || on != running || count != xruns)
     {
@@ -152,14 +152,14 @@ void StatusBar::paint (juce::Graphics& g)
     g.setColour (running ? Colours::play : Colours::record);
     g.fillEllipse (dot);
     g.setColour (Colours::textFaint);
-    const auto state = running ? txt ("Motor en marcha") : txt ("Motor parado");
+    const auto state = running ? txt ("Engine Running") : txt ("Engine Stopped");
     g.drawText (state, r.removeFromLeft (110), juce::Justification::centredLeft);
 
     const auto saveArea = r.removeFromRight (juce::jmin (240, r.getWidth() / 3));
     if (xruns >= 0)
     {
         g.setColour (xruns > 0 ? Colours::record : Colours::play);
-        g.drawText (txt ("Cortes ") + juce::String (xruns), r.removeFromLeft (100), juce::Justification::centredLeft);
+        g.drawText (txt ("Dropouts ") + juce::String (xruns), r.removeFromLeft (100), juce::Justification::centredLeft);
         g.setColour (Colours::textFaint);
     }
 
@@ -190,7 +190,7 @@ namespace
         juce::PopupMenu m;
 
         if (withMaster)
-            m.addItem (1000, txt ("Máster"));
+            m.addItem (1000, txt ("Master"));
 
         for (int b = 0; b < AudioEngine::maxBuses; ++b)
         {
@@ -204,7 +204,7 @@ namespace
                 m.addItem (b + 1, audio.getBusName (b));
         }
 
-        m.addItem (2000, txt ("Bus nuevo"));
+        m.addItem (2000, txt ("New Bus"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [&audio, done] (int r)
         {
             if (r == 1000)        done (-1);
@@ -241,7 +241,7 @@ struct InspectorPanel::Channel  : public juce::Component,
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         pan.setRange (-1.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
-        pan.setTooltip (txt ("Panorama (doble clic: centro)"));
+        pan.setTooltip (txt ("Pan (Double-click to Center)"));
         pan.setWantsKeyboardFocus (false);
         addAndMakeVisible (pan);
 
@@ -250,7 +250,7 @@ struct InspectorPanel::Channel  : public juce::Component,
         fader.setRange (-60.0, 6.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
         fader.setDoubleClickReturnValue (true, 0.0);
-        fader.setTooltip (txt ("Volumen (doble clic: 0 dB)"));
+        fader.setTooltip (txt ("Volume (Double-click for Unity)"));
         fader.setWantsKeyboardFocus (false);
         addAndMakeVisible (fader);
 
@@ -266,10 +266,10 @@ struct InspectorPanel::Channel  : public juce::Component,
         mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
         solo.onClick = [this] { audio.setTrackSolo (*track, solo.getToggleState()); };
 
-        fader.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Volumen")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->volParam); };
+        fader.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Volume")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->volParam); };
         fader.onDragEnd   = [this] { if (auto* v = track->getVolumePlugin()) audio.endParameterGesture (*v->volParam); };
         fader.onValueChange = [this] { audio.setTrackVolumeDb (*track, (float) fader.getValue()); repaint(); };
-        pan.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Panorama")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->panParam); };
+        pan.onDragStart = [this] { track->edit.getUndoManager().beginNewTransaction (txt ("Pan")); if (auto* v = track->getVolumePlugin()) audio.beginParameterGesture (*v->panParam); };
         pan.onDragEnd   = [this] { if (auto* v = track->getVolumePlugin()) audio.endParameterGesture (*v->panParam); };
         pan.onValueChange = [this] { if (auto* v = track->getVolumePlugin()) v->panParam->setParameter ((float) pan.getValue(), juce::sendNotification); };
 
@@ -329,7 +329,7 @@ struct InspectorPanel::Channel  : public juce::Component,
         g.setColour (Colours::text);
         g.setFont (juce::Font (Fonts::mono (12.0f)));
         const auto v = fader.getValue();
-        g.drawText (v <= -59.9 ? juce::String ("-inf") : juce::String (v, 1).replaceCharacter ('.', ','), dbBounds, juce::Justification::centred);
+        g.drawText (v <= -59.9 ? juce::String ("-inf") : juce::String (v, 1), dbBounds, juce::Justification::centred);
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.0f)));
 
@@ -617,7 +617,7 @@ void InspectorPanel::rebuild()
         const auto summary = selectionSummary ? selectionSummary() : juce::String();
         g.setColour (summary.isEmpty() ? Colours::textDim : Colours::accentAlt);
         g.setFont (juce::Font (Fonts::ui (11.0f)));
-        g.drawText (summary.isEmpty() ? (master ? txt ("Salida general") : txt ("Canal de pista")) : summary, context, juce::Justification::centredLeft, true);
+        g.drawText (summary.isEmpty() ? (master ? txt ("Main Output") : txt ("Track Channel")) : summary, context, juce::Justification::centredLeft, true);
 
         g.setColour (colour);
         g.fillRoundedRectangle (r.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 2.0f);
@@ -626,11 +626,11 @@ void InspectorPanel::rebuild()
         g.setFont (juce::Font (Fonts::ui (10.0f)));
 
         if (! master)
-            g.drawText (txt ("Pista ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
+            g.drawText (txt ("Track ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
 
         g.setColour (Colours::text);
         g.setFont (juce::Font (Fonts::ui (13.0f, true)));
-        g.drawText (tr != nullptr ? tr->getName() : txt ("Máster"), r, juce::Justification::centredLeft, true);
+        g.drawText (tr != nullptr ? tr->getName() : txt ("Master"), r, juce::Justification::centredLeft, true);
     };
 
     // Entrada y salida
@@ -662,7 +662,7 @@ void InspectorPanel::rebuild()
     auto busName = [this] (te::AudioTrack* d) -> juce::String
     {
         if (d == nullptr)
-            return txt ("Máster");
+            return txt ("Master");
 
         if (AudioEngine::getTrackKind (*d) == AudioEngine::TrackKind::aux)
             return audio.getBusName (AudioEngine::getAuxBus (*d)) + txt (" · ") + d->getName();
@@ -672,7 +672,7 @@ void InspectorPanel::rebuild()
 
     if (kind == AudioEngine::TrackKind::audio)
     {
-        field (txt ("Entrada"), [this, busName]
+        field (txt ("Input"), [this, busName]
         {
             auto* tr = getTrack();
             auto* src = tr != nullptr ? audio.getTrackInputSource (*tr) : nullptr;
@@ -680,10 +680,10 @@ void InspectorPanel::rebuild()
             if (src == nullptr)
             {
                 auto in = audio.getChosenAudioInput();
-                return in.isNotEmpty() ? txt ("Tarjeta · ") + in : txt ("Tarjeta de audio");
+                return in.isNotEmpty() ? txt ("Device · ") + in : txt ("Audio Device");
             }
 
-            return AudioEngine::getTrackKind (*src) == AudioEngine::TrackKind::aux ? busName (src) : txt ("Salida de ") + src->getName();
+            return AudioEngine::getTrackKind (*src) == AudioEngine::TrackKind::aux ? busName (src) : txt ("Output of ") + src->getName();
         },
         [this] (juce::Component& target)
         {
@@ -694,14 +694,14 @@ void InspectorPanel::rebuild()
 
             juce::PopupMenu m;
             auto* src = audio.getTrackInputSource (*tr);
-            m.addItem (1, txt ("Tarjeta de audio"), true, src == nullptr);
+            m.addItem (1, txt ("Audio Device"), true, src == nullptr);
             auto tracks = audio.getTracks();
 
             for (int i = 0; i < tracks.size(); ++i)
                 if (tracks[i] != tr)
                     m.addItem (100 + i, AudioEngine::getTrackKind (*tracks[i]) == AudioEngine::TrackKind::aux
                                           ? audio.getBusName (AudioEngine::getAuxBus (*tracks[i])) + " (" + tracks[i]->getName() + ")"
-                                          : txt ("Salida de «") + tracks[i]->getName() + txt ("»"),
+                                          : txt ("Output of “") + tracks[i]->getName() + txt ("»"),
                                true, src == tracks[i]);
 
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, tracks] (int r)
@@ -716,11 +716,11 @@ void InspectorPanel::rebuild()
     }
     else if (kind == AudioEngine::TrackKind::instrument)
     {
-        field (txt ("Entrada"), [] { return txt ("Teclado MIDI · Todos"); }, nullptr);
+        field (txt ("Input"), [] { return txt ("MIDI Keyboard · All"); }, nullptr);
     }
 
     if (! master)
-        field (txt ("Salida"), [this, busName]
+        field (txt ("Output"), [this, busName]
     {
         auto* tr = getTrack();
         return tr != nullptr ? busName (AudioEngine::getTrackDestination (*tr)) : juce::String();
@@ -736,7 +736,7 @@ void InspectorPanel::rebuild()
         {
             if (auto* trk = getTrack())
             {
-                trk->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+                trk->edit.getUndoManager().beginNewTransaction (txt ("Track Output"));
 
                 if (bus < 0)
                     audio.removeFromStack (*trk);
@@ -751,7 +751,7 @@ void InspectorPanel::rebuild()
     {
         auto& row = add (big ? 30 : 22);
         te::Plugin::Ptr plug (p);
-        row.setTooltip (big ? txt ("Clic: ver sus mandos · Clic derecho: cambiar de instrumento") : txt ("Clic: ver sus mandos · Encendido: a la izquierda"));
+        row.setTooltip (big ? txt ("Click for controls · Right-click to change instrument") : txt ("Click for controls · Power switch on the left"));
         row.painter = [plug, iconName, big, colour] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
         {
             auto box = r.toFloat().reduced (0.5f);
@@ -782,7 +782,7 @@ void InspectorPanel::rebuild()
 
             if (! big && e.x < 22)
             {
-                plug->edit.getUndoManager().beginNewTransaction (txt ("Encender o apagar efecto"));
+                plug->edit.getUndoManager().beginNewTransaction (txt ("Toggle Effect"));
                 plug->setEnabled (! plug->isEnabled());
                 row.repaint();
                 return;
@@ -851,12 +851,12 @@ void InspectorPanel::rebuild()
 
     if (auto* inst = master ? nullptr : AudioEngine::getInstrumentOf (*t))
     {
-        section (txt ("INSTRUMENTO"));
+        section (txt ("INSTRUMENT"));
         slot (inst, "keys", true);
     }
 
     // Efectos
-    section (txt ("EFECTOS"));
+    section (txt ("EFFECTS"));
 
     for (auto* p : AudioEngine::getEffects (master ? audio.getMasterPlugins() : t->pluginList))
         slot (p, "power", false);
@@ -875,7 +875,7 @@ void InspectorPanel::rebuild()
             Icons::draw (g, "plus", c.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
             g.setColour (Colours::textFaint);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
-            g.drawText (txt (" Efecto"), c, juce::Justification::centredLeft);
+            g.drawText (txt (" Effect"), c, juce::Justification::centredLeft);
         };
         row.onDown = [this, &row] (const juce::MouseEvent&) { if (onAddEffect) onAddEffect (row); };
     }
@@ -888,14 +888,14 @@ void InspectorPanel::rebuild()
     }
 
     // Envíos
-    section (txt ("ENVÍOS"));
+    section (txt ("SENDS"));
 
     for (auto* sn : AudioEngine::getSends (*t))
     {
         auto& row = add (22);
         te::Plugin::Ptr keepSend (sn);
         auto* send = sn;
-        row.setTooltip (txt ("Arrastra: nivel · Doble clic: 0 dB · Clic derecho: opciones"));
+        row.setTooltip (txt ("Drag for level · Double-click for unity · Right-click for options"));
         row.painter = [this, keepSend, send] (juce::Graphics& g, juce::Rectangle<int> r, bool)
         {
             juce::ignoreUnused (keepSend);
@@ -917,7 +917,7 @@ void InspectorPanel::rebuild()
             g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f)), 1.5f);
             g.setColour (Colours::textDim);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
-            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1).replaceCharacter ('.', ','), value, juce::Justification::centredRight);
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1), value, juce::Justification::centredRight);
         };
 
         auto startDb = std::make_shared<float> (0.0f);
@@ -928,34 +928,34 @@ void InspectorPanel::rebuild()
             if (e.mods.isPopupMenu())
             {
                 juce::PopupMenu m;
-                m.addItem (1, txt ("Antes del fader (pre)"), true, AudioEngine::isSendPreFader (*send));
-                m.addItem (2, txt ("Nivel a 0 dB"));
-                m.addItem (4, txt ("Ver su canal Aux al lado"));
-                m.addItem (5, txt ("Mostrar su Aux en el arreglo"), audio.getAuxTrack (send->getBusNumber()) != nullptr);
+                m.addItem (1, txt ("Pre-Fader"), true, AudioEngine::isSendPreFader (*send));
+                m.addItem (2, txt ("Unity Gain"));
+                m.addItem (4, txt ("Show Aux Channel"));
+                m.addItem (5, txt ("Show Aux in Arrangement"), audio.getAuxTrack (send->getBusNumber()) != nullptr);
                 m.addSeparator();
-                m.addItem (3, txt ("Quitar envío"));
+                m.addItem (3, txt ("Remove Send"));
                 te::Plugin::Ptr k (send);
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (row), [this, k] (int r)
                 {
                     auto* s = dynamic_cast<te::AuxSendPlugin*> (k.get());
                     auto& um = k->edit.getUndoManager();
 
-                    if (r == 1) { um.beginNewTransaction (txt ("Envío pre/post")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
-                    if (r == 2) { um.beginNewTransaction (txt ("Nivel del envío")); s->setGainDb (0.0f); }
-                    if (r == 3) { um.beginNewTransaction (txt ("Quitar envío")); audio.removeSend (*s); }
+                    if (r == 1) { um.beginNewTransaction (txt ("Pre/Post-Fader Send")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
+                    if (r == 2) { um.beginNewTransaction (txt ("Send Level")); s->setGainDb (0.0f); }
+                    if (r == 3) { um.beginNewTransaction (txt ("Remove Send")); audio.removeSend (*s); }
                     if (r == 4) { focusBus = s->getBusNumber(); rebuild(); }
 
                     if (r == 5)
                         if (auto* aux = audio.getAuxTrack (s->getBusNumber()))
                         {
-                            um.beginNewTransaction (txt ("Mostrar Aux"));
+                            um.beginNewTransaction (txt ("Show Aux"));
                             audio.setTrackHidden (*aux, false);
                         }
                 });
                 return;
             }
 
-            send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+            send->edit.getUndoManager().beginNewTransaction (txt ("Send Level"));
             audio.beginParameterGesture (*send->gain);
         };
         row.onDrag = [send, startDb, &row] (const juce::MouseEvent& e)
@@ -990,7 +990,7 @@ void InspectorPanel::rebuild()
         };
         row.onDouble = [send, &row] (const juce::MouseEvent&)
         {
-            send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+            send->edit.getUndoManager().beginNewTransaction (txt ("Send Level"));
             send->setGainDb (0.0f);
             row.repaint();
         };
@@ -1003,7 +1003,7 @@ void InspectorPanel::rebuild()
             Icons::draw (g, "plus", r.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), over ? Colours::text : Colours::textFaint);
             g.setColour (over ? Colours::text : Colours::textFaint);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
-            g.drawText (txt (" Envío a un bus"), r, juce::Justification::centredLeft);
+            g.drawText (txt (" Send to Bus"), r, juce::Justification::centredLeft);
         };
         row.onDown = [this, &row] (const juce::MouseEvent&)
         {
@@ -1016,21 +1016,21 @@ void InspectorPanel::rebuild()
             {
                 if (auto* trk = getTrack())
                 {
-                    trk->edit.getUndoManager().beginNewTransaction (txt ("Añadir envío"));
+                    trk->edit.getUndoManager().beginNewTransaction (txt ("Add Send"));
                     audio.addSend (*trk, bus);
                 }
             });
         };
     }
 
-    section (txt ("CANAL"));
+    section (txt ("CHANNEL"));
     channel = std::make_unique<Channel> (audio, *t);
     addAndMakeVisible (*channel);
 
     if (auto* second = getSecondTrack (*t))
     {
         channel2 = std::make_unique<Channel> (audio, *second);
-        channel2->setTooltip (txt ("Canal de «") + second->getName() + txt ("». Pulsa un envío para ver su Aux aquí."));
+        channel2->setTooltip (txt ("Channel for “") + second->getName() + txt ("”. Click a send to view its aux here."));
         addAndMakeVisible (*channel2);
     }
     resized();
@@ -1127,7 +1127,7 @@ namespace
 
 BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
 {
-    search.setTextToShowWhenEmpty (txt ("Buscar"), Colours::textFaint);
+    search.setTextToShowWhenEmpty (txt ("Search"), Colours::textFaint);
     search.setFont (juce::Font (Fonts::ui (11.5f)));
     search.setIndents (26, 5);
     search.onTextChange = [this]
@@ -1140,8 +1140,8 @@ BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
     search.onEscapeKey = [this] { search.clear(); rebuildItems(); };
     addAndMakeVisible (search);
 
-    const std::pair<const char*, const char*> cats[] = { { "Instrumentos", "keys" }, { "Efectos de audio", "fx" }, { "Plugins VST3", "plug" },
-                                                         { "Samples", "folder" }, { "Proyectos", "clock" } };
+    const std::pair<const char*, const char*> cats[] = { { "Instruments", "keys" }, { "Audio Effects", "fx" }, { "VST3 Plug-ins", "plug" },
+                                                         { "Samples", "folder" }, { "Projects", "clock" } };
 
     for (int i = 0; i < (int) std::size (cats); ++i)
     {
@@ -1239,7 +1239,7 @@ void BrowserPanel::rebuildItems()
         case Category::instruments:
         {
             Item synth;
-            synth.name = txt ("4OSC · Sinte de Valley S.");
+            synth.name = txt ("4OSC · Valley S Synth");
             synth.detail = "Valley S.";
             synth.isValleySynth = true;
             synth.key = "synth:valley4osc";
@@ -1252,15 +1252,15 @@ void BrowserPanel::rebuildItems()
                 Item instrument;
                 instrument.xmlType = type;
                 instrument.name = instrument.xmlType == "valleyOrigin" ? "ORIGIN" : "Granite";
-                instrument.detail = instrument.xmlType == "valleyOrigin" ? txt ("Valley S. · instrumento híbrido") : txt ("Valley S. · sinte granular con tus sonidos");
+                instrument.detail = instrument.xmlType == "valleyOrigin" ? txt ("Valley S · Hybrid Synthesizer") : txt ("Valley S · Granular synthesizer for your samples");
                 instrument.isValleySynth = true;
                 instrument.key = juce::String ("synth:") + type;
                 if (matches (instrument.name)) items.add (instrument);
             }
 
             Item kick;
-            kick.name = txt ("Kickopotamus · Bombos");
-            kick.detail = txt ("Valley S. · el constructor de bombos Bombo");
+            kick.name = txt ("Kickopotamus · Kicks");
+            kick.detail = txt ("Valley S · Kick Drum Designer");
             kick.isValleySynth = true;
             kick.xmlType = kick::Kickopotamus::xmlTypeName;
             kick.key = "synth:kickopotamus";
@@ -1269,8 +1269,8 @@ void BrowserPanel::rebuildItems()
                 items.add (kick);
 
             Item caja;
-            caja.name = txt ("Suricaja · Cajas");
-            caja.detail = txt ("Valley S. · el constructor de cajas de la familia de Bombo");
+            caja.name = txt ("Suricaja · Snares");
+            caja.detail = txt ("Valley S · Snare Designer");
             caja.isValleySynth = true;
             caja.xmlType = kick::Suricaja::xmlTypeName;
             caja.key = "synth:suricaja";
@@ -1279,23 +1279,23 @@ void BrowserPanel::rebuildItems()
                 items.add (caja);
 
             Item percuItem;
-            percuItem.name = txt ("Percuspín · Percusiones");
-            percuItem.detail = txt ("Valley S. · kits de charles, platos, shakers y percusión de la familia de Bombo");
+            percuItem.name = txt ("Percuspín · Percussion");
+            percuItem.detail = txt ("Valley S · Hi-hats, cymbals, shakers and percussion kits");
             percuItem.isValleySynth = true;
             percuItem.xmlType = percu::Percuspin::xmlTypeName;
             percuItem.key = "synth:percuspin";
 
-            if (matches (percuItem.name + txt (" percusión percuspin hat charles shaker conga cencerro batería")))
+            if (matches (percuItem.name + txt (" percussion percuspin hi-hat shaker conga cowbell drums")))
                 items.add (percuItem);
 
             Item grilloItem;
-            grilloItem.name = txt ("Grillo · Caja de ritmos y sampler");
-            grilloItem.detail = txt ("Valley S. · secuenciador, sonidos y efectos de Grillo");
+            grilloItem.name = txt ("Grillo · Drum Machine & Sampler");
+            grilloItem.detail = txt ("Valley S · Grillo Sequencer, Sounds and Effects");
             grilloItem.isValleySynth = true;
             grilloItem.xmlType = grillo::Grillo::xmlTypeName;
             grilloItem.key = "synth:grillo";
 
-            if (matches (grilloItem.name + txt (" groovebox secuenciador batería")))
+            if (matches (grilloItem.name + txt (" groovebox sequencer drums")))
                 items.add (grilloItem);
 
             for (auto& d : audio.getExternalPlugins (true))
@@ -1376,7 +1376,7 @@ void BrowserPanel::rebuildItems()
             if (!starred.isEmpty())
             {
                 Item header;
-                header.name = txt ("FAVORITOS");
+                header.name = txt ("FAVORITES");
                 header.isHeader = true;
                 items.insert (0, header);
                 for (int i = 0; i < starred.size(); ++i)
@@ -1391,7 +1391,7 @@ void BrowserPanel::rebuildItems()
                 {
                     Item it;
                     it.name = d.name;
-                    it.detail = d.manufacturerName + (inst ? txt (" · instrumento") : juce::String());
+                    it.detail = d.manufacturerName + (inst ? txt (" · instrument") : juce::String());
                     it.plugin = d;
                     it.isPlugin = true;
                     it.key = "plug:" + d.createIdentifierString();
@@ -1467,8 +1467,8 @@ void BrowserPanel::sortFavouritesFirst()
 
     Item h1, h2;
     h1.isHeader = h2.isHeader = true;
-    h1.name = txt ("FAVORITOS");
-    h2.name = txt ("TODOS");
+    h1.name = txt ("FAVORITES");
+    h2.name = txt ("ALL");
 
     items.clear();
     items.add (h1);
@@ -1532,8 +1532,8 @@ void BrowserPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
     if (e.mods.isPopupMenu() && it.key.isNotEmpty())
     {
         juce::PopupMenu m;
-        m.addItem (1, it.favourite ? txt ("Quitar de favoritos") : txt ("Añadir a favoritos"));
-        m.addItem (2, txt ("Usar en la pista seleccionada"));
+        m.addItem (1, it.favourite ? txt ("Remove from Favorites") : txt ("Add to Favorites"));
+        m.addItem (2, txt ("Use on Selected Track"));
         m.showMenuAsync (juce::PopupMenu::Options(), [this, key = it.key, row] (int r)
         {
             if (r == 1)  toggleFavourite (key);
@@ -1689,8 +1689,8 @@ void BrowserPanel::activate (int row)
     {
         if (master || AudioEngine::getTrackKind (*t) != AudioEngine::TrackKind::instrument)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Instrumento"),
-                                                    txt ("Selecciona una pista de instrumento para cambiarle el instrumento."),
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Instrument"),
+                                                    txt ("Select an instrument track first."),
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
             return;
         }
@@ -1708,7 +1708,7 @@ void BrowserPanel::activate (int row)
         return;
     }
 
-    um.beginNewTransaction (txt ("Añadir efecto"));
+    um.beginNewTransaction (txt ("Add Effect"));
     auto& target = master ? audio.getMasterPlugins() : t->pluginList;
 
     if (it.isPlugin)
@@ -1735,9 +1735,9 @@ void BrowserPanel::paint (juce::Graphics& g)
 void BrowserPanel::paintContent (juce::Graphics& g)
 {
     auto sec = [&] (juce::Rectangle<int> r, const juce::String& t) { paintSection (g, r, t); };
-    sec (librarySection, txt ("BIBLIOTECA"));
+    sec (librarySection, txt ("LIBRARY"));
 
-    const char* names[] = { "INSTRUMENTOS", "EFECTOS DE AUDIO", "PLUGINS VST3", "SAMPLES", "PROYECTOS RECIENTES" };
+    const char* names[] = { "INSTRUMENTS", "AUDIO EFFECTS", "PLUGINS VST3", "SAMPLES", "RECENT PROJECTS" };
     int shown = 0;
 
     for (auto& it : items)

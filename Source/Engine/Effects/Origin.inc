@@ -67,58 +67,58 @@ struct Movement
     {
         std::vector<ParamSpec> s {
             p ("subLevel","Sub",0,100,grains?8:69,Unit::percent),
-            p ("weight","Cuerpo",0,100,62,Unit::percent),
+            p ("weight","Body",0,100,62,Unit::percent),
             p ("vocal","Vocal",0,100,grains?12:42,Unit::percent),
-            p ("space","Espacio",0,100,grains?54:14,Unit::percent),
-            p ("drift","Deriva ct",0,18,3,Unit::plain),
-            p ("level","Volumen",0,100,67,Unit::percent)
+            p ("space","Space",0,100,grains?54:14,Unit::percent),
+            p ("drift","Drift (ct)",0,18,3,Unit::plain),
+            p ("level","Volume",0,100,67,Unit::percent)
         };
         for (int i=0;i<3;++i)
         {
             const char* ids[] = { "oscA","oscB","oscC" };
             auto start = s.size();
-            s.push_back (choice ("mode","Motor",{"Sierra","Seno","Pulso","Aditivo","Granos","Muestra","Tabla","Espectral"},grains?4:(i==2?1:0)));
-            s.push_back (p ("level","Nivel",0,100,i==0?80:38,Unit::percent));
-            s.push_back (p ("pitch","Semitonos",-36,36,i==2?12:0,Unit::plain));
+            s.push_back (choice ("mode","Engine",{"Saw","Sine","Pulse","Additive","Grains","Sample","Wavetable","Spectral"},grains?4:(i==2?1:0)));
+            s.push_back (p ("level","Level",0,100,i==0?80:38,Unit::percent));
+            s.push_back (p ("pitch","Semitones",-36,36,i==2?12:0,Unit::plain));
             s.push_back (p ("fine","Cents",-100,100,i==1?8:0,Unit::plain));
-            s.push_back (p ("shape","Forma",0,100,35+i*20,Unit::percent));
-            s.push_back (p ("pan","Panorama",-100,100,i==0?-24:(i==1?24:0),Unit::percent));
+            s.push_back (p ("shape","Shape",0,100,35+i*20,Unit::percent));
+            s.push_back (p ("pan","Pan",-100,100,i==0?-24:(i==1?24:0),Unit::percent));
             for (;start<s.size();++start)
             {
                 s[start].id = juce::String (ids[i]) + s[start].id;
                 s[start].name = juce::String (ids[i]) + " " + s[start].name;
             }
         }
-        s.push_back (p ("cut","Corte",40,16000,grains?4100:980,Unit::hz,900));
-        s.push_back (p ("res","Resonancia",0,95,34,Unit::percent));
-        s.push_back (p ("drive","Calor",0,100,26,Unit::percent));
-        s.push_back (p ("vel","Velocidad",0,100,46,Unit::percent));
-        s.push_back (p ("fm","FM C a A",0,100,grains?0:15,Unit::percent));
-        s.push_back (p ("air","Ruido",0,100,1,Unit::percent));
-        s.push_back (p ("attack","Ataque",1,4000,grains?180:9,Unit::ms,70));
-        s.push_back (p ("decay","Caida",10,5000,450,Unit::ms,500));
-        s.push_back (p ("sustain","Sosten",0,100,74,Unit::percent));
-        s.push_back (p ("release","Salida",10,6000,grains?1700:180,Unit::ms,500));
-        s.push_back (p ("env","Env corte",-100,100,24,Unit::percent));
-        s.push_back (p ("tune","Transponer",-36,24,grains?0:-24,Unit::plain));
-        s.push_back (p ("beats","Ciclo beats",0.125f,16,grains?8:2,Unit::plain,2));
-        s.push_back (p ("lfoCut","LFO corte",-100,100,34,Unit::percent));
+        s.push_back (p ("cut","Cutoff",40,16000,grains?4100:980,Unit::hz,900));
+        s.push_back (p ("res","Resonance",0,95,34,Unit::percent));
+        s.push_back (p ("drive","Warmth",0,100,26,Unit::percent));
+        s.push_back (p ("vel","Velocity",0,100,46,Unit::percent));
+        s.push_back (p ("fm","FM C to A",0,100,grains?0:15,Unit::percent));
+        s.push_back (p ("air","Noise",0,100,1,Unit::percent));
+        s.push_back (p ("attack","Attack",1,4000,grains?180:9,Unit::ms,70));
+        s.push_back (p ("decay","Decay",10,5000,450,Unit::ms,500));
+        s.push_back (p ("sustain","Sustain",0,100,74,Unit::percent));
+        s.push_back (p ("release","Output",10,6000,grains?1700:180,Unit::ms,500));
+        s.push_back (p ("env","Filter Env",-100,100,24,Unit::percent));
+        s.push_back (p ("tune","Transpose",-36,24,grains?0:-24,Unit::plain));
+        s.push_back (p ("beats","Cycle (beats)",0.125f,16,grains?8:2,Unit::plain,2));
+        s.push_back (p ("lfoCut","Cutoff LFO",-100,100,34,Unit::percent));
         s.push_back (p ("lfoFM","LFO FM",-100,100,grains?0:14,Unit::percent));
-        s.push_back (p ("lfoForm","LFO vocal",-100,100,53,Unit::percent));
-        s.push_back (p ("odd","Impares ct",-100,100,0,Unit::plain));
+        s.push_back (p ("lfoForm","Vocal LFO",-100,100,53,Unit::percent));
+        s.push_back (p ("odd","Odd Detune (ct)",-100,100,0,Unit::plain));
         s.push_back (p ("bend","Bend st",1,48,2,Unit::plain));
-        s.push_back (p ("window","Grano",15,500,130,Unit::ms));
-        s.push_back (p ("scan","Barrido",0,100,32,Unit::percent));
-        s.push_back (p ("root","Raiz MIDI",12,108,60,Unit::plain));
+        s.push_back (p ("window","Grain",15,500,130,Unit::ms));
+        s.push_back (p ("scan","Sweep",0,100,32,Unit::percent));
+        s.push_back (p ("root","MIDI Root",12,108,60,Unit::plain));
         s.push_back (p ("grainJitter","Dispersion",0,100,6,Unit::percent));
-        s.push_back (p ("tableDepth","LFO forma",-100,100,0,Unit::percent));
-        s.push_back (p ("grainLevel","Ganancia",0,200,100,Unit::percent));
-        s.push_back (choice ("response","Filtro A",{"Paso bajo","Banda","Paso alto","Rechazo"},0));
-        s.push_back (p ("freqB","Filtro B",50,12000,760,Unit::hz,900));
+        s.push_back (p ("tableDepth","LFO Shape",-100,100,0,Unit::percent));
+        s.push_back (p ("grainLevel","Gain",0,200,100,Unit::percent));
+        s.push_back (choice ("response","Filter A",{"Low Pass","Band Pass","High Pass","Notch"},0));
+        s.push_back (p ("freqB","Filter B",50,12000,760,Unit::hz,900));
         s.push_back (p ("dampingB","Res B",0,95,67,Unit::percent));
-        s.push_back (choice ("routingB","Ruta B",{"Serie","Paralelo"},0));
-        s.push_back (p ("tracking","Teclado",0,100,0,Unit::percent));
-        s.push_back (p ("slope","Asimetria",0,100,9,Unit::percent));
+        s.push_back (choice ("routingB","Routing B",{"Serial","Parallel"},0));
+        s.push_back (p ("tracking","Keyboard",0,100,0,Unit::percent));
+        s.push_back (p ("slope","Asymmetry",0,100,9,Unit::percent));
         expand(s);
         return s;
     }

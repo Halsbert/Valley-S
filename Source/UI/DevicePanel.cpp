@@ -23,13 +23,13 @@ DevicePanel::DevicePanel (AudioEngine& a)
         addAndMakeVisible (b);
     }
 
-    instrumentTab.setTooltip (txt ("Instrumento y efectos de la pista seleccionada"));
-    mixerTab.setTooltip (txt ("Mezclador: todas las pistas y el máster"));
+    instrumentTab.setTooltip (txt ("Selected Track Instrument and Effects"));
+    mixerTab.setTooltip (txt ("Mixer · All Tracks and Master"));
     mixerTab.onClick = [this] { showMixer(); };
-    pianoRollTab.setTooltip (txt ("Editor de notas del clip. Doble clic en un clip para abrirlo."));
+    pianoRollTab.setTooltip (txt ("Double-click a MIDI clip to edit its notes here."));
     instrumentTab.onClick = [this] { showInstrument(); };
     pianoRollTab.onClick  = [this] { showPianoRoll (pianoRoll.getClip()); };
-    audioClipTab.setTooltip (txt ("Warp, tono, ganancia y fundidos del clip de audio. Doble clic en un clip de audio para abrirlo."));
+    audioClipTab.setTooltip (txt ("Audio clip warp, pitch, gain and fades. Double-click an audio clip to edit."));
     audioClipTab.onClick  = [this] { showAudioClip (audioClipEditor.getClip()); };
 
     addChildComponent (pianoRoll);
@@ -74,8 +74,8 @@ DevicePanel::DevicePanel (AudioEngine& a)
         addAndMakeVisible (b);
     }
 
-    octaveDown.setTooltip (txt ("Bajar una octava (tecla Z)"));
-    octaveUp.setTooltip (txt ("Subir una octava (tecla X)"));
+    octaveDown.setTooltip (txt ("Octave Down (Z)"));
+    octaveUp.setTooltip (txt ("Octave Up (X)"));
     octaveDown.onClick = [this] { shiftOctave (-1); };
     octaveUp.onClick   = [this] { shiftOctave (+1); };
 
@@ -221,12 +221,12 @@ void DevicePanel::updateOctaveLabel()
 {
     if (! isComputerKeyboardOn())
     {
-        octaveLabel.setText (txt ("Teclado: apagado"), juce::dontSendNotification);
+        octaveLabel.setText (txt ("Keyboard: Off"), juce::dontSendNotification);
         return;
     }
 
     // Con Do central = C4, la tecla A del ordenador toca C(baseOctave - 1)
-    octaveLabel.setText (txt ("Teclado: C") + juce::String (baseOctave - 1), juce::dontSendNotification);
+    octaveLabel.setText (txt ("Keyboard: C") + juce::String (baseOctave - 1), juce::dontSendNotification);
 }
 
 void DevicePanel::timerCallback()

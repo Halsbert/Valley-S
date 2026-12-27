@@ -100,7 +100,7 @@ void dot (juce::Graphics& g, juce::Point<float> at, float radius, juce::Colour f
 juce::String hzText (float hz)
 {
     const auto s = hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz";
-    return s.replaceCharacter ('.', ',');
+    return s;
 }
 
 float lfoShape (int shape, float p)
@@ -268,7 +268,7 @@ float Spectrum::at (float hz) const
 
 //==============================================================================
 PanelFace::PanelFace (AudioEngine& a, fx::Effect& e, Look l, Matt m, const char* knobData, int knobSize, Widths w, const juce::String& tip)
-    : Face (a, e), look (l), matt (m), piece (knobData, knobSize), widths (w), scene (a, e, "Pantalla", tip)
+    : Face (a, e), look (l), matt (m), piece (knobData, knobSize), widths (w), scene (a, e, "Display", tip)
 {
     addAndMakeVisible (scene);
     effect.watch (true);

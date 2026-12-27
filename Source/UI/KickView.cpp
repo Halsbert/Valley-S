@@ -32,17 +32,17 @@ namespace
             }
 
             lines = juce::Drawable::parseSVGPath (hippo::lines);
-            const juce::String what = caja ? txt ("la caja") : txt ("el bombo");
+            const juce::String what = caja ? txt ("the snare") : txt ("the kick");
 
-            prev.setTooltip (txt ("Preset anterior del estilo"));
-            next.setTooltip (txt ("Preset siguiente del estilo"));
-            name.setTooltip (caja ? txt ("Elegir un preset de Suricaja (por estilos)") : txt ("Elegir un preset de Bombo (por estilos)"));
-            keys.setTooltip (txt ("TECLADO: la nota MIDI afina ") + what + txt (". Apagado, todas las notas tocan ") + what + txt (" tal cual"));
-            open.setTooltip (caja ? txt ("Abrir Suricaja: la interfaz completa") : txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
-            cut.setTooltip (txt ("CORTAR: cada nota corta la anterior con un fundido corto. Apagado, las colas se solapan (redobles)"));
+            prev.setTooltip (txt ("Previous Preset in Style"));
+            next.setTooltip (txt ("Next Preset in Style"));
+            name.setTooltip (caja ? txt ("Choose a snare preset by style") : txt ("Choose a kick preset by style"));
+            keys.setTooltip (txt ("KEYBOARD: MIDI notes control pitch ") + what + txt (". When off, all notes play ") + what + txt (" as is"));
+            open.setTooltip (caja ? txt ("Open Suricaja editor") : txt ("Open Kickopotamus editor"));
+            cut.setTooltip (txt ("Choke the previous note with a short fade. Disable for overlapping tails and rolls."));
             keys.setClickingTogglesState (false);
             cut.setClickingTogglesState (false);
-            if (caja) open.setButtonText (txt ("ABRIR SURICAJA"));
+            if (caja) open.setButtonText (txt ("OPEN SURICAJA"));
 
             prev.onClick = [this] { step (-1); };
             next.onClick = [this] { step (1); };
@@ -50,14 +50,14 @@ namespace
             keys.onClick = [this]
             {
                 if (auto* um = plugin.getUndoManager())
-                    um->beginNewTransaction (txt ("TECLADO de ") + plugin.getName());
+                    um->beginNewTransaction (txt ("KEYBOARD for ") + plugin.getName());
 
                 plugin.setFollowNotes (! plugin.followsNotes());
             };
             cut.onClick = [this]
             {
                 if (auto* um = plugin.getUndoManager())
-                    um->beginNewTransaction (txt ("CORTAR de Suricaja"));
+                    um->beginNewTransaction (txt ("Suricaja Slice"));
 
                 plugin.setCutNotes (! plugin.cutsNotes());
             };
@@ -195,7 +195,7 @@ namespace
             g.drawText (subline, info.removeFromTop (13.0f), juce::Justification::centredLeft, true);
 
             if (plugin.isCalculating())
-                g.drawText (txt ("CALCULANDO…"), info.withHeight (13.0f).translated (0, -13.0f), juce::Justification::centredRight, true);
+                g.drawText (txt ("CALCULATING…"), info.withHeight (13.0f).translated (0, -13.0f), juce::Justification::centredRight, true);
 
             // El bombo que suena (pico de cada trozo) y el cursor mientras suena
             info.removeFromTop (5.0f);
@@ -258,7 +258,7 @@ namespace
             g.setColour (juce::Colours::white);
             g.drawRoundedRectangle (r, 5.0f, 2.0f);
             g.setFont (juce::Font (Fonts::ui (13.0f, true)));
-            g.drawText (txt ("Soltar: una capa más con este audio"), r, juce::Justification::centred, false);
+            g.drawText (txt ("Drop to Add a Sample Layer"), r, juce::Justification::centred, false);
         }
 
     private:
@@ -266,7 +266,7 @@ namespace
         te::Plugin::Ptr keep;
         const bool caja;
         juce::Path idle[5], hit[5], lines;
-        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "TECLADO" }, cut { "CORTAR" }, open { "ABRIR BOMBO" };
+        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "KEYBOARD" }, cut { "CUT" }, open { "OPEN KICKOPOTAMUS" };
         float hitVel = 1.0f;
         juce::Rectangle<int> lcdArea;
         juce::Rectangle<float> waveArea;
@@ -282,11 +282,11 @@ namespace
             const int preset = plugin.getPresetIndex();
             header = lib.styleName (plugin.getStyleId()) + txt (" · ") + plugin.getKickName() + (preset < 0 ? " *" : "");
             const double len = plugin.getLengthBeats();
-            subline = "NOTA " + noteName (plugin.getKey())
+            subline = "NOTE " + noteName (plugin.getKey())
                     + fmt (" · %.0f BPM · ", plugin.getBpm())
-                    + (len == 0 ? txt ("COLA") : len == 2 ? txt ("2 TIEMPOS") : txt ("1 TIEMPO"))
-                    + (plugin.followsNotes() ? txt (" · TECLADO") : juce::String())
-                    + (plugin.cutsNotes() ? txt (" · CORTAR") : juce::String());
+                    + (len == 0 ? txt ("SUSTAIN") : len == 2 ? txt ("2 BEATS") : txt ("1 BEAT"))
+                    + (plugin.followsNotes() ? txt (" · KEYBOARD") : juce::String())
+                    + (plugin.cutsNotes() ? txt (" · SLICE") : juce::String());
             name.setButtonText (plugin.getKickName() + txt ("  ▾"));
             keys.setToggleState (plugin.followsNotes(), juce::dontSendNotification);
             cut.setToggleState (plugin.cutsNotes(), juce::dontSendNotification);
@@ -359,7 +359,7 @@ namespace
         void choose (int index)
         {
             if (auto* um = plugin.getUndoManager())
-                um->beginNewTransaction (txt ("Preset de ") + plugin.getName());
+                um->beginNewTransaction (txt ("Preset for ") + plugin.getName());
 
             plugin.loadPreset (index);
         }
@@ -386,7 +386,7 @@ namespace
             }
 
             m.addSeparator();
-            m.addItem (-1, caja ? txt ("Más (aleatorio, capas, efectos, TOQUE...): abrir Suricaja") : txt ("Más (aleatorio, capas, efectos...): abrir Bombo"));
+            m.addItem (-1, caja ? txt ("Open Suricaja for randomization, layers, effects and touch settings.") : txt ("Open Kickopotamus for randomization, layers and effects."));
 
             juce::Component::SafePointer<KickView> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name), [safe] (int r)

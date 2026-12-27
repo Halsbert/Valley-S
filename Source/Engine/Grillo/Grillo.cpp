@@ -109,8 +109,8 @@ namespace
         // Los que allí van cortados para que quepan debajo de su mando
         static const std::pair<const char*, const char*> whole[] =
         {
-            { "MS LIBRE", "Tiempo libre" }, { "LFO", "LFO" }, { "RESONAN.", "Resonancia" }, { "ENVOLV.", "Envolvente" }, { "VAR", "Variación" },
-            { "PROFUND.", "Profundidad" }, { "REALIM.", "Realimentación" }, { "FRECUENC.", "Frecuencia" }, { "FREC. MED", "Frecuencia de los medios" }
+            { "FREE MS", "Free Time" }, { "LFO", "LFO" }, { "RES", "Resonance" }, { "ENV", "Envelope" }, { "VAR", "Variation" },
+            { "DEPTH", "Depth" }, { "FEEDBACK", "Feedback" }, { "FREQ", "Frequency" }, { "MID FREQ", "Mid Frequency" }
         };
 
         for (auto& [from, to] : whole)
@@ -136,14 +136,14 @@ namespace
 
     constexpr SoundGroup soundGroups[] =
     {
-        { "Muestra", "", si::start, si::loop },             { "Motor", "", si::engine, si::engine },
-        { "Motor", "Stretch", si::st_speed, si::st_size },   { "Motor", "Granular", si::gr_pos, si::gr_width },
-        { "Motor", "Wavetable", si::wt_pos, si::wt_bend },   { "Motor", "FM", si::fm_pos, si::fm_fb },
-        { "Motor", "Aditiva", si::ad_pos, si::ad_str },      { "Motor", "Física", si::ph_decay, si::ph_dry },
-        { "Motor", "Vocoder", si::vc_car, si::vc_dry },      { "Oscilador", "", si::osc_wave, si::osc_det },
-        { "Filtro", "", si::flt_type, si::flvl },            { "Filtro", "Envolvente del filtro", si::fa, si::fr },
-        { "Amplitud", "", si::aa, si::ar },                  { "Amplitud", "", si::vsens, si::poly },
-        { "Arpegiador", "", si::arp_on, si::arp_gate }
+        { "Sample", "", si::start, si::loop },             { "Engine", "", si::engine, si::engine },
+        { "Engine", "Stretch", si::st_speed, si::st_size },   { "Engine", "Granular", si::gr_pos, si::gr_width },
+        { "Engine", "Wavetable", si::wt_pos, si::wt_bend },   { "Engine", "FM", si::fm_pos, si::fm_fb },
+        { "Engine", "Additive", si::ad_pos, si::ad_str },      { "Engine", "Physical", si::ph_decay, si::ph_dry },
+        { "Engine", "Vocoder", si::vc_car, si::vc_dry },      { "Oscillator", "", si::osc_wave, si::osc_det },
+        { "Filter", "", si::flt_type, si::flvl },            { "Filter", "Filter Envelope", si::fa, si::fr },
+        { "Amplitude", "", si::aa, si::ar },                  { "Amplitude", "", si::vsens, si::poly },
+        { "Arpeggiator", "", si::arp_on, si::arp_gate }
     };
 }
 
@@ -321,12 +321,12 @@ Grillo::Grillo (te::PluginCreationInfo info)
 
     const auto decibels = [] (float n)                  { return formatValue (volumeParam(), pDen (volumeParam(), n)); };
 
-    patternParam = add ("pattern", txt ("Patrón"), { 1.0f, (float) numPatterns }, true, [] (float v) { return juce::String (juce::roundToInt (v)); });
+    patternParam = add ("pattern", txt ("Pattern"), { 1.0f, (float) numPatterns }, true, [] (float v) { return juce::String (juce::roundToInt (v)); });
     punchParam = add ("punch", "Punch-in", { 0.0f, (float) numPunch }, true, [] (float v) { return punchName (juce::roundToInt (v)); });
-    volumes[numTracks] = add ("volMaster", txt ("Volumen del máster"), { 0.0f, 1.0f }, false, decibels);
+    volumes[numTracks] = add ("volMaster", txt ("Master Volume"), { 0.0f, 1.0f }, false, decibels);
 
     for (int i = 0; i < numTracks; ++i)
-        volumes[(size_t) i] = add ("vol" + juce::String (i + 1), "Volumen " + juce::String (i + 1), { 0.0f, 1.0f }, false, decibels);
+        volumes[(size_t) i] = add ("vol" + juce::String (i + 1), "Volume " + juce::String (i + 1), { 0.0f, 1.0f }, false, decibels);
 
     for (int i = 0; i < maxHostMacros; ++i)
         macros[(size_t) i] = add ("macro" + juce::String (i + 1), "Macro " + juce::String (i + 1), { 0.0f, 1.0f }, false,
@@ -560,11 +560,11 @@ juce::String Grillo::getProjectName() const
 juce::String Grillo::getSoundName (int sound) const
 {
     if (sound < 0)
-        return txt ("MÁSTER");
+        return txt ("MASTER");
 
     const std::lock_guard l (modelLock);
     const auto name = utf8 (parts[(size_t) (soundPart + sound)].value.stringOr ("name", ""));
-    return name.isNotEmpty() ? name : "SONIDO " + juce::String (sound + 1);
+    return name.isNotEmpty() ? name : "SOUND " + juce::String (sound + 1);
 }
 
 juce::StringArray Grillo::getSamplesOf (int sound) const
@@ -595,7 +595,7 @@ bool Grillo::setSampleOf (int sound, const AudioPiece& piece, juce::String& erro
 {
     if (piece.isEmpty() || ! juce::isPositiveAndBelow (sound, numTracks))
     {
-        error = txt ("No se ha podido leer ese audio.");
+        error = txt ("Could not read the audio.");
         return false;
     }
 
@@ -632,7 +632,7 @@ bool Grillo::setSampleOf (int sound, const AudioPiece& piece, juce::String& erro
 
         if (a.keyRoot >= 0)
         {
-            static const char* const notes[] = { "DO", "DO#", "RE", "RE#", "MI", "FA", "FA#", "SOL", "SOL#", "LA", "LA#", "SI" };
+            static const char* const notes[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
             member (key, "root") = number (a.keyRoot);
             member (key, "minor") = boolean (a.keyMinor);
             member (key, "conf") = number (a.keyConfidence);
@@ -653,10 +653,10 @@ bool Grillo::setSampleOf (int sound, const AudioPiece& piece, juce::String& erro
         member (info, "mini") = list (a.mini);
 
         if (! library.add (id, utf8 (toText (info)), piece.left, piece.right, piece.sampleRate))
-            juce::Logger::writeToLog (txt ("Grillo: la muestra no se ha podido guardar en ") + library.getFolder().getFullPathName());
+            juce::Logger::writeToLog (txt ("Grillo: could not save sample to ") + library.getFolder().getFullPathName());
     }
 
-    beginChange (txt ("audio en ") + getSoundName (sound));
+    beginChange (txt ("audio in ") + getSoundName (sound));
     const std::lock_guard l (modelLock);
     auto& value = parts[(size_t) (soundPart + sound)].value;
 
@@ -686,7 +686,7 @@ bool Grillo::setSampleOf (int sound, const AudioPiece& piece, juce::String& erro
 
     const auto old = utf8 (value.stringOr ("name", ""));
 
-    if (old.isEmpty() || (old.startsWith ("SONIDO ") && old.substring (7).containsOnly ("0123456789")))
+    if (old.isEmpty() || (old.startsWith ("SOUND ") && old.substring (6).containsOnly ("0123456789")) || (old.startsWith ("SONIDO ") && old.substring (7).containsOnly ("0123456789")))
         member (value, "name") = string (name.substring (0, 14));
 
     storePart (soundPart + sound);
@@ -1003,8 +1003,8 @@ Grillo::HostParam* Grillo::createOnDemand (const juce::String& id)
     else if (target->value.what == HostValue::swing)
         p = addHostParam (id, "Swing", { 0.0f, 1.0f }, 0, [] (float v) { return juce::String (juce::roundToInt (50 + v * 25)) + "%"; });
     else
-        p = addHostParam (id, target->value.what == HostValue::mute ? "Silenciar" : target->value.what == HostValue::solo ? "Solo" : "Encendido",
-                          { 0.0f, 1.0f }, 2, [] (float v) { return v >= 0.5f ? txt ("SÍ") : juce::String ("NO"); });
+        p = addHostParam (id, target->value.what == HostValue::mute ? "Mute" : target->value.what == HostValue::solo ? "Solo" : "On",
+                          { 0.0f, 1.0f }, 2, [] (float v) { return v >= 0.5f ? txt ("YES") : juce::String ("NO"); });
 
     p->target = *target;
     onDemand.push_back (p);
@@ -1119,7 +1119,7 @@ std::vector<ParameterCatalogue::Entry> Grillo::getCatalogue() const
     const std::lock_guard l (modelLock);
     std::vector<Entry> list;
 
-    list.push_back ({ "pattern", txt ("Patrón"), {}, {} });
+    list.push_back ({ "pattern", txt ("Pattern"), {}, {} });
     list.push_back ({ "punch", "Punch-in", {}, {} });
     list.push_back ({ "swing", "Swing", {}, {} });
 
@@ -1128,19 +1128,19 @@ std::vector<ParameterCatalogue::Entry> Grillo::getCatalogue() const
 
     for (int sound = -1; sound < numTracks; ++sound)
     {
-        const auto name = sound < 0 ? txt ("Máster") : juce::String (sound + 1) + txt (" · ") + getSoundName (sound);
+        const auto name = sound < 0 ? txt ("Master") : juce::String (sound + 1) + txt (" · ") + getSoundName (sound);
         const auto add = [&] (const juce::String& id, const juce::String& label, juce::StringArray path = {}, const juce::String& section = {})
         {
             path.insert (0, name);
             list.push_back ({ getHostId ({ sound, id }), label, path, section });
         };
 
-        list.push_back ({ getVolumeParam (sound).paramID, "Volumen", { name }, {} });
+        list.push_back ({ getVolumeParam (sound).paramID, "Volume", { name }, {} });
 
         if (sound >= 0)
         {
-            add ("pan", "Panorama");
-            add ("mute", "Silenciar");
+            add ("pan", "Pan");
+            add ("mute", "Mute");
             add ("solo", "Solo");
 
             for (auto& g : soundGroups)
@@ -1160,8 +1160,8 @@ std::vector<ParameterCatalogue::Entry> Grillo::getCatalogue() const
                     if (module.value != &o)
                         continue;
 
-                    const juce::StringArray path { kind == 'f' ? "Efectos" : "Moduladores", getModuleName (sound, id) };
-                    add (id + ".active", "Encendido", path);
+                    const juce::StringArray path { kind == 'f' ? "Effects" : "Modulators", getModuleName (sound, id) };
+                    add (id + ".active", "On", path);
 
                     for (int i = 0; i < module.params->n; ++i)
                         if (canAutomate ((*module.params)[i]))
@@ -1312,7 +1312,7 @@ juce::String Grillo::getHostParamName (te::AutomatableParameter& p) const
                 if (findHostParam (ref) == &p)
                     users.addIfNotAlreadyThere (getSoundName (s));
 
-        return p.getParameterName() + txt (" · ") + (users.isEmpty() ? txt ("sin asignar") : users.joinIntoString (", "));
+        return p.getParameterName() + txt (" · ") + (users.isEmpty() ? txt ("unassigned") : users.joinIntoString (", "));
     }
 
     for (auto* h : onDemand)
@@ -1322,18 +1322,18 @@ juce::String Grillo::getHostParamName (te::AutomatableParameter& p) const
         if (h != &p || t.value.what == HostValue::swing)
             continue;
 
-        auto name = t.sound < 0 ? txt ("Máster") : getSoundName (t.sound);
+        auto name = t.sound < 0 ? txt ("Master") : getSoundName (t.sound);
 
         if (t.id.containsChar ('.'))
         {
             const auto module = getModuleName (t.sound, t.id.upToFirstOccurrenceOf (".", false, false));
-            return name + txt (" · ") + (module.isEmpty() ? txt ("(quitado)") : module) + txt (" · ") + p.getParameterName();
+            return name + txt (" · ") + (module.isEmpty() ? txt ("(removed)") : module) + txt (" · ") + p.getParameterName();
         }
 
         // «Posición» la hay en cuatro motores: se dice de cuál
         if (t.info != nullptr)
             for (auto& g : soundGroups)
-                if (const int i = soundParams.indexOf (t.info->id); i >= g.first && i <= g.last && std::string_view (g.menu) != "Muestra" && t.id != "engine")
+                if (const int i = soundParams.indexOf (t.info->id); i >= g.first && i <= g.last && std::string_view (g.menu) != "Sample" && t.id != "engine")
                     name << txt (" · ") << (*g.section != 0 ? txt (g.section) : txt (g.menu));
 
         return name + txt (" · ") + p.getParameterName();
@@ -1806,7 +1806,7 @@ void Grillo::handleNotice (const Notice& n)
         sampledTotal = (int64_t) n.value;
 
     if (n.type == Notice::soundHealed && messages.size() < 20)
-        messages.add ((n.a >= 0 ? "SONIDO " + juce::String (n.a + 1) : juce::String ("MASTER")) + " REINICIADO");
+        messages.add ((n.a >= 0 ? "SOUND " + juce::String (n.a + 1) : juce::String ("MASTER")) + " RETRIGGER");
 
     if (n.type != Notice::stepRecorded && n.type != Notice::punchRecorded)
         return;
@@ -1817,7 +1817,7 @@ void Grillo::handleNotice (const Notice& n)
     // Todo lo que se graba en una pasada se deshace de una vez
     if (recordedRun < 0)
     {
-        beginChange ("grabar en el patrón");
+        beginChange ("record into pattern");
         recordedRun = 1;
     }
 
@@ -1860,14 +1860,14 @@ void Grillo::handleController (const Controller& c)
 
     if (const auto learned = std::exchange (learning, nullptr))
     {
-        beginChange ("aprender un control MIDI");
+        beginChange ("learn a MIDI control");
         const std::lock_guard l (modelLock);
         json::Value target;
         member (target, "s") = number (learned->sound);
         member (target, "id") = string (learned->id);
         member (member (parts[generalPart].value, "midi"), key) = std::move (target);
         storePart (generalPart);
-        messages.add ("CC " + juce::String (c.number) + " ASIGNADO");
+        messages.add ("CC " + juce::String (c.number) + " ASSIGNED");
         return;
     }
 
@@ -1884,7 +1884,7 @@ void Grillo::handleController (const Controller& c)
 
     // Como en el original: lo que se mueve seguido se deshace de una vez
     if (const auto now = juce::Time::getMillisecondCounter(); now - std::exchange (lastControllerTime, now) > 500)
-        beginChange ("mover un mando con el MIDI");
+        beginChange ("adjust a control via MIDI");
 
     if (auto* p = findHostParam (ref))
         p->setParameter ((float) c.value / 127.0f, juce::sendNotification);

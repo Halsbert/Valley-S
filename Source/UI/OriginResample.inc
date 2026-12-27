@@ -1,5 +1,5 @@
-juce::TextButton captureSlice {"Grabar 4 s"}, loadTake {"Toma"}, loadCurrent {"Fuente"},
-    wholeSlice {"Todo"}, reroll {"Variar"}, commitSlice {"Crear WAV en A"}, backSlice {"Anterior"};
+juce::TextButton captureSlice {"Record 4 s"}, loadTake {"Take"}, loadCurrent {"Source"},
+    wholeSlice {"All"}, reroll {"Randomize"}, commitSlice {"Create WAV in A"}, backSlice {"Previous"};
 juce::ComboBox sliceCount, sliceOrder, sliceReverse, sliceRepeat, sliceFade;
 juce::Label sliceNotice;
 origin::SliceEdit edit;
@@ -27,8 +27,8 @@ void updateSlice()
     findPeaks(editedSlice,resultPeaks);
     commitSlice.setEnabled(!waitingSlice && !editedSlice.empty());
     if(!originalSlice.empty())
-        notice(editedSlice.empty()?txt("Amplía la selección o reduce los cortes"):
-            juce::String(double(editedSlice.size())/sliceRate,3)+txt(" s    ·    WAV mono 24 bit    ·    Música / Valley S / ORIGIN"));
+        notice(editedSlice.empty()?txt("Extend the selection or reduce the slice count"):
+            juce::String(double(editedSlice.size())/sliceRate,3)+txt(" s    ·    Mono 24-bit WAV    ·    Music / Valley S / ORIGIN"));
     repaint(plot);
 }
 void setSlice(std::vector<float> data,int sr)
@@ -41,21 +41,21 @@ void readTake()
 {
     std::vector<float> data;int sr=0;
     if(engine.copyOriginTake(data,sr))setSlice(std::move(data),sr);
-    else notice(txt("Graba una toma primero"));
+    else notice(txt("Record a take first"));
 }
 static juce::String readOriginAudio(const juce::String& path,std::vector<float>& mono,int& sr,bool& trimmed)
 {
-    if(!juce::File::isAbsolutePath(path)){return txt("Importa audio o graba una toma");}
+    if(!juce::File::isAbsolutePath(path)){return txt("Import audio or record a take");}
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(juce::File(path)));
     if(!reader || !std::isfinite(reader->sampleRate) || reader->sampleRate<8000 ||
        reader->sampleRate>384000 || reader->lengthInSamples<2 || reader->numChannels==0)
-        {return txt("Fuente no disponible");}
+        {return txt("Source unavailable");}
     sr=int(reader->sampleRate);
     const int n=int(std::min<juce::int64>(20*sr,reader->lengthInSamples));
     juce::AudioBuffer<float> data(2,n);
-    if(!reader->read(&data,0,n,0,true,true)){return txt("Error de lectura");}
+    if(!reader->read(&data,0,n,0,true,true)){return txt("Read Error");}
     mono.resize(size_t(n));
     for(int i=0;i<n;++i)
     {
@@ -74,23 +74,23 @@ void readSliceFile(const juce::String& path)
     const auto error=readOriginAudio(path,mono,sr,trimmed);
     if(error.isNotEmpty()){notice(error);return;}
     setSlice(std::move(mono),sr);
-    if(trimmed)notice(txt("Solo se han cargado los primeros 20 s"));
+    if(trimmed)notice(txt("Only the first 20 s were loaded"));
 }
 juce::String activeSource() const {return engine.state.getProperty("originFile").toString();}
 void applySlice()
 {
     if(editedSlice.empty())return;
     auto folder=juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("Valley S").getChildFile("ORIGIN");
-    if(folder.createDirectory().failed()){notice(txt("No se pudo crear la carpeta de audio"));return;}
+    if(folder.createDirectory().failed()){notice(txt("Cannot create audio folder"));return;}
     const auto file=folder.getChildFile("Resample-"+juce::Uuid().toString()+".wav");
     SliceStep step {activeSource(),file.getFullPathName(),parameter(6),parameter(10)};
     if(!writeOriginWav(file,editedSlice,sliceRate) || !engine.importSource(file))
-        {notice(txt("No se pudo guardar o cargar el WAV"));return;}
+        {notice(txt("Cannot save or load WAV"));return;}
     sliceSteps.push_back(step);
     engine.getUndoManager()->beginNewTransaction("Origin resample");
     write(6,5);write(10,0);
     setSlice(std::move(editedSlice),sliceRate);
-    notice(txt("WAV creado en Música / Valley S / ORIGIN. Toca una nota para escuchar A."));
+    notice(txt("WAV created in Music / Valley S / ORIGIN. Play a note to hear A."));
 }
 void previousSlice()
 {
@@ -98,13 +98,13 @@ void previousSlice()
     const auto step=sliceSteps.back();
     if(step.before.isEmpty())engine.clearOriginSource();
     else if(!juce::File::isAbsolutePath(step.before) || !engine.importSource(juce::File(step.before)))
-        {notice(txt("No se encuentra la fuente anterior"));return;}
+        {notice(txt("Previous source missing"));return;}
     write(6,step.mode);write(10,step.position);
     sliceSteps.pop_back();
     if(step.before.isNotEmpty())readSliceFile(step.before);
     else if(engine.originTakeState()==3)readTake();
     else setSlice({},48000);
-    notice(txt("Fuente anterior restaurada. Los WAV se conservan."));
+    notice(txt("Previous source restored. WAV files retained."));
 }
 void tickSlice()
 {
@@ -113,13 +113,13 @@ void tickSlice()
     captureSlice.setEnabled(!busy);
     loadCurrent.setEnabled(!busy);
     commitSlice.setEnabled(!busy && !editedSlice.empty());
-    captureSlice.setButtonText(busy?"Grabando...":"Grabar 4 s");
+    captureSlice.setButtonText(busy?"Recording...":"Record 4 s");
     loadTake.setEnabled(status==3);
     backSlice.setEnabled(!busy && !sliceSteps.empty() && activeSource()==sliceSteps.back().after);
     if(waitingSlice && !busy)
     {
         waitingSlice=false;
-        if(status==3)readTake();else notice(txt("Captura interrumpida"));
+        if(status==3)readTake();else notice(txt("Capture interrupted"));
     }
 }
 void setupSlices()
@@ -131,11 +131,11 @@ void setupSlices()
         box.setSelectedId(id,juce::dontSendNotification);
         box.onChange=[this]{updateSlice();};
     };
-    init(sliceCount,{"1 corte","2 cortes","4 cortes","8 cortes","16 cortes","32 cortes"},4);
-    init(sliceOrder,{"Lineal","Inverso","Extremos","Mezclar"},1);
-    init(sliceReverse,{"Normal","Reversa","Alternar"},1);
-    init(sliceRepeat,{"1 pulso","2 pulsos","4 pulsos","8 pulsos"},1);
-    for(int ms:{0,1,3,6,12,25})sliceFade.addItem(txt("Borde ")+juce::String(ms)+" ms",ms+1);
+    init(sliceCount,{"1 slice","2 slices","4 slices","8 slices","16 slices","32 slices"},4);
+    init(sliceOrder,{"Linear","Reverse","Endpoints","Blend"},1);
+    init(sliceReverse,{"Normal","Reverse","Toggle"},1);
+    init(sliceRepeat,{"1 beat","2 beats","4 beats","8 beats"},1);
+    for(int ms:{0,1,3,6,12,25})sliceFade.addItem(txt("Edge ")+juce::String(ms)+" ms",ms+1);
     sliceFade.setSelectedId(4,juce::dontSendNotification);
     sliceFade.onChange=[this]{updateSlice();};
     captureSlice.onClick=[this]{waitingSlice=true;engine.recordOriginTake();tickSlice();};
@@ -146,7 +146,7 @@ void setupSlices()
     commitSlice.onClick=[this]{applySlice();};
     backSlice.onClick=[this]{previousSlice();};
     commitSlice.setEnabled(false);
-    notice(txt("Graba y toca, o lee la fuente actual. Arrastra en la onda superior para recortar."));
+    notice(txt("Record while playing or load the current source. Drag the upper waveform to trim."));
     sliceNotice.setColour(juce::Label::textColourId,graphite);
 }
 void layoutSlices(juce::Rectangle<int>& area)
@@ -189,8 +189,8 @@ void paintSlices(juce::Graphics& g)
         auto box=waveBox(output);
         const auto& peaks=output?resultPeaks:rawPeaks;
         g.setColour(pearl);
-        g.drawText(output?txt("RESULTADO    /    ")+juce::String(edit.count)+txt(" fragmentos"):
-            txt("FUENTE    /    ")+juce::String(edit.left*100,1)+" %   —   "+juce::String(edit.right*100,1)+" %",
+        g.drawText(output?txt("RESULT    /    ")+juce::String(edit.count)+txt(" fragmentos"):
+            txt("SOURCE    /    ")+juce::String(edit.left*100,1)+" %   —   "+juce::String(edit.right*100,1)+" %",
             int(box.getX()),int(box.getY()-31),int(box.getWidth()),22,juce::Justification::centredLeft);
         g.setColour(pearl.withAlpha(.06f));g.fillRoundedRectangle(box,5);
         if(!output)

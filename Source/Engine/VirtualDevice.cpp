@@ -13,7 +13,7 @@ namespace
 }
 
 VirtualAudioDriver::VirtualAudioDriver (AudioEngine& a, double sr, int bs)
-    : juce::Thread ("Valley S - tarjeta virtual"), audio (a), sampleRate (sr), blockSize (bs)
+    : juce::Thread ("Valley S - Virtual Device"), audio (a), sampleRate (sr), blockSize (bs)
 {
     auto& hosted = audio.getEngine().getDeviceManager().getHostedAudioDeviceInterface();
 

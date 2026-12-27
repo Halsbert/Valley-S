@@ -327,7 +327,7 @@ bool Percuspin::addSampleLayer (int pad, const AudioPiece& piece, juce::String& 
 {
     if (piece.isEmpty())
     {
-        error = txt ("No se ha podido leer ese audio.");
+        error = txt ("Could not read the audio.");
         return false;
     }
 
@@ -335,7 +335,7 @@ bool Percuspin::addSampleLayer (int pad, const AudioPiece& piece, juce::String& 
 
     if (kit != nullptr && (int) kit->pads[(size_t) pad].snd.parts.size() >= maxLayers)
     {
-        error = txt ("El pad ") + juce::String (pad + 1) + txt (" ya tiene ") + juce::String (maxLayers) + txt (" capas, que es el máximo. Quita una para añadir este audio.");
+        error = txt ("Pad ") + juce::String (pad + 1) + txt (" already has ") + juce::String (maxLayers) + txt (" layers. Remove a layer to add this audio.");
         return false;
     }
 
@@ -346,17 +346,17 @@ bool Percuspin::addSampleLayer (int pad, const AudioPiece& piece, juce::String& 
 
     if (sound.isEmpty())
     {
-        error = txt ("No se ha podido añadir el audio.");
+        error = txt ("Could not add audio.");
         return false;
     }
 
     text.replace (from, size, sound.toStdString());
 
     if (! kick::SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate))
-        juce::Logger::writeToLog (getName() + txt (": la muestra no se ha podido guardar en ") + kick::SampleStore::get().getFolder().getFullPathName());
+        juce::Logger::writeToLog (getName() + txt (": could not save sample to ") + kick::SampleStore::get().getFolder().getFullPathName());
 
     if (auto* um = getUndoManager())
-        um->beginNewTransaction (txt ("Añadir audio a ") + getName());
+        um->beginNewTransaction (txt ("Add audio to ") + getName());
 
     selectPad (pad);
     return setKitJson (utf8 (text), -1, true);

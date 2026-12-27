@@ -78,9 +78,9 @@ namespace
     {
         switch (code)
         {
-            case EXCEPTION_ACCESS_VIOLATION:         return "acceso a memoria no válida";
-            case EXCEPTION_IN_PAGE_ERROR:            return "error al leer una página de memoria";
-            case EXCEPTION_ILLEGAL_INSTRUCTION:      return "instrucción no válida para este procesador";
+            case EXCEPTION_ACCESS_VIOLATION:         return "invalid memory access";
+            case EXCEPTION_IN_PAGE_ERROR:            return "memory page read error";
+            case EXCEPTION_ILLEGAL_INSTRUCTION:      return "invalid processor instruction";
             case EXCEPTION_PRIV_INSTRUCTION:         return "instrucción privilegiada";
             case EXCEPTION_INT_DIVIDE_BY_ZERO:       return "división entera por cero";
             case EXCEPTION_INT_OVERFLOW:             return "desbordamiento entero";
@@ -93,9 +93,9 @@ namespace
             case EXCEPTION_FLT_UNDERFLOW:
             case EXCEPTION_FLT_DENORMAL_OPERAND:
             case EXCEPTION_FLT_INEXACT_RESULT:
-            case EXCEPTION_FLT_STACK_CHECK:          return "excepción de coma flotante";
-            case 0xE06D7363u:                        return "excepción de C++ sin capturar";
-            case 0xC0000409u:                        return "corrupción de pila detectada";
+            case EXCEPTION_FLT_STACK_CHECK:          return "floating-point exception";
+            case 0xE06D7363u:                        return "unhandled C++ exception";
+            case 0xC0000409u:                        return "stack corruption detected";
             case 0xC0000374u:                        return "memoria dañada (heap)";
             default:                                 return "fallo";
         }
@@ -291,7 +291,7 @@ namespace valley
 
             char header[160];
             std::snprintf (header, sizeof (header), "\nHilo %lu%s:\n", (unsigned long) te.th32ThreadID,
-                           te.th32ThreadID == mainThreadId ? " (principal, interfaz)" : "");
+                           te.th32ThreadID == mainThreadId ? " (main UI)" : "");
             s += header;
 
             if (got)
@@ -330,8 +330,8 @@ namespace valley
             s += line;
         }
 
-        s += "Dónde: " + moduleOf (rec->ExceptionAddress, true) + "\n";
-        s += std::string ("Hilo: ") + (GetCurrentThreadId() == mainThreadId ? "principal (interfaz)" : "otro (audio o tarea de fondo)") + "\n\n";
+        s += "Location: " + moduleOf (rec->ExceptionAddress, true) + "\n";
+        s += std::string ("Thread: ") + (GetCurrentThreadId() == mainThreadId ? "main UI" : "other (audio or background task)") + "\n\n";
 
        #if defined (_M_X64)
         HANDLE process = GetCurrentProcess();
@@ -350,7 +350,7 @@ namespace valley
         frame.AddrFrame.Offset = context.Rbp;  frame.AddrFrame.Mode = AddrModeFlat;
         frame.AddrStack.Offset = context.Rsp;  frame.AddrStack.Mode = AddrModeFlat;
 
-        s += "Pila de llamadas:\n";
+        s += "Call stack:\n";
 
         for (int i = 0; i < 48; ++i)
         {

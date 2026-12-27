@@ -40,9 +40,9 @@ namespace valley
         bool master = false;
 
         juce::Label header;
-        juce::TextButton addButton { valley::txt ("+ Efecto") }, backButton;
-        juce::TextButton compactButton { valley::txt ("Compacto") };
-        juce::TextButton motionButton { valley::txt ("Movimiento") };
+        juce::TextButton addButton { valley::txt ("+ Effect") }, backButton;
+        juce::TextButton compactButton { valley::txt ("Compact") };
+        juce::TextButton motionButton { valley::txt ("Motion") };
         juce::Viewport viewport;
         juce::Component content;
         juce::OwnedArray<Box> boxes;

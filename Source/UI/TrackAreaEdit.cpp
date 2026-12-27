@@ -95,7 +95,7 @@ void TrackArea::splitAtPlayhead()
         if (auto* t = audio.getSelectedTrack())
             clips.addArray (t->getClips());
 
-    edit.getUndoManager().beginNewTransaction (txt ("Dividir clips"));
+    edit.getUndoManager().beginNewTransaction (txt ("Split Clips"));
     fades::addEdgeFades (edit, splitClips (clips, { edit.tempoSequence.toBeats (audio.getTransport().getPosition()).inBeats() }));
     repaint();
 }
@@ -130,7 +130,7 @@ void TrackArea::splitAtSelection()
             }
     }
 
-    edit.getUndoManager().beginNewTransaction (txt ("Dividir clips"));
+    edit.getUndoManager().beginNewTransaction (txt ("Split Clips"));
     juce::Array<double> beats { start };
 
     if (timeSelection.isRange())
@@ -173,7 +173,7 @@ void TrackArea::joinSelectedClips()
     auto& um = edit.getUndoManager();
     juce::Array<te::EditItemID> result, edges;
     juce::StringArray problems;
-    um.beginNewTransaction (txt ("Unir clips"));
+    um.beginNewTransaction (txt ("Join Clips"));
 
     if (timeSelection.isRange())
     {
@@ -197,7 +197,7 @@ void TrackArea::joinSelectedClips()
 
             if (takes)
             {
-                problems.add (t->getName() + txt (": aplana antes los clips con tomas."));
+                problems.add (t->getName() + txt (": flatten take folders first."));
                 continue;
             }
 
@@ -250,7 +250,7 @@ void TrackArea::joinSelectedClips()
     repaint();
 
     if (! problems.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Unir clips"), problems.joinIntoString ("\n"),
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Join Clips"), problems.joinIntoString ("\n"),
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
 }
 

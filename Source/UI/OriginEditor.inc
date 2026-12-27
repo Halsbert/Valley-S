@@ -7,7 +7,7 @@ class OriginPage final : public juce::Component, private juce::Timer
     juce::OwnedArray<ParamControl> controls;
     juce::OwnedArray<juce::TextButton> tabs;
     juce::ComboBox selector;
-    juce::TextButton resetCurve {"Seno"};
+    juce::TextButton resetCurve {"Sine"};
     juce::Rectangle<int> plot;
     int page=17, selectedLfo=0, columns=6, lastNode=-1;
     float lastValue=0;
@@ -28,7 +28,7 @@ class OriginPage final : public juce::Component, private juce::Timer
             addAndMakeVisible(control);
         }
     }
-    juce::TextButton scaleButton {"Scala .scl"}, equal {"12 EDO"}, variation {"Variar"};
+    juce::TextButton scaleButton {"Scala .scl"}, equal {"12 EDO"}, variation {"Randomize"};
     std::unique_ptr<juce::FileChooser> chooser;
     #include "OriginScales.inc"
     #include "OriginStudio.inc"
@@ -108,7 +108,7 @@ class OriginPage final : public juce::Component, private juce::Timer
         if(page==10)
         {
             const int state=engine.originTakeState();
-            record.setButtonText(state==1 || state==2?"Grabando...":"Grabar 4 s");
+            record.setButtonText(state==1 || state==2?"Recording...":"Record 4 s");
             useRecording.setEnabled(state==3);
         }
         syncLive();
@@ -118,7 +118,7 @@ class OriginPage final : public juce::Component, private juce::Timer
 public:
     OriginPage(AudioEngine& a,fx::Effect& e,juce::ComboBox& bank):audio(a),engine(e)
     {
-        for(auto name:{"Voces","Osciladores","Filtros","LFO","Envolventes","Rutas","Macros","Efectos","Arp","Morph","Taller","Espectro","Conectar","Materia","Resample","Organism","Forge","Principal","Reactor","Cuerpo"})
+        for(auto name:{"Voices","Oscillators","Filters","LFO","Envelopes","Routes","Macros","Effects","Arp","Morph","Workshop","Spectrum","Connect","Matter","Resample","Organism","Forge","Main","Reactor","Body"})
         {
             const int i=tabs.size();
             auto* button=tabs.add(new juce::TextButton(name));
@@ -143,8 +143,8 @@ public:
         for(int i=0;i<4;++i)
         {
             corners[size_t(i)]=readPatch();
-            auto* b=store.add(new juce::TextButton("Capturar "+juce::String(i+1)));
-            b->onClick=[this,i]{corners[size_t(i)]=readPatch();store[i]->setButtonText("Guardado "+juce::String(i+1));};
+            auto* b=store.add(new juce::TextButton("Capture "+juce::String(i+1)));
+            b->onClick=[this,i]{corners[size_t(i)]=readPatch();store[i]->setButtonText("Saved "+juce::String(i+1));};
             addChildComponent(b);
         }
         for(auto* b:{&frameA,&frameB,&tableSave,&record,&useRecording,&patchOpen,&patchSave}) addChildComponent(b);
@@ -238,7 +238,7 @@ public:
         if(page==3)
         {
             g.setColour(Colours::text);
-            g.drawText(txt("Arrastra para dibujar el ciclo"),plot.getX()+130,plot.getY()-40,
+            g.drawText(txt("Drag to draw a cycle"),plot.getX()+130,plot.getY()-40,
                        plot.getWidth()-230,32,juce::Justification::centred);
         }
         g.setColour(pearl.withAlpha(.12f));
@@ -309,7 +309,7 @@ public:
         }
         if(page==13 && contactPad().contains(e.position))
         {
-            engine.getUndoManager()->beginNewTransaction("Origin Materia");
+            engine.getUndoManager()->beginNewTransaction("Origin Matter");
             editContact(e.position);return;
         }
         if(page==12)
@@ -321,7 +321,7 @@ public:
         }
         if(page==11 && plot.contains(e.getPosition()))
         {
-            engine.getUndoManager()->beginNewTransaction("Origin espectro");
+            engine.getUndoManager()->beginNewTransaction("Origin Spectrum");
             lastNode=-1;
             spectralDrag=e.position.y>=partialArea().getY()?2:1;
             if(int(parameter(oscillatorIndex()))!=7)write(oscillatorIndex(),7);

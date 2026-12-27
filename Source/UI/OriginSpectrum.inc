@@ -1,5 +1,5 @@
 // The two endpoint spectra are shared by all three oscillators. Each scans independently.
-juce::TextButton bankA {"Perfil A"}, bankB {"Perfil B"}, extract {"Analizar"}, clearPartials {"Vaciar"};
+juce::TextButton bankA {"Profile A"}, bankB {"Profile B"}, extract {"Analyze"}, clearPartials {"Clear"};
 juce::ComboBox spectralOsc;
 juce::Slider sampleTime;
 juce::Label spectralHint;
@@ -27,14 +27,14 @@ void setupSpectrum()
     sampleTime.setSliderStyle(juce::Slider::LinearHorizontal);
     sampleTime.setTextBoxStyle(juce::Slider::TextBoxRight,false,64,24);
     sampleTime.setTextValueSuffix(" %");
-    sampleTime.setTooltip(txt("Posición en la muestra importada con Audio"));
+    sampleTime.setTooltip(txt("Position in imported sample"));
     addChildComponent(sampleTime);
     spectralHint.setColour(juce::Label::textColourId,Colours::text);
-    spectralHint.setText(txt("Arrastra la onda o dibuja los parciales"),juce::dontSendNotification);
+    spectralHint.setText(txt("Drag the waveform or draw partials"),juce::dontSendNotification);
     addChildComponent(spectralHint);
     clearPartials.onClick=[this]
     {
-        engine.getUndoManager()->beginNewTransaction("Origin espectro");
+        engine.getUndoManager()->beginNewTransaction("Origin Spectrum");
         for(int h=0;h<origin::harmonics;++h) write(harmonicIndex(h),0);
     };
     extract.onClick=[this]
@@ -43,13 +43,13 @@ void setupSpectrum()
         double rootHz=440*std::exp2((parameter(44)-69.)/12.);
         if(!engine.originSpectrum(values,rootHz,sampleTime.getValue()*.01))
         {
-            spectralHint.setText(txt("Carga audio y ajusta Raíz MIDI"),juce::dontSendNotification);
+            spectralHint.setText(txt("Load audio and set the MIDI root note"),juce::dontSendNotification);
             return;
         }
-        engine.getUndoManager()->beginNewTransaction("Origin analizar");
+        engine.getUndoManager()->beginNewTransaction("Origin Analyze");
         for(int h=0;h<origin::harmonics;++h)write(harmonicIndex(h),std::min(100.f,values[h]));
         write(oscillatorIndex(),7);
-        spectralHint.setText(txt("Perfil extraído a ")+juce::String(rootHz,1)+" Hz",juce::dontSendNotification);
+        spectralHint.setText(txt("Profile extracted to ")+juce::String(rootHz,1)+" Hz",juce::dontSendNotification);
     };
 }
 void layoutSpectrum(juce::Rectangle<int>& area)
@@ -119,7 +119,7 @@ void paintSpectrum(juce::Graphics& g)
     for(int j=24;j>=0;--j)trace(j/24.f,false);
     trace(position,true);
     g.setColour(pearl);
-    g.drawText(int(parameter(osc))==7?txt("Forma ")+juce::String(position*100,1)+" %":txt("Editar activa Espectral"),
+    g.drawText(int(parameter(osc))==7?txt("Shape ")+juce::String(position*100,1)+" %":txt("Editing enables Spectral"),
                surface.toNearestInt(),juce::Justification::topLeft);
 }
 void editSpectrum(juce::Point<float> pt)

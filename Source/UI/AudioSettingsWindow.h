@@ -26,7 +26,7 @@ namespace valley
     private:
         AudioEngine& audio;
         juce::Label statusLabel;
-        juce::TextButton repairButton { valley::txt ("Buscar configuración que funcione") };
+        juce::TextButton repairButton { valley::txt ("Find Working Audio Settings") };
         juce::AudioDeviceSelectorComponent selector;
         juce::TextEditor log;
 

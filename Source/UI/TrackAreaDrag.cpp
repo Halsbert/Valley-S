@@ -196,7 +196,7 @@ void TrackArea::paintTrackDrag (juce::Graphics& g)
     juce::String text;
 
     if (trackDrag->tracks.size() > 1)
-        text = juce::String (trackDrag->tracks.size()) + txt (" pistas");
+        text = juce::String (trackDrag->tracks.size()) + txt (" tracks");
     else if (auto* t = findTrack (trackDrag->tracks.getFirst()))
         text = t->getName();
 

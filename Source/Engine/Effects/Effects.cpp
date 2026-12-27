@@ -16,10 +16,10 @@ namespace
     inline float dbToGain (float db, float floorDb = -59.9f)   { return db <= floorDb ? 0.0f : std::pow (10.0f, db * 0.05f); }
 
     // Divisiones para los LFO sincronizados (en tiempos de negra)
-    const juce::StringArray divisionNames { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", txt ("1 compás"), "2 compases", "4 compases" };
+    const juce::StringArray divisionNames { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2", txt ("1 bar"), "2 bars", "4 bars" };
     const double divisionBeats[] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 2.0, 4.0, 8.0, 16.0 };
 
-    juce::StringArray shapeNames()   { return { txt ("Seno"), txt ("Triángulo"), txt ("Sierra"), txt ("Cuadrada"), txt ("Aleatoria") }; }
+    juce::StringArray shapeNames()   { return { txt ("Sine"), txt ("Triangle"), txt ("Saw"), txt ("Square"), txt ("Random") }; }
 
     ParamSpec p (const char* id, const char* name, float mn, float mx, float def, Unit u, float centre = 0.0f)
     {
@@ -223,12 +223,12 @@ namespace
         VALLEY_EFFECT_NAMES ("Utility", "valleyUtility")
 
         explicit Utility (te::PluginCreationInfo info)
-            : Effect (info, { p ("gain", "Ganancia", -60.0f, 35.0f, 0.0f, Unit::dB, 0.0f),
-                              p ("pan", "Panorama", -100.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("width", "Anchura", 0.0f, 400.0f, 100.0f, Unit::percent, 100.0f),
+            : Effect (info, { p ("gain", "Gain", -60.0f, 35.0f, 0.0f, Unit::dB, 0.0f),
+                              p ("pan", "Pan", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("width", "Width", 0.0f, 400.0f, 100.0f, Unit::percent, 100.0f),
                               p ("mono", "Mono", 0.0f, 1.0f, 0.0f, Unit::toggle),
-                              p ("invertL", "Invertir I", 0.0f, 1.0f, 0.0f, Unit::toggle),
-                              p ("invertR", "Invertir D", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
+                              p ("invertL", "Invert L", 0.0f, 1.0f, 0.0f, Unit::toggle),
+                              p ("invertR", "Invert R", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
 
         void prepare (double sr, int) override
         {
@@ -265,19 +265,19 @@ namespace
         enum { type, freq, res, lfoAmt, lfoRate, sync, division, shape, spread, envAmt, envAttack, envRelease, mix };
 
         explicit AutoFilter (te::PluginCreationInfo info)
-            : Effect (info, { choice ("type", "Tipo", { txt ("Paso bajo"), txt ("Paso alto"), txt ("Paso banda"), "Notch" }, 0),
-                              p ("freq", "Frecuencia", 20.0f, 20000.0f, 2000.0f, Unit::hz, 1000.0f),
-                              p ("res", "Resonancia", 0.0f, 100.0f, 20.0f, Unit::percent),
+            : Effect (info, { choice ("type", "Type", { txt ("Low Pass"), txt ("High Pass"), txt ("Band Pass"), "Notch" }, 0),
+                              p ("freq", "Frequency", 20.0f, 20000.0f, 2000.0f, Unit::hz, 1000.0f),
+                              p ("res", "Resonance", 0.0f, 100.0f, 20.0f, Unit::percent),
                               p ("lfoAmount", "LFO", 0.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("lfoRate", "Velocidad", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
-                              p ("lfoSync", "Sincro", 0.0f, 1.0f, 1.0f, Unit::toggle),
-                              choice ("lfoDivision", "División", divisionNames, 6),
-                              choice ("lfoShape", "Forma", shapeNames(), 0),
-                              p ("lfoSpread", "Fase estéreo", 0.0f, 360.0f, 0.0f, Unit::degrees),
-                              p ("envAmount", "Envolvente", -100.0f, 100.0f, 0.0f, Unit::percent),
-                              p ("envAttack", "Ataque env.", 0.1f, 100.0f, 6.0f, Unit::ms, 10.0f),
-                              p ("envRelease", "Liberación env.", 1.0f, 1000.0f, 200.0f, Unit::ms, 100.0f),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+                              p ("lfoRate", "Rate", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
+                              p ("lfoSync", "Sync", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              choice ("lfoDivision", "Division", divisionNames, 6),
+                              choice ("lfoShape", "Shape", shapeNames(), 0),
+                              p ("lfoSpread", "Stereo Phase", 0.0f, 360.0f, 0.0f, Unit::degrees),
+                              p ("envAmount", "Envelope", -100.0f, 100.0f, 0.0f, Unit::percent),
+                              p ("envAttack", "Env Attack", 0.1f, 100.0f, 6.0f, Unit::ms, 10.0f),
+                              p ("envRelease", "Env Release", 1.0f, 1000.0f, 200.0f, Unit::ms, 100.0f),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         void prepare (double, int) override   { clear(); }
         void clear() override                 { for (auto& f : filters) f.clear(); env = 0.0f; }
@@ -335,8 +335,8 @@ namespace
 
         explicit Redux (te::PluginCreationInfo info)
             : Effect (info, { p ("bits", "Bits", 1.0f, 16.0f, 16.0f, Unit::bits),
-                              p ("downsample", "Submuestreo", 1.0f, 100.0f, 1.0f, Unit::ratio, 10.0f),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+                              p ("downsample", "Downsample", 1.0f, 100.0f, 1.0f, Unit::ratio, 10.0f),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         void prepare (double, int) override   { clear(); }
         void clear() override                 { counter = 1.0; held[0] = held[1] = 0.0f; }
@@ -379,10 +379,10 @@ namespace
         VALLEY_EFFECT_NAMES ("Limiter", "valleyLimiter")
 
         explicit Limiter (te::PluginCreationInfo info)
-            : Effect (info, { p ("gain", "Ganancia", 0.0f, 24.0f, 0.0f, Unit::dB),
-                              p ("ceiling", "Techo", -24.0f, 0.0f, -0.3f, Unit::dB),
-                              p ("release", "Liberación", 1.0f, 1000.0f, 100.0f, Unit::ms, 100.0f),
-                              choice ("lookahead", "Anticipación", { "1,5 ms", "3 ms", "6 ms" }, 1) }) {}
+            : Effect (info, { p ("gain", "Gain", 0.0f, 24.0f, 0.0f, Unit::dB),
+                              p ("ceiling", "Ceiling", -24.0f, 0.0f, -0.3f, Unit::dB),
+                              p ("release", "Release", 1.0f, 1000.0f, 100.0f, Unit::ms, 100.0f),
+                              choice ("lookahead", "Lookahead", { "1.5 ms", "3 ms", "6 ms" }, 1) }) {}
 
         void prepare (double sr, int) override
         {
@@ -495,12 +495,12 @@ namespace
         VALLEY_EFFECT_NAMES ("Chorus-Ensemble", "valleyChorus")
 
         explicit ChorusEnsemble (te::PluginCreationInfo info)
-            : Effect (info, { choice ("mode", "Modo", { "Chorus", "Ensemble", "Vibrato" }, 0),
-                              p ("rate", "Velocidad", 0.01f, 10.0f, 0.6f, Unit::hz, 1.0f),
-                              p ("amount", "Cantidad", 0.0f, 100.0f, 50.0f, Unit::percent),
-                              p ("feedback", "Realimentación", 0.0f, 95.0f, 0.0f, Unit::percent),
-                              p ("width", "Anchura", 0.0f, 200.0f, 100.0f, Unit::percent),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
+            : Effect (info, { choice ("mode", "Mode", { "Chorus", "Ensemble", "Vibrato" }, 0),
+                              p ("rate", "Rate", 0.01f, 10.0f, 0.6f, Unit::hz, 1.0f),
+                              p ("amount", "Amount", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("feedback", "Feedback", 0.0f, 95.0f, 0.0f, Unit::percent),
+                              p ("width", "Width", 0.0f, 200.0f, 100.0f, Unit::percent),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
 
         void prepare (double sr, int) override
         {
@@ -574,14 +574,14 @@ namespace
         VALLEY_EFFECT_NAMES ("Phaser-Flanger", "valleyPhaser")
 
         explicit PhaserFlanger (te::PluginCreationInfo info)
-            : Effect (info, { choice ("mode", "Modo", { "Phaser", "Flanger", "Doubler" }, 0),
-                              p ("rate", "Velocidad", 0.01f, 10.0f, 0.5f, Unit::hz, 1.0f),
-                              p ("amount", "Cantidad", 0.0f, 100.0f, 50.0f, Unit::percent),
-                              p ("feedback", "Realimentación", -95.0f, 95.0f, 0.0f, Unit::percent),
-                              p ("freq", "Frecuencia", 50.0f, 18000.0f, 800.0f, Unit::hz, 1000.0f),
-                              choice ("stages", "Muescas", { "2", "4", "6", "8", "12" }, 1),
-                              p ("spin", "Giro estéreo", 0.0f, 180.0f, 90.0f, Unit::degrees),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
+            : Effect (info, { choice ("mode", "Mode", { "Phaser", "Flanger", "Doubler" }, 0),
+                              p ("rate", "Rate", 0.01f, 10.0f, 0.5f, Unit::hz, 1.0f),
+                              p ("amount", "Amount", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("feedback", "Feedback", -95.0f, 95.0f, 0.0f, Unit::percent),
+                              p ("freq", "Frequency", 50.0f, 18000.0f, 800.0f, Unit::hz, 1000.0f),
+                              choice ("stages", "Notches", { "2", "4", "6", "8", "12" }, 1),
+                              p ("spin", "Stereo Rotation", 0.0f, 180.0f, 90.0f, Unit::degrees),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 50.0f, Unit::percent) }) {}
 
         void prepare (double sr, int) override
         {
@@ -676,10 +676,10 @@ namespace
 
         explicit Overdrive (te::PluginCreationInfo info)
             : Effect (info, { p ("drive", "Drive", 0.0f, 100.0f, 50.0f, Unit::percent),
-                              p ("tone", "Tono", 0.0f, 100.0f, 50.0f, Unit::percent),
-                              p ("lowCut", "Graves", 20.0f, 600.0f, 80.0f, Unit::hz, 150.0f),
-                              p ("output", "Volumen", -24.0f, 12.0f, 0.0f, Unit::dB),
-                              p ("mix", "Mezcla", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
+                              p ("tone", "Tone", 0.0f, 100.0f, 50.0f, Unit::percent),
+                              p ("lowCut", "Low Cut", 20.0f, 600.0f, 80.0f, Unit::hz, 150.0f),
+                              p ("output", "Volume", -24.0f, 12.0f, 0.0f, Unit::dB),
+                              p ("mix", "Dry/Wet", 0.0f, 100.0f, 100.0f, Unit::percent) }) {}
 
         void prepare (double, int maxBlock) override
         {
@@ -797,13 +797,13 @@ namespace
         VALLEY_EFFECT_NAMES ("Auto Pan", "valleyAutoPan")
 
         explicit AutoPan (te::PluginCreationInfo info)
-            : Effect (info, { p ("amount", "Cantidad", 0.0f, 100.0f, 100.0f, Unit::percent),
-                              p ("rate", "Velocidad", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
-                              p ("sync", "Sincro", 0.0f, 1.0f, 1.0f, Unit::toggle),
-                              choice ("division", "División", divisionNames, 6),
-                              choice ("shape", "Forma", shapeNames(), 0),
-                              p ("phase", "Fase", 0.0f, 360.0f, 180.0f, Unit::degrees),
-                              p ("offset", "Desfase", 0.0f, 360.0f, 0.0f, Unit::degrees) }) {}
+            : Effect (info, { p ("amount", "Amount", 0.0f, 100.0f, 100.0f, Unit::percent),
+                              p ("rate", "Rate", 0.01f, 20.0f, 1.0f, Unit::hz, 1.0f),
+                              p ("sync", "Sync", 0.0f, 1.0f, 1.0f, Unit::toggle),
+                              choice ("division", "Division", divisionNames, 6),
+                              choice ("shape", "Shape", shapeNames(), 0),
+                              p ("phase", "Phase", 0.0f, 360.0f, 180.0f, Unit::degrees),
+                              p ("offset", "Offset", 0.0f, 360.0f, 0.0f, Unit::degrees) }) {}
 
         void prepare (double sr, int) override
         {
@@ -854,13 +854,13 @@ namespace
         VALLEY_EFFECT_NAMES ("Gate", "valleyGate")
 
         explicit Gate (te::PluginCreationInfo info)
-            : Effect (info, { p ("threshold", "Umbral", -80.0f, 0.0f, -40.0f, Unit::dB),
-                              p ("return", "Retorno", 0.0f, 24.0f, 3.0f, Unit::dB),
-                              p ("attack", "Ataque", 0.02f, 150.0f, 0.1f, Unit::ms, 5.0f),
-                              p ("hold", "Mantener", 0.0f, 500.0f, 10.0f, Unit::ms, 50.0f),
-                              p ("release", "Liberación", 1.0f, 2000.0f, 100.0f, Unit::ms, 100.0f),
-                              p ("floor", "Suelo", -80.0f, 0.0f, -80.0f, Unit::dB),
-                              p ("flip", "Invertir", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
+            : Effect (info, { p ("threshold", "Threshold", -80.0f, 0.0f, -40.0f, Unit::dB),
+                              p ("return", "Return", 0.0f, 24.0f, 3.0f, Unit::dB),
+                              p ("attack", "Attack", 0.02f, 150.0f, 0.1f, Unit::ms, 5.0f),
+                              p ("hold", "Hold", 0.0f, 500.0f, 10.0f, Unit::ms, 50.0f),
+                              p ("release", "Release", 1.0f, 2000.0f, 100.0f, Unit::ms, 100.0f),
+                              p ("floor", "Floor", -80.0f, 0.0f, -80.0f, Unit::dB),
+                              p ("flip", "Reverse", 0.0f, 1.0f, 0.0f, Unit::toggle) }) {}
 
         void prepare (double, int) override   { clear(); }
         void clear() override                 { level = 0.0f; gain = 0.0f; open = false; holdLeft = 0; }
@@ -933,7 +933,7 @@ namespace
         VALLEY_EFFECT_NAMES ("Tuner", "valleyTuner")
 
         explicit Tuner (te::PluginCreationInfo info)
-            : Effect (info, { p ("reference", "Referencia", 410.0f, 480.0f, 440.0f, Unit::hz) }) {}
+            : Effect (info, { p ("reference", "Reference", 410.0f, 480.0f, 440.0f, Unit::hz) }) {}
 
         void prepare (double, int) override
         {
@@ -1061,7 +1061,7 @@ namespace
         VALLEY_EFFECT_NAMES ("Crossfade A/B", "valleyXfadeGain")
 
         explicit XfadeGain (te::PluginCreationInfo info)
-            : Effect (info, { choice ("side", "Lado", { "A", "B" }, 0) }) {}
+            : Effect (info, { choice ("side", "Side", { "A", "B" }, 0) }) {}
 
         void prepare (double sr, int) override   { gain.reset (sr, 0.02); }
 
@@ -1215,7 +1215,7 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::amount:
         case Unit::count:    return juce::String (juce::roundToInt (v));
         case Unit::tenths:   return juce::String (v, 1) + " %";
-        case Unit::toggle:   return v >= 0.5f ? txt ("Sí") : txt ("No");
+        case Unit::toggle:   return v >= 0.5f ? txt ("Yes") : txt ("No");
         case Unit::choice:   return s.choices[juce::jlimit (0, s.choices.size() - 1, juce::roundToInt (v))];
         case Unit::plain:
         default:             return juce::String (v, 2);
@@ -1439,15 +1439,15 @@ juce::String effectFamilyName (EffectFamily family)
 {
     switch (family)
     {
-        case EffectFamily::filter: return txt ("EQ y filtros");
-        case EffectFamily::dynamics: return txt ("Dinámica");
-        case EffectFamily::drive: return txt ("Saturación y distorsión");
-        case EffectFamily::modulation: return txt ("Modulación y estéreo");
-        case EffectFamily::space: return txt ("Delay y espacio");
-        case EffectFamily::rhythm: return txt ("Ritmo y cortes");
-        case EffectFamily::spectral: return txt ("Espectral y granular");
-        case EffectFamily::resonance: return txt ("Subgrave y resonancia");
-        case EffectFamily::utility: return txt ("Utilidades y análisis");
+        case EffectFamily::filter: return txt ("EQ & Filters");
+        case EffectFamily::dynamics: return txt ("Dynamics");
+        case EffectFamily::drive: return txt ("Saturation & Distortion");
+        case EffectFamily::modulation: return txt ("Modulation & Stereo");
+        case EffectFamily::space: return txt ("Delay & Reverb");
+        case EffectFamily::rhythm: return txt ("Rhythm & Slicing");
+        case EffectFamily::spectral: return txt ("Spectral & Granular");
+        case EffectFamily::resonance: return txt ("Sub Bass & Resonance");
+        case EffectFamily::utility: return txt ("Utilities & Analysis");
         case EffectFamily::count: break;
     }
 
@@ -1457,33 +1457,33 @@ juce::String effectFamilyName (EffectFamily family)
 const std::vector<EffectType>& getEffectTypes()
 {
     static const std::vector<EffectType> types {
-        { Utility::xmlTypeName,        "Utility",         txt ("Ganancia, panorama, anchura estéreo, mono e invertir fase"), EffectFamily::utility },
-        { AutoFilter::xmlTypeName,     "Auto Filter",     txt ("Filtro con LFO y seguidor de envolvente"), EffectFamily::filter },
-        { ChorusEnsemble::xmlTypeName, "Chorus-Ensemble", txt ("Chorus, ensemble y vibrato"), EffectFamily::modulation },
-        { PhaserFlanger::xmlTypeName,  "Phaser-Flanger",  txt ("Phaser, flanger y doubler"), EffectFamily::modulation },
-        { AutoPan::xmlTypeName,        "Auto Pan",        txt ("Panorama o trémolo con LFO, sincronizable al tempo"), EffectFamily::modulation },
-        { Overdrive::xmlTypeName,      "Overdrive",       txt ("Distorsión tipo pedal"), EffectFamily::drive },
-        { Redux::xmlTypeName,          "Redux",           txt ("Reductor de bits y de muestreo"), EffectFamily::drive },
-        { Gate::xmlTypeName,           "Gate",            txt ("Puerta de ruido"), EffectFamily::dynamics },
-        { Limiter::xmlTypeName,        "Limiter",         txt ("Limitador (para el máster)"), EffectFamily::dynamics },
-        { EqEight::xmlTypeName,        "EQ Eight",        txt ("Ecualizador de 8 bandas con analizador"), EffectFamily::filter },
-        { Compressor::xmlTypeName,     "Compressor",      txt ("Compresor con sidechain"), EffectFamily::dynamics },
-        { GlueCompressor::xmlTypeName, "Glue Compressor", txt ("Compresor de bus para «pegar» la mezcla"), EffectFamily::dynamics },
-        { StereoDelay::xmlTypeName,    "Delay",           txt ("Delay estéreo sincronizado al tempo, con ping-pong"), EffectFamily::space },
-        { Saturator::xmlTypeName,      "Saturator",       txt ("Saturación y distorsión con varias curvas"), EffectFamily::drive },
-        { Transient::xmlTypeName,      "Transient",       txt ("Realza o suaviza el ataque y la cola"), EffectFamily::dynamics },
-        { Tuner::xmlTypeName,          "Tuner",           txt ("Afinador"), EffectFamily::utility },
-        { Rift::xmlTypeName, "Rift", "Repeticiones sincronizadas con grave directo", EffectFamily::rhythm, true, txt ("rítmico repetición loop reversa") },
-        { Morph::xmlTypeName, "Morph", "Cruce de envolventes por bandas con sidechain", EffectFamily::spectral, true, txt ("bandas sidechain vocoder") },
-        { Flux::xmlTypeName, "Flux", "Filtro y puerta sincronizados", EffectFamily::modulation, true, txt ("rítmico LFO puerta filtro") },
-        { Abyss::xmlTypeName, "Abyss", "Impactos subgraves por envolvente", EffectFamily::resonance, true, txt ("sub bajo impacto envolvente") },
-        { Estuario::xmlTypeName, "Estuario", txt ("Reverb híbrida: arrastra un clip como impulso"), EffectFamily::space, true, txt ("hybrid reverb convolución IR sala cola freeze") },
-        { Horizon::xmlTypeName, "Horizon", "Espacio con reflexiones cruzadas", EffectFamily::space, true, txt ("reverb reflexiones ambiente") },
-        { Mutation::xmlTypeName, "Mutation", "Plegado y eco con cuerpo", EffectFamily::drive, true, txt ("plegado wavefolding lo-fi feedback") },
-        { Strata::xmlTypeName, "Strata", "Saturacion de medios y agudos por encima del cruce", EffectFamily::drive, true, txt ("multibanda calor medios") },
-        { Spectra::xmlTypeName, "Spectra", "Resintesis y congelacion en 24 bandas", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
-        { Vortex::xmlTypeName, "Vortex", "Resonador con desafinacion estereo", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
-        { Topobajo::xmlTypeName, "Topobajo", txt ("Convierte una batería en un bajo afinado: neuro, reese, growl, sub y más"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl neuro reese dnb dubstep") },
+        { Utility::xmlTypeName,        "Utility",         txt ("Gain, pan, stereo width, mono and polarity inversion"), EffectFamily::utility },
+        { AutoFilter::xmlTypeName,     "Auto Filter",     txt ("Filter with LFO and envelope follower"), EffectFamily::filter },
+        { ChorusEnsemble::xmlTypeName, "Chorus-Ensemble", txt ("Chorus, ensemble and vibrato"), EffectFamily::modulation },
+        { PhaserFlanger::xmlTypeName,  "Phaser-Flanger",  txt ("Phaser, flanger and doubler"), EffectFamily::modulation },
+        { AutoPan::xmlTypeName,        "Auto Pan",        txt ("Tempo-syncable LFO panning and tremolo"), EffectFamily::modulation },
+        { Overdrive::xmlTypeName,      "Overdrive",       txt ("Stompbox distortion"), EffectFamily::drive },
+        { Redux::xmlTypeName,          "Redux",           txt ("Bit depth and sample rate reduction"), EffectFamily::drive },
+        { Gate::xmlTypeName,           "Gate",            txt ("Noise gate"), EffectFamily::dynamics },
+        { Limiter::xmlTypeName,        "Limiter",         txt ("Mastering limiter"), EffectFamily::dynamics },
+        { EqEight::xmlTypeName,        "EQ Eight",        txt ("Eight-band EQ with spectrum analyzer"), EffectFamily::filter },
+        { Compressor::xmlTypeName,     "Compressor",      txt ("Sidechain compressor"), EffectFamily::dynamics },
+        { GlueCompressor::xmlTypeName, "Glue Compressor", txt ("Bus compressor for mix glue"), EffectFamily::dynamics },
+        { StereoDelay::xmlTypeName,    "Delay",           txt ("Tempo-synced stereo delay with ping-pong"), EffectFamily::space },
+        { Saturator::xmlTypeName,      "Saturator",       txt ("Multi-curve saturation and distortion"), EffectFamily::drive },
+        { Transient::xmlTypeName,      "Transient",       txt ("Boost or soften attack and sustain"), EffectFamily::dynamics },
+        { Tuner::xmlTypeName,          "Tuner",           txt ("Tuner"), EffectFamily::utility },
+        { Rift::xmlTypeName, "Rift", "Tempo-synced repeats with dry bass", EffectFamily::rhythm, true, txt ("rítmico repetición loop reversa") },
+        { Morph::xmlTypeName, "Morph", "Multiband envelope cross-synthesis with sidechain", EffectFamily::spectral, true, txt ("bandas sidechain vocoder") },
+        { Flux::xmlTypeName, "Flux", "Tempo-synced filter and gate", EffectFamily::modulation, true, txt ("rítmico LFO puerta filtro") },
+        { Abyss::xmlTypeName, "Abyss", "Envelope-triggered sub hits", EffectFamily::resonance, true, txt ("sub bajo impacto envolvente") },
+        { Estuario::xmlTypeName, "Estuario", txt ("Hybrid reverb. Drop a clip to use it as an impulse response."), EffectFamily::space, true, txt ("hybrid reverb convolución IR sala cola freeze") },
+        { Horizon::xmlTypeName, "Horizon", "Space with cross-channel reflections", EffectFamily::space, true, txt ("reverb reflexiones ambiente") },
+        { Mutation::xmlTypeName, "Mutation", "Wavefolding with a full-bodied echo", EffectFamily::drive, true, txt ("plegado wavefolding lo-fi feedback") },
+        { Strata::xmlTypeName, "Strata", "Mid and high saturation above the crossover", EffectFamily::drive, true, txt ("multibanda calor medios") },
+        { Spectra::xmlTypeName, "Spectra", "24-band resynthesis and freeze", EffectFamily::spectral, true, txt ("resíntesis freeze congelación") },
+        { Vortex::xmlTypeName, "Vortex", "Stereo detuned resonator", EffectFamily::resonance, true, txt ("feedback estéreo peine") },
+        { Topobajo::xmlTypeName, "Topobajo", txt ("Turn drums into tuned neuro, Reese, growl and sub bass"), EffectFamily::resonance, false, txt ("sub bajo 808 batería resonador growl neuro reese dnb dubstep") },
 
     };
 

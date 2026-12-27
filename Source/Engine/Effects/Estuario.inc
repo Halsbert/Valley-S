@@ -31,18 +31,18 @@ class Estuario final : public Effect, public ImpulseEditor, public kick::SampleU
 public:
     VALLEY_EFFECT_NAMES ("Estuario", "valleyEstuario")
     explicit Estuario (te::PluginCreationInfo info) : Effect (info, {
-        choice ("esRoute", "Ruta", { "Paralelo", "Serie" }, 0),
-        p ("esBlend", "IR / Cola", 0, 100, 54, Unit::percent),
+        choice ("esRoute", "Routing", { "Parallel", "Serial" }, 0),
+        p ("esBlend", "IR / Tail", 0, 100, 54, Unit::percent),
         p ("esPre", "Pre-delay", 0, 300, 16, Unit::ms, 50),
-        p ("esSize", "Sala", 35, 185, 100, Unit::percent),
-        p ("esTail", "Cola (s)", 0.15f, 24, 3.2f, Unit::plain, 3),
-        p ("esDamp", "Amort.", 400, 20000, 6400, Unit::hz, 4500),
-        p ("esMod", "Movimiento", 0, 100, 18, Unit::percent),
-        p ("esHP", "Corte bajo", 20, 2000, 92, Unit::hz, 200),
-        p ("esLP", "Corte alto", 1000, 20000, 15800, Unit::hz, 7000),
-        p ("esWidth", "Anchura", 0, 160, 105, Unit::percent),
+        p ("esSize", "Size", 35, 185, 100, Unit::percent),
+        p ("esTail", "Decay (s)", 0.15f, 24, 3.2f, Unit::plain, 3),
+        p ("esDamp", "Damping", 400, 20000, 6400, Unit::hz, 4500),
+        p ("esMod", "Motion", 0, 100, 18, Unit::percent),
+        p ("esHP", "Low Cut", 20, 2000, 92, Unit::hz, 200),
+        p ("esLP", "High Cut", 1000, 20000, 15800, Unit::hz, 7000),
+        p ("esWidth", "Width", 0, 160, 105, Unit::percent),
         p ("esHold", "Freeze", 0, 1, 0, Unit::toggle),
-        p ("esMix", "Mezcla", 0, 100, 29, Unit::percent) })
+        p ("esMix", "Dry/Wet", 0, 100, 29, Unit::percent) })
     {
         refreshIR();
     }
@@ -67,13 +67,13 @@ public:
 
         if (peak < 1.e-7f || piece.isEmpty() || piece.seconds() > 8.001 || ! (piece.sampleRate > 0))
         {
-            error = txt ("Elige un fragmento con señal de hasta 8 segundos.");
+            error = txt ("Choose a non-silent clip up to 8 seconds long.");
             return false;
         }
         auto id = piece.makeId();
         if (! kick::SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate))
         {
-            error = txt ("No se ha podido guardar el impulso en Muestras.");
+            error = txt ("Could not save the impulse to the sample library.");
             return false;
         }
         commitIR (id, piece.name, 0, 1, false);
@@ -99,7 +99,7 @@ public:
 private:
     void commitIR (juce::String id, juce::String name, float a, float b, bool flip)
     {
-        getUndoManager()->beginNewTransaction (txt ("Editar impulso de Estuario"));
+        getUndoManager()->beginNewTransaction (txt ("Edit Estuario impulse"));
         state.setProperty (irKey, id + "|" + juce::String (a, 7) + "|" + juce::String (b, 7)
                          + "|" + (flip ? "1" : "0") + "|" + name.replaceCharacter ('|', '-'), getUndoManager());
     }
@@ -135,7 +135,7 @@ private:
             source = id.isEmpty() ? chamber() : kick::SampleStore::get().load (id,
                 edit.editFileRetriever ? kick::SampleStore::projectSamples (edit.editFileRetriever()) : juce::File());
         }
-        label = id.isEmpty() ? txt ("Cámara de madera") : fields[4];
+        label = id.isEmpty() ? txt ("Wooden Chamber") : fields[4];
         missing = ! source || source->L.empty() || ! (source->sr > 0);
         begin = juce::jlimit (0.f, 0.999f, fields[1].getFloatValue());
         end = juce::jlimit (begin + 0.001f, 1.f, fields.size() >= 3 ? fields[2].getFloatValue() : 1.f);

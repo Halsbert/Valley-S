@@ -53,7 +53,7 @@ namespace
         const auto minus = juce::String::charToString ((juce::juce_wchar) 0x2212);
         const auto number = [&] (float value, int places)
         {
-            auto t = juce::String (std::abs (value), places).replaceCharacter ('.', ',');
+            auto t = juce::String (std::abs (value), places);
             if (places > 0) t = t.trimCharactersAtEnd ("0").trimCharactersAtEnd (",");
             return (value < 0 && t != "0" ? minus : juce::String()) + t;
         };
@@ -63,9 +63,9 @@ namespace
             case fx::Unit::count:       return number (std::round (x), 0);
             case fx::Unit::semitones:   return number (x, 2) + " st";
             case fx::Unit::dB:          return x <= -59.9f ? minus + juce::String::charToString ((juce::juce_wchar) 0x221e) + " dB" : number (x, 1) + " dB";
-            case fx::Unit::ms:          if (x < 100.0f) return number (x, x < 10.0f ? 1 : 0) + " ms"; return fx::Effect::format (s, x).replaceCharacter ('.', ',');
-            case fx::Unit::toggle:      return x >= 0.5f ? txt ("sí") : juce::String ("no");
-            default:                    return fx::Effect::format (s, x).replaceCharacter ('.', ',').replaceCharacter ('-', (juce::juce_wchar) 0x2212);
+            case fx::Unit::ms:          if (x < 100.0f) return number (x, x < 10.0f ? 1 : 0) + " ms"; return fx::Effect::format (s, x);
+            case fx::Unit::toggle:      return x >= 0.5f ? txt ("yes") : juce::String ("no");
+            default:                    return fx::Effect::format (s, x).replaceCharacter ('-', (juce::juce_wchar) 0x2212);
         }
     }
 }
@@ -81,9 +81,9 @@ class GraniteFace final  : public PanelFace, public AudioDropTarget, public juce
     {
         explicit WaveArea (GraniteFace& f)  : face (f)
         {
-            setName ("Pantalla");
+            setName ("Display");
             setMouseCursor (juce::MouseCursor::PointingHandCursor);
-            setTooltip (txt ("Pulsa o arrastra: Position. Rueda: acercar. También puedes soltar aquí un clip o un archivo de audio"));
+            setTooltip (txt ("Click or drag to set position. Scroll to zoom. Drop an audio clip or file here."));
         }
         ~WaveArea() override                                        { if (link) link->end(); }
         void mouseDown (const juce::MouseEvent& e) override
@@ -143,11 +143,11 @@ public:
         toggle (lfoModWheel, "Mod Wheel");
         for (int i : { (int) env1Key, (int) env1A, (int) env1D, (int) env1S, (int) env1R }) byName[i]->setTitle ("Env 1 " + byName[i]->getName());
         for (int i : { (int) env2Key, (int) env2A, (int) env2D, (int) env2S, (int) env2R }) byName[i]->setTitle ("Env 2 " + byName[i]->getName());
-        dynamic_cast<Dial*> (byName[glide])->setTooltip (txt ("En Mono, lo que tarda en llegar a la siguiente nota ligada, con todas sus modulaciones"));
+        dynamic_cast<Dial*> (byName[glide])->setTooltip (txt ("Glide time between legato notes in Mono mode, including modulation"));
 
         // Selectores
         auto& mode = picker (grainMode, "Grain Mode");
-        mode.setTooltip (txt ("Classic: dos granos que se cruzan. Loop: un bucle con fundido, como un sampler. Cloud: hasta 20 granos sueltos por lado"));
+        mode.setTooltip (txt ("Classic crossfades two grains. Loop crossfades a sample loop. Cloud uses up to 20 grains per channel."));
         mode.cell = [&mode] (int i) { const float h = (float) mode.getHeight() / 3.0f; return juce::Rectangle<float> (0, h * (float) i, (float) mode.getWidth(), h); };
         mode.draw = [this] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool on, bool over) { drawMode (g, i, r, on, over); };
         lampSwitch (picker (mono, "Mono"), look, "Mono", lampBright, lampDeep, 13.0f);
@@ -156,7 +156,7 @@ public:
         for (auto* p : pickers)
             for (int i : { (int) mono, (int) hold, (int) fltOn }) if (p->link.index == i) byName[i] = p;
         byName[grainMode] = &mode;
-        dynamic_cast<Picker*> (byName[hold])->setTooltip (txt ("Las notas siguen al soltarlas, hasta que toques otra"));
+        dynamic_cast<Picker*> (byName[hold])->setTooltip (txt ("Hold released notes until the next note"));
 
         const auto options = [this] (int index, const char* name, juce::StringArray items)
         {
@@ -168,9 +168,9 @@ public:
             };
             byName[index] = &p;
         };
-        options (lfoMode, "LFO Mode", { "Hz", "Nota", "Ratio" });
+        options (lfoMode, "LFO Mode", { "Hz", "Note", "Ratio" });
         options (lfoPhaseMode, "LFO Phase Mode", { "Free", "Phase" });
-        dynamic_cast<Picker*> (byName[lfoPhaseMode])->setTooltip (txt ("Free: cada nota empieza el LFO por donde caiga. Phase: siempre en la misma fase"));
+        dynamic_cast<Picker*> (byName[lfoPhaseMode])->setTooltip (txt ("Free starts at a varying LFO phase. Phase restarts from the same point."));
         list (granite::lfoShape, "LFO Shape", "Shape");
         list (fltType, "Flt Type", {});
 
@@ -178,7 +178,7 @@ public:
         for (int e2 = 0; e2 < 2; ++e2)
         {
             auto& d = envelopes[e2];
-            d = std::make_unique<DragArea> (a, e, e2 == 0 ? "Env 1" : "Env 2", txt ("Arrastra los puntos: ataque, caída y nivel, y salida"));
+            d = std::make_unique<DragArea> (a, e, e2 == 0 ? "Env 1" : "Env 2", txt ("Drag the attack, decay/sustain and release handles"));
             d->axes = [this, e2] (juce::Point<float> p)
             {
                 const int first = e2 == 0 ? env1A : env2A;
@@ -191,12 +191,12 @@ public:
             };
             addAndMakeVisible (*d);
         }
-        filterArea = std::make_unique<DragArea> (a, e, "Filter", txt ("Arrastra: a los lados, Flt Freq; arriba y abajo, Res"));
+        filterArea = std::make_unique<DragArea> (a, e, "Filter", txt ("Drag horizontally for Flt Freq, vertically for Res."));
         filterArea->axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { fltFreq, 0.0f, 10.0f / juce::jmax (40.0f, (float) filterArea->getWidth()) }, DragArea::Axis { fltRes, 1.0f / 120.0f } }; };
         addAndMakeVisible (*filterArea);
 
         // Vistas, muestra y captura
-        const char* const views[] = { "Muestra", "Moduladores", "Matriz" };
+        const char* const views[] = { "Sample", "Modulators", "Matrix" };
         for (int i = 0; i < 3; ++i)
         {
             act (viewActs[i], views[i], [this, i] { show (i); });
@@ -208,7 +208,7 @@ public:
             };
         }
         act (autoAct, "Auto", [this] { follow = ! follow; plugin.state.setProperty (autoKey, follow, nullptr); autoAct.repaint(); });
-        autoAct.setTooltip (txt ("Al coger un mando, enseña la vista que le toca"));
+        autoAct.setTooltip (txt ("Show the corresponding view when adjusting a control"));
         autoAct.draw = [this] (juce::Graphics& g, Act& b, bool over)
         {
             const float y = (float) b.getHeight() * 0.5f;
@@ -216,24 +216,24 @@ public:
             write (g, "Auto", { 24.0f, y + 4.3f }, look.words (12.0f), look.ink.withAlpha (over ? 0.95f : 0.62f));
         };
 
-        words (nameAct, "Muestra", [this] { return plugin.isMissing() ? "Falta: " + plugin.getSampleName() : plugin.getCaptureState() == Granite::Capture::taken ? juce::String ("Captura sin guardar") : plugin.getSampleName(); }, [this] { sampleMenu(); }, true, juce::Justification::left);
+        words (nameAct, "Sample", [this] { return plugin.isMissing() ? "Missing: " + plugin.getSampleName() : plugin.getCaptureState() == Granite::Capture::taken ? juce::String ("Unsaved Capture") : plugin.getSampleName(); }, [this] { sampleMenu(); }, true, juce::Justification::left);
         nameAct.draw = [this, before = nameAct.draw] (juce::Graphics& g, Act& a, bool over)
         {
             before (g, a, over);
             const auto sound = plugin.getSound();
-            const auto name = plugin.getCaptureState() == Granite::Capture::taken ? juce::String ("Captura sin guardar") : plugin.getSampleName();
+            const auto name = plugin.getCaptureState() == Granite::Capture::taken ? juce::String ("Unsaved Capture") : plugin.getSampleName();
             const float at = widthOf (look.words (11.75f, true), name) + 9.0f;
             if (sound != nullptr && at < (float) a.getWidth() - 34.0f)
-                write (g, juce::String (sound->seconds(), 1).replaceCharacter ('.', ',') + " s", { at, (float) a.getHeight() * 0.5f + 4.2f }, look.words (11.75f), look.ink.withAlpha (0.62f));
+                write (g, juce::String (sound->seconds(), 1) + " s", { at, (float) a.getHeight() * 0.5f + 4.2f }, look.words (11.75f), look.ink.withAlpha (0.62f));
         };
-        nameAct.setTooltip (txt ("Elegir un archivo o volver al sonido de fábrica. También puedes soltar un clip del arreglo encima"));
-        words (captureAct, "Capturar", [] { return juce::String ("Capturar"); }, [this] { doCapture(); }, true);
-        captureAct.setTooltip (txt ("Los últimos segundos de la fuente pasan a ser la muestra"));
-        words (saveAct, "Guardar", [] { return juce::String ("Guardar"); }, [this] { juce::String error; if (! plugin.saveCapture (error)) audiodrop::showError ("Granite", error); refreshActs(); });
-        saveAct.setTooltip (txt ("Deja la captura en el proyecto"));
-        words (cancelAct, "Cancelar", [] { return juce::String ("Cancelar"); }, [this] { plugin.cancelCapture(); refreshActs(); });
-        cancelAct.setTooltip (txt ("Descarta la captura y vuelve a la muestra de antes"));
-        words (sourceAct, "Fuente", [this] { return "Fuente  " + sourceName(); }, [this] { sourceMenu(); });
+        nameAct.setTooltip (txt ("Choose a file, restore the factory sound or drop an arrangement clip here."));
+        words (captureAct, "Capture", [] { return juce::String ("Capture"); }, [this] { doCapture(); }, true);
+        captureAct.setTooltip (txt ("Use the latest seconds of the source as a sample"));
+        words (saveAct, "Save", [] { return juce::String ("Save"); }, [this] { juce::String error; if (! plugin.saveCapture (error)) audiodrop::showError ("Granite", error); refreshActs(); });
+        saveAct.setTooltip (txt ("Keep the capture in the project"));
+        words (cancelAct, "Cancel", [] { return juce::String ("Cancel"); }, [this] { plugin.cancelCapture(); refreshActs(); });
+        cancelAct.setTooltip (txt ("Discard capture and restore previous sample"));
+        words (sourceAct, "Source", [this] { return "Source  " + sourceName(); }, [this] { sourceMenu(); });
         sourceAct.draw = [this, before = sourceAct.draw] (juce::Graphics& g, Act& a, bool over)
         {
             before (g, a, over);
@@ -241,11 +241,11 @@ public:
             g.setColour (frost);
             g.fillRect (0.0f, (float) a.getHeight() - 1.6f, inputShare * juce::jmin (90.0f, (float) a.getWidth()), 1.4f);
         };
-        sourceAct.setTooltip (txt ("De dónde se captura: otra pista (tal como suena, con sus efectos) o el propio Granite"));
+        sourceAct.setTooltip (txt ("Capture another track with its effects or resample Granite itself."));
         words (lengthAct, "Length", [this] { return "Length  " + juce::String (plugin.getCaptureSeconds()) + " s"; }, [this] { lengthMenu(); });
-        words (zoomIn, "Acercar", [] { return juce::String ("+"); }, [this] { zoom (0.5f, v (position) * 0.01f); });
-        words (zoomOut, "Alejar", [] { return juce::String::charToString ((juce::juce_wchar) 0x2212); }, [this] { zoom (2.0f, (from + to) * 0.5f); });
-        words (zoomAll, "Todo", [] { return juce::String ("Todo"); }, [this] { from = 0; to = 1; peaksFor = {}; repaint(); });
+        words (zoomIn, "Zoom In", [] { return juce::String ("+"); }, [this] { zoom (0.5f, v (position) * 0.01f); });
+        words (zoomOut, "Zoom Out", [] { return juce::String::charToString ((juce::juce_wchar) 0x2212); }, [this] { zoom (2.0f, (from + to) * 0.5f); });
+        words (zoomAll, "All", [] { return juce::String ("All"); }, [this] { from = 0; to = 1; peaksFor = {}; repaint(); });
         addAndMakeVisible (waveArea);
         refreshActs();
     }
@@ -279,15 +279,15 @@ private:
         const juce::String what = mainTitles[m];
         switch (s)
         {
-            case key:       return m == scan ? txt ("La velocidad sigue al tono, como en una cinta") : txt ("Cuánto sigue a la nota ") + what;
-            case vel:       return txt ("Cuánto mueve la fuerza de la nota a ") + what;
-            case notePB:    return txt ("Cuánto mueve la rueda de tono a ") + what;
-            case slide:     return txt ("Cuánto mueve CC 74 (Slide, en MPE) a ") + what;
-            case press:     return txt ("Cuánto mueve la presión a ") + what;
-            case env1:      return txt ("Cuánto mueve la envolvente 1 a ") + what;
-            case env2:      return txt ("Cuánto mueve la envolvente 2 a ") + what;
-            case lfo:       return txt ("Cuánto mueve el LFO a ") + what;
-            default:        return txt ("Un valor al azar en cada nota, para ") + what;
+            case key:       return m == scan ? txt ("Playback speed follows pitch like tape") : txt ("Key tracking ") + what;
+            case vel:       return txt ("Velocity amount for ") + what;
+            case notePB:    return txt ("Pitch bend amount for ") + what;
+            case slide:     return txt ("CC 74 (MPE Slide) amount for ") + what;
+            case press:     return txt ("Pressure amount for ") + what;
+            case env1:      return txt ("Envelope 1 amount for ") + what;
+            case env2:      return txt ("Envelope 2 amount for ") + what;
+            case lfo:       return txt ("LFO amount for ") + what;
+            default:        return txt ("Random amount per note for ") + what;
         }
     }
 
@@ -301,7 +301,7 @@ private:
                                m <= variation ? amber : frost, look.most, m == transpose ? 0.5f : 0.0f, getHeight() < 250 });
         });
         d.onDragStart = [this, &d, m] { d.link.begin(); select (m, true); };
-        d.setTooltip (txt ("Al cogerlo, debajo de la pantalla salen sus moduladores"));
+        d.setTooltip (txt ("Select to show modulators below the display"));
         return d;
     }
 
@@ -464,8 +464,8 @@ private:
         const auto tracks = audio.getTracks();
         const auto now = plugin.getSidechainSourceID();
         juce::PopupMenu m;
-        m.addItem (1, "Ninguna", true, ! plugin.isListening());
-        m.addItem (2, "Granite (remuestrear)", true, plugin.usesOwnOutput());
+        m.addItem (1, "None", true, ! plugin.isListening());
+        m.addItem (2, "Granite (Resample)", true, plugin.usesOwnOutput());
         m.addSeparator();
         for (int i = 0; i < tracks.size(); ++i)
             if (tracks[i] != plugin.getOwnerTrack()) m.addItem (i + 3, tracks[i]->getName(), true, ! plugin.usesOwnOutput() && tracks[i]->itemID == now);
@@ -493,14 +493,14 @@ private:
     void sampleMenu()
     {
         juce::PopupMenu m;
-        m.addItem (1, txt ("Elegir un archivo de audio…"));
-        m.addItem (2, txt ("Sonido de fábrica: Cuerdas en Do"));
+        m.addItem (1, txt ("Choose Audio File…"));
+        m.addItem (2, txt ("Factory sound: Strings in C"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (nameAct), [safe = juce::Component::SafePointer<GraniteFace> (this)] (int r)
         {
             if (safe == nullptr) return;
             if (r == 2) { safe->plugin.clearSample(); safe->refreshActs(); }
             if (r != 1) return;
-            safe->chooser = std::make_unique<juce::FileChooser> (txt ("Muestra para Granite"), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+            safe->chooser = std::make_unique<juce::FileChooser> (txt ("Sample for Granite"), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
             safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c)
             {
                 if (safe != nullptr && c.getResult().existsAsFile()) audiodrop::dropFiles (*safe, { c.getResult().getFullPathName() }, [] (int) { return juce::Point<int>(); });
@@ -750,13 +750,13 @@ private:
         }
 
         const float ty = screens[0].getY() + 18.5f;
-        write (g, "Env 1, volumen", { screens[0].getX() + 12.0f, ty }, bold, ink);
+        write (g, "Env 1, amplitude", { screens[0].getX() + 12.0f, ty }, bold, ink);
         write (g, "Env 2", { screens[1].getX() + 12.0f, ty }, bold, ink);
         write (g, "LFO", { screens[2].getX() + 12.0f, ty }, bold, ink);
         if (! lfoDrawn) return;
         const float by = screens[2].getBottom() - 9.0f;
-        write (g, "I", { screens[2].getX() + 12.0f, by }, look.words (11.0f, true), amber);
-        write (g, "D", { screens[2].getX() + 24.0f, by }, look.words (11.0f, true), frost);
+        write (g, "L", { screens[2].getX() + 12.0f, by }, look.words (11.0f, true), amber);
+        write (g, "R", { screens[2].getX() + 24.0f, by }, look.words (11.0f, true), frost);
     }
 
     //==============================================================================
@@ -836,7 +836,7 @@ private:
     void draw (juce::Graphics& g) override
     {
         PanelFace::draw (g);
-        write (g, "Voces", { right, dialTop + 20.0f }, look.words (12.25f), look.ink.withAlpha (0.62f));
+        write (g, "Voices", { right, dialTop + 20.0f }, look.words (12.25f), look.ink.withAlpha (0.62f));
         write (g, juce::String (voices) + " / 8", { (float) getWidth() - 14.0f, dialTop + 20.0f }, look.words (12.25f, true), look.ink, juce::Justification::right);
 
         if (dropping)
@@ -846,7 +846,7 @@ private:
             g.fillRoundedRectangle (r, corner);
             g.setColour (amber);
             g.drawRoundedRectangle (r.reduced (1.0f), corner, 1.6f);
-            write (g, txt ("Suelta para usarlo como muestra"), { r.getCentreX(), r.getCentreY() + 5.0f }, look.words (14.0f, true), amber, juce::Justification::horizontallyCentred);
+            write (g, txt ("Drop to use as a sample"), { r.getCentreX(), r.getCentreY() + 5.0f }, look.words (14.0f, true), amber, juce::Justification::horizontallyCentred);
         }
     }
 
@@ -872,7 +872,7 @@ private:
         g.fillRectList (bars);
 
         if (plugin.isMissing())
-            write (g, txt ("Falta la muestra de este proyecto. Suelta otra aquí"), { r.getCentreX(), mid + 4.0f }, look.words (13.0f, true), amber, juce::Justification::horizontallyCentred);
+            write (g, txt ("Project sample missing. Drop a replacement here."), { r.getCentreX(), mid + 4.0f }, look.words (13.0f, true), amber, juce::Justification::horizontallyCentred);
 
         juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (r.expanded (6.0f, 0.0f).toNearestInt());

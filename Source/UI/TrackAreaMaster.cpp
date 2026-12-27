@@ -19,9 +19,9 @@ struct TrackArea::MasterHeader  : public juce::Component,
         volume.setRange (-60.0, 6.0, 0.1);
         volume.setSkewFactorFromMidPoint (-12.0);
         volume.setDoubleClickReturnValue (true, 0.0);
-        volume.setTooltip (txt ("Volumen del máster (doble clic: 0 dB)"));
+        volume.setTooltip (txt ("Master Volume (Double-click for Unity)"));
         volume.setWantsKeyboardFocus (false);
-        volume.onDragStart = [this] { audio.getEdit().getUndoManager().beginNewTransaction (txt ("Volumen del máster")); };
+        volume.onDragStart = [this] { audio.getEdit().getUndoManager().beginNewTransaction (txt ("Master Volume")); };
         volume.onValueChange = [this]
         {
             if (auto* v = audio.getMasterVolume())
@@ -70,14 +70,14 @@ struct TrackArea::MasterHeader  : public juce::Component,
         g.drawText ("M", 3, 9, 22, 14, juce::Justification::centred);
         g.setColour (selected ? Colours::accent : Colours::text);
         g.setFont (juce::Font (Fonts::ui (12.5f, true)));
-        g.drawText (txt ("Máster"), 25, 6, 120, 20, juce::Justification::centredLeft);
+        g.drawText (txt ("Master"), 25, 6, 120, 20, juce::Justification::centredLeft);
 
         if (auto* v = audio.getMasterVolume())
         {
             const float db = v->getVolumeDb();
             g.setColour (Colours::textDim);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
-            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1).replaceCharacter ('.', ','),
+            g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1),
                         dbBounds, juce::Justification::centredRight);
         }
 
@@ -163,7 +163,7 @@ struct TrackArea::MasterHeader  : public juce::Component,
         if (e.mods.isPopupMenu())
         {
             juce::PopupMenu m;
-            m.addItem (1, txt ("Ocultar la pista Máster"));
+            m.addItem (1, txt ("Hide Master Track"));
             m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<TrackArea> (&owner)] (int r)
             {
                 if (r == 1 && safe != nullptr)
@@ -271,7 +271,7 @@ void TrackArea::showMasterLaneMenu (int lane, juce::Rectangle<int> target)
         auto& c = choices.getReference (i);
         const bool shown = ids.contains (c.id);
 
-        if (c.group == txt ("Mezcla"))
+        if (c.group == txt ("Dry/Wet"))
         {
             m.addItem (i + 1, c.name, true, shown);
         }
@@ -410,7 +410,7 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
             g.drawEllipse (x - 6.0f, y - 6.0f, 12.0f, 12.0f, 1.0f);
             g.setColour (Colours::text);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
-            g.drawText (juce::String (pts[i].bpm, 2).replaceCharacter ('.', ',') + " BPM",
+            g.drawText (juce::String (pts[i].bpm, 2) + " BPM",
                         juce::Rectangle<float> (x + 8.0f, y - 16.0f, 90.0f, 14.0f), juce::Justification::centredLeft);
         }
     }
@@ -419,8 +419,8 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
     {
         g.setColour (Colours::textDim);
         g.setFont (juce::Font (Fonts::ui (10.5f)));
-        g.drawText (txt ("Tempo  ") + juce::String (audio.getBpm(), 2).replaceCharacter ('.', ',')
-                      + txt (" BPM  ·  clic para añadir un cambio de tempo"), area.reduced (6, 2), juce::Justification::bottomLeft);
+        g.drawText (txt ("Tempo  ") + juce::String (audio.getBpm(), 2)
+                      + txt (" BPM · Click to add a tempo change"), area.reduced (6, 2), juce::Justification::bottomLeft);
     }
 }
 
@@ -443,9 +443,9 @@ void TrackArea::paintMasterRow (juce::Graphics& g)
     {
         g.setColour (Colours::textFaint);
         g.setFont (juce::Font (Fonts::ui (10.5f)));
-        g.drawText (txt ("Tempo ") + juce::String (audio.getCurrentBpm(), 2).replaceCharacter ('.', ',')
-                      + (audio.getTempoPoints().size() > 1 ? txt (" BPM (con cambios de tempo)") : txt (" BPM"))
-                      + txt ("  ·  activa la automatización para ver y editar sus carriles"),
+        g.drawText (txt ("Tempo ") + juce::String (audio.getCurrentBpm(), 2)
+                      + (audio.getTempoPoints().size() > 1 ? txt (" BPM (tempo map)") : txt (" BPM"))
+                      + txt ("  ·  enable automation to view and edit lanes"),
                     tl.getX() + 8, top, tl.getWidth() - 16, h, juce::Justification::centredLeft);
     }
 
@@ -481,21 +481,21 @@ bool TrackArea::handleTempoMouseDown (const juce::MouseEvent& e)
             repaint();
             auto pts = audio.getTempoPoints();
             juce::PopupMenu m;
-            m.addItem (1, txt ("Escribir el BPM…"));
+            m.addItem (1, txt ("Enter BPM…"));
             m.addSeparator();
-            m.addItem (2, txt ("Rampa hasta el siguiente punto"), i < pts.size() - 1, pts[i].ramp);
-            m.addItem (3, txt ("Salto (sin rampa)"), i < pts.size() - 1, ! pts[i].ramp);
+            m.addItem (2, txt ("Ramp to Next Point"), i < pts.size() - 1, pts[i].ramp);
+            m.addItem (3, txt ("Step (No Ramp)"), i < pts.size() - 1, ! pts[i].ramp);
             m.addSeparator();
-            m.addItem (4, txt ("Borrar el punto"), i > 0);
+            m.addItem (4, txt ("Delete Point"), i > 0);
 
             m.showMenuAsync (juce::PopupMenu::Options(), [this, i, area = lane.area] (int r)
             {
                 auto& u = audio.getEdit().getUndoManager();
 
                 if (r == 1)  editTempoPointValue (i);
-                if (r == 2)  { u.beginNewTransaction (txt ("Rampa de tempo")); audio.setTempoRamp (i, true); }
-                if (r == 3)  { u.beginNewTransaction (txt ("Salto de tempo")); audio.setTempoRamp (i, false); }
-                if (r == 4)  { u.beginNewTransaction (txt ("Borrar cambio de tempo")); audio.removeTempoPoint (i); selectedTempoPoint = -1; }
+                if (r == 2)  { u.beginNewTransaction (txt ("Tempo Ramp")); audio.setTempoRamp (i, true); }
+                if (r == 3)  { u.beginNewTransaction (txt ("Tempo Step")); audio.setTempoRamp (i, false); }
+                if (r == 4)  { u.beginNewTransaction (txt ("Delete Tempo Change")); audio.removeTempoPoint (i); selectedTempoPoint = -1; }
 
                 repaint();
             });
@@ -510,13 +510,13 @@ bool TrackArea::handleTempoMouseDown (const juce::MouseEvent& e)
             if (beat <= 0.0)
                 return true;
 
-            um.beginNewTransaction (txt ("Cambio de tempo"));
+            um.beginNewTransaction (txt ("Tempo Change"));
             const double bpm = std::round (yToBpm ((float) e.y, lane.area) * 2.0) / 2.0;
             i = audio.addTempoPoint (beat, bpm);
         }
         else
         {
-            um.beginNewTransaction (txt ("Mover cambio de tempo"));
+            um.beginNewTransaction (txt ("Move Tempo Change"));
         }
 
         if (i < 0)
@@ -563,10 +563,10 @@ void TrackArea::editTempoPointValue (int index)
     if (! juce::isPositiveAndBelow (index, pts.size()))
         return;
 
-    auto* w = new juce::AlertWindow (txt ("Tempo"), txt ("BPM exacto de este punto (20 a 300):"), juce::MessageBoxIconType::NoIcon);
+    auto* w = new juce::AlertWindow (txt ("Tempo"), txt ("Tempo at this point (20–300 BPM):"), juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("bpm", juce::String (pts[index].bpm, 2));
     w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->addButton (txt ("Cancel"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
     juce::Component::SafePointer<TrackArea> safe (this);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, index] (int r)
@@ -601,7 +601,7 @@ void TrackArea::addNewTrack (int kind, te::EditItemID afterID)
 
     if (kind == 3)
     {
-        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Añadir Aux"));
+        audio.getEdit().getUndoManager().beginNewTransaction (txt ("Add Aux"));
         t = audio.getOrCreateAuxTrack (audio.getFreeBus());
 
         if (t != nullptr)
@@ -626,18 +626,18 @@ void TrackArea::addNewTrack (int kind, te::EditItemID afterID)
 
 void TrackArea::addNewTrackItems (juce::PopupMenu& m, int base)
 {
-    m.addItem (base + 1, txt ("Pista de instrumento"));
-    m.addItem (base + 2, txt ("Pista de audio"));
-    m.addItem (base + 3, txt ("Pista Aux (bus nuevo)"));
+    m.addItem (base + 1, txt ("Instrument Track"));
+    m.addItem (base + 2, txt ("Audio Track"));
+    m.addItem (base + 3, txt ("Aux Track (New Bus)"));
 }
 
 void TrackArea::showNewTrackMenu (juce::Component* target, te::EditItemID afterID)
 {
     juce::PopupMenu m;
-    m.addSectionHeader (txt ("Nueva pista"));
+    m.addSectionHeader (txt ("New Track"));
     addNewTrackItems (m, 0);
     m.addSeparator();
-    m.addItem (4, txt ("Pista Máster (tempo, volumen, crossfader…)"), true, audio.isMasterTrackShown());
+    m.addItem (4, txt ("Master Track (Tempo, Volume, Crossfader…)"), true, audio.isMasterTrackShown());
 
     auto hidden = audio.getHiddenTracks();
 
@@ -650,8 +650,8 @@ void TrackArea::showNewTrackMenu (juce::Component* target, te::EditItemID afterI
             show.addItem (100 + i, hidden[i]->getName());
 
         show.addSeparator();
-        show.addItem (99, txt ("Mostrar todas"));
-        m.addSubMenu (txt ("Mostrar pistas ocultas"), show);
+        show.addItem (99, txt ("Show All"));
+        m.addSubMenu (txt ("Show Hidden Tracks"), show);
     }
 
     auto opts = juce::PopupMenu::Options();
@@ -671,7 +671,7 @@ void TrackArea::showNewTrackMenu (juce::Component* target, te::EditItemID afterI
 
         if (r == 99 || r >= 100)
         {
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Mostrar pistas"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Show Tracks"));
 
             for (int i = 0; i < hiddenIDs.size(); ++i)
                 if (r == 99 || r == 100 + i)

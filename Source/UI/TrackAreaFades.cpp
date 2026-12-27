@@ -31,7 +31,7 @@ namespace
 
     void addCurveItems (juce::PopupMenu& m, int base, te::AudioFadeCurve::Type current)
     {
-        static const char* names[] = { "Recta", "Igual potencia (rápida al principio)", "Lenta al principio", "En S" };
+        static const char* names[] = { "Straight", "Equal Power (Fast Start)", "Ease In", "S-Curve" };
 
         for (int i = 0; i < 4; ++i)
             m.addItem (base + i, txt (names[i]), true, current == menuCurve (i));
@@ -175,9 +175,9 @@ bool TrackArea::handleFadeMouseDown (const juce::MouseEvent& e)
         }
     }
 
-    audio.getEdit().getUndoManager().beginNewTransaction (h.kind == FadeHandle::curve ? txt ("Forma del fundido")
+    audio.getEdit().getUndoManager().beginNewTransaction (h.kind == FadeHandle::curve ? txt ("Fade Shape")
                                                           : fadeStart.crossed         ? txt ("Crossfade")
-                                                                                      : txt ("Fundido"));
+                                                                                      : txt ("Fade"));
     drag = Drag::fade;
     fades::setEditing (true);
     repaint();
@@ -252,7 +252,7 @@ void TrackArea::resetFade (const FadeHandle& h)
     if (c == nullptr)
         return;
 
-    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Quitar fundido"));
+    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Remove Fade"));
     juce::Array<te::EditItemID> ids { c->itemID };
     fades::setCurve (*c, h.side, te::AudioFadeCurve::linear);
 
@@ -280,10 +280,10 @@ void TrackArea::showFadeMenu (const FadeHandle& h)
         return;
 
     juce::PopupMenu m;
-    m.addSectionHeader (h.side == Side::in ? txt ("Fundido de entrada") : txt ("Fundido de salida"));
+    m.addSectionHeader (h.side == Side::in ? txt ("Fade In") : txt ("Fade Out"));
     addCurveItems (m, 1, fades::getCurve (*c, h.side));
     m.addSeparator();
-    m.addItem (10, fades::getPartner (*c, h.side) != nullptr ? txt ("Quitar el crossfade\tSupr") : txt ("Quitar el fundido\tSupr"));
+    m.addItem (10, fades::getPartner (*c, h.side) != nullptr ? txt ("Remove Crossfade\tDel") : txt ("Quitar el fundido\tDel"));
 
     juce::Component::SafePointer<TrackArea> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options(), [safe, h] (int r)
@@ -295,7 +295,7 @@ void TrackArea::showFadeMenu (const FadeHandle& h)
             safe->resetFade (h);
         else if (auto* clip = safe->getFadeClip (h))
         {
-            safe->audio.getEdit().getUndoManager().beginNewTransaction (txt ("Forma del fundido"));
+            safe->audio.getEdit().getUndoManager().beginNewTransaction (txt ("Fade Shape"));
             fades::setCurve (*clip, h.side, menuCurve (r - 1));
             safe->repaint();
         }
@@ -314,14 +314,14 @@ void TrackArea::addFadeMenuItems (juce::PopupMenu& m, te::Clip& clip)
     juce::PopupMenu sub, in, out;
     addCurveItems (in, 60, fades::getCurve (*c, Side::in));
     addCurveItems (out, 65, fades::getCurve (*c, Side::out));
-    sub.addItem (50, txt ("Crear fundidos o crossfade\tCtrl+Alt+F"));
-    sub.addItem (51, txt ("Quitar fundidos y crossfades"));
+    sub.addItem (50, txt ("Create Fades or Crossfade\tCtrl+Alt+F"));
+    sub.addItem (51, txt ("Remove Fades and Crossfades"));
     sub.addSeparator();
-    sub.addSubMenu (txt ("Forma de la entrada"), in);
-    sub.addSubMenu (txt ("Forma de la salida"), out);
+    sub.addSubMenu (txt ("Fade-In Shape"), in);
+    sub.addSubMenu (txt ("Fade-Out Shape"), out);
     sub.addSeparator();
-    sub.addItem (52, txt ("Fundidos de 4 ms en los cortes"), true, fades::areEdgeFadesOn (audio.getEngine()));
-    m.addSubMenu (txt ("Fundidos"), sub);
+    sub.addItem (52, txt ("4 ms fades at cut points"), true, fades::areEdgeFadesOn (audio.getEngine()));
+    m.addSubMenu (txt ("Fades"), sub);
 }
 
 bool TrackArea::handleFadeMenu (int r)
@@ -341,7 +341,7 @@ bool TrackArea::handleFadeMenu (int r)
         return true;
     }
 
-    audio.getEdit().getUndoManager().beginNewTransaction (r == 51 ? txt ("Quitar fundidos") : txt ("Forma del fundido"));
+    audio.getEdit().getUndoManager().beginNewTransaction (r == 51 ? txt ("Remove Fades") : txt ("Fade Shape"));
 
     if (r == 51)
         fades::removeFromSelection (getSelectedClips());
@@ -356,7 +356,7 @@ bool TrackArea::handleFadeMenu (int r)
 
 void TrackArea::createFadesForSelection()
 {
-    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Crear fundidos"));
+    audio.getEdit().getUndoManager().beginNewTransaction (txt ("Create Fades"));
     fades::createForSelection (getSelectedClips());
     repaint();
 }

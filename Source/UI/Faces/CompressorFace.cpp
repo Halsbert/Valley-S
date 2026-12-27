@@ -19,23 +19,23 @@ class CompressorFace final  : public Face
 public:
     CompressorFace (AudioEngine& a, fx::Effect& e)
         : Face (a, e), steel (BinaryData::mando_acero_png, BinaryData::mando_acero_pngSize),
-          scene (a, e, "Curva", txt ("Arrastra: a los lados, Umbral; arriba y abajo, Ratio"))
+          scene (a, e, "Curve", txt ("Drag horizontally for Threshold, vertically for Ratio."))
     {
-        const std::pair<int, const char*> order[] = { { threshold, "Umbral" }, { ratio, "Ratio" }, { knee, "Codo" }, { makeup, "Ganancia" },
-                                                      { attack, "Ataque" }, { release, "Liberación" }, { sideFilter, "Filtro SC" }, { mix, "Mezcla" } };
+        const std::pair<int, const char*> order[] = { { threshold, "Threshold" }, { ratio, "Ratio" }, { knee, "Knee" }, { makeup, "Makeup" },
+                                                      { attack, "Attack" }, { release, "Release" }, { sideFilter, "SC Filter" }, { mix, "Dry/Wet" } };
         for (auto [index, name] : order)
             dial (index, txt (name), [this, from = index == makeup ? 12.0f / 36.0f : 0.0f] (juce::Graphics& g, Dial& d)
             {
                 paintKnob (g, d, { steel, words, ink, juce::Colour (0xff16181b), juce::Colour (0x80080a0d), yellow, 50.0f, from });
             });
-        dials[6]->setTooltip (txt ("Quita graves al detector, para que el bombo no lo mueva todo"));
+        dials[6]->setTooltip (txt ("High-pass the detector to reduce kick sensitivity."));
 
         auto& p = picker (detector, "Detector");
-        p.setTooltip (txt ("Pico: reacciona a cada golpe. RMS: al volumen medio"));
+        p.setTooltip (txt ("Peak follows transients. RMS tracks average level."));
         p.cell = [&p] (int i) { return juce::Rectangle<float> (42.0f * (float) i, 0.0f, 42.0f, (float) p.getHeight()); };
         p.draw = [] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
         {
-            const auto text = i == 0 ? "Pico" : "RMS";
+            const auto text = i == 0 ? "Peak" : "RMS";
             const auto font = words (14.0f);
             write (g, text, { r.getX() + 4.0f, 14.0f }, font, chosen || over ? ink : faint.withAlpha (0.55f));
             if (! chosen) return;
@@ -154,9 +154,9 @@ public:
         // El número, donde no pasa el fleje: abajo a la derecha o, si va muy bajo, arriba a la izquierda
         const bool narrow = board.getWidth() < 260.0f, low = output (0.0f) < -29.0f;
         const float size = narrow ? 30.0f : 38.0f, right = low ? board.getX() + (narrow ? 72.0f : 90.0f) : board.getRight() - 30.0f, y = low ? board.getY() + size : toY (-41.0f);
-        write (g, juce::String (reduction, 1).replaceCharacter ('.', ','), { right, y }, sized ("Calibri", "Light", size), ink, juce::Justification::right);
+        write (g, juce::String (reduction, 1), { right, y }, sized ("Calibri", "Light", size), ink, juce::Justification::right);
         write (g, "dB", { right + 5.0f, y }, words (14.0f), faint.withAlpha (0.68f));
-        write (g, txt ("reducción"), { right, y + 17.0f }, words (13.0f), faint.withAlpha (0.68f), juce::Justification::right);
+        write (g, txt ("reduction"), { right, y + 17.0f }, words (13.0f), faint.withAlpha (0.68f), juce::Justification::right);
 
         strip.draw (g);
         const juce::Point<float> hold { toX (thr) - pinRadius * 0.45f - 1.5f, toY (output (thr)) - pinRadius - half + 0.5f };

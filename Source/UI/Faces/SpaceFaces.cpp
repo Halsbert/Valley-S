@@ -11,8 +11,8 @@ namespace
     juce::String signedWhole (float x)  { return (x >= 0.5f ? "+" : "") + whole (x); }
     juce::String beatsText (float x)
     {
-        const auto n = juce::String (x, std::abs (x - std::round (x)) < 0.005f ? 0 : 2).replaceCharacter ('.', ',');
-        return n + (std::abs (x - 1.0f) < 0.005f ? " pulso" : " pulsos");
+        const auto n = juce::String (x, std::abs (x - std::round (x)) < 0.005f ? 0 : 2);
+        return n + (std::abs (x - 1.0f) < 0.005f ? " beat" : " beats");
     }
     /** Un nivel, de −60 a 0 dB, de 0 a 1. */
     float level01 (float amplitude)     { return juce::jlimit (0.0f, 1.0f, 1.0f + std::log10 (juce::jmax (1.0e-4f, amplitude)) / 3.0f); }
@@ -31,19 +31,19 @@ public:
                              juce::Colour (0x800c1014), juce::Colour (0xffffb648), juce::Colour (0xfff4f1ea), 48.0f },
                      { 70.0f, 82.0f, 92.0f, 300.0f, -20.0f, 1.22f, 0.52f },
                      BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize, { 820, 640 },
-                     txt ("Arrastra: a los lados, la Frecuencia del filtro; arriba y abajo, la Realimentación"))
+                     txt ("Drag horizontally for Filter Frequency, vertically for Feedback."))
     {
         shine = 0.04f;
-        for (auto [i, name, c] : { std::tuple { divL, "Izquierda", left }, { divR, "Derecha", right }, { msL, "Izquierda", left }, { msR, "Derecha", right } })
+        for (auto [i, name, c] : { std::tuple { divL, "Left", left }, { divR, "Right", right }, { msL, "Left", left }, { msR, "Right", right } })
             dial (i, name, [this, name = juce::String (name), c = c] (juce::Graphics& g, Dial& d)
             {
                 const auto r = d.getLocalBounds().toFloat();
                 write (g, name, { r.getX() + 10.0f, r.getCentreY() + 4.5f }, look.words (12.5f), d.isHot() ? look.ink : look.dim());
                 write (g, d.amount(), { r.getRight() - 10.0f, r.getCentreY() + 5.0f }, look.words (14.0f, true), c, juce::Justification::right);
             });
-        knob (feedback, "Realim."); knob (freq, "Frecuencia"); knob (width, "Anchura").words = [] (float x) { return juce::String (x, 1).replaceCharacter ('.', ',') + " oct"; };
-        knob (mod, txt ("Modulación")); knob (mix, "Mezcla");
-        for (auto [i, name] : { std::pair { sync, "Sincro" }, { pingpong, "Ping-pong" }, { filter, "Filtro" } })
+        knob (feedback, "Feedback"); knob (freq, "Frequency"); knob (width, "Width").words = [] (float x) { return juce::String (x, 1) + " oct"; };
+        knob (mod, txt ("Modulation")); knob (mix, "Dry/Wet");
+        for (auto [i, name] : { std::pair { sync, "Sync" }, { pingpong, "Ping-pong" }, { filter, "Filter" } })
             lampSwitch (picker (i, name), look, name, juce::Colour (0xfffff0d2), juce::Colour (0xffe08a1e));
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { freq, 1.0f / 400.0f, std::log2 (360.0f) }, DragArea::Axis { feedback, 1.0f / 150.0f } }; };
     }
@@ -78,8 +78,8 @@ public:
         const auto r = plot();
         g.setColour (juce::Colour (0x38dee8f0));
         g.fillRect (r.getX(), r.getCentreY() - 0.4f, r.getWidth(), 0.8f);
-        write (g, "I", { screens[0].getX() + 16.0f, r.getCentreY() - 0.4f * r.getHeight() * 0.5f + 2.0f }, look.words (13.0f), look.ink.withAlpha (0.6f), juce::Justification::horizontallyCentred);
-        write (g, "D", { screens[0].getX() + 16.0f, r.getCentreY() + 0.4f * r.getHeight() * 0.5f + 8.0f }, look.words (13.0f), look.ink.withAlpha (0.6f), juce::Justification::horizontallyCentred);
+        write (g, "L", { screens[0].getX() + 16.0f, r.getCentreY() - 0.4f * r.getHeight() * 0.5f + 2.0f }, look.words (13.0f), look.ink.withAlpha (0.6f), juce::Justification::horizontallyCentred);
+        write (g, "R", { screens[0].getX() + 16.0f, r.getCentreY() + 0.4f * r.getHeight() * 0.5f + 8.0f }, look.words (13.0f), look.ink.withAlpha (0.6f), juce::Justification::horizontallyCentred);
     }
 
     bool listen (bool on) override
@@ -152,7 +152,7 @@ public:
         }
         hit (0.0f, dryLevel, 1.0f, dry);
         hit (0.0f, dryLevel, -1.0f, dry);
-        write (g, "Seco", { r.getX() + 8.0f, screens[0].getY() + 17.0f }, look.words (11.5f), dry.withAlpha (0.8f));
+        write (g, "Dry", { r.getX() + 8.0f, screens[0].getY() + 17.0f }, look.words (11.5f), dry.withAlpha (0.8f));
         for (auto t : hits)
         {
             const float x = r.getX() + (float) (now - t) * 0.001f / span * r.getWidth();
@@ -183,13 +183,13 @@ public:
                              juce::Colour (0x80080808), juce::Colour (0xffff6a3d), juce::Colour (0xff17181a), 48.0f },
                      { 58.0f, 59.0f, 61.0f, 260.0f, -20.0f, 1.3f, 0.66f, 620.0f, 3.0f, 1.0f, 0.82f, 0.8f },
                      BinaryData::mando_acero_png, BinaryData::mando_acero_pngSize, { 660, 520 },
-                     txt ("Arrastra: a los lados, la Reversa; arriba y abajo, la Puerta"))
+                     txt ("Drag horizontally for Reverse, vertically for Gate."))
     {
         corner = 3.0f;
         shine = 0.03f;
-        knob (cycle, "Ciclo").words = beatsText;
-        knob (steps, "Pasos").words = [] (float x) { return whole (x); };
-        knob (gate, "Puerta"); knob (reverse, "Reversa"); knob (mix, "Mezcla");
+        knob (cycle, "Cycle").words = beatsText;
+        knob (steps, "Steps").words = [] (float x) { return whole (x); };
+        knob (gate, "Gate"); knob (reverse, "Reverse"); knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { reverse, 1.0f / 300.0f }, DragArea::Axis { gate, 1.0f / 120.0f } }; };
     }
 
@@ -301,11 +301,11 @@ public:
                              juce::Colour (0x1fffffff), juce::Colour (0xff8fa9ff), juce::Colour (0xfff4f1ea), 46.0f },
                      { 27.0f, 28.0f, 31.0f, 300.0f, -20.0f, 1.15f, 0.60f, 560.0f, 1.8f, 0.0f, 0.72f },
                      BinaryData::mando_mate_png, BinaryData::mando_mate_pngSize, { 660, 520 },
-                     txt ("Arrastra: a los lados, la Caída; arriba y abajo, el Tono. En el medidor de la izquierda, el Umbral"))
+                     txt ("Drag horizontally for Decay, vertically for Pitch. Drag the left meter for threshold."))
     {
         shine = 0.045f;
-        knob (tone, "Tono"); knob (fall, txt ("Caída")); knob (threshold, "Umbral").words = [] (float x) { return juce::String (x, x < 9.95f ? 1 : 0).replaceCharacter ('.', ','); };
-        knob (attack, "Ataque"); knob (mix, "Mezcla");
+        knob (tone, "Pitch"); knob (fall, txt ("Decay")); knob (threshold, "Threshold").words = [] (float x) { return juce::String (x, x < 9.95f ? 1 : 0); };
+        knob (attack, "Attack"); knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float> at)
         {
             if (at.x < meter - 10.0f) return std::pair { DragArea::Axis {}, DragArea::Axis { threshold, 1.0f / 110.0f } };
@@ -406,7 +406,7 @@ public:
         juce::Path arrow;
         arrow.addTriangle (m.getX() + 17.0f, y, m.getX() + 23.0f, y - 4.0f, m.getX() + 23.0f, y + 4.0f);
         g.fillPath (arrow);
-        write (g, "Umbral", { m.getX() + 26.0f, juce::jlimit (s.getY() + 14.0f, s.getBottom() - 8.0f, y + 4.0f) }, look.words (12.0f), amber);
+        write (g, "Threshold", { m.getX() + 26.0f, juce::jlimit (s.getY() + 14.0f, s.getBottom() - 8.0f, y + 4.0f) }, look.words (12.0f), amber);
     }
 
 private:
@@ -426,10 +426,10 @@ public:
                              juce::Colour (0x800a0b16), juce::Colour (0xffc9cff2), juce::Colour (0xff26283a), 46.0f },
                      { 72.0f, 76.0f, 108.0f, 198.0f, -20.0f, 1.22f, 0.58f, 620.0f, 3.0f, 1.5f, 0.82f, 0.5f },
                      BinaryData::mando_blanco_png, BinaryData::mando_blanco_pngSize, { 660, 520 },
-                     txt ("Arrastra: a los lados, el Tono; arriba y abajo, el Retorno"))
+                     txt ("Drag horizontally for Pitch, vertically for Feedback."))
     {
         shine = 0.045f;
-        knob (tone, "Tono"); knob (back, "Retorno").words = whole; knob (absorb, txt ("Absorción")); knob (cents, "Cents").words = whole; knob (mix, "Mezcla");
+        knob (tone, "Pitch"); knob (back, "Feedback").words = whole; knob (absorb, txt ("Damping")); knob (cents, "Cents").words = whole; knob (mix, "Dry/Wet");
         scene.axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { tone, 1.0f / plot().getWidth(), std::log2 (high / low) }, DragArea::Axis { back, 1.0f / 150.0f } }; };
     }
 
@@ -480,8 +480,8 @@ public:
             fillUnder (g, path, r.getBottom(), r.getY(), c.withAlpha (0.22f + 0.45f * levels[s]), c.withAlpha (0.02f));
             glow (g, path, c, 1.4f, 3.0f + 4.0f * levels[s]);
         }
-        write (g, "Izquierda", { screens[0].getX() + 14.0f, screens[0].getY() + 18.0f }, look.words (12.0f), left);
-        write (g, "Derecha", { screens[0].getX() + 76.0f, screens[0].getY() + 18.0f }, look.words (12.0f), right);
+        write (g, "Left", { screens[0].getX() + 14.0f, screens[0].getY() + 18.0f }, look.words (12.0f), left);
+        write (g, "Right", { screens[0].getX() + 76.0f, screens[0].getY() + 18.0f }, look.words (12.0f), right);
     }
 
 private:
@@ -501,10 +501,10 @@ public:
                              juce::Colour (0x331f2a33), juce::Colour (0xff2f7fae), juce::Colour (0xff1f2a33), 46.0f },
                      { 186.0f, 199.0f, 208.0f, 198.0f, -20.0f, 1.12f, 0.28f, 620.0f, 3.0f, 2.4f, 0.94f },
                      BinaryData::mando_blanco_png, BinaryData::mando_blanco_pngSize, { 660, 540 },
-                     txt ("Arrastra: a los lados, la Suavidad; arriba y abajo, el Brillo"))
+                     txt ("Drag horizontally for Smoothness, vertically for Brightness."))
     {
-        knob (base, "Base"); knob (smooth, "Suavidad"); knob (bright, "Brillo", 0.5f); knob (mix, "Mezcla");
-        auto& p = picker (freeze, "Congelar");
+        knob (base, "Base"); knob (smooth, "Smoothness"); knob (bright, "Brightness", 0.5f); knob (mix, "Dry/Wet");
+        auto& p = picker (freeze, "Freeze");
         p.cell = [&p] (int) { return p.getLocalBounds().toFloat(); };
         p.draw = [this, &p] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool, bool over)
         {
@@ -514,7 +514,7 @@ public:
             const auto k = r.reduced (8.0f, 7.0f);
             if (patch.image.isNull()) patch = makeIce (k, on);
             patch.draw (g);
-            write (g, on ? "Congelado" : "Congelar", { k.getCentreX(), k.getCentreY() + 5.0f }, look.words (15.0f, true), over ? juce::Colours::black : juce::Colour (0xff0f2733), juce::Justification::horizontallyCentred);
+            write (g, on ? "Frozen" : "Freeze", { k.getCentreX(), k.getCentreY() + 5.0f }, look.words (15.0f, true), over ? juce::Colours::black : juce::Colour (0xff0f2733), juce::Justification::horizontallyCentred);
         };
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { smooth, 1.0f / 300.0f }, DragArea::Axis { bright, 1.0f / 150.0f } }; };
     }
@@ -575,7 +575,7 @@ public:
             }
             if (j % 3 != 0) continue;
             const float hz = v (base) * std::exp2 ((float) j / 3.0f);
-            write (g, hz < 1000.0f ? whole (hz) : juce::String (hz / 1000.0f, 1).replaceCharacter ('.', ',') + " k", { x + w * 0.5f, s.getBottom() - 8.0f }, look.words (11.5f), juce::Colour (0x8cd6e8f4), juce::Justification::horizontallyCentred);
+            write (g, hz < 1000.0f ? whole (hz) : juce::String (hz / 1000.0f, 1) + " k", { x + w * 0.5f, s.getBottom() - 8.0f }, look.words (11.5f), juce::Colour (0x8cd6e8f4), juce::Justification::horizontallyCentred);
         }
     }
 
@@ -610,10 +610,10 @@ public:
                              juce::Colour (0x7314100e), juce::Colour (0xfff3c98b), juce::Colour (0xfff4f1ea), 46.0f },
                      { 112.0f, 103.0f, 98.0f, 198.0f, -20.0f, 1.18f, 0.50f, 620.0f, 3.0f, 4.0f },
                      BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize, { 660, 520 },
-                     txt ("Arrastra: a los lados, las Bandas; arriba y abajo, el Cruce"))
+                     txt ("Drag horizontally for Bands, vertically for Crossover."))
     {
         shine = 0.045f;
-        knob (cross, "Cruce"); knob (shift, "Bandas", 0.5f).words = signedWhole; knob (threshold, "Umbral"); knob (source, "Fuente"); knob (mix, "Mezcla");
+        knob (cross, "Crossover"); knob (shift, "Bands", 0.5f).words = signedWhole; knob (threshold, "Threshold"); knob (source, "Source"); knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { shift, 1.0f / 300.0f }, DragArea::Axis { cross, 1.0f / 150.0f } }; };
         readName();
     }
@@ -661,7 +661,7 @@ public:
             g.drawLine (left + ((float) target + 0.5f) * bw, middle - 9.0f, x + w * 0.5f, middle + 9.0f, 1.0f);
         }
         const auto font = look.words (12.5f);
-        write (g, "Esta pista", { s.getX() + 14.0f, middle - half * 0.5f }, font, mine);
+        write (g, "This Track", { s.getX() + 14.0f, middle - half * 0.5f }, font, mine);
         g.setFont (font);
         g.setColour (other);
         g.drawFittedText (name, juce::Rectangle<float> (s.getX() + 14.0f, middle + half * 0.5f - 10.0f, 80.0f, 34.0f).toNearestInt(), juce::Justification::centredLeft, 2, 0.8f);
@@ -671,7 +671,7 @@ private:
     /** La pista del sidechain; sin ninguna, el efecto cruza un lado con el otro. */
     bool readName()
     {
-        juce::String now = "El otro lado";
+        juce::String now = "Opposite Side";
         const auto id = effect.getSidechainSourceID();
         if (id.isValid()) for (auto* t : audio.getTracks()) if (t->itemID == id) now = t->getName();
         return std::exchange (name, now) != now;

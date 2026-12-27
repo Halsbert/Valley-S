@@ -40,14 +40,14 @@ public:
                              juce::Colour (0x8c060e0e), juce::Colour (0xff7fd6cc), juce::Colour (0xfff4f1ea), 36.0f },
                      { 34.0f, 56.0f, 58.0f, 240.0f, -20.0f, 1.2f, 0.6f, 620.0f, 3.0f, 4.0f },
                      BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize, { 830, 640 },
-                     txt ("Arrastra: a los lados, la Frecuencia; arriba y abajo, la Resonancia"))
+                     txt ("Drag horizontally for Frequency, vertically for Resonance."))
     {
         tight = true;
-        knob (freq, "Frecuencia"); knob (res, "Resonancia"); knob (mix, "Mezcla");
-        knob (lfoAmt, "Cantidad"); rate = &knob (lfoRate, "Velocidad"); beats = &knob (division, "Velocidad"); knob (spread, txt ("Fase estéreo"));
-        knob (envAmt, "Cantidad", 0.5f); knob (envAttack, "Ataque"); knob (envRelease, txt ("Liberación"));
+        knob (freq, "Frequency"); knob (res, "Resonance"); knob (mix, "Dry/Wet");
+        knob (lfoAmt, "Amount"); rate = &knob (lfoRate, "Rate"); beats = &knob (division, "Rate"); knob (spread, txt ("Stereo Phase"));
+        knob (envAmt, "Amount", 0.5f); knob (envAttack, "Attack"); knob (envRelease, txt ("Release"));
 
-        auto& t = picker (type, "Tipo");
+        auto& t = picker (type, "Type");
         t.cell = [&t] (int i) { const float w = (float) t.getWidth() / 4.0f; return juce::Rectangle<float> (w * (float) i, 0.0f, w, (float) t.getHeight()); };
         t.draw = [this] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
         {
@@ -60,8 +60,8 @@ public:
             }), chosen ? look.accent : look.dim(), chosen ? 2.0f : 1.5f);
             write (g, link (type).spec().choices[i], { r.getCentreX(), 32.0f }, look.words (12.5f), chosen || over ? look.ink : look.dim(), juce::Justification::horizontallyCentred);
         };
-        lampSwitch (picker (sync, "Sincro"), look, "Sincro", juce::Colour (0xffdffcf6), juce::Colour (0xff3fa99b), 12.5f);
-        shapeIcons (picker (shape, "Forma"), look, 19.0f, 14.0f);
+        lampSwitch (picker (sync, "Sync"), look, "Sync", juce::Colour (0xffdffcf6), juce::Colour (0xff3fa99b), 12.5f);
+        shapeIcons (picker (shape, "Shape"), look, 19.0f, 14.0f);
         scene.axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { freq, 1.0f / plotW, std::log2 (1000.0f) }, DragArea::Axis { res, 1.0f / 150.0f } }; };
     }
 
@@ -135,7 +135,7 @@ public:
     void draw (juce::Graphics& g) override
     {
         PanelFace::draw (g);
-        const char* const names[] = { "Filtro", "LFO", "Envolvente" };
+        const char* const names[] = { "Filter", "LFO", "Envelope" };
         for (int k = 0; k < 3; ++k)
         {
             const float y = block.getY() + block.getHeight() * (float) k;
@@ -180,12 +180,12 @@ public:
                              juce::Colour (0x2e22262b), juce::Colour (0xff22262b), juce::Colour (0xff22262b), 46.0f },
                      { 222.0f, 223.0f, 221.0f, 190.0f, -20.0f, 1.06f, 0.16f, 620.0f, 2.4f, 2.4f, 0.955f },
                      BinaryData::mando_blanco_png, BinaryData::mando_blanco_pngSize, { 640, 520 },
-                     txt ("Arrastra: a los lados, la Fase; arriba y abajo, la Cantidad"))
+                     txt ("Drag horizontally for Phase, vertically for Amount."))
     {
         sunk = clip = false;
-        knob (amount, "Cantidad"); hertz = &knob (rate, "Velocidad"); beats = &knob (division, "Velocidad"); knob (phase, "Fase"); knob (offset, "Desfase");
-        shapeIcons (picker (shape, "Forma"), look, 32.0f, 20.0f);
-        lampSwitch (picker (sync, "Sincro"), look, "Sincro", juce::Colour (0xffdcecff), juce::Colour (0xff2a6fc0), 14.0f);
+        knob (amount, "Amount"); hertz = &knob (rate, "Rate"); beats = &knob (division, "Rate"); knob (phase, "Phase"); knob (offset, "Offset");
+        shapeIcons (picker (shape, "Shape"), look, 32.0f, 20.0f);
+        lampSwitch (picker (sync, "Sync"), look, "Sync", juce::Colour (0xffdcecff), juce::Colour (0xff2a6fc0), 14.0f);
         scene.axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { phase, 1.0f / 260.0f }, DragArea::Axis { amount, 1.0f / 120.0f } }; };
     }
 
@@ -214,7 +214,7 @@ public:
         g.fillRect (s.getX(), toY (0.0f), s.getWidth(), 0.8f);
         write (g, "100 %", { s.getX() - 8.0f, toY (1.0f) + 4.0f }, look.words (12.0f), look.dim(), juce::Justification::right);
         write (g, "0 %", { s.getX() - 8.0f, toY (0.0f) + 4.0f }, look.words (12.0f), look.dim(), juce::Justification::right);
-        for (auto [x, name, c] : { std::tuple { 128.0f, "Izq.", blue }, { 58.0f, "Der.", orange } })
+        for (auto [x, name, c] : { std::tuple { 128.0f, "L", blue }, { 58.0f, "R", orange } })
         {
             g.setColour (c);
             g.fillRect (s.getRight() - x, 45.0f, 18.0f, 2.4f);
@@ -281,11 +281,11 @@ public:
                              juce::Colour (0x332b2925), juce::Colour (0xffb8452f), juce::Colour (0xfff4f1ea), 48.0f },
                      { 205.0f, 198.0f, 178.0f, 198.0f, -20.0f, 1.1f, 0.24f, 620.0f, 4.0f, 5.0f, 0.95f },
                      BinaryData::mando_mate_png, BinaryData::mando_mate_pngSize, { 660, 540 },
-                     txt ("Arrastra: a los lados, la Velocidad; arriba y abajo, la Cantidad"))
+                     txt ("Drag horizontally for Rate, vertically for Amount."))
     {
         corner = 5.0f;
-        knob (rate, "Velocidad"); knob (amount, "Cantidad"); knob (feedback, txt ("Realimentación")); knob (width, "Anchura", 0.0f); knob (mix, "Mezcla");
-        auto& p = picker (mode, "Modo");
+        knob (rate, "Rate"); knob (amount, "Amount"); knob (feedback, txt ("Feedback")); knob (width, "Width", 0.0f); knob (mix, "Dry/Wet");
+        auto& p = picker (mode, "Mode");
         p.cell = [&p] (int i) { const float w = (float) p.getWidth() / 3.0f; return juce::Rectangle<float> (w * (float) i, 0.0f, w, (float) p.getHeight()); };
         p.draw = [this] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
         {
@@ -316,8 +316,8 @@ public:
         g.setColour (juce::Colour (0xffb8452f));
         g.fillRect (0.0f, 38.0f, (float) getWidth(), 2.4f);
         const auto s = screens[0];
-        write (g, "Izquierda", { s.getX() + 12.0f, s.getBottom() - 8.0f }, look.words (11.5f), left);
-        write (g, "Derecha", { s.getX() + 74.0f, s.getBottom() - 8.0f }, look.words (11.5f), right);
+        write (g, "Left", { s.getX() + 12.0f, s.getBottom() - 8.0f }, look.words (11.5f), left);
+        write (g, "Right", { s.getX() + 74.0f, s.getBottom() - 8.0f }, look.words (11.5f), right);
     }
 
     void live (juce::Graphics& g) override
@@ -335,7 +335,7 @@ public:
                     const float ph = now - (1.0f - t) * 1.8f + (float) n / (float) voices + (c == 1 ? 0.25f : 0.0f), ms = 0.5f * (1.0f + std::sin (twoPi * ph));
                     return juce::Point<float> (s.getX() + 12.0f + t * (s.getWidth() - 24.0f), middle + (1.0f - 2.0f * ms) * reach * depth / 6.0f);
                 }), (c == 1 ? right : left).withAlpha (0.95f - 0.22f * (float) n), 1.5f, 4.0f);
-        const auto ms = [] (float x) { return juce::String (x, x < 10.0f && std::abs (x - std::round (x)) > 0.05f ? 1 : 0).replaceCharacter ('.', ','); };
+        const auto ms = [] (float x) { return juce::String (x, x < 10.0f && std::abs (x - std::round (x)) > 0.05f ? 1 : 0); };
         write (g, depth < 0.05f ? ms (base) + " ms" : ms (base) + " a " + ms (base + depth) + " ms", { s.getRight() - 12.0f, s.getBottom() - 8.0f }, look.words (11.5f), juce::Colour (0x99ebe4d2), juce::Justification::right);
     }
 
@@ -372,12 +372,12 @@ public:
                              juce::Colour (0x80050c18), juce::Colour (0xffa9d0ff), juce::Colour (0xfff1f6ff), 46.0f },
                      { 44.0f, 74.0f, 116.0f, 260.0f, -20.0f, 1.25f, 0.62f, 620.0f, 4.0f, 1.0f, 0.80f, 0.75f },
                      BinaryData::mando_azul_png, BinaryData::mando_azul_pngSize, { 720, 580 },
-                     txt ("Arrastra: a los lados, la Frecuencia; arriba y abajo, la Cantidad"))
+                     txt ("Drag horizontally for Frequency, vertically for Amount."))
     {
-        knob (rate, "Velocidad"); knob (amount, "Cantidad"); knob (freq, "Frecuencia");
-        knob (feedback, txt ("Realimentación"), 0.5f); knob (spin, txt ("Giro estéreo")); knob (mix, "Mezcla");
-        modesWide = writeOptions (picker (mode, "Modo"), look, { "Phaser", "Flanger", "Doubler" }, 13.5f, 18.0f);
-        stagesWide = writeOptions (picker (stages, "Muescas"), look, { "2", "4", "6", "8", "12" }, 13.5f, 13.0f);
+        knob (rate, "Rate"); knob (amount, "Amount"); knob (freq, "Frequency");
+        knob (feedback, txt ("Feedback"), 0.5f); knob (spin, txt ("Stereo Rotation")); knob (mix, "Dry/Wet");
+        modesWide = writeOptions (picker (mode, "Mode"), look, { "Phaser", "Flanger", "Doubler" }, 13.5f, 18.0f);
+        stagesWide = writeOptions (picker (stages, "Notches"), look, { "2", "4", "6", "8", "12" }, 13.5f, 13.0f);
         scene.axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { freq, 1.0f / plotW, std::log2 (1000.0f) }, DragArea::Axis { amount, 1.0f / 150.0f } }; };
     }
 
@@ -400,7 +400,7 @@ public:
         pickers[1]->setAlpha (phaser ? 1.0f : 0.4f);
         PanelFace::draw (g);
         if (getWidth() >= 660)
-            write (g, "Muescas", { (float) pickers[1]->getX() - 8.0f, (float) pickers[1]->getY() + 15.0f }, look.words (13.0f), look.dim().withMultipliedAlpha (phaser ? 1.0f : 0.5f), juce::Justification::right);
+            write (g, "Notches", { (float) pickers[1]->getX() - 8.0f, (float) pickers[1]->getY() + 15.0f }, look.words (13.0f), look.dim().withMultipliedAlpha (phaser ? 1.0f : 0.5f), juce::Justification::right);
     }
 
     void live (juce::Graphics& g) override
@@ -470,14 +470,14 @@ public:
                              juce::Colour (0x331f2620), juce::Colour (0xff1f2620), juce::Colour (0xfff4f1ea), 46.0f },
                      { 142.0f, 154.0f, 140.0f, 192.0f, -20.0f, 1.14f, 0.36f, 620.0f, 3.0f, 3.5f, 0.92f },
                      BinaryData::mando_mate_png, BinaryData::mando_mate_pngSize, { 640, 500 },
-                     txt ("Arrastra: a los lados, el Corte; arriba y abajo, el Barrido"))
+                     txt ("Drag horizontally for Cutoff, vertically for Sweep."))
     {
-        knob (cycle, "Ciclo").words = [] (float x)
+        knob (cycle, "Cycle").words = [] (float x)
         {
-            const auto n = juce::String (x, std::abs (x - std::round (x)) < 0.005f ? 0 : 2).replaceCharacter ('.', ',');
-            return n + (std::abs (x - 1.0f) < 0.005f ? " pulso" : " pulsos");
+            const auto n = juce::String (x, std::abs (x - std::round (x)) < 0.005f ? 0 : 2);
+            return n + (std::abs (x - 1.0f) < 0.005f ? " beat" : " beats");
         };
-        knob (cutoff, "Corte"); knob (sweep, "Barrido"); knob (gate, "Puerta"); knob (mix, "Mezcla");
+        knob (cutoff, "Cutoff"); knob (sweep, "Sweep"); knob (gate, "Gate"); knob (mix, "Dry/Wet");
         scene.axes = [] (juce::Point<float>) { return std::pair { DragArea::Axis { cutoff, 1.0f / 300.0f, 5.0f }, DragArea::Axis { sweep, 1.0f / 120.0f } }; };
     }
 

@@ -75,7 +75,7 @@ void morph(float x,float y)
 }
 void vary()
 {
-    engine.getUndoManager()->beginNewTransaction("Origin variacion");
+    engine.getUndoManager()->beginNewTransaction("Origin Variation");
     for(int i:{1,2,3,4,10,16,22,24,25,26,28,34,37,38,39,49,56,61,67,73,170,171,182})
     {
         auto& param=engine.getParam(i);

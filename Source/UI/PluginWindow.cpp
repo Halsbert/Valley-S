@@ -197,8 +197,8 @@ namespace
         explicit ScanPanel (AudioEngine& a)
             : list (a.getPluginFormats(), a.getKnownPlugins(), a.getPluginScanCrashFile(), nullptr, true)
         {
-            info.setText (txt ("Pulsa «Options...» y luego «Scan for new or updated VST3 plug-ins». ")
-                        + txt ("La búsqueda se hace en otro proceso: si un plugin se cuelga, se aparta y Valley S. sigue."),
+            info.setText (txt ("Click Options, then Scan for new or updated VST3 plug-ins. ")
+                        + txt ("Plug-ins are scanned in a separate process. Unresponsive plug-ins are skipped."),
                           juce::dontSendNotification);
             info.setFont (juce::FontOptions (13.0f));
             info.setColour (juce::Label::textColourId, Colours::textDim);
@@ -226,7 +226,7 @@ namespace
 void PluginScanWindow::show (AudioEngine& audio)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle = txt ("Plugins externos (VST3)");
+    o.dialogTitle = txt ("External Plug-ins (VST3)");
     o.dialogBackgroundColour = Colours::panel;
     o.content.setOwned (new ScanPanel (audio));
     o.useNativeTitleBar = true;

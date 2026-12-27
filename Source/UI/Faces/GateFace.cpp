@@ -18,23 +18,23 @@ class GateFace final  : public Face
 public:
     GateFace (AudioEngine& a, fx::Effect& e)
         : Face (a, e), matt (BinaryData::mando_mate_png, BinaryData::mando_mate_pngSize),
-          scene (a, e, "Pantalla", txt ("Arrastra las líneas: la de arriba es el umbral; la de abajo, dónde se cierra (Retorno)"))
+          scene (a, e, "Display", txt ("Drag the upper line to set Threshold and the lower line to set Return."))
     {
-        const std::pair<int, const char*> order[] = { { threshold, "Umbral" }, { giveBack, "Retorno" }, { floorLevel, "Suelo" }, { attack, "Ataque" }, { hold, "Mantener" }, { release, "Liberación" } };
+        const std::pair<int, const char*> order[] = { { threshold, "Threshold" }, { giveBack, "Return" }, { floorLevel, "Floor" }, { attack, "Attack" }, { hold, "Hold" }, { release, "Release" } };
         for (auto [index, name] : order)
             dial (index, txt (name), [this] (juce::Graphics& g, Dial& d)
             {
                 paintKnob (g, d, { matt, words, ink, juce::Colour (0xfff1efe8), ink.withAlpha (0.17f), ink, 50.0f });
             });
-        dials[1]->setTooltip (txt ("Cuánto por debajo del umbral se cierra: evita que tiemble"));
-        dials[2]->setTooltip (txt ("Lo que se deja oír con la puerta cerrada"));
+        dials[1]->setTooltip (txt ("How far below threshold the gate closes to prevent chatter"));
+        dials[2]->setTooltip (txt ("Output level with gate closed"));
 
-        auto& p = picker (flip, "Invertir");
-        p.setTooltip (txt ("Deja pasar lo que queda por debajo del umbral, y corta lo demás"));
+        auto& p = picker (flip, "Reverse");
+        p.setTooltip (txt ("Pass signals below the threshold and mute louder signals"));
         p.cell = [&p] (int i) { return i == 0 ? p.getLocalBounds().toFloat() : juce::Rectangle<float>(); };
         p.draw = [&p] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool, bool over)
         {
-            if (i == 0) lamp (g, { 12.0f, r.getCentreY() }, p.link.choice() == 1, "Invertir", over);
+            if (i == 0) lamp (g, { 12.0f, r.getCentreY() }, p.link.choice() == 1, "Reverse", over);
         };
 
         scene.axes = [this] (juce::Point<float> at)
@@ -135,14 +135,14 @@ public:
         };
         // Si van muy juntas, la de cierre baja su letra lo justo para no pisar la otra
         const float opens = v (threshold), closes = closing(), apart = toY (closes) - toY (opens);
-        line (opens, "Abre", 1.0f, false);
-        if (apart > 11.0f) line (closes, "Cierra", 0.66f, true);
+        line (opens, "Open", 1.0f, false);
+        if (apart > 11.0f) line (closes, "Close", 0.66f, true);
         else
         {
             const float dash[] = { 3.0f, 3.0f }, y = toY (juce::jmax (-80.0f, closes));
             g.setColour (light.withAlpha (0.66f));
             g.drawDashedLine ({ from(), y, to() + 4.0f, y }, dash, 2, 1.1f);
-            write (g, txt ("Cierra −") + juce::String (juce::roundToInt (-closes)), { to() + 15.0f, toY (opens) + 17.0f }, words (11.5f), light.withAlpha (0.66f));
+            write (g, txt ("Close −") + juce::String (juce::roundToInt (-closes)), { to() + 15.0f, toY (opens) + 17.0f }, words (11.5f), light.withAlpha (0.66f));
         }
 
         // El cristal, con un reflejo en diagonal
@@ -160,7 +160,7 @@ public:
             g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.055f), screen.getTopLeft(), juce::Colours::white.withAlpha (0.016f), screen.getCentre(), false));
             g.fillPath (sheen);
         }
-        lamp (g, openLamp, open, "Abierta", false);
+        lamp (g, openLamp, open, "Open", false);
     }
 
 private:

@@ -19,16 +19,16 @@ class LimiterFace final  : public Face
 public:
     LimiterFace (AudioEngine& a, fx::Effect& e)
         : Face (a, e), black (BinaryData::mando_negro_png, BinaryData::mando_negro_pngSize),
-          scene (a, e, "Tubo", txt ("Arrastra: a los lados, el Techo; arriba y abajo, la Ganancia"))
+          scene (a, e, "Tube", txt ("Drag horizontally for Ceiling, vertically for Gain."))
     {
-        for (auto [index, name] : { std::pair<int, const char*> { gain, "Ganancia" }, { ceiling, "Techo" }, { release, "Liberación" } })
+        for (auto [index, name] : { std::pair<int, const char*> { gain, "Gain" }, { ceiling, "Ceiling" }, { release, "Release" } })
             dial (index, txt (name), [this] (juce::Graphics& g, Dial& d)
             {
                 paintKnob (g, d, { black, words, ink, juce::Colour (0xfff4f4f2), ink.withAlpha (0.22f), ink, 64.0f });
             });
 
-        auto& p = picker (lookahead, txt ("Anticipación"));
-        p.setTooltip (txt ("Cuánto ve venir los picos: más, más suave"));
+        auto& p = picker (lookahead, txt ("Lookahead"));
+        p.setTooltip (txt ("More lookahead smooths peaks"));
         p.cell = [&p] (int i) { const float x[] = { 0.0f, 34.0f, 58.0f, 82.0f }; return juce::Rectangle<float> (x[i], 0.0f, x[i + 1] - x[i], (float) p.getHeight()); };
         p.draw = [&p] (juce::Graphics& g, int i, juce::Rectangle<float> r, bool chosen, bool over)
         {
@@ -149,11 +149,11 @@ public:
         write (g, dials[1]->link.text(), { stopX, cy - outer - 13.0f }, words (13.0f, true), ink, juce::Justification::horizontallyCentred);
 
         const auto p = pickers[0]->getBounds().toFloat();
-        write (g, txt ("Anticipación"), { p.getX() + 3.0f, p.getY() - 5.0f }, words (13.0f), ink.withAlpha (0.68f));
+        write (g, txt ("Lookahead"), { p.getX() + 3.0f, p.getY() - 5.0f }, words (13.0f), ink.withAlpha (0.68f));
         write (g, "ms", { p.getRight() + 1.0f, p.getY() + 19.0f }, words (13.0f), ink.withAlpha (0.68f));
-        write (g, juce::String (reduction, 1).replaceCharacter ('.', ','), number, sized ("Segoe UI", "Light", getWidth() < 550 ? 40.0f : 54.0f), red, juce::Justification::right);
+        write (g, juce::String (reduction, 1), number, sized ("Segoe UI", "Light", getWidth() < 550 ? 40.0f : 54.0f), red, juce::Justification::right);
         write (g, "dB", number.translated (5.0f, 0.0f), words (14.0f), ink.withAlpha (0.68f));
-        write (g, txt ("reducción"), number.translated (0.0f, 23.0f), words (13.0f), ink.withAlpha (0.68f), juce::Justification::right);
+        write (g, txt ("reduction"), number.translated (0.0f, 23.0f), words (13.0f), ink.withAlpha (0.68f), juce::Justification::right);
     }
 
 private:

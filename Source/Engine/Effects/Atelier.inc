@@ -218,11 +218,11 @@ class Rift final : public Atelier<ProcessKind::Rift>
 public:
     VALLEY_EFFECT_NAMES ("Rift", "valleyRift")
     explicit Rift (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atCiclo", "Ciclo", .25, 1, 1, Unit::plain),
-        p ("atPasos", "Pasos", 2, 16, 4, Unit::bits),
-        p ("atPuerta", "Puerta", 0, 100, 38, Unit::percent),
-        p ("atReversa", "Reversa", 0, 100, 0, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 65, Unit::percent) }) {}
+        p ("atCiclo", "Cycle", .25, 1, 1, Unit::plain),
+        p ("atPasos", "Steps", 2, 16, 4, Unit::bits),
+        p ("atPuerta", "Gate", 0, 100, 38, Unit::percent),
+        p ("atReversa", "Reverse", 0, 100, 0, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 65, Unit::percent) }) {}
 };
 
 class Morph final : public Atelier<ProcessKind::Morph>
@@ -230,11 +230,11 @@ class Morph final : public Atelier<ProcessKind::Morph>
 public:
     VALLEY_EFFECT_NAMES ("Morph", "valleyMorph")
     explicit Morph (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atCruce", "Cruce", 0, 100, 80, Unit::percent),
-        p ("atBandas", "Bandas", -8, 8, 1, Unit::plain),
-        p ("atUmbral", "Umbral", 0, 100, 10, Unit::percent),
-        p ("atFuente", "Fuente", 0, 100, 10, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 68, Unit::percent) }) {}
+        p ("atCruce", "Crossover", 0, 100, 80, Unit::percent),
+        p ("atBandas", "Bands", -8, 8, 1, Unit::plain),
+        p ("atUmbral", "Threshold", 0, 100, 10, Unit::percent),
+        p ("atFuente", "Source", 0, 100, 10, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 68, Unit::percent) }) {}
 };
 
 class Flux final : public Atelier<ProcessKind::Flux>
@@ -242,11 +242,11 @@ class Flux final : public Atelier<ProcessKind::Flux>
 public:
     VALLEY_EFFECT_NAMES ("Flux", "valleyFlux")
     explicit Flux (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atCiclo", "Ciclo", .125, 8, 1, Unit::plain),
-        p ("atCorte", "Corte", 60, 5000, 270, Unit::hz),
-        p ("atBarrido", "Barrido", 0, 100, 72, Unit::percent),
-        p ("atPuerta", "Puerta", 0, 100, 38, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 85, Unit::percent) }) {}
+        p ("atCiclo", "Cycle", .125, 8, 1, Unit::plain),
+        p ("atCorte", "Cutoff", 60, 5000, 270, Unit::hz),
+        p ("atBarrido", "Sweep", 0, 100, 72, Unit::percent),
+        p ("atPuerta", "Gate", 0, 100, 38, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 85, Unit::percent) }) {}
 };
 
 class Abyss final : public Atelier<ProcessKind::Abyss>
@@ -254,11 +254,11 @@ class Abyss final : public Atelier<ProcessKind::Abyss>
 public:
     VALLEY_EFFECT_NAMES ("Abyss", "valleyAbyss")
     explicit Abyss (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atTono", "Tono", 25, 95, 48, Unit::hz),
-        p ("atCaida", "Caída", 40, 2000, 450, Unit::ms),
-        p ("atUmbral", "Umbral", 1, 60, 7, Unit::plain),
-        p ("atAtaque", "Ataque", 0, 100, 57, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 70, Unit::percent) }) {}
+        p ("atTono", "Pitch", 25, 95, 48, Unit::hz),
+        p ("atCaida", "Decay", 40, 2000, 450, Unit::ms),
+        p ("atUmbral", "Threshold", 1, 60, 7, Unit::plain),
+        p ("atAtaque", "Attack", 0, 100, 57, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 70, Unit::percent) }) {}
 };
 
 class Horizon final : public Atelier<ProcessKind::Horizon>
@@ -266,11 +266,11 @@ class Horizon final : public Atelier<ProcessKind::Horizon>
 public:
     VALLEY_EFFECT_NAMES ("Horizon", "valleyHorizon")
     explicit Horizon (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atTiempo", "Tiempo", 20, 500, 143, Unit::ms),
-        p ("atRetorno", "Retorno", 0, 93, 77, Unit::plain),
-        p ("atAbsorcion", "Absorción", 0, 100, 47, Unit::percent),
-        p ("atCruce", "Cruce", 0, 100, 40, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 34, Unit::percent) }) {}
+        p ("atTiempo", "Time", 20, 500, 143, Unit::ms),
+        p ("atRetorno", "Feedback", 0, 93, 77, Unit::plain),
+        p ("atAbsorcion", "Damping", 0, 100, 47, Unit::percent),
+        p ("atCruce", "Crossover", 0, 100, 40, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 34, Unit::percent) }) {}
 };
 
 class Mutation final : public Atelier<ProcessKind::Mutation>
@@ -278,11 +278,11 @@ class Mutation final : public Atelier<ProcessKind::Mutation>
 public:
     VALLEY_EFFECT_NAMES ("Mutation", "valleyMutation")
     explicit Mutation (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atPlegado", "Plegado", 0, 100, 23, Unit::percent),
-        p ("atRetorno", "Retorno", 0, 90, 19, Unit::plain),
-        p ("atCorte", "Corte", 240, 16000, 2850, Unit::hz),
-        p ("atSubmuestreo", "Submuestreo", 1, 16, 1, Unit::bits),
-        p ("atMezcla", "Mezcla", 0, 100, 53, Unit::percent) }) {}
+        p ("atPlegado", "Fold", 0, 100, 23, Unit::percent),
+        p ("atRetorno", "Feedback", 0, 90, 19, Unit::plain),
+        p ("atCorte", "Cutoff", 240, 16000, 2850, Unit::hz),
+        p ("atSubmuestreo", "Downsample", 1, 16, 1, Unit::bits),
+        p ("atMezcla", "Dry/Wet", 0, 100, 53, Unit::percent) }) {}
 };
 
 class Strata final : public Atelier<ProcessKind::Strata>
@@ -290,11 +290,11 @@ class Strata final : public Atelier<ProcessKind::Strata>
 public:
     VALLEY_EFFECT_NAMES ("Strata", "valleyStrata")
     explicit Strata (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atCruce", "Cruce", 50, 700, 160, Unit::hz),
-        p ("atCalor", "Calor", 0, 100, 48, Unit::percent),
-        p ("atCuerpo", "Cuerpo", 0, 100, 31, Unit::percent),
-        p ("atCorte", "Corte", 600, 16000, 4700, Unit::hz),
-        p ("atMezcla", "Mezcla", 0, 100, 65, Unit::percent) }) {}
+        p ("atCruce", "Crossover", 50, 700, 160, Unit::hz),
+        p ("atCalor", "Warmth", 0, 100, 48, Unit::percent),
+        p ("atCuerpo", "Body", 0, 100, 31, Unit::percent),
+        p ("atCorte", "Cutoff", 600, 16000, 4700, Unit::hz),
+        p ("atMezcla", "Dry/Wet", 0, 100, 65, Unit::percent) }) {}
 };
 
 class Granite final : public Atelier<ProcessKind::Granite>
@@ -302,11 +302,11 @@ class Granite final : public Atelier<ProcessKind::Granite>
 public:
     VALLEY_EFFECT_NAMES ("Granite", "valleyGranite")
     explicit Granite (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atVentana", "Ventana", 15, 400, 120, Unit::ms),
-        p ("atTono", "Tono", -24, 24, 7, Unit::plain),
-        p ("atEstereo", "Estereo", 0, 155, 52, Unit::plain),
-        p ("atBarrido", "Barrido", 0, 100, 12, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 43, Unit::percent) }) {}
+        p ("atVentana", "Window", 15, 400, 120, Unit::ms),
+        p ("atTono", "Pitch", -24, 24, 7, Unit::plain),
+        p ("atEstereo", "Stereo", 0, 155, 52, Unit::plain),
+        p ("atBarrido", "Sweep", 0, 100, 12, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 43, Unit::percent) }) {}
 };
 
 class Spectra final : public Atelier<ProcessKind::Spectra>
@@ -315,10 +315,10 @@ public:
     VALLEY_EFFECT_NAMES ("Spectra", "valleySpectra")
     explicit Spectra (te::PluginCreationInfo info) : Atelier (info, {
         p ("atBase", "Base", 24, 110, 55, Unit::hz),
-        p ("atSuavidad", "Suavidad", 5, 700, 65, Unit::ms),
-        p ("atCongelar", "Congelar", 0, 1, 0, Unit::toggle),
-        p ("atBrillo", "Brillo", -100, 100, 0, Unit::percent),
-        p ("atMezcla", "Mezcla", 0, 100, 49, Unit::percent) }) {}
+        p ("atSuavidad", "Smoothness", 5, 700, 65, Unit::ms),
+        p ("atCongelar", "Freeze", 0, 1, 0, Unit::toggle),
+        p ("atBrillo", "Brightness", -100, 100, 0, Unit::percent),
+        p ("atMezcla", "Dry/Wet", 0, 100, 49, Unit::percent) }) {}
 };
 
 class Vortex final : public Atelier<ProcessKind::Vortex>
@@ -326,9 +326,9 @@ class Vortex final : public Atelier<ProcessKind::Vortex>
 public:
     VALLEY_EFFECT_NAMES ("Vortex", "valleyVortex")
     explicit Vortex (te::PluginCreationInfo info) : Atelier (info, {
-        p ("atTono", "Tono", 42, 1200, 147, Unit::hz),
-        p ("atRetorno", "Retorno", 0, 97, 84, Unit::plain),
-        p ("atAbsorcion", "Absorción", 0, 100, 24, Unit::percent),
+        p ("atTono", "Pitch", 42, 1200, 147, Unit::hz),
+        p ("atRetorno", "Feedback", 0, 97, 84, Unit::plain),
+        p ("atAbsorcion", "Damping", 0, 100, 24, Unit::percent),
         p ("atCents", "Cents", 0, 45, 9, Unit::plain),
-        p ("atMezcla", "Mezcla", 0, 100, 47, Unit::percent) }) {}
+        p ("atMezcla", "Dry/Wet", 0, 100, 47, Unit::percent) }) {}
 };

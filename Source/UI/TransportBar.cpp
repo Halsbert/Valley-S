@@ -11,7 +11,7 @@ struct TransportBar::Lcd  : public juce::Component,
 {
     explicit Lcd (AudioEngine& a)  : audio (a)
     {
-        setTooltip (txt ("BPM: arrastra arriba o abajo (Mayús: fino) o doble clic para escribirlo. Compás: clic para elegir."));
+        setTooltip (txt ("Drag BPM vertically, Shift for fine control or double-click to type. Click the time signature to change it."));
         bpmEditor.setFont (juce::Font (Fonts::mono (15.0f)));
         bpmEditor.setJustification (juce::Justification::centredLeft);
         bpmEditor.setInputRestrictions (7, "0123456789.,");
@@ -39,10 +39,10 @@ struct TransportBar::Lcd  : public juce::Component,
         const auto time = juce::String (mins).paddedLeft ('0', 2) + ":" + juce::String (secs - mins * 60.0, 3).paddedLeft ('0', 6);
 
         return { Cell { juce::String (bb.bars + 1) + " . " + juce::String (beat) + " . " + juce::String (div) + " . "
-                          + juce::String (tick).paddedLeft ('0', 3), txt ("COMPÁS · TIEMPO · DIV · TICK"), 176, Colours::accent, 19.0f },
-                 Cell { time, txt ("TIEMPO"), 112, Colours::text, 15.0f },
-                 Cell { juce::String (audio.getCurrentBpm(), 3).replaceCharacter ('.', ','), "BPM", 86, Colours::text, 15.0f },
-                 Cell { audio.getTimeSignature(), txt ("COMPÁS"), 62, Colours::text, 15.0f } };
+                          + juce::String (tick).paddedLeft ('0', 3), txt ("BAR · BEAT · DIV · TICK"), 176, Colours::accent, 19.0f },
+                 Cell { time, txt ("TIME"), 112, Colours::text, 15.0f },
+                 Cell { juce::String (audio.getCurrentBpm(), 3), "BPM", 86, Colours::text, 15.0f },
+                 Cell { audio.getTimeSignature(), txt ("BAR"), 62, Colours::text, 15.0f } };
     }
 
     int getIdealWidth() const
@@ -109,7 +109,7 @@ struct TransportBar::Lcd  : public juce::Component,
         dragStartBpm = audio.getCurrentBpm();
 
         if (cellBounds (2).contains (e.getPosition()))
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Cambiar tempo"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Change Tempo"));
 
         if (cellBounds (3).contains (e.getPosition()))
         {
@@ -159,7 +159,7 @@ struct TransportBar::Lcd  : public juce::Component,
 
         if (v >= 20.0 && v <= 300.0)
         {
-            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Cambiar tempo"));
+            audio.getEdit().getUndoManager().beginNewTransaction (txt ("Change Tempo"));
             audio.setBpm (v);
         }
 
@@ -261,9 +261,9 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
         addAndMakeVisible (b);
     }
 
-    countInButton.setTooltip (txt ("Cuenta atrás de un compás antes de grabar"));
+    countInButton.setTooltip (txt ("One-bar count-in before recording"));
     countInButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
-    audioButton.setTooltip (txt ("Ajustes de audio"));
+    audioButton.setTooltip (txt ("Audio Settings"));
 
     for (auto* b : { &inspectorButton, &browserButton, &editorButton })
         b->setSubtle (true);
@@ -316,7 +316,7 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
 
         audio.setMetronomeOn (! audio.isMetronomeOn());
     };
-    metronomeButton.setTooltip (txt ("Metrónomo (K). Clic derecho: volumen y opciones"));
+    metronomeButton.setTooltip (txt ("Metronome (K). Right-click for volume and settings."));
     automationButton.onClick = [this] { audio.setAutomationMode (! audio.isAutomationMode()); };
     countInButton.onClick   = [this]
     {
@@ -361,43 +361,43 @@ juce::PopupMenu TransportBar::getRecordMenu()
     auto s = audio.getRecordSettings();
 
     juce::PopupMenu m;
-    m.addSectionHeader (txt ("Al grabar encima de un clip"));
-    m.addItem (1, txt ("Crear tomas (carpeta de tomas)"), true, s.mode == RecordMode::takes);
-    m.addItem (2, txt ("Mezclar con lo que había"),       true, s.mode == RecordMode::merge);
-    m.addItem (3, txt ("Sustituir lo que había"),         true, s.mode == RecordMode::replace);
+    m.addSectionHeader (txt ("When recording over a clip"));
+    m.addItem (1, txt ("Create Takes (Take Folder)"), true, s.mode == RecordMode::takes);
+    m.addItem (2, txt ("Overdub"),       true, s.mode == RecordMode::merge);
+    m.addItem (3, txt ("Overwrite"),         true, s.mode == RecordMode::replace);
 
     m.addSeparator();
-    m.addItem (10, txt ("Cuenta atrás de un compás"), true, s.countIn);
+    m.addItem (10, txt ("One-Bar Count-In"), true, s.countIn);
 
     m.addSeparator();
-    m.addSectionHeader (txt ("Cuantizar al grabar"));
+    m.addSectionHeader (txt ("Record Quantization"));
 
     static const std::pair<const char*, const char*> quantise[] = {
-        { "Sin cuantizar",          "(none)" },
-        { "Negras (1/4)",           "1 beat" },
-        { "Corcheas (1/8)",         "1/2 beat" },
-        { "Tresillos de corchea",   "1/3 beat" },
-        { "Semicorcheas (1/16)",    "1/4 beat" },
-        { "Fusas (1/32)",           "1/8 beat" } };
+        { "Quantize Off",          "(none)" },
+        { "Quarter Notes (1/4)",           "1 beat" },
+        { "Eighth Notes (1/8)",         "1/2 beat" },
+        { "8th Triplets",   "1/3 beat" },
+        { "16th Notes (1/16)",    "1/4 beat" },
+        { "32nd Notes (1/32)",           "1/8 beat" } };
 
     for (int i = 0; i < (int) std::size (quantise); ++i)
         m.addItem (20 + i, txt (quantise[i].first), true, s.quantise == quantise[i].second);
 
     m.addSeparator();
-    m.addSectionHeader (txt ("Entrada de audio (pistas de audio)"));
+    m.addSectionHeader (txt ("Audio Input (Audio Tracks)"));
     auto inputs = audio.getAudioInputNames();
     const auto chosen = audio.getChosenAudioInput();
 
     if (inputs.isEmpty())
-        m.addItem (99, txt ("No hay entradas: actívalas en Audio"), false);
+        m.addItem (99, txt ("No inputs. Enable them in Audio Settings."), false);
 
     for (int i = 0; i < inputs.size(); ++i)
         m.addItem (100 + i, inputs[i], true, inputs[i] == chosen);
 
-    m.addItem (11, txt ("Escuchar la entrada al grabar"), ! inputs.isEmpty(), s.monitorInput);
+    m.addItem (11, txt ("Monitor Input While Recording"), ! inputs.isEmpty(), s.monitorInput);
 
     m.addSeparator();
-    m.addSubMenu (txt ("Metrónomo"), getMetronomeMenu());
+    m.addSubMenu (txt ("Metronome"), getMetronomeMenu());
     return m;
 }
 
@@ -405,7 +405,7 @@ juce::PopupMenu TransportBar::getMetronomeMenu()
 {
     auto& edit = audio.getEdit();
     juce::PopupMenu m;
-    m.addSectionHeader (txt ("Volumen del metrónomo"));
+    m.addSectionHeader (txt ("Metronome Volume"));
     const float gain = edit.getClickTrackVolume();
 
     for (int i = 0; i < 5; ++i)
@@ -415,8 +415,8 @@ juce::PopupMenu TransportBar::getMetronomeMenu()
     }
 
     m.addSeparator();
-    m.addItem (310, txt ("Acentuar el primer tiempo del compás"), true, edit.clickTrackEmphasiseBars.get());
-    m.addItem (311, txt ("Solo al grabar"), true, edit.clickTrackRecordingOnly.get());
+    m.addItem (310, txt ("Accent the first beat of each bar"), true, edit.clickTrackEmphasiseBars.get());
+    m.addItem (311, txt ("While Recording"), true, edit.clickTrackRecordingOnly.get());
     return m;
 }
 
@@ -461,7 +461,7 @@ void TransportBar::updateStates()
     juce::String rate = "Audio";
 
     if (auto* dev = audio.getDeviceManager().getCurrentAudioDevice())
-        rate = juce::String (dev->getCurrentSampleRate() / 1000.0, 1).replace (".0", "").replaceCharacter ('.', ',') + " kHz";
+        rate = juce::String (dev->getCurrentSampleRate() / 1000.0, 1).replace (".0", "") + " kHz";
 
     if (audioButton.getButtonText() != rate)
         audioButton.setButtonText (rate);

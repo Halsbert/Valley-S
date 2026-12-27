@@ -17,7 +17,7 @@ AudioSettingsPanel::AudioSettingsPanel (AudioEngine& a)
     statusLabel.setFont (juce::FontOptions (14.0f));
     addAndMakeVisible (statusLabel);
 
-    repairButton.setTooltip (txt ("Prueba tipos de driver, salidas, frecuencias y buffers hasta que uno funcione"));
+    repairButton.setTooltip (txt ("Try audio drivers, outputs, sample rates and buffer sizes until a configuration works."));
     repairButton.onClick = [this]
     {
         auto report = audio.repairAudio();
@@ -28,7 +28,7 @@ AudioSettingsPanel::AudioSettingsPanel (AudioEngine& a)
     };
     addAndMakeVisible (repairButton);
 
-    midiTitle.setText (txt ("Teclados y controladores MIDI"), juce::dontSendNotification);
+    midiTitle.setText (txt ("MIDI Keyboards and Controllers"), juce::dontSendNotification);
     midiTitle.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     addAndMakeVisible (midiTitle);
     midiActivityLabel.setFont (juce::FontOptions (13.0f));
@@ -42,7 +42,7 @@ AudioSettingsPanel::AudioSettingsPanel (AudioEngine& a)
     log.setReadOnly (true);
     log.setScrollbarsShown (true);
     log.setFont (juce::FontOptions (12.0f));
-    log.setText (txt ("Consejo: si oyes cortes o clics, sube el tamaño del buffer (1024 o 2048)."));
+    log.setText (txt ("If you hear dropouts or clicks, increase the buffer size to 1024 or 2048 samples."));
     addAndMakeVisible (log);
 
     audio.getDeviceManager().addChangeListener (this);
@@ -106,8 +106,8 @@ void AudioSettingsPanel::timerCallback()
 
     const auto ms = audio.getMsSinceMidiActivity();
     const bool active = ms < 300;
-    midiActivityLabel.setText (shownMidiInputs.isEmpty() ? txt ("No hay ningún teclado MIDI conectado (se detecta solo al enchufarlo)")
-                                                         : (active ? txt ("● Llegan notas") : txt ("○ Toca una tecla para comprobarlo")),
+    midiActivityLabel.setText (shownMidiInputs.isEmpty() ? txt ("Connect a MIDI keyboard for automatic detection.")
+                                                         : (active ? txt ("● MIDI Input") : txt ("○ Play a note to test")),
                                juce::dontSendNotification);
     midiActivityLabel.setColour (juce::Label::textColourId, active ? Colours::play : Colours::textDim);
 }
@@ -117,7 +117,7 @@ void AudioSettingsPanel::updateStatus()
     audio.refreshAudioReport();
     auto& r = audio.getAudioReport();
 
-    statusLabel.setText ((r.ok ? txt ("Funcionando: ") : txt ("Problema: ")) + r.getSummary(),
+    statusLabel.setText ((r.ok ? txt ("Running: ") : txt ("Problem: ")) + r.getSummary(),
                          juce::dontSendNotification);
     statusLabel.setColour (juce::Label::textColourId, r.ok ? Colours::play : Colours::record);
 }
@@ -132,7 +132,7 @@ void AudioSettingsPanel::paint (juce::Graphics& g)
         g.fillRoundedRectangle (box.toFloat(), 5.f);
         g.setColour (Colours::text);
         g.setFont (juce::Font (Fonts::ui (12.5f)));
-        g.drawFittedText (txt ("DirectSound tiene más latencia y puede cortar con búferes pequeños. Para producir, mejor Windows Audio (Exclusive Mode) o ASIO (ASIO4ALL o FlexASIO si no tienes interfaz)."),
+        g.drawFittedText (txt ("DirectSound adds latency and may drop out with small buffers. Try Windows Audio Exclusive or ASIO."),
                           box.reduced (9, 3), juce::Justification::centredLeft, 3);
     }
 }
@@ -165,7 +165,7 @@ void AudioSettingsPanel::resized()
 void AudioSettingsPanel::show (AudioEngine& audio)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle = txt ("Ajustes de audio");
+    o.dialogTitle = txt ("Audio Settings");
     o.dialogBackgroundColour = Colours::panel;
     o.content.setOwned (new AudioSettingsPanel (audio));
     o.useNativeTitleBar = true;

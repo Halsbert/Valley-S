@@ -19,16 +19,16 @@ class TransientFace final  : public Face
 public:
     TransientFace (AudioEngine& a, fx::Effect& e)
         : Face (a, e), graphite (BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize),
-          scene (a, e, "Golpe", txt ("Arrastra: arriba y abajo, el Ataque; a los lados, la Cola"))
+          scene (a, e, "Hit", txt ("Drag horizontally for sustain, vertically for attack."))
     {
-        dial (attack, "Ataque", [this] (juce::Graphics& g, Dial& d) { large (g, d, acting[0]); }).setTooltip (txt ("Más o menos golpe al principio de cada sonido"));
-        dial (tail, "Cola", [this] (juce::Graphics& g, Dial& d) { large (g, d, acting[1]); }).setTooltip (txt ("Alarga o recorta lo que queda sonando"));
-        for (auto [index, name, from] : { std::tuple<int, const char*, float> { speed, "Velocidad", 0.0f }, { output, "Salida", 24.0f / 36.0f }, { mix, "Mezcla", 0.0f } })
+        dial (attack, "Attack", [this] (juce::Graphics& g, Dial& d) { large (g, d, acting[0]); }).setTooltip (txt ("Adjust the initial impact of each sound"));
+        dial (tail, "Sustain", [this] (juce::Graphics& g, Dial& d) { large (g, d, acting[1]); }).setTooltip (txt ("Adjust sustain length"));
+        for (auto [index, name, from] : { std::tuple<int, const char*, float> { speed, "Speed", 0.0f }, { output, "Output", 24.0f / 36.0f }, { mix, "Dry/Wet", 0.0f } })
             dial (index, name, [this, from = from] (juce::Graphics& g, Dial& d)
             {
                 paintKnob (g, d, { graphite, words, ink, juce::Colour (0xfff4f1ea), juce::Colour (0x8c080b0f), copper, 38.0f, from });
             });
-        dials[2]->setTooltip (txt ("Lo que dura un golpe: corta para hi-hats, larga para bombos"));
+        dials[2]->setTooltip (txt ("Hit length. Use shorter values for hats and longer ones for kicks."));
 
         scene.axes = [this] (juce::Point<float>) { return std::pair { DragArea::Axis { tail, 0.6f / (float) scene.getWidth() }, DragArea::Axis { attack, 0.6f / (float) scene.getHeight() } }; };
         addAndMakeVisible (scene);
@@ -113,10 +113,10 @@ public:
 
         const float right = r.getRight(), y = r.getY() + 12.0f;
         const auto font = words (12.0f);
-        write (g, "Sale", { right - 2.0f, y }, font, bright, juce::Justification::right);
+        write (g, "Out", { right - 2.0f, y }, font, bright, juce::Justification::right);
         g.setColour (bright);
         g.fillRect (right - 47.0f, y - 4.9f, 16.0f, 1.8f);
-        write (g, "Entra", { right - 64.0f, y }, font, ink.withAlpha (0.62f), juce::Justification::right);
+        write (g, "In", { right - 64.0f, y }, font, ink.withAlpha (0.62f), juce::Justification::right);
         g.setColour (ink.withAlpha (0.62f));
         g.drawDashedLine ({ right - 114.0f, y - 4.0f, right - 97.0f, y - 4.0f }, dash, 2, 1.1f);
     }

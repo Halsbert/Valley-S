@@ -53,9 +53,9 @@ namespace valley::webpage
     /** Lo que se enseña si no hay motor web. */
     inline juce::String missingEngineText (const juce::String& what, const juce::String& whatStillWorks)
     {
-        return txt ("No se puede abrir la interfaz de ") + what + txt (" en este ordenador: falta el componente "
-                    "Microsoft Edge WebView2 Runtime (viene con Windows 10 y 11 actualizados; también se "
-                    "puede instalar gratis desde la web de Microsoft).\n\n") + whatStillWorks;
+        return txt ("Cannot open the editor for ") + what + txt (" on this computer. Missing component "
+                    "Microsoft Edge WebView2 Runtime (included with updated versions of Windows 10 and 11, "
+                    "or available free from Microsoft).\n\n") + whatStillWorks;
     }
 
     /** Las teclas de tocar, en una página: si el teclado del ordenador está encendido, van a Valley (y suenan en la
@@ -137,7 +137,7 @@ namespace valley::webpage
 
         bool pageLoadHadNetworkError (const juce::String& error) override
         {
-            juce::Logger::writeToLog (name + txt (": la página no carga: ") + error);
+            juce::Logger::writeToLog (name + txt (": editor failed to load: ") + error);
             return true;
         }
 

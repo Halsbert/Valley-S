@@ -68,11 +68,11 @@ void dropFiles (AudioDropTarget& target, const juce::StringArray& files, std::fu
         juce::String error;
 
         if (! clipaudio::readFile (file, piece, target.getMaxSeconds()))
-            error = txt ("No se ha podido leer ") + file.getFileName() + ".";
+            error = txt ("Could not read ") + file.getFileName() + ".";
 
         if (error.isNotEmpty() || ! target.audioDropped (piece, at (n++), error))
         {
-            showError (txt ("Añadir audio"), error);
+            showError (txt ("Add Audio"), error);
             return;
         }
     }

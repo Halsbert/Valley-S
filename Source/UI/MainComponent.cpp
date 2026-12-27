@@ -151,11 +151,11 @@ MainComponent::MainComponent (AudioEngine& a)
     audio.onPluginCrashed = [this] (const juce::String& pluginName, const juce::String& trackName)
     {
         // Con función de vuelta: la ventana no es modal (sin ella, en Windows se queda en un bucle modal)
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Un plugin ha fallado"),
-            txt ("El plugin «") + pluginName + txt ("»") + (trackName.isNotEmpty() ? txt (" de la pista «") + trackName + txt ("»") : juce::String())
-              + txt (" ha fallado y Valley S. lo ha desactivado para seguir sonando.\n\n"
-                     "Guarda el proyecto (sus ajustes se guardan como estaban antes del fallo) y, cuando puedas, "
-                     "reinicia Valley S. para volver a cargarlo."),
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Plug-in Error"),
+            txt ("Plug-in “") + pluginName + txt ("»") + (trackName.isNotEmpty() ? txt (" from track “") + trackName + txt ("»") : juce::String())
+              + txt (" failed and was bypassed to keep audio running.\n\n"
+                     "Save the project to preserve settings from before the error, then "
+                     "restart Valley S to reload it."),
             {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
     };
 
@@ -176,9 +176,9 @@ MainComponent::MainComponent (AudioEngine& a)
                 return;   // un aviso cada vez, aunque se descongelen varias pistas seguidas
 
             safe->unfrozenNoticeOpen = true;
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Pista descongelada"),
-                txt ("«") + trackName + txt ("» estaba congelada y se ha editado: ahora vuelve a sonar en directo con los cambios.\n\n"
-                                             "Cuando acabes, puedes volver a congelarla (clic derecho en la pista → Congelar pista)."),
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Unfrozen Track"),
+                txt ("«") + trackName + txt ("» was unfrozen after editing. Your changes are now playing live.\n\n"
+                                             "Right-click the track and select Freeze Track when done."),
                 {}, nullptr, juce::ModalCallbackFunction::create ([safe] (int) { if (safe != nullptr) safe->unfrozenNoticeOpen = false; }));
         });
     };
@@ -200,12 +200,12 @@ MainComponent::MainComponent (AudioEngine& a)
             auto latest = copies.getFirst();
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                              .withTitle (txt ("Recuperar proyecto"))
-                                              .withMessage (txt ("Valley S. no se cerró correctamente la última vez.\n\n")
-                                                            + txt ("¿Quieres recuperar «") + latest.projectName + txt ("», autoguardado el ")
-                                                            + latest.time.formatted ("%d/%m a las %H:%M:%S") + "?")
-                                              .withButton (txt ("Recuperar"), 1)
-                                              .withButton (txt ("Ahora no"), 0),
+                                              .withTitle (txt ("Recover Project"))
+                                              .withMessage (txt ("Valley S. did not shut down correctly last time.\n\n")
+                                                            + txt ("Recover “") + latest.projectName + txt ("”, autosaved on ")
+                                                            + latest.time.formatted ("%d/%m at %H:%M:%S") + "?")
+                                              .withButton (txt ("Recover"), 1)
+                                              .withButton (txt ("Not Now"), 0),
                                           [this, latest] (int result)
                                           {
                                               if (result == 1)
@@ -222,12 +222,12 @@ MainComponent::MainComponent (AudioEngine& a)
             auto& r = audio.getAudioReport();
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::WarningIcon)
-                                              .withTitle (txt ("No se pudo abrir el audio"))
-                                              .withMessage (txt ("Valley S. ha probado varias configuraciones y ninguna ha funcionado.\n\n")
-                                                            + txt ("Último error: ") + r.lastError
-                                                            + txt ("\n\nAbre los ajustes de audio para elegir otra salida."))
-                                              .withButton (txt ("Abrir ajustes de audio"), 1)
-                                              .withButton (txt ("Cerrar"), 0),
+                                              .withTitle (txt ("Could not open audio device"))
+                                              .withMessage (txt ("Valley S. could not start audio with any of the available configurations.\n\n")
+                                                            + txt ("Last error: ") + r.lastError
+                                                            + txt ("\n\nOpen Audio Settings to choose a different output."))
+                                              .withButton (txt ("Open Audio Settings"), 1)
+                                              .withButton (txt ("Close"), 0),
                                           [this] (int result)
                                           {
                                               if (result == 1)
@@ -323,8 +323,8 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
 
     if (askFirst && audio.hasUnsavedChanges())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Prueba de rendimiento"),
-            txt ("Guarda antes el proyecto: la prueba monta sus propios proyectos y luego vuelve a abrir el tuyo."),
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Performance Test"),
+            txt ("Save first. The benchmark creates temporary projects and then reopens yours."),
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
         return;
     }
@@ -341,9 +341,9 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
         self.benchmark = std::make_unique<Benchmark> (self.audio, VirtualAudioDriver::getCurrent());
 
         // Ventana de progreso con «Cancelar» (la prueba se puede parar cuando se quiera)
-        self.benchmarkProgress = std::make_unique<juce::AlertWindow> (txt ("Prueba de rendimiento"), txt ("Preparando…"),
+        self.benchmarkProgress = std::make_unique<juce::AlertWindow> (txt ("Performance Test"), txt ("Preparing…"),
                                                                       juce::MessageBoxIconType::NoIcon);
-        self.benchmarkProgress->addButton (txt ("Cancelar"), 0);
+        self.benchmarkProgress->addButton (txt ("Cancel"), 0);
         self.benchmarkProgress->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int)
         {
             if (safe != nullptr && safe->benchmark != nullptr)
@@ -366,7 +366,7 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
                 if (w->isCurrentlyModal())
                     w->exitModalState (1);
 
-            auto file = safe->audio.getProjectsFolder().getChildFile ("Prueba de rendimiento.txt");
+            auto file = safe->audio.getProjectsFolder().getChildFile ("Performance Test.txt");
             file.replaceWithText (report);
 
             // Después de avisar: no se borra la prueba desde dentro de su propio aviso
@@ -401,7 +401,7 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
                 bool driverCuts = false, inTable = false;
                 for (int i = 0; i < lines.size(); ++i)
                 {
-                    if (lines[i].startsWith ("Pistas |")) { inTable = true; continue; }
+                    if (lines[i].startsWith ("Tracks |")) { inTable = true; continue; }
                     if (! inTable) continue;
                     auto cells = juce::StringArray::fromTokens (lines[i], "|", "");
                     if (cells.size() < 7) { inTable = false; continue; }
@@ -416,28 +416,28 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
                 };
                 for (int i = 0; i < lines.size(); ++i)
                 {
-                    const bool heading = lines[i].startsWith ("Pistas |");
+                    const bool heading = lines[i].startsWith ("Tracks |");
                     if (heading) inTable = true;
                     auto cells = juce::StringArray::fromTokens (lines[i], "|", "");
                     if (cells.size() < 7) inTable = false;
                     if (! inTable) { append (lines[i], Colours::textDim); continue; }
                     const int widths[] = { 6, 11, 11, 6, 13, 14, 10, 18 };
-                    if (heading) cells.set (5, txt ("Núcleos"));
+                    if (heading) cells.set (5, txt ("Cores"));
                     juce::String row;
                     for (int col = 0; col < cells.size(); ++col)
                         row << cells[col].trim().paddedLeft (' ', col < 8 ? widths[col] : 1) << "  ";
                     const bool cuts = i == lastStage && cells[3].trim().getIntValue() > 0;
                     append (row, cuts ? Colours::record : heading ? Colours::accent : Colours::text);
                     if (i == lastStage && driverCuts)
-                        append (txt ("Los cortes vienen del controlador de audio, no del motor"), Colours::monitor);
+                        append (txt ("Dropouts originate in the audio driver"), Colours::monitor);
                 }
-                append (txt ("Guardado en: ") + file.getFullPathName(), Colours::textDim);
+                append (txt ("Saved to: ") + file.getFullPathName(), Colours::textDim);
                 editor->setCaretPosition (0);
                 editor->setReadOnly (true);
 
                 juce::DialogWindow::LaunchOptions o;
                 o.content.setOwned (editor);
-                o.dialogTitle = txt ("Resultado de la prueba de rendimiento");
+                o.dialogTitle = txt ("Performance Test Results");
                 o.dialogBackgroundColour = Colours::panel;
                 o.escapeKeyTriggersCloseButton = true;
                 o.useNativeTitleBar = true;
@@ -455,11 +455,11 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
         return;
     }
 
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Prueba de rendimiento"),
-        txt ("Se reproducirán proyectos de 10 a 150 pistas con efectos y al final se probará qué forma de repartir el trabajo "
-             "entre los núcleos va mejor en tu ordenador (unos 4 minutos; para antes si tu equipo no llega). "
-             "Puede sonar: baja el volumen. Se puede cancelar en cualquier momento. ¿Empezar?"),
-        txt ("Empezar"), txt ("Cancelar"), nullptr,
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Performance Test"),
+        txt ("The test plays projects with 10 to 150 tracks and effects, then compares processing strategies "
+             "across CPU cores on this computer (up to 4 minutes). "
+             "Audio may play. Lower the volume first. You can cancel at any time. Start?"),
+        txt ("Start"), txt ("Cancel"), nullptr,
         juce::ModalCallbackFunction::create ([begin] (int r)
         {
             if (r == 1)
@@ -470,59 +470,61 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
 void MainComponent::showShortcuts()
 {
     static const char* text =
-        "TRANSPORTE\n"
-        "  Espacio            Reproducir / parar\n"
-        "  Intro              Al principio\n"
-        "  R                  Grabar\n"
-        "  C                  Ciclo\n"
-        "  K                  Metrónomo\n"
+        "TRANSPORT\n"
+        "  Space                Play / Stop\n"
+        "  Enter                Return to Start\n"
+        "  R                    Record\n"
+        "  C                    Loop\n"
+        "  K                    Metronome\n"
         "\n"
-        "VISTA\n"
-        "  Z                  Zoom a la selección o a toda la canción (otra Z: vuelve)\n"
-        "  Ctrl + ← / →       Zoom horizontal\n"
-        "  Ctrl + ↑ / ↓       Alto de las pistas\n"
-        "  Ctrl + rueda       Zoom horizontal\n"
-        "  Alt + rueda        Alto de las pistas\n"
-        "  Mayús + rueda      Desplazar a los lados\n"
-        "  Mayús + A          Modo automatización\n"
-        "  F11                Pantalla completa (Esc para salir)\n"
+        "VIEW\n"
+        "  Z                    Zoom to selection or song / restore zoom\n"
+        "  Ctrl + Left / Right  Horizontal zoom\n"
+        "  Ctrl + Up / Down     Track height\n"
+        "  Ctrl + Wheel         Horizontal zoom\n"
+        "  Alt + Wheel          Track height\n"
+        "  Shift + Wheel        Scroll horizontally\n"
+        "  Shift + A            Automation Mode\n"
+        "  F11                  Full Screen (Esc to exit)\n"
         "\n"
         "CLIPS\n"
-        "  Ctrl + C / V       Copiar / pegar\n"
-        "  Ctrl + D           Duplicar\n"
-        "  Clic / arrastrar en vacío   Marcar un punto o un tramo (sobre los clips: Mayús + arrastrar)\n"
-        "  Ctrl + E           Dividir en el punto o en los bordes del tramo\n"
-        "  Ctrl + T           Dividir en el cursor de reproducción\n"
-        "  Ctrl + J           Unir el tramo o los clips seleccionados en uno\n"
-        "  Ctrl + Alt + F     Crear fundidos, o un crossfade entre clips pegados\n"
-        "  0                  Activar / desactivar clips\n"
-        "  Alt + ← / →        Mover los clips un paso de la rejilla\n"
-        "  Supr               Borrar\n"
-        "  Ctrl + A           Seleccionar todo\n"
-        "  Ctrl / Mayús + clic  Añadir a la selección (o arrastrar un recuadro)\n"
-        "  Clic derecho → Renombrar   Cambiar el nombre del clip\n"
-        "  Borde derecho: arriba bucle, abajo duración · Borde izquierdo, abajo: recortar el principio\n"
-        "  Fundidos: asa cuadrada, duración (sobre el clip de al lado, crossfade); asa redonda, forma\n"
+        "  Ctrl + C / V         Copy / Paste\n"
+        "  Ctrl + D             Duplicate\n"
+        "  Click / drag empty space to set a point or range. Hold Shift over clips.\n"
+        "  Ctrl + E             Split at point or range boundaries\n"
+        "  Ctrl + T             Split at playhead\n"
+        "  Ctrl + J             Consolidate range or selected clips\n"
+        "  Ctrl + Alt + F       Create fades or crossfade adjacent clips\n"
+        "  0                    Enable / Disable clips\n"
+        "  Alt + Left / Right   Nudge by one grid step\n"
+        "  Delete               Delete selection\n"
+        "  Ctrl + A             Select all\n"
+        "  Ctrl / Shift + Click Add to selection, or drag a selection box\n"
+        "  Right-click > Rename Rename clip\n"
+        "  Right edge           Loop at top, resize at bottom\n"
+        "  Lower left edge      Trim start\n"
+        "  Square fade handle   Fade length or crossfade over adjacent clip\n"
+        "  Round fade handle    Fade curve\n"
         "\n"
-        "PISTAS\n"
-        "  Ctrl + Mayús + D   Duplicar la pista\n"
-        "  Arrastrar el nombre  Cambiar el orden, o meterla y sacarla de un Track Stack\n"
+        "TRACKS\n"
+        "  Ctrl + Shift + D     Duplicate track\n"
+        "  Drag track name      Reorder or move into / out of a Track Stack\n"
         "\n"
-        "TECLADO (para tocar)\n"
-        "  M                  Encender o apagar el teclado del ordenador\n"
-        "  A W S E D F T G Y H U J K   Notas\n"
-        "  Mayús + Z / X      Bajar / subir una octava\n"
+        "COMPUTER MIDI KEYBOARD\n"
+        "  M                    Toggle computer MIDI keyboard\n"
+        "  A W S E D F T G Y H U J K   Play notes\n"
+        "  Shift + Z / X        Octave down / up\n"
         "\n"
         "PIANO ROLL\n"
-        "  ↑ / ↓              Subir / bajar notas (Mayús: una octava)\n"
-        "  ← / →              Mover notas un paso de la rejilla\n"
-        "  Q                  Cuantizar\n"
+        "  Up / Down            Transpose notes (Shift for octaves)\n"
+        "  Left / Right         Nudge notes by one grid step\n"
+        "  Q                    Quantize\n"
         "\n"
-        "ARCHIVO Y EDICIÓN\n"
-        "  Ctrl + N / O / S   Nuevo / abrir / guardar\n"
-        "  Ctrl + Mayús + R   Exportar\n"
-        "  Ctrl + I           Importar audio\n"
-        "  Ctrl + Z           Deshacer (Ctrl + Mayús + Z: rehacer)\n";
+        "FILE & EDIT\n"
+        "  Ctrl + N / O / S     New / Open / Save\n"
+        "  Ctrl + Shift + R     Export\n"
+        "  Ctrl + I             Import audio\n"
+        "  Ctrl + Z             Undo (Ctrl + Shift + Z to redo)\n";
 
     auto* editor = new juce::TextEditor();
     editor->setMultiLine (true);
@@ -534,7 +536,7 @@ void MainComponent::showShortcuts()
 
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (editor);
-    o.dialogTitle = txt ("Atajos de teclado");
+    o.dialogTitle = txt ("Keyboard Shortcuts");
     o.dialogBackgroundColour = Colours::panel;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
@@ -647,8 +649,8 @@ void MainComponent::updatePanels()
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { txt ("Archivo"), txt ("Edición"), txt ("Pista"), txt ("Navegar"), txt ("Grabar"),
-             txt ("Mezcla"), txt ("Ver"), txt ("Ventana"), txt ("Ayuda") };
+    return { txt ("File"), txt ("Edit"), txt ("Track"), txt ("Navigate"), txt ("Record"),
+             txt ("Mix"), txt ("View"), txt ("Window"), txt ("Help") };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -659,21 +661,21 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         case 0:
         {
-            m.addItem (1, txt ("Nuevo\tCtrl+N"));
-            m.addItem (2, txt ("Abrir…\tCtrl+O"));
+            m.addItem (1, txt ("New\tCtrl+N"));
+            m.addItem (2, txt ("Open…\tCtrl+O"));
             auto recent = audio.getRecentProjects();
             juce::PopupMenu recentMenu;
 
             for (int i = 0; i < recent.size(); ++i)
                 recentMenu.addItem (100 + i, juce::File (recent[i]).getFileNameWithoutExtension());
 
-            m.addSubMenu (txt ("Abrir reciente"), recentMenu, ! recent.isEmpty());
+            m.addSubMenu (txt ("Open Recent"), recentMenu, ! recent.isEmpty());
             m.addSeparator();
-            m.addItem (3, txt ("Guardar\tCtrl+S"));
-            m.addItem (4, txt ("Guardar como…\tCtrl+Mayús+S"));
+            m.addItem (3, txt ("Save\tCtrl+S"));
+            m.addItem (4, txt ("Save As…\tCtrl+Shift+S"));
             m.addSeparator();
-            m.addItem (6, txt ("Importar audio…\tCtrl+I"));
-            m.addItem (5, txt ("Exportar (WAV / MP3)…\tCtrl+Mayús+R"));
+            m.addItem (6, txt ("Import Audio…\tCtrl+I"));
+            m.addItem (5, txt ("Export (WAV / MP3)…\tCtrl+Shift+R"));
             m.addSeparator();
             auto copies = audio.getAutosaveCopies();
             juce::PopupMenu recover;
@@ -681,77 +683,77 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             for (int i = 0; i < copies.size(); ++i)
                 recover.addItem (200 + i, copies[i].projectName + "  -  " + copies[i].time.formatted ("%d/%m %H:%M:%S"));
 
-            m.addSubMenu (txt ("Recuperar autoguardado"), recover, ! copies.isEmpty());
+            m.addSubMenu (txt ("Recover Autosave"), recover, ! copies.isEmpty());
             break;
         }
 
         case 1:
-            m.addItem (1, txt ("Deshacer\tCtrl+Z"), audio.getEdit().getUndoManager().canUndo());
-            m.addItem (2, txt ("Rehacer\tCtrl+Mayús+Z"), audio.getEdit().getUndoManager().canRedo());
+            m.addItem (1, txt ("Undo\tCtrl+Z"), audio.getEdit().getUndoManager().canUndo());
+            m.addItem (2, txt ("Redo\tCtrl+Shift+Z"), audio.getEdit().getUndoManager().canRedo());
             m.addSeparator();
-            m.addItem (3, txt ("Dividir\tCtrl+E"));
-            m.addItem (4, txt ("Unir en un clip\tCtrl+J"), trackArea.canJoin());
+            m.addItem (3, txt ("Split\tCtrl+E"));
+            m.addItem (4, txt ("Join Clips\tCtrl+J"), trackArea.canJoin());
             break;
 
         case 2:
-            m.addItem (1, txt ("Nueva pista de instrumento"));
-            m.addItem (2, txt ("Nueva pista de audio"));
-            m.addItem (3, txt ("Nueva pista Aux (bus)"));
-            m.addItem (6, txt ("Pista Máster en el arreglo"), true, audio.isMasterTrackShown());
+            m.addItem (1, txt ("New Instrument Track"));
+            m.addItem (2, txt ("New Audio Track"));
+            m.addItem (3, txt ("New Aux Track (Bus)"));
+            m.addItem (6, txt ("Master Track in Arrangement"), true, audio.isMasterTrackShown());
             m.addSeparator();
-            m.addItem (5, txt ("Duplicar la pista seleccionada\tCtrl+Mayús+D"), audio.getSelectedTrack() != nullptr && ! audio.isMasterSelected());
-            m.addItem (4, txt ("Eliminar la pista seleccionada"), audio.getTracks().size() > 1 && ! audio.isMasterSelected());
+            m.addItem (5, txt ("Duplicate Selected Track\tCtrl+Shift+D"), audio.getSelectedTrack() != nullptr && ! audio.isMasterSelected());
+            m.addItem (4, txt ("Delete Selected Track"), audio.getTracks().size() > 1 && ! audio.isMasterSelected());
             m.addSeparator();
             {
                 auto* sel = audio.isMasterSelected() ? nullptr : audio.getSelectedTrack();
-                m.addItem (7, txt ("Congelar la pista seleccionada (ahorra CPU)"),
+                m.addItem (7, txt ("Freeze Selected Track (Save CPU)"),
                            sel != nullptr && AudioEngine::canFreeze (*sel), sel != nullptr && AudioEngine::isFrozen (*sel));
             }
             break;
 
         case 3:
-            m.addItem (1, txt ("Ir al inicio\tEnter"));
-            m.addItem (2, txt ("Reproducir / parar\tEspacio"));
+            m.addItem (1, txt ("Go to Start\tEnter"));
+            m.addItem (2, txt ("Play / Stop\tSpace"));
             m.addSeparator();
-            m.addItem (3, txt ("Ciclo\tC"), true, audio.isCycleOn());
-            m.addItem (4, txt ("Metrónomo\tK"), true, audio.isMetronomeOn());
+            m.addItem (3, txt ("Loop\tC"), true, audio.isCycleOn());
+            m.addItem (4, txt ("Metronome\tK"), true, audio.isMetronomeOn());
             break;
 
         case 4:
-            m.addItem (1000, txt ("Grabar\tR"));
+            m.addItem (1000, txt ("Record\tR"));
             m.addSeparator();
-            m.addSubMenu (txt ("Opciones de grabación"), transportBar.getRecordMenu());
+            m.addSubMenu (txt ("Recording Options"), transportBar.getRecordMenu());
             break;
 
         case 5:
-            m.addItem (1, txt ("Mezclador"));
-            m.addItem (2, txt ("Modo automatización\tMayús+A"), true, audio.isAutomationMode());
+            m.addItem (1, txt ("Mixer"));
+            m.addItem (2, txt ("Automation Mode\tShift+A"), true, audio.isAutomationMode());
             break;
 
         case 6:
-            m.addItem (6, txt ("Crear · pistas y dispositivos"));
-            m.addItem (7, txt ("Mezclar · consola ampliada"));
+            m.addItem (6, txt ("Create · Tracks and Devices"));
+            m.addItem (7, txt ("Mix · Expanded Console"));
             m.addSeparator();
             m.addItem (1, txt ("Inspector"), true, inspector.isVisible());
-            m.addItem (2, txt ("Navegador"), true, browser.isVisible());
-            m.addItem (3, txt ("Panel inferior (dispositivos y editores)"), true, showEditor);
+            m.addItem (2, txt ("Browser"), true, browser.isVisible());
+            m.addItem (3, txt ("Lower Panel (Devices and Editors)"), true, showEditor);
             m.addSeparator();
-            m.addItem (4, txt ("Pantalla completa\tF11"), true, isFullScreen());
-            m.addItem (5, txt ("Restablecer el tamaño de los paneles"));
+            m.addItem (4, txt ("Full Screen\tF11"), true, isFullScreen());
+            m.addItem (5, txt ("Reset Panel Sizes"));
             break;
 
         case 7:
-            m.addItem (1, txt ("Ajustes de audio y MIDI…"));
-            m.addItem (2, txt ("Plugins externos (VST3)…"));
+            m.addItem (1, txt ("Audio & MIDI Settings…"));
+            m.addItem (2, txt ("External Plug-ins (VST3)…"));
             m.addSeparator();
-            m.addItem (3, txt ("Monitor de CPU…"));
+            m.addItem (3, txt ("CPU Monitor…"));
             break;
 
         case 8:
-            m.addItem (2, txt ("Atajos de teclado"));
-            m.addItem (3, txt ("Prueba de rendimiento…"));
+            m.addItem (2, txt ("Keyboard Shortcuts"));
+            m.addItem (3, txt ("Performance Test…"));
             m.addSeparator();
-            m.addItem (1, txt ("Acerca de Valley S"));
+            m.addItem (1, txt ("About Valley S"));
             break;
 
         default:
@@ -785,7 +787,7 @@ void MainComponent::menuItemSelected (int id, int menu)
                         if (! audio.openProject (f))
                             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                                               .withIconType (juce::MessageBoxIconType::WarningIcon)
-                                                              .withTitle (txt ("No se pudo abrir"))
+                                                              .withTitle (txt ("Could not open"))
                                                               .withMessage (f.getFullPathName())
                                                               .withButton ("OK", 0), nullptr);
                     });
@@ -880,7 +882,7 @@ void MainComponent::menuItemSelected (int id, int menu)
             juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::NoIcon)
                                               .withTitle ("Valley S")
-                                              .withMessage (txt ("Un DAW para producir, con lo mejor de Logic Pro y Ableton Live.\n\n")
+                                              .withMessage (txt ("A digital audio workstation for music production and sound design.\n\n")
                                                             + txt ("Motor: Tracktion Engine y JUCE.\nFuentes: Inter y JetBrains Mono (licencia OFL)."))
                                               .withButton ("OK", 0), nullptr);
             break;
@@ -1022,10 +1024,10 @@ void MainComponent::confirmDiscardChanges (std::function<void()> action)
 
     juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                      .withTitle (txt ("Cambios sin guardar"))
-                                      .withMessage (txt ("El proyecto tiene cambios sin guardar. ¿Quieres descartarlos?"))
-                                      .withButton (txt ("Descartar"), 1)
-                                      .withButton (txt ("Cancelar"), 0),
+                                      .withTitle (txt ("Unsaved Changes"))
+                                      .withMessage (txt ("Discard unsaved project changes?"))
+                                      .withButton (txt ("Discard"), 1)
+                                      .withButton (txt ("Cancel"), 0),
                                   [action] (int result)
                                   {
                                       if (result == 1)
@@ -1042,7 +1044,7 @@ void MainComponent::openProject()
 {
     confirmDiscardChanges ([this]
     {
-        chooser = std::make_unique<juce::FileChooser> (txt ("Abrir proyecto"), audio.getProjectsFolder(),
+        chooser = std::make_unique<juce::FileChooser> (txt ("Open Project"), audio.getProjectsFolder(),
                                                        juce::String ("*") + projectExtension);
 
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
@@ -1053,7 +1055,7 @@ void MainComponent::openProject()
                                   if (f.existsAsFile() && ! audio.openProject (f))
                                       juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                                                         .withIconType (juce::MessageBoxIconType::WarningIcon)
-                                                                        .withTitle (txt ("No se pudo abrir"))
+                                                                        .withTitle (txt ("Could not open"))
                                                                         .withMessage (f.getFullPathName())
                                                                         .withButton ("OK", 0), nullptr);
                               });
@@ -1062,7 +1064,7 @@ void MainComponent::openProject()
 
 void MainComponent::importAudio()
 {
-    chooser = std::make_unique<juce::FileChooser> (txt ("Importar audio"),
+    chooser = std::make_unique<juce::FileChooser> (txt ("Import Audio"),
                                                    juce::File::getSpecialLocation (juce::File::userMusicDirectory),
                                                    "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
 
@@ -1082,8 +1084,8 @@ void MainComponent::saveProject()
 
 void MainComponent::saveProjectAs()
 {
-    chooser = std::make_unique<juce::FileChooser> (txt ("Guardar proyecto"),
-                                                   audio.getProjectsFolder().getChildFile (audio.isUntitled() ? txt ("Mi canción")
+    chooser = std::make_unique<juce::FileChooser> (txt ("Save Project"),
+                                                   audio.getProjectsFolder().getChildFile (audio.isUntitled() ? txt ("My Song")
                                                                                                              : audio.getProjectName()),
                                                    juce::String ("*") + projectExtension);
 
@@ -1102,8 +1104,8 @@ void MainComponent::showSaveResult (bool ok)
     if (! ok)
         juce::AlertWindow::showAsync (juce::MessageBoxOptions()
                                           .withIconType (juce::MessageBoxIconType::WarningIcon)
-                                          .withTitle (txt ("No se pudo guardar"))
-                                          .withMessage (txt ("Revisa que la carpeta exista y que tengas permiso para escribir en ella."))
+                                          .withTitle (txt ("Could not save"))
+                                          .withMessage (txt ("Make sure the folder exists and you have write access."))
                                           .withButton ("OK", 0), nullptr);
 }
 

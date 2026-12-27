@@ -103,7 +103,7 @@ namespace
                 m.addItem (b + 1, audio.getBusName (b));
         }
 
-        m.addItem (1000, txt ("Bus nuevo"));
+        m.addItem (1000, txt ("New Bus"));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [&audio, done] (int r)
         {
             if (r == 1000)   done (audio.getFreeBus());
@@ -117,8 +117,8 @@ namespace
     {
         SendSlot (AudioEngine& a, te::AudioTrack& t, te::AuxSendPlugin* s)  : audio (a), track (t), keepTrack (&t), send (s), keepAlive (s)
         {
-            setTooltip (s != nullptr ? txt ("Envío: arrastra para el nivel, clic para opciones, doble clic: 0 dB")
-                                     : txt ("Añadir un envío a un bus (Aux)"));
+            setTooltip (s != nullptr ? txt ("Send level. Drag to adjust, click for options or double-click for unity.")
+                                     : txt ("Add a send to an aux bus"));
         }
 
         void paint (juce::Graphics& g) override
@@ -131,7 +131,7 @@ namespace
             {
                 g.setColour (Colours::textDim);
                 g.setFont (juce::FontOptions (10.5f));
-                g.drawText (txt ("+ Envío"), r, juce::Justification::centred);
+                g.drawText (txt ("+ Send"), r, juce::Justification::centred);
                 return;
             }
 
@@ -153,7 +153,7 @@ namespace
 
             if (send != nullptr && ! e.mods.isPopupMenu())
             {
-                send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+                send->edit.getUndoManager().beginNewTransaction (txt ("Send Level"));
                 audio.beginParameterGesture (*send->gain);
             }
         }
@@ -180,7 +180,7 @@ namespace
             {
                 showBusMenu (audio, *this, &track, [this] (int bus)
                 {
-                    track.edit.getUndoManager().beginNewTransaction (txt ("Añadir envío"));
+                    track.edit.getUndoManager().beginNewTransaction (txt ("Add Send"));
                     audio.addSend (track, bus);
                 });
                 return;
@@ -193,10 +193,10 @@ namespace
                     buses.addItem (100 + b, audio.getBusName (b), true, b == send->getBusNumber());
 
             m.addSubMenu (txt ("Bus"), buses);
-            m.addItem (1, txt ("Antes del fader (pre)"), true, AudioEngine::isSendPreFader (*send));
-            m.addItem (2, txt ("Nivel a 0 dB"));
+            m.addItem (1, txt ("Pre-Fader"), true, AudioEngine::isSendPreFader (*send));
+            m.addItem (2, txt ("Unity Gain"));
             m.addSeparator();
-            m.addItem (3, txt ("Quitar envío"));
+            m.addItem (3, txt ("Remove Send"));
             te::Plugin::Ptr keep (send);
 
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this), [this, keep] (int r)
@@ -204,10 +204,10 @@ namespace
                 auto* s = dynamic_cast<te::AuxSendPlugin*> (keep.get());
                 auto& um = keep->edit.getUndoManager();
 
-                if (r >= 100)    { um.beginNewTransaction (txt ("Bus del envío")); audio.setSendBus (*s, r - 100); }
-                if (r == 1)      { um.beginNewTransaction (txt ("Envío pre/post")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
-                if (r == 2)      { um.beginNewTransaction (txt ("Nivel del envío")); s->setGainDb (0.0f); }
-                if (r == 3)      { um.beginNewTransaction (txt ("Quitar envío")); audio.removeSend (*s); }
+                if (r >= 100)    { um.beginNewTransaction (txt ("Send Bus")); audio.setSendBus (*s, r - 100); }
+                if (r == 1)      { um.beginNewTransaction (txt ("Pre/Post-Fader Send")); audio.setSendPreFader (*s, ! AudioEngine::isSendPreFader (*s)); }
+                if (r == 2)      { um.beginNewTransaction (txt ("Send Level")); s->setGainDb (0.0f); }
+                if (r == 3)      { um.beginNewTransaction (txt ("Remove Send")); audio.removeSend (*s); }
             });
         }
 
@@ -215,7 +215,7 @@ namespace
         {
             if (send != nullptr)
             {
-                send->edit.getUndoManager().beginNewTransaction (txt ("Nivel del envío"));
+                send->edit.getUndoManager().beginNewTransaction (txt ("Send Level"));
                 send->setGainDb (0.0f);
                 repaint();
             }
@@ -238,7 +238,7 @@ struct MixerView::Strip  : public juce::Component
     {
         colour = track != nullptr ? AudioEngine::getTrackColour (*track, index) : Colours::accent;
 
-        name.setText (track != nullptr ? track->getName() : txt ("Máster"), juce::dontSendNotification);
+        name.setText (track != nullptr ? track->getName() : txt ("Master"), juce::dontSendNotification);
         name.setFont (juce::Font (Fonts::ui (11.5f, true)));
         name.setJustificationType (juce::Justification::centred);
         name.setMinimumHorizontalScale (0.6f);
@@ -246,8 +246,8 @@ struct MixerView::Strip  : public juce::Component
         addAndMakeVisible (name);
 
         effectsButton.setWantsKeyboardFocus (false);
-        effectsButton.setTooltip (track != nullptr ? txt ("Efectos de la pista (clic para verlos y añadir)")
-                                                   : txt ("Efectos del máster (clic para verlos y añadir)"));
+        effectsButton.setTooltip (track != nullptr ? txt ("Track effects. Click to view or add effects.")
+                                                   : txt ("Master effects. Click to view or add effects."));
         effectsButton.onClick = [this] { if (owner.onShowDevices) owner.onShowDevices (track); };
         addAndMakeVisible (effectsButton);
 
@@ -255,7 +255,7 @@ struct MixerView::Strip  : public juce::Component
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         pan.setRange (-1.0, 1.0);
         pan.setDoubleClickReturnValue (true, 0.0);
-        pan.setTooltip (txt ("Panorama (doble clic: centro)"));
+        pan.setTooltip (txt ("Pan (Double-click to Center)"));
         pan.setWantsKeyboardFocus (false);
         addAndMakeVisible (pan);
 
@@ -264,7 +264,7 @@ struct MixerView::Strip  : public juce::Component
         fader.setRange (-60.0, 6.0, 0.1);
         fader.setSkewFactorFromMidPoint (-12.0);
         fader.setDoubleClickReturnValue (true, 0.0);
-        fader.setTooltip (txt ("Volumen (doble clic: 0 dB)"));
+        fader.setTooltip (txt ("Volume (Double-click for Unity)"));
         fader.setWantsKeyboardFocus (false);
         addAndMakeVisible (fader);
 
@@ -277,7 +277,7 @@ struct MixerView::Strip  : public juce::Component
 
         if (auto* vp = getVolume())
         {
-            fader.onDragStart = [this] { auto* p = getVolume(); p->edit.getUndoManager().beginNewTransaction (txt ("Volumen")); audio.beginParameterGesture (*p->volParam); };
+            fader.onDragStart = [this] { auto* p = getVolume(); p->edit.getUndoManager().beginNewTransaction (txt ("Volume")); audio.beginParameterGesture (*p->volParam); };
             fader.onDragEnd   = [this] { audio.endParameterGesture (*getVolume()->volParam); };
             fader.onValueChange = [this]
             {
@@ -289,7 +289,7 @@ struct MixerView::Strip  : public juce::Component
                 updateDbLabel();
             };
 
-            pan.onDragStart = [this] { auto* p = getVolume(); p->edit.getUndoManager().beginNewTransaction (txt ("Panorama")); audio.beginParameterGesture (*p->panParam); };
+            pan.onDragStart = [this] { auto* p = getVolume(); p->edit.getUndoManager().beginNewTransaction (txt ("Pan")); audio.beginParameterGesture (*p->panParam); };
             pan.onDragEnd   = [this] { audio.endParameterGesture (*getVolume()->panParam); };
             pan.onValueChange = [this] { getVolume()->panParam->setParameter ((float) pan.getValue(), juce::sendNotification); };
             juce::ignoreUnused (vp);
@@ -309,8 +309,8 @@ struct MixerView::Strip  : public juce::Component
             };
         };
 
-        resetMenu (fader, 0.0, txt ("Volver a 0 dB"));
-        resetMenu (pan, 0.0, txt ("Centrar"));
+        resetMenu (fader, 0.0, txt ("Reset to 0 dB"));
+        resetMenu (pan, 0.0, txt ("Center"));
 
         if (track != nullptr)
         {
@@ -323,7 +323,7 @@ struct MixerView::Strip  : public juce::Component
 
             mute.setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
             solo.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
-            mute.setTooltip (txt ("Silenciar pista"));
+            mute.setTooltip (txt ("Mute Track"));
             solo.setTooltip (txt ("Solo"));
             mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
             solo.onClick = [this] { audio.setTrackSolo (*track, solo.getToggleState()); };
@@ -336,19 +336,19 @@ struct MixerView::Strip  : public juce::Component
             }
 
             inButton.setVisible (AudioEngine::getTrackKind (*track) == AudioEngine::TrackKind::audio);
-            inButton.setTooltip (txt ("Entrada para grabar: la tarjeta, un bus u otra pista"));
-            outButton.setTooltip (txt ("Salida: el máster o un bus (Aux)"));
+            inButton.setTooltip (txt ("Record from the audio device, a bus or another track"));
+            outButton.setTooltip (txt ("Output to master or aux bus"));
             inButton.onClick = [this] { showInputMenu(); };
             outButton.onClick = [this]
             {
                 juce::PopupMenu m;
-                m.addItem (1, txt ("Máster"), true, AudioEngine::getTrackDestination (*track) == nullptr);
-                m.addItem (2, txt ("Un bus…"));
+                m.addItem (1, txt ("Master"), true, AudioEngine::getTrackDestination (*track) == nullptr);
+                m.addItem (2, txt ("Bus…"));
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (outButton), [this] (int r)
                 {
                     if (r == 1)
                     {
-                        track->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+                        track->edit.getUndoManager().beginNewTransaction (txt ("Track Output"));
                         audio.removeFromStack (*track);
                         audio.setTrackOutputToBus (*track, -1);
                     }
@@ -356,7 +356,7 @@ struct MixerView::Strip  : public juce::Component
                     if (r == 2)
                         showBusMenu (audio, outButton, track, [this] (int bus)
                         {
-                            track->edit.getUndoManager().beginNewTransaction (txt ("Salida de la pista"));
+                            track->edit.getUndoManager().beginNewTransaction (txt ("Track Output"));
                             audio.setTrackOutputToBus (*track, bus);
                         });
                 });
@@ -393,14 +393,14 @@ struct MixerView::Strip  : public juce::Component
     {
         juce::PopupMenu m;
         auto* src = audio.getTrackInputSource (*track);
-        m.addItem (1, txt ("Tarjeta de audio"), true, src == nullptr);
+        m.addItem (1, txt ("Audio Device"), true, src == nullptr);
         auto tracks = audio.getTracks();
 
         for (int i = 0; i < tracks.size(); ++i)
             if (tracks[i] != track)
                 m.addItem (100 + i, AudioEngine::getTrackKind (*tracks[i]) == AudioEngine::TrackKind::aux
                                       ? audio.getBusName (AudioEngine::getAuxBus (*tracks[i])) + " (" + tracks[i]->getName() + ")"
-                                      : txt ("Salida de «") + tracks[i]->getName() + txt ("»"),
+                                      : txt ("Output of “") + tracks[i]->getName() + txt ("»"),
                            true, src == tracks[i]);
 
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (inButton), [this, tracks] (int r)
@@ -450,11 +450,11 @@ struct MixerView::Strip  : public juce::Component
                 name.setText (track->getName(), juce::dontSendNotification);
 
             auto* src = audio.getTrackInputSource (*track);
-            auto inText = src == nullptr ? txt ("In: tarjeta")
+            auto inText = src == nullptr ? txt ("In: Device")
                         : AudioEngine::getTrackKind (*src) == AudioEngine::TrackKind::aux ? "In: " + audio.getBusName (AudioEngine::getAuxBus (*src))
                                                                                        : "In: " + src->getName();
             auto* dest = AudioEngine::getTrackDestination (*track);
-            auto outText = dest == nullptr ? txt ("Out: máster")
+            auto outText = dest == nullptr ? txt ("Out: Master")
                          : AudioEngine::getTrackKind (*dest) == AudioEngine::TrackKind::aux ? "Out: " + audio.getBusName (AudioEngine::getAuxBus (*dest))
                                                                                          : "Out: " + dest->getName();
 
@@ -468,7 +468,7 @@ struct MixerView::Strip  : public juce::Component
         // Efectos de la columna: el primero y cuántos más hay
         auto& list = track != nullptr ? track->pluginList : audio.getMasterPlugins();
         auto fx = AudioEngine::getEffects (list);
-        juce::String text = fx.isEmpty() ? txt ("+ Efectos") : fx.getFirst()->getName();
+        juce::String text = fx.isEmpty() ? txt ("+ Effects") : fx.getFirst()->getName();
 
         if (fx.size() > 1)
             text << " +" << (fx.size() - 1);

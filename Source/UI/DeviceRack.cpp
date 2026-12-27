@@ -245,7 +245,7 @@ namespace
                 slider.onRightClick = [this] (const juce::MouseEvent&)
                 {
                     juce::PopupMenu m;
-                    m.addItem (1, txt ("Valor por defecto"), param->getDefaultValue().has_value());
+                    m.addItem (1, txt ("Default Value"), param->getDefaultValue().has_value());
                     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (slider), [this] (int r)
                     {
                         if (r == 1)
@@ -382,7 +382,7 @@ namespace
 
         SynthView (AudioEngine& a, te::FourOscPlugin& p) : audio (a), synth (p)
         {
-            const char* names[] = { "Osciladores", "Filtro", "ADSR", "Rutas" };
+            const char* names[] = { "Oscillators", "Filter", "ADSR", "Routes" };
             for (int i=0; i<4; ++i)
             {
                 auto& b = tabs[i];
@@ -396,7 +396,7 @@ namespace
             {
                 const int value = mode.getSelectedId()-1;
                 if (value < 0) return;
-                synth.getUndoManager()->beginNewTransaction (txt ("Forma de 4OSC"));
+                synth.getUndoManager()->beginNewTransaction (txt ("4OSC Waveform"));
                 if (page == 0) synth.oscParams[selected]->waveShapeValue = value;
                 else if (page == 1) synth.filterTypeValue = value;
                 repaint();
@@ -415,8 +415,8 @@ namespace
             for (int i=0; i<4; ++i) tabs[i].setToggleState (page == i, juce::dontSendNotification);
             mode.clear (juce::dontSendNotification);
             mode.setVisible (page < 2);
-            if (page == 0) mode.addItemList ({ "Off", "Seno", "Cuadrada", "Sierra", "Triangular", "Ruido" },1);
-            if (page == 1) mode.addItemList ({ "Off", "Paso bajo", "Paso alto", "Paso banda", "Notch" },1);
+            if (page == 0) mode.addItemList ({ "Off", "Sine", "Square", "Saw", "Triangle", "Noise" },1);
+            if (page == 1) mode.addItemList ({ "Off", "Low Pass", "High Pass", "Band Pass", "Notch" },1);
             tick();
         }
         void resized() override
@@ -443,7 +443,7 @@ namespace
                     for (auto p : {osc->level,osc->tune,osc->fineTune,osc->pulseWidth,osc->detune,osc->spread,osc->pan}) collect (p);
                 for (auto p : {synth.filterFreq,synth.filterResonance,synth.ampAttack,synth.ampDecay,synth.ampSustain,synth.ampRelease}) collect (p);
                 if (std::abs (val (synth.filterAmount)) > 0.0001f)
-                    links.add (txt ("Envolvente de filtro   →   Corte    ") + juce::String (100*val (synth.filterAmount),1)+" %");
+                    links.add (txt ("Filter Envelope → Cutoff    ") + juce::String (100*val (synth.filterAmount),1)+" %");
                 firstLink = juce::jlimit (0,juce::jmax (0,links.size()-1),firstLink);
             }
             repaint();
@@ -554,7 +554,7 @@ namespace
                     }
                     path (p, i == selected ? Colours::accent : Colours::textDim);
                 }
-                status = "OSC "+juce::String (selected+1)+txt ("    ↔ Afinación  ")+synth.oscParams[selected]->tune->getCurrentValueAsStringWithLabel()+txt ("     ↕ Nivel     ·     Selecciona una voz y elige su forma");
+                status = "OSC "+juce::String (selected+1)+txt ("    ↔ Tuning  ")+synth.oscParams[selected]->tune->getCurrentValueAsStringWithLabel()+txt ("     ↕ Level     ·     Select a voice and choose its waveform");
             }
             if (page == 1)
             {
@@ -572,7 +572,7 @@ namespace
                 }
                 path (p, Colours::accent);
                 dot (r.getRelativePoint (f,1-q));
-                status = txt ("Filtro · guía     ↔ Corte  ")+synth.filterFreq->getCurrentValueAsStringWithLabel()+txt ("     ↕ Resonancia  ")+synth.filterResonance->getCurrentValueAsStringWithLabel();
+                status = txt ("Filter · Guide     ↔ Cutoff  ")+synth.filterFreq->getCurrentValueAsStringWithLabel()+txt ("     ↕ Resonance  ")+synth.filterResonance->getCurrentValueAsStringWithLabel();
             }
             if (page == 2)
             {
@@ -581,16 +581,16 @@ namespace
                 p.lineTo (node (0)); p.lineTo (node (1)); p.lineTo (r.getRelativePoint (0.64f, 0.0f).x,node (1).y); p.lineTo (node (2));
                 path (p, Colours::accent);
                 for (int i=0; i<3; ++i) dot (node (i));
-                status = txt ("Ataque    ·    Caída y sostén    ·    Liberación     /     Arrastra los tres puntos");
+                status = txt ("Attack    ·    Decay and Sustain    ·    Release     /     Drag the three handles");
             }
             if (page == 3)
             {
                 g.setColour (Colours::text);
-                if (links.isEmpty()) g.drawText (txt ("Sin rutas activas en las voces, la amplitud o el filtro"),r,juce::Justification::centred);
+                if (links.isEmpty()) g.drawText (txt ("No active voice, amp or filter routes"),r,juce::Justification::centred);
                 auto rows = r.reduced (10,2);
                 for (int i=firstLink; i<links.size() && rows.getHeight()>=16; ++i)
                     g.drawText (links[i],rows.removeFromTop (16),juce::Justification::centredLeft);
-                status = txt ("Modulación    ·    Fuente → destino    ·    Profundidad    /    Rueda para desplazarte");
+                status = txt ("Modulation    ·    Source → Destination    ·    Depth    /    Scroll with the mouse wheel");
             }
             auto footer = getLocalBounds().removeFromBottom (16);
             g.setColour (Colours::chrome);
@@ -646,23 +646,23 @@ namespace
             {
                 constexpr int axisX[] = {1,10,16,22,24,30,37,42,49};
                 constexpr int axisY[] = {2,7,13,19,25,33,38,43,50};
-                pair (axisX[synthPage], axisY[synthPage], "Salida · control XY");
+                pair (axisX[synthPage], axisY[synthPage], "Output · XY");
             }
-            else if (filter())       pair (1, 2, "Respuesta · Hz / dB");
-            else if (comp()) pair (0, 1, "Compresión · entrada / salida (dB)");
-            else if (id == "Delay") pair (v (0) > 0.5f ? 1 : 3, 5, "Ecos L / R · guía");
-            else if (id == "Auto Pan") pair (v (2) > 0.5f ? 3 : 1, 0, "Panorama · ciclo");
-            else if (id == "Phaser-Flanger") pair (juce::roundToInt (v (0)) == 2 ? 1 : 4, 2, "Muescas · guía en Hz");
-            else if (id == "Chorus-Ensemble") pair (1, 2, "Voces · retardo relativo");
-            else if (id == "Saturator") pair (0, 3, "Curva de saturación");
-            else if (id == "Overdrive") pair (0, 1, "Etapa de distorsión");
-            else if (id == "Redux") pair (1, 0, "Resolución · guía");
-            else if (id == "Transient") pair (0, 1, "Ataque y cuerpo · guía");
-            else if (id == "Gate") pair (0, 1, "Apertura y cierre · dB");
-            else if (id == "Utility") pair (1, 2, "Campo estéreo");
-            else if (id == "Limiter") pair (0, 1, "Techo · entrada / salida (dB)");
-            else if (! fxp && knobs.size() >= 6) pair (2, 4, "Envolvente ADSR · guía");
-            else pair (0, 1, "Control XY");
+            else if (filter())       pair (1, 2, "Response · Hz / dB");
+            else if (comp()) pair (0, 1, "Compression · Input / Output (dB)");
+            else if (id == "Delay") pair (v (0) > 0.5f ? 1 : 3, 5, "L / R Echoes · Guide");
+            else if (id == "Auto Pan") pair (v (2) > 0.5f ? 3 : 1, 0, "Pan · Cycle");
+            else if (id == "Phaser-Flanger") pair (juce::roundToInt (v (0)) == 2 ? 1 : 4, 2, "Notches · Hz");
+            else if (id == "Chorus-Ensemble") pair (1, 2, "Voices · Relative Delay");
+            else if (id == "Saturator") pair (0, 3, "Saturation Curve");
+            else if (id == "Overdrive") pair (0, 1, "Distortion Stage");
+            else if (id == "Redux") pair (1, 0, "Resolution · Guide");
+            else if (id == "Transient") pair (0, 1, "Attack & Body · Guide");
+            else if (id == "Gate") pair (0, 1, "Open / Close · dB");
+            else if (id == "Utility") pair (1, 2, "Stereo Field");
+            else if (id == "Limiter") pair (0, 1, "Ceiling · Input / Output (dB)");
+            else if (! fxp && knobs.size() >= 6) pair (2, 4, "ADSR Envelope · Guide");
+            else pair (0, 1, "XY Control");
         }
 
         void tick()
@@ -967,7 +967,7 @@ namespace
                 else
                 {
                     g.setColour (pearl);
-                    g.drawText (txt ("Arrastra el punto   ·   Mayús para afinar"), 8, getHeight()-16, getWidth()-16, 16, juce::Justification::centred);
+                    g.drawText (txt ("Drag the handle · Shift for fine adjustment"), 8, getHeight()-16, getWidth()-16, 16, juce::Justification::centred);
                 }
                 if (id == "Delay")
                 {
@@ -1008,7 +1008,7 @@ namespace
                         const float close = unit (1+(v (0)-v (1))/80);
                         g.setColour (skin.ink);
                         g.drawVerticalLine ((int) X (close), Y (1), Y (0));
-                        g.drawText (txt ("Cierre ") + juce::String (v (0)-v (1),1) + " dB", 15,25,156,15,juce::Justification::centredLeft);
+                        g.drawText (txt ("Close ") + juce::String (v (0)-v (1),1) + " dB", 15,25,156,15,juce::Justification::centredLeft);
                     }
                 }
             }
@@ -1257,7 +1257,7 @@ namespace
             }
             const auto idx = selectedBand*5;
             const int shape = juce::roundToInt (bandValue (selectedBand, 1));
-            auto summary = txt ("Banda ") + juce::String (selectedBand+1) + "   "
+            auto summary = txt ("Band ") + juce::String (selectedBand+1) + "   "
                 + eq.getParam (idx+2).getCurrentValueAsStringWithLabel() + "   "
                 + ((shape == 2 || shape == 3 || shape == 5) ? eq.getParam (idx+3).getCurrentValueAsStringWithLabel() :
                    eq.getParam (idx+1).getCurrentValueAsStringWithLabel()) + "   Q "
@@ -1306,7 +1306,7 @@ namespace
 
             repaint();
             selectBand (dragBand);
-            eq.edit.getUndoManager().beginNewTransaction (txt ("Mover banda del EQ"));
+            eq.edit.getUndoManager().beginNewTransaction (txt ("Move EQ Band"));
             audio.beginParameterGesture (eq.getParam (dragBand * 5 + 2));
             const int type = juce::roundToInt (bandValue (dragBand, 1));
             dragAxis = type == 2 || type == 3 || type == 5 ? 3 : 4;
@@ -1347,7 +1347,7 @@ namespace
 
             if (b >= 0)
             {
-                eq.edit.getUndoManager().beginNewTransaction (txt ("Banda del EQ"));
+                eq.edit.getUndoManager().beginNewTransaction (txt ("EQ Band"));
                 eq.getParam (b * 5).setParameter (bandValue (b, 0) >= 0.5f ? 0.0f : 1.0f, juce::sendNotificationSync);
                 repaint();
             }
@@ -1412,7 +1412,7 @@ namespace
             g.fillRoundedRectangle (bar.withHeight (bar.getHeight() * frac), 2.0f);
             g.setColour (Colours::textDim);
             g.setFont (juce::Font (Fonts::mono (9.0f)));
-            g.drawText (juce::String (shown, 1).replaceCharacter ('.', ','), r, juce::Justification::centred);
+            g.drawText (juce::String (shown, 1), r, juce::Justification::centred);
         }
 
         fx::Effect& effect;
@@ -1433,7 +1433,7 @@ namespace
         void mouseDown (const juce::MouseEvent& e) override
         {
             if (! e.mods.isLeftButtonDown()) return;
-            reference.param->getEdit().getUndoManager().beginNewTransaction (txt ("Calibrar afinador"));
+            reference.param->getEdit().getUndoManager().beginNewTransaction (txt ("Calibrate Tuner"));
             audio.beginParameterGesture (*reference.param);
             moving = true;
             mouseDrag (e);
@@ -1483,8 +1483,8 @@ namespace
             g.fillRect (strip);
             g.setColour (pearl);
             g.setFont (juce::Font (Fonts::ui (11, true)));
-            g.drawText (txt ("↔  Referencia   ") + reference.param->getCurrentValueAsStringWithLabel() +
-                        txt ("     ·     Doble clic  440 Hz"), strip, juce::Justification::centred);
+            g.drawText (txt ("↔  Reference   ") + reference.param->getCurrentValueAsStringWithLabel() +
+                        txt ("     ·     Double-click  440 Hz"), strip, juce::Justification::centred);
             g.fillRect (14.f + (getWidth()-28.f)*reference.param->getCurrentNormalisedValue()-1, strip.getY(), 2.f, 5.f);
             const float centre = r.getX() + r.getWidth() * (0.5f + 0.009f * (float) juce::jlimit (-50., 50., shownCents));
             juce::Path pitch;
@@ -1496,7 +1496,7 @@ namespace
             auto top = r.removeFromTop (r.getHeight() * 0.55f);
             g.setColour (reading.valid ? (inTune ? Colours::play : Colours::text) : Colours::textDim);
             g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
-            g.drawText (reading.valid ? fx::noteName (reading.midiNote) : txt ("Sin señal"), top, juce::Justification::centred);
+            g.drawText (reading.valid ? fx::noteName (reading.midiNote) : txt ("No Signal"), top, juce::Justification::centred);
 
             // Escala de -50 a +50 cents
             auto scale = r.reduced (10.0f, 4.0f);
@@ -1531,14 +1531,14 @@ namespace
     /** Parámetros del instrumento que se muestran como mandos. */
 #include "OriginEditor.inc"
     const std::pair<const char*, const char*> instrumentParams[] = {
-        { "filterFreq",      "Corte" },
-        { "filterResonance", "Resonancia" },
-        { "ampAttack",       "Ataque" },
-        { "ampDecay",        "Caída" },
-        { "ampSustain",      "Sostén" },
-        { "ampRelease",      "Liberación" },
+        { "filterFreq",      "Cutoff" },
+        { "filterResonance", "Resonance" },
+        { "ampAttack",       "Attack" },
+        { "ampDecay",        "Decay" },
+        { "ampSustain",      "Sustain" },
+        { "ampRelease",      "Release" },
         { "reverbMix",       "Reverb" },
-        { "masterLevel",     "Volumen" }
+        { "masterLevel",     "Volume" }
     };
 }
 
@@ -1549,7 +1549,7 @@ struct DeviceRack::Box  : public juce::Component
     Box (DeviceRack& o, te::Plugin& p, bool isEffect)  : owner (o), plugin (&p), effect (isEffect)
     {
         external = dynamic_cast<te::ExternalPlugin*> (&p);
-        title.setText (effect ? p.getName() : txt ("Instrumento · ") + p.getName(), juce::dontSendNotification);
+        title.setText (effect ? p.getName() : txt ("Instrument · ") + p.getName(), juce::dontSendNotification);
         title.setFont (juce::Font (Fonts::ui (12.0f, true)));
         title.setColour (juce::Label::textColourId, Colours::text);
         title.setMinimumHorizontalScale (0.6f);
@@ -1560,7 +1560,7 @@ struct DeviceRack::Box  : public juce::Component
         {
             detail.setWantsKeyboardFocus (false);
             detail.setClickingTogglesState (true);
-            detail.setTooltip (txt ("Ampliar este dispositivo y mostrar todos sus parámetros disponibles"));
+            detail.setTooltip (txt ("Expand device to show all available controls"));
             detail.onClick = [this]
             {
                 owner.layoutBoxes();
@@ -1573,7 +1573,7 @@ struct DeviceRack::Box  : public juce::Component
 
         if (external != nullptr)
         {
-            open.setTooltip (txt ("Abrir la ventana del plugin"));
+            open.setTooltip (txt ("Open plug-in window"));
             open.onClick = [this] { plugin->showWindowExplicitly(); };
             open.setWantsKeyboardFocus (false);
             addAndMakeVisible (open);
@@ -1581,10 +1581,10 @@ struct DeviceRack::Box  : public juce::Component
             const bool missing = external->isMissing() || external->getAudioPluginInstance() == nullptr;
             open.setEnabled (! missing);
             auto err = external->getLoadError();
-            info.setText (missing ? txt ("No encontrado en este ordenador.") + (err.isNotEmpty() ? "\n" + err : juce::String())
-                                    + txt ("\nSus ajustes se conservan: si vuelves a instalarlo, sonará igual.")
-                                  : juce::String (p.getAutomatableParameters().size()) + txt (" parámetros. Ábrelo y mueve un mando: ")
-                                    + txt ("quedará como «último tocado» para automatizarlo.")
+            info.setText (missing ? txt ("Not found on this computer.") + (err.isNotEmpty() ? "\n" + err : juce::String())
+                                    + txt ("\nSettings are preserved and will be restored when you reinstall it.")
+                                  : juce::String (p.getAutomatableParameters().size()) + txt (" parameters. Open the plug-in and move a control. ")
+                                    + txt ("It becomes the last touched automation target.")
                                     + (external->getLatencySeconds() > 0.0
                                          ? juce::String::formatted ("\nLatencia %.1f ms (compensada)", external->getLatencySeconds() * 1000.0)
                                          : juce::String()),
@@ -1597,7 +1597,7 @@ struct DeviceRack::Box  : public juce::Component
 
         if (! effect)
         {
-            change.setTooltip (txt ("Cambiar el instrumento (el de Valley S. o un plugin)"));
+            change.setTooltip (txt ("Replace instrument with a native or external plug-in"));
             change.setWantsKeyboardFocus (false);
             change.onClick = [this] { owner.showInstrumentMenu (change); };
             addAndMakeVisible (change);
@@ -1621,17 +1621,17 @@ struct DeviceRack::Box  : public juce::Component
         {
             power.setClickingTogglesState (true);
             power.setToggleState (p.isEnabled(), juce::dontSendNotification);
-            power.setTooltip (txt ("Encender o apagar el efecto"));
+            power.setTooltip (txt ("Toggle Effect"));
             power.onClick = [this]
             {
-                plugin->getUndoManager()->beginNewTransaction (txt ("Encender o apagar efecto"));
+                plugin->getUndoManager()->beginNewTransaction (txt ("Toggle Effect"));
                 plugin->setEnabled (power.getToggleState());
                 repaint();
             };
 
-            left.setTooltip (txt ("Mover a la izquierda"));
-            right.setTooltip (txt ("Mover a la derecha"));
-            remove.setTooltip (txt ("Quitar el efecto"));
+            left.setTooltip (txt ("Move Left"));
+            right.setTooltip (txt ("Move Right"));
+            remove.setTooltip (txt ("Remove Effect"));
             left.onClick   = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.moveEffect (*p, -1); }); };
             right.onClick  = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.moveEffect (*p, 1); }); };
             remove.onClick = [this] { auto& a = owner.audio; te::Plugin::Ptr p (plugin); juce::MessageManager::callAsync ([&a, p] { a.removeEffect (*p); }); };
@@ -1670,7 +1670,7 @@ struct DeviceRack::Box  : public juce::Component
             if (auto* e = dynamic_cast<fx::Effect*> (&p); e != nullptr && e->wantsSidechain())
             {
                 sidechainBox = std::make_unique<juce::ComboBox>();
-                sidechainBox->setTooltip (txt ("Sidechain: otra pista controla cuánto comprime (p. ej. el bombo baja el bajo)"));
+                sidechainBox->setTooltip (txt ("Sidechain compression from another track, such as a kick ducking a bass."));
                 sidechainBox->onChange = [this]
                 {
                     const int id = sidechainBox->getSelectedId();
@@ -1702,7 +1702,7 @@ struct DeviceRack::Box  : public juce::Component
                 auto& spec = instrument->getSpecs()[(size_t) i];
                 addAndMakeVisible (controls.add (new ParamControl (owner.audio, &instrument->getParam (i), spec.name, &spec)));
             }
-            pages.addItemList (juce::StringArray { "Macros", "OSC A", "OSC B", "OSC C", "Filtro y FM", "ADSR", "Matriz", "Granos", "Filtros" }, 1);
+            pages.addItemList (juce::StringArray { "Macros", "OSC A", "OSC B", "OSC C", "Filter & FM", "ADSR", "Matrix", "Grains", "Filters" }, 1);
             pages.setSelectedId (1, juce::dontSendNotification);
             pages.onChange = [this]
             {
@@ -1716,7 +1716,7 @@ struct DeviceRack::Box  : public juce::Component
                 owner.layoutBoxes();
             };
             addAndMakeVisible (pages);
-            expandOrigin.setTooltip(txt("Abrir el editor en una ventana independiente"));
+            expandOrigin.setTooltip(txt("Open editor in a separate window"));
             addAndMakeVisible (expandOrigin);
             expandOrigin.onClick=[this,instrument]
             {
@@ -1727,10 +1727,10 @@ struct DeviceRack::Box  : public juce::Component
                 originWindow->toFront(true);
             };
             addAndMakeVisible (loadSound);
-            loadSound.setTooltip (txt ("Muestra o tabla de 2048 muestras por ciclo. Hasta 20 s."));
+            loadSound.setTooltip (txt ("Sample or wavetable with 2048 samples per cycle. Up to 20 s."));
             loadSound.onClick = [this]
             {
-                chooser = std::make_unique<juce::FileChooser> (txt ("Fuente de ORIGIN"), juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
+                chooser = std::make_unique<juce::FileChooser> (txt ("ORIGIN Source"), juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
                 chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                     [safe=juce::Component::SafePointer<Box> (this)] (const juce::FileChooser& dialog)
                     {
@@ -1755,7 +1755,7 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nervio", "Basalto", "Ambar", "Orbita", "Umbral", "Polen", "Mandibula", "Seno", "Magma", "Ribera", "Bronce", "Ceniza", "Celula", "Iris", "Arcilla", "Boveda", "Cobre", "Savia", "Cedro", "Forja", "Caldera", "Marea", "Micelio", "Falla", "Seda", "Nucleo", "Crisol", "Orbital", "Estrato", txt("Pátina"), "Duna" },1);
+            presets.addItemList (juce::StringArray { "Nerve", "Basalt", "Amber", "Orbit", "Threshold", "Pollen", "Jaw", "Sine", "Magma", "Riverbank", "Bronze", "Ash", "Cell", "Iris", "Clay", "Vault", "Copper", "Sap", "Cedar", "Forge", "Caldera", "Tide", "Mycelium", "Fault", "Silk", "Core", "Crucible", "Orbital", "Stratum", txt("Patina"), "Dune" },1);
             presets.setTextWhenNothingSelected ("Preset");
             presets.onChange = [this, instrument]
             {
@@ -1989,7 +1989,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickView = std::make_unique<EstuarioView> (owner.audio, effectRef, false);
                 kickViewWidth = 906;
                 addAndMakeVisible (*kickView);
-                open.setTooltip (txt ("Abrir Estuario en una ventana independiente"));
+                open.setTooltip (txt ("Open Estuario in a separate window"));
                 open.setWantsKeyboardFocus (false);
                 open.onClick = [this]
                 {
@@ -2011,7 +2011,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickView = createKickView (owner.audio, *k);
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
-                open.setTooltip (k->isCaja() ? txt ("Abrir Suricaja: la interfaz completa") : txt ("Abrir Kickopotamus: la interfaz completa de Bombo"));
+                open.setTooltip (k->isCaja() ? txt ("Open Suricaja editor") : txt ("Open Kickopotamus editor"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2022,7 +2022,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickViewWidth = 800;
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
-                open.setTooltip (txt ("Abrir Percuspín: la interfaz completa"));
+                open.setTooltip (txt ("Open Percuspín editor"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2033,7 +2033,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickViewWidth = 900;
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
-                open.setTooltip (txt ("Abrir Grillo: la interfaz completa"));
+                open.setTooltip (txt ("Open Grillo editor"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2080,7 +2080,7 @@ struct DeviceRack::Box  : public juce::Component
             return;
 
         sidechainBox->clear (juce::dontSendNotification);
-        sidechainBox->addItem (txt ("Sidechain: no"), 1);
+        sidechainBox->addItem (txt ("Sidechain: Off"), 1);
         auto tracks = owner.audio.getTracks();
         const auto current = plugin->getSidechainSourceID();
         int selected = 1;
@@ -2340,16 +2340,16 @@ struct DeviceRack::Box  : public juce::Component
     bool effect;
     te::ExternalPlugin* external = nullptr;
     Skin landscape {};
-    juce::TextButton detail { "Detalle" };
+    juce::TextButton detail { "Detail" };
     juce::ComboBox pages, presets;
-    juce::TextButton expandOrigin {"Abrir"};
+    juce::TextButton expandOrigin {"Open"};
     std::unique_ptr<OriginWindow> originWindow;
     juce::TextButton loadSound { "Audio" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label title, info;
     PearlPower power;
     HeaderButton left { "left" }, right { "right" }, remove { "close" };
-    juce::TextButton open { "Abrir" }, change { "Cambiar" };
+    juce::TextButton open { "Open" }, change { "Change" };
     juce::OwnedArray<ParamControl> controls;
     std::unique_ptr<TunerDisplay> tuner;
     std::unique_ptr<EqDisplay> eqDisplay;
@@ -2370,7 +2370,7 @@ DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
     header.setColour (juce::Label::textColourId, Colours::textDim);
     addAndMakeVisible (header);
 
-    addButton.setTooltip (txt ("Añadir un efecto (va antes del fader)"));
+    addButton.setTooltip (txt ("Add a pre-fader effect"));
     addButton.setWantsKeyboardFocus (false);
     addButton.onClick = [this] { showAddMenu(); };
     addAndMakeVisible (addButton);
@@ -2378,7 +2378,7 @@ DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
     motionButton.setClickingTogglesState (true);
     motionButton.setToggleState (true, juce::dontSendNotification);
     motionButton.setWantsKeyboardFocus (false);
-    motionButton.setTooltip (txt ("Animar el relieve con la señal. Los parámetros siguen siendo editables al pausar."));
+    motionButton.setTooltip (txt ("Animate the display with audio. Controls remain editable when paused."));
     motionButton.onClick = [this]
     {
         for (auto* box : boxes) box->sync();
@@ -2387,7 +2387,7 @@ DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
     addAndMakeVisible (motionButton);
     compactButton.setClickingTogglesState (true);
     compactButton.setWantsKeyboardFocus (false);
-    compactButton.setTooltip (txt ("Mostrar solo los tres primeros controles. El ecualizador conserva su banda activa."));
+    compactButton.setTooltip (txt ("Show the first three controls. EQ keeps its active band."));
     compactButton.onClick = [this]
     {
         layoutBoxes();
@@ -2396,8 +2396,8 @@ DeviceRack::DeviceRack (AudioEngine& a, juce::MidiKeyboardComponent* keyboard)
     };
     addAndMakeVisible (compactButton);
 
-    backButton.setButtonText (txt ("Ver la pista"));
-    backButton.setTooltip (txt ("Volver a los dispositivos de la pista seleccionada"));
+    backButton.setButtonText (txt ("Show Track"));
+    backButton.setTooltip (txt ("Back to Selected Track Devices"));
     backButton.setWantsKeyboardFocus (false);
     backButton.onClick = [this] { audio.selectTrack (audio.getSelectedTrack()); };
     addChildComponent (backButton);
@@ -2459,11 +2459,11 @@ void DeviceRack::rebuild()
     auto* track = audio.getSelectedTrack();
 
     if (master)
-        header.setText (txt ("Máster · efectos de la salida general"), juce::dontSendNotification);
+        header.setText (txt ("Master · Output Effects"), juce::dontSendNotification);
     else if (track != nullptr)
     {
         const auto kind = AudioEngine::getTrackKind (*track);
-        header.setText (track->getName() + (kind == AudioEngine::TrackKind::audio ? txt ("  ·  pista de audio")
+        header.setText (track->getName() + (kind == AudioEngine::TrackKind::audio ? txt ("  ·  audio track")
                                             : kind == AudioEngine::TrackKind::aux ? txt ("  ·  Aux (") + audio.getBusName (AudioEngine::getAuxBus (*track)) + ")"
                                             : kind == AudioEngine::TrackKind::stack ? txt ("  ·  Track Stack")
                                                                                     : juce::String()),
@@ -2508,7 +2508,7 @@ namespace
 
         if (list.isEmpty())
         {
-            m.addItem (-1, txt ("(ninguno todavía: busca tus plugins)"), false);
+            m.addItem (-1, txt ("(No plug-ins yet. Run a scan.)"), false);
             return m;
         }
 
@@ -2518,7 +2518,7 @@ namespace
         for (int i = 0; i < list.size(); ++i)
         {
             const auto& d = list.getReference (i);
-            auto name = d.manufacturerName.isNotEmpty() ? d.manufacturerName : txt ("Sin fabricante");
+            auto name = d.manufacturerName.isNotEmpty() ? d.manufacturerName : txt ("Unknown Vendor");
 
             if (name != maker && maker.isNotEmpty())
             {
@@ -2562,8 +2562,8 @@ void DeviceRack::showAddMenuAt (juce::Component& target)
 
     auto externals = audio.getExternalPlugins (false);
     m.addSeparator();
-    m.addSubMenu (txt ("Plugins externos (VST3)"), externalMenu (externals));
-    m.addItem (scanItem, txt ("Buscar plugins..."));
+    m.addSubMenu (txt ("External Plug-ins (VST3)"), externalMenu (externals));
+    m.addItem (scanItem, txt ("Scan for Plug-ins..."));
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, externals] (int r)
     {
@@ -2603,16 +2603,16 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
 
     juce::PopupMenu m;
     auto instruments = audio.getExternalPlugins (true);
-    m.addItem (valleySynthItem, txt ("Sinte de Valley S."));
+    m.addItem (valleySynthItem, txt ("Valley S Synth"));
     m.addItem (originItem, "ORIGIN");
     m.addItem (graniteItem, "Granite");
-    m.addItem (kickItem, txt ("Kickopotamus (bombos)"));
-    m.addItem (cajaItem, txt ("Suricaja (cajas)"));
-    m.addItem (percuItem, txt ("Percuspín (percusiones)"));
-    m.addItem (grilloItem, "Grillo (caja de ritmos y sampler)");
+    m.addItem (kickItem, txt ("Kickopotamus (Kicks)"));
+    m.addItem (cajaItem, txt ("Suricaja (Snares)"));
+    m.addItem (percuItem, txt ("Percuspín (Percussion)"));
+    m.addItem (grilloItem, "Grillo (Drum Machine & Sampler)");
     m.addSeparator();
-    m.addSubMenu (txt ("Instrumentos externos (VST3)"), externalMenu (instruments));
-    m.addItem (scanItem, txt ("Buscar plugins..."));
+    m.addSubMenu (txt ("External Instruments (VST3)"), externalMenu (instruments));
+    m.addItem (scanItem, txt ("Scan for Plug-ins..."));
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target),
                      [this, instruments, id = track->itemID] (int r)

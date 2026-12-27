@@ -44,9 +44,9 @@ void paintOrbit(juce::Graphics& g)
     g.setColour(pearl);g.fillEllipse(last.x-3,last.y-3,6,6);
     auto label=plot.reduced(18,5);
     const auto x=orbit[(orbitHead+orbit.size()-1)%orbit.size()].x;
-    g.drawText(txt("X / Deriva   ")+juce::String(x*parameter(origin::organism+6),2)+
-        txt(" ct        Y / Radio        Z / Corte    ")+juce::String(.03*parameter(origin::organism+7)*
+    g.drawText(txt("X / Drift   ")+juce::String(x*parameter(origin::organism+6),2)+
+        txt(" ct        Y / Radius        Z / Cutoff    ")+juce::String(.03*parameter(origin::organism+7)*
         orbit[(orbitHead+orbit.size()-1)%orbit.size()].y,2)+txt(" oct"),label.removeFromTop(24),juce::Justification::centredLeft);
-    g.drawText(txt("Arrastra en horizontal para la velocidad y en vertical para la intensidad"),
+    g.drawText(txt("Drag horizontally for rate and vertically for depth"),
                label.removeFromBottom(24),juce::Justification::centredLeft);
 }
