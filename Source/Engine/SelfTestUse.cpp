@@ -7,6 +7,7 @@
 #include "Percu/Percuspin.h"
 #include "../UI/ComputerKeyboard.h"
 #include "../UI/MainComponent.h"
+#include "../UI/ParameterBox.h"
 
 namespace valley
 {
@@ -310,6 +311,124 @@ void runUseTests (AudioEngine& audio, const juce::File& folder, const SelfTestCh
         pump (100);
         p->windowState->closeWindowExplicitly();
         pump (200);
+    }
+
+    // En la de Grillo: clic derecho en un mando → Automatizar en Valley, y lo que se mueve va a su mando de la pista
+    {
+        auto* t = audio.addInstrumentTrack();
+        auto* g = dynamic_cast<grillo::Grillo*> (audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName));
+        audio.selectTrack (t);
+        g->setSelected (0);
+        pump (300);
+        g->showWindowExplicitly();
+        juce::Component* editor = nullptr;
+        const bool loaded = waitFor ([&]
+        {
+            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+                if (auto* c = juce::Desktop::getInstance().getComponent (i); c != &window && c->isShowing())
+                    if (auto* e = find (*c, [] (juce::Component& x) { return (bool) x.getProperties()["pageReady"]; }))
+                        editor = e;
+            return editor != nullptr;
+        }, 30000);
+        say (loaded, "Grillo: abre su ventana");
+
+        if (loaded)
+        {
+            auto* web = find<juce::WebBrowserComponent> (*editor);
+            const bool automating = audio.isAutomationMode();
+            pump (300);
+            web->evaluateJavascript ("(() => { const k = [...document.querySelectorAll('.kn')].find((x) => x.querySelector('label').textContent === 'CORTE');"
+                                     "k.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 }));"
+                                     "[...document.querySelectorAll('.menu button')].find((x) => x.textContent === 'Automatizar en Valley').click(); })()");
+            const bool shown = waitFor ([&] { return g->findParameter ("s1.cut") != nullptr; }, 3000);
+            pump (200);
+            auto* cut = g->findParameter ("s1.cut");
+            say (shown && ! automating && audio.isAutomationMode() && audio.getLastTouchedParameter() == cut && area->getShownParam (*t) == cut,
+                 txt ("Grillo: «Automatizar en Valley» lo enseña en su pista"));
+
+            web->evaluateJavascript ("App.P.sounds[0].p.res = 0.62; App.touchS(0); App.commit();");
+            const bool followed = waitFor ([&] { auto* p = g->findParameter ("s1.res"); return p != nullptr && std::abs (p->getCurrentValue() - 0.62f) < 1.0e-4f; }, 3000);
+            say (followed && area->getShownParam (*t) == g->findParameter ("s1.res") && std::abs (g->getParam ({ 0, "res" }) - 0.62) < 1.0e-6,
+                 txt ("Grillo: con la automatización encendida, el mando que se mueve en su ventana es el de la pista"));
+        }
+
+        g->windowState->closeWindowExplicitly();
+        pump (300);
+
+        // El menú de la pista, abierto (arriba del todo, para que se vea su cabecera)
+        for (int i = audio.getTracks().indexOf (t); --i >= 0;)
+            audio.moveTrackBy (*t, -1);
+
+        pump (300);
+        area->setShownParam (*t, g->findParameter ("s1.cut"));
+        ParameterBox* box = nullptr;
+        find (window, [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<ParameterBox*> (&c); b != nullptr && b->getText().contains ("Grillo")) box = b;
+            return box != nullptr;
+        });
+        const int windows = juce::Desktop::getInstance().getNumComponents();
+
+        // Se mira nada más abrirse, como el de los clips: con otra ventana delante, JUCE lo cierra a los 10 ms
+        if (box != nullptr)
+            box->showPopup();
+
+        const bool open = box != nullptr && box->isOpen() && juce::Component::getCurrentlyModalComponent() != nullptr && juce::Desktop::getInstance().getNumComponents() > windows;
+        say (open, txt ("Grillo: el menú de la pista se abre"));
+
+        if (open)
+        {
+            const auto shot = [&folder] (juce::Component& c, const char* name)
+            {
+                if (auto os = folder.getChildFile (name).createOutputStream(); os != nullptr && os->setPosition (0) && os->truncate().wasOk())
+                    juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds(), true, 1.5f), *os);
+            };
+
+            // El menú es la mayor de las ventanas nuevas: las demás son su sombra
+            const auto shotMenu = [&] (const char* name)
+            {
+                juce::Component* menu = nullptr;
+
+                for (int i = windows; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+                    if (auto* c = juce::Desktop::getInstance().getComponent (i); menu == nullptr || c->getWidth() * c->getHeight() > menu->getWidth() * menu->getHeight())
+                        menu = c;
+
+                if (menu != nullptr) shot (*menu, name);
+            };
+
+            shotMenu ("grillo_menu.png");
+            shot (*box->getParentComponent(), "grillo_cabecera.png");
+        }
+
+        juce::PopupMenu::dismissAllActiveMenus();
+        pump (200);
+        say (box != nullptr && ! box->isOpen(), txt ("Grillo: y se cierra"));
+
+        // Y sus submenús, cada uno por su cuenta (para las capturas)
+        if (open)
+        {
+            std::vector<std::function<te::AutomatableParameter*()>> actions;
+            const auto all = box->createMenu (actions);
+
+            for (const char* wanted : { "Grillo", "● Grillo", "1 · ", "Filtro", "Motor" })
+                for (juce::PopupMenu::MenuItemIterator i (all, true); i.next();)
+                    if (auto& item = i.getItem(); item.subMenu != nullptr && item.text.startsWith (txt (wanted)))
+                    {
+                        item.subMenu->showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea ({ 40, 40, 10, 10 }));
+
+                        for (int k = windows; k < juce::Desktop::getInstance().getNumComponents(); ++k)
+                            if (auto* c = juce::Desktop::getInstance().getComponent (k); c->getWidth() > 60 && c->getHeight() > 60)
+                                if (auto os = folder.getChildFile (juce::File::createLegalFileName ("grillo_menu_" + item.text.retainCharacters ("GrilloFtMo1") + ".png")).createOutputStream(); os != nullptr && os->setPosition (0) && os->truncate().wasOk())
+                                    juce::PNGImageFormat().writeImageToStream (c->createComponentSnapshot (c->getLocalBounds()), *os);
+
+                        juce::PopupMenu::dismissAllActiveMenus();
+                        pump (200);
+                        break;
+                    }
+        }
+
+        audio.setAutomationMode (false);
+        pump (100);
     }
    #endif
 

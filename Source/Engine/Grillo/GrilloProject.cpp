@@ -154,6 +154,7 @@ std::unique_ptr<Sound> Compiler::sound (int track, const Value& s, const SampleF
     readParams (cs->params, s.get ("p"), cs->base);
     cs->chop = s.stringOr ("mode", "") == "chop";
     cs->mute = truthy (s.get ("mute")); cs->solo = truthy (s.get ("solo"));
+    cs->muted = cs->mute; cs->soloed = cs->solo;
 
     // El motor lee también las muestras de al lado: con menos de cuatro no hay nada que tocar
     const auto playable = [&find] (const std::string& id) -> SamplePtr
@@ -185,6 +186,7 @@ std::unique_ptr<Sound> Compiler::sound (int track, const Value& s, const SampleF
 
         m.id = clampInt (num (md, "id", 0), 0, 1 << 30);
         if (auto* on = md.get ("on")) m.on = ! (on->isBool() && ! on->b);
+        m.active = m.on;
         const auto* p = md.get ("p");
         readParams (m.params(), p, m.base);
         m.points = readNumbers (md.get ("pts"));
@@ -226,6 +228,7 @@ std::unique_ptr<Sound> Compiler::sound (int track, const Value& s, const SampleF
 
         f.id = clampInt (num (fd, "id", 0), 0, 1 << 30);
         if (auto* on = fd.get ("on")) f.on = ! (on->isBool() && ! on->b);
+        f.active = f.on;
         readParams (f.params(), fd.get ("p"), f.base);
         if (std::none_of (known.begin(), known.end(), [&f] (const Present& k) { return k.id == f.id && k.type == f.type; })) f.fx = createEffect (f.type, sr);
         now.push_back ({ f.id, f.type });

@@ -57,6 +57,7 @@ namespace valley::grillo
         int id = 0, type = 0, voiceIndex = -1;
         int hostMacro = -1;                             // la automatiza Valley con este número
         bool on = true, perVoice = false;
+        bool active = true;                             // como «on», pero lo puede cambiar Valley mientras suena
         float base[maxModParams] {}, cur[maxModParams] {}, acc[maxModParams] {}, accNext[maxModParams] {}, val[maxModParams] {};
         double lastSum[maxModParams];                   // con qué se calculó val (para no repetir la cuenta)
         std::vector<double> points, values;             // LFO «DIBUJO» y modulador PASOS
@@ -77,7 +78,7 @@ namespace valley::grillo
     struct FxSlot
     {
         int id = 0, type = 0;
-        bool on = true;
+        bool on = true, active = true;
         float base[maxFxParams] {}, cur[maxFxParams] {}, acc[maxFxParams] {}, ne[maxFxParams] {};
         double val[maxFxParams] {}, lastSum[maxFxParams];
         std::unique_ptr<Effect> fx;                     // vacío si el motor ya tiene uno con este id y tipo
@@ -93,6 +94,7 @@ namespace valley::grillo
         explicit Sound (bool isMaster);
 
         bool master, chop = false, mute = false, solo = false;
+        bool muted = false, soloed = false;             // como los dos de antes, pero los puede cambiar Valley mientras suena
         const ParamList& params;
         float base[maxParams] {}, cur[maxParams] {}, acc[maxParams] {}, shown[maxParams] {};
         std::vector<Modulator> mods;
@@ -117,6 +119,17 @@ namespace valley::grillo
     };
 
     struct Lock     { ParamId id; float value; };
+
+    /** Un mando cualquiera que lleva Valley, de 0 a 1. De encender o apagar: desde 0,5, encendido. */
+    struct HostValue
+    {
+        enum What : uint8_t { param, mute, solo, active, swing };
+        What what = param;
+        int8_t sound = -1;                              // -1: el máster
+        ParamId id;                                     // en «active», de qué efecto o modulador (su nombre no cuenta)
+        float value = 0;
+    };
+
     struct Lane     { ParamId id; double length = 16; std::vector<Point> points; };
 
     struct Step
@@ -303,8 +316,9 @@ namespace valley::grillo
             Pattern* pattern = nullptr;
             std::vector<PatternChange>* changes = nullptr;
             Global* global = nullptr;
+            std::vector<double>* times = nullptr;
 
-            void destroy()                              { delete sound; delete pattern; delete changes; delete global; *this = {}; }
+            void destroy()                              { delete sound; delete pattern; delete changes; delete global; delete times; *this = {}; }
         };
         bool takeGarbage (Garbage&);
         void discard (const Garbage&);
@@ -334,6 +348,9 @@ namespace valley::grillo
         /** Mandos que lleva Valley (0..1); negativo: el del propio Grillo. Volumen 16: máster. */
         void setHostVolume (int track, float n)         { hostVolume[track] = n; }
         void setHostMacro (int index, float n)          { hostMacro[index] = n; }
+        /** Los demás mandos que lleva Valley ahora mismo. Antes de cada bloque y de sus notas: las que empiecen ya salen
+            con esos valores. La lista tiene que seguir ahí hasta la siguiente llamada. */
+        void setHostValues (const HostValue*, int num);
 
         //==============================================================================
         /** Como mucho BS muestras. La entrada puede ser nula. */
@@ -398,7 +415,10 @@ namespace valley::grillo
         Punch punch;
         double inLev = 0, mLev = 0, pkL = 0, pkR = 0, inPk = 0;
         double trackLevels[numTracks] {};
-        float hostVolume[numTracks + 1], hostMacro[maxHostMacros];
+        float hostVolume[numTracks + 1], hostMacro[maxHostMacros], hostSwing = -1;
+        const HostValue* hostValues = nullptr;
+        int numHostValues = 0;
+        bool hostSwitches = false;                      // Valley ha encendido o apagado algo
         uint32_t fxSeed = 22222;
         bool healed = false;
 

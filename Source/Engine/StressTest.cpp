@@ -261,7 +261,7 @@ void StressTest::addAudioClips (te::AudioTrack& t, int count)
 /** Lo que se puede hacer con un Grillo: tocar mandos, pasos, moduladores y efectos, tocar en directo, grabar… */
 void StressTest::changeGrillo (grillo::Grillo& g)
 {
-    static const juce::StringArray things { "elegir", "mando", "punch-in", "nota", "silenciar", "pasos", txt ("módulo"), "quitar", "escuchar", "remuestrear", "grabar", "demo", "entrada", "ventana" };
+    static const juce::StringArray things { "elegir", "mando", "punch-in", "nota", "silenciar", "pasos", txt ("módulo"), "quitar", "escuchar", "remuestrear", "grabar", "demo", "entrada", "automatizar", "automatizar", "ventana" };
     // Abrir y cerrar su ventana es lento (arranca un navegador): solo si se pide
     static const bool windows = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_VENTANAS", {}).isNotEmpty();
 
@@ -332,6 +332,27 @@ void StressTest::changeGrillo (grillo::Grillo& g)
         case 10: g.setRecording (! g.isRecording()); break;
         case 11: g.beginChange ("demo"); g.setProject (juce::JSON::toString (juce::JSON::parse (grillo::Library::getDemoProject())["project"], true)); break;
         case 12: if (g.isInputOpen()) g.closeInput(); else g.openInput(); break;
+        case 13:
+        case 14:
+        {
+            // Cualquiera de sus mandos, creado al vuelo y con unos puntos (o sin los que tenía)
+            const auto list = g.getCatalogue();
+
+            if (auto* p = g.useParameter (list[(size_t) rnd.nextInt ((int) list.size())].id))
+            {
+                auto* const um = &g.edit.getUndoManager();
+                um->beginNewTransaction (txt ("estrés"));
+
+                if (p->getCurve().getNumPoints() > 0 && rnd.nextInt (3) == 0)
+                    p->getCurve().clear (um);
+                else
+                    for (int i = 1 + rnd.nextInt (6); --i >= 0;)
+                        p->getCurve().addPoint (te::TimePosition::fromSeconds (rnd.nextDouble() * 8.0), p->snapToState (p->valueRange.convertFrom0to1 (rnd.nextFloat())), rnd.nextFloat() * 2 - 1, um);
+            }
+
+            break;
+        }
+
         default: if (g.windowState->isWindowShowing()) g.windowState->closeWindowExplicitly(); else g.showWindowExplicitly(); break;
     }
 }

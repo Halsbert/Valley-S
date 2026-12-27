@@ -173,7 +173,8 @@ PianoRoll::PianoRoll (AudioEngine& a)  : audio (a)
     addAndMakeVisible (automationButton);
 
     paramBox.setTooltip (txt ("Parámetro que se automatiza"));
-    paramBox.onChange = [this] { repaint(); };
+    paramBox.getGroups = [this] { return getParameterGroups(); };
+    paramBox.onChosen = [this] (te::AutomatableParameter& p) { setAutomationParam (&p); };
     paramBox.setEnabled (false);
     addAndMakeVisible (paramBox);
 
@@ -761,49 +762,75 @@ void PianoRoll::paintVelocity (juce::Graphics& g)
 }
 
 //==============================================================================
-void PianoRoll::refreshParameterList()
+std::vector<ParameterBox::Group> PianoRoll::getParameterGroups()
 {
-    auto previous = paramBox.getText();
-    paramBox.clear (juce::dontSendNotification);
-    automationParams.clear();
-
+    std::vector<ParameterBox::Group> groups;
     auto* clip = getClip();
     auto* track = clip != nullptr ? dynamic_cast<te::AudioTrack*> (clip->getTrack()) : nullptr;
 
     if (track == nullptr)
-        return;
+        return groups;
 
-    auto addParams = [this] (te::Plugin& plugin, const juce::String& prefix)
+    const auto add = [&groups] (te::Plugin& plugin, const juce::String& prefix)
     {
-        for (auto* p : plugin.getAutomatableParameters())
+        groups.push_back ({ &plugin, plugin.getAutomatableParameters(), [prefix] (te::AutomatableParameter& p)
         {
-            automationParams.add (p);
-            paramBox.addItem (prefix + spanishParamName (p->paramID, p->getParameterName()), automationParams.size());
-        }
+            // Los de Grillo y compañía ya dicen de qué sonido son
+            if (dynamic_cast<ParameterCatalogue*> (p.getPlugin()) != nullptr)
+                return AudioEngine::getParameterDisplayName (p);
+
+            return prefix + spanishParamName (p.paramID, p.getParameterName());
+        } });
     };
 
     if (auto* instrument = AudioEngine::getInstrumentOf (*track))
-        addParams (*instrument, instrument->getName() + ": ");
+        add (*instrument, instrument->getName() + ": ");
 
     if (auto* vp = track->getVolumePlugin())
-        addParams (*vp, txt ("Pista: "));
+        add (*vp, txt ("Pista: "));
 
-    // Por defecto, el corte del filtro (el más usado)
-    int selectedId = 1;
+    return groups;
+}
 
-    for (int i = 0; i < automationParams.size(); ++i)
-    {
-        if (paramBox.getItemText (i) == previous)  { selectedId = i + 1; break; }
-        if (automationParams[i]->paramID == "filterFreq")  selectedId = i + 1;
-    }
+void PianoRoll::refreshParameterList()
+{
+    const auto previous = automationParam;
+    te::AutomatableParameter* chosen = nullptr;
+    const auto groups = getParameterGroups();
 
-    paramBox.setSelectedId (selectedId, juce::dontSendNotification);
+    // El que había (o el mismo, si ahora es otro clip); si no, el corte del filtro, que es el más usado
+    for (int pass = 0; pass < 4 && chosen == nullptr; ++pass)
+        for (auto& g : groups)
+            for (auto* p : g.params)
+                if (chosen == nullptr && (pass == 0 ? p == previous.get()
+                                        : pass == 1 ? p->paramID == automationParamID && g.plugin->getPluginType() == automationPluginType
+                                        : pass == 2 ? p->paramID == "filterFreq" : true))
+                    chosen = p;
+
+    setAutomationParam (chosen);
+}
+
+void PianoRoll::setAutomationParam (te::AutomatableParameter* p)
+{
+    automationParam = p;
+    juce::String name;
+
+    if (p != nullptr)
+        for (auto& g : getParameterGroups())
+            if (g.plugin.get() == p->getPlugin())
+            {
+                name = g.name (*p);
+                automationParamID = p->paramID;
+                automationPluginType = g.plugin->getPluginType();
+            }
+
+    paramBox.show (p, name);
+    repaint();
 }
 
 te::AutomatableParameter* PianoRoll::getAutomationParam() const
 {
-    auto id = paramBox.getSelectedId();
-    return juce::isPositiveAndBelow (id - 1, automationParams.size()) ? automationParams[id - 1].get() : nullptr;
+    return automationParam.get();
 }
 
 float PianoRoll::automationValueToY (te::AutomatableParameter& p, float value) const

@@ -44,6 +44,8 @@ Resultado del 24-12-2026: los 26 salen iguales (diferencia máxima, 2e-13).
 | Un proyecto de Alberto (no está en el repositorio) | -138,3 dB |
 | Muestras de fábrica y tablas de ondas | -399 dB |
 
+Repetido el 27-12-2026, tras añadir la automatización desde Valley: los 509 casos, el peor en -128,6 dB.
+
 Medido con MSVC 2022 a 48 kHz, con casos a 44,1 y 96 kHz. La demostración gasta
 el 2,5 % de un núcleo; el original, en Node, el 7 %.
 

@@ -133,6 +133,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Stretch/Bench.cpp
     Source/UI/MainComponent.cpp
     Source/UI/TransportBar.cpp
+    Source/UI/ParameterBox.cpp
     Source/UI/TrackArea.cpp
     Source/UI/TrackAreaDrop.cpp
     Source/UI/AudioDrop.cpp

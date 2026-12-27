@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "UI/ParameterBox.h"
 
 namespace valley
 {
@@ -51,8 +52,9 @@ namespace valley
         juce::TextButton functionsButton { valley::txt ("Funciones MIDI ▾") };
         juce::TextButton clipButton { valley::txt ("Clip ▾") };
         juce::TextButton automationButton { valley::txt ("Automatización") };
-        juce::ComboBox paramBox;
-        juce::Array<te::AutomatableParameter::Ptr> automationParams;
+        ParameterBox paramBox;
+        te::AutomatableParameter::Ptr automationParam;
+        juce::String automationParamID, automationPluginType;   // para elegir el mismo al abrir otro clip
 
         // Vista
         static constexpr int toolbarHeight = 34;
@@ -159,6 +161,8 @@ namespace valley
 
         // Automatización
         void refreshParameterList();
+        std::vector<ParameterBox::Group> getParameterGroups();
+        void setAutomationParam (te::AutomatableParameter*);
         te::AutomatableParameter* getAutomationParam() const;
         float automationValueToY (te::AutomatableParameter&, float value) const;
         float yToAutomationValue (te::AutomatableParameter&, float y) const;

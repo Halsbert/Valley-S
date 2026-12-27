@@ -33,6 +33,7 @@ Source/
   UI/                   Interfaz (pistas, mezclador, piano roll, editor de clip, inspector, navegador…)
     KickView.cpp        Kickopotamus en la fila de dispositivos (pantalla de Bombo con el hipopótamo)
     KickEditor.cpp      Ventana de Kickopotamus: Bombo.html dentro de Valley (WebView2 / WebKitGTK)
+    ParameterBox.*      Desplegable que elige qué parámetro se automatiza (por submenús en los instrumentos con catálogo)
     GrilloView.cpp      Grillo en la fila de dispositivos
     GrilloEditor.cpp    Ventana de Grillo: Grillo.html dentro de Valley (WebPage.h: lo común a las dos ventanas)
 Resources/Kick/         Bombo.html (tal cual), KickBridge.js (lo conecta con Valley) y los presets desempaquetados
@@ -227,7 +228,15 @@ Al revés que Bombo, no se puede calcular por adelantado: suena en directo en el
   (16 sonidos, 16 patrones, máster y lo general) para que deshacer solo cambie lo que cambió. Fuera del hilo de audio se
   prepara lo nuevo y se deja en un buzón por trozo; el audio lo recoge sin esperar a nadie.
   - Valley manda en reproducir, posición, bucle y tempo (el metrónomo de Grillo no está). Las notas MIDI tocan el sonido elegido.
-  - Desde Valley se automatizan los 17 volúmenes, el patrón, los punch-in y 16 macros. Lo demás, en los carriles de Grillo.
+  - **Automatización desde Valley:** todos los mandos (1.168 en un proyecto con cuatro módulos), también silenciar, solo, swing y
+    encender o apagar efectos y moduladores. Los volúmenes, el patrón, los punch-in y 16 macros están siempre; los demás se
+    crean al usarlos (`ParameterCatalogue.h`: `getCatalogue` da la lista con sus submenús y `useParameter` crea el mando), con
+    identificadores fijos: `s3.cut`, `s3.f2.mix`, `master.m1.val`, `s3.mute`, `s3.f2.active`, `swing`. Al abrir un proyecto vuelven
+    los que tienen curva. Lo que no se puede: DISPARO de un LFO (cambia si va por voces y obliga a rehacer el sonido).
+  - El bloque se corta donde las curvas tienen un punto, así un salto cae en su muestra y la nota de ese instante ya lo lleva.
+    Si un mando tiene curva en Valley y carril en Grillo, manda el de Grillo.
+  - Con el modo automatización encendido, lo que se mueve en su ventana se enseña en la pista y, si suena, se graba
+    (`setPartFromWindow`). Clic derecho en un mando → «Automatizar en Valley».
   - El motor trabaja en bloques de 128. Con un búfer que no sea múltiplo de 128 suena igual, salvo los sonidos con azar.
   - Los números de un proyecto se acotan al cargarlo (`GrilloProject.cpp`): con un infinito o un largo de 1e-300, un archivo
     dañado dejaba al motor repartiendo pasos sin fin. Los topes están por encima de lo que deja poner la página; si añades

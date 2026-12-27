@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "UI/ParameterBox.h"
 #include "Engine/Comping.h"
 #include "Engine/Fades.h"
 

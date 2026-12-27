@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include "ParameterCatalogue.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
 #include "Granite/Granite.h"
@@ -915,6 +916,22 @@ AudioEngine::AudioEngine()
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);
 
+    // Los mandos que se mueven en la ventana de Grillo y compañía
+    ParameterCatalogue::onGesture = [this] (te::AutomatableParameter& p, ParameterCatalogue::Gesture g)
+    {
+        switch (g)
+        {
+            case ParameterCatalogue::Gesture::begin:  beginParameterGesture (p); break;
+            case ParameterCatalogue::Gesture::end:    endParameterGesture (p); break;
+
+            case ParameterCatalogue::Gesture::show:
+                if (! automationMode) setAutomationMode (true);
+                lastTouched = &p;
+                if (onParameterTouched) onParameterTouched (p);
+                break;
+        }
+    };
+
     // Las plantillas de swing de Tracktion vienen desactivadas: las activamos
     engine.getGrooveTemplateManager().useParameterizedGrooves (true);
 
@@ -947,6 +964,7 @@ AudioEngine::AudioEngine()
 AudioEngine::~AudioEngine()
 {
     stopTimer();
+    ParameterCatalogue::onGesture = nullptr;
     valley::stretch::TransientCache::getInstance().stopAll();   // los análisis usan nuestro motor
     saveSettings();
     undoWatcher.reset();
@@ -3417,10 +3435,19 @@ void AudioEngine::transferAutomation (te::AudioTrack& source, te::BeatRange sour
             if (! copy)
                 srcCurve.removePoints (te::EditTimeRange (srcTime), um);
 
-            if (dstPlugin == nullptr || i >= dstList.size())
+            if (dstPlugin == nullptr)
                 continue;
 
-            auto& dstCurve = dstList[i]->getCurve();
+            // El mismo mando: los de Grillo y compañía se crean al usarlos, así que no van siempre en el mismo orden
+            auto* dstParam = i < dstList.size() ? dstList[i] : nullptr;
+
+            if (auto* catalogue = dynamic_cast<ParameterCatalogue*> (dstPlugin))
+                dstParam = catalogue->useParameter (srcList[i]->paramID);
+
+            if (dstParam == nullptr)
+                continue;
+
+            auto& dstCurve = dstParam->getCurve();
             dstCurve.removePoints (te::EditTimeRange (destTime), um);
 
             for (auto& pt : pts)

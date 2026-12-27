@@ -3,6 +3,7 @@
 #include "SelfTestArrange.h"
 #include "Grillo/Grillo.h"
 #include "../UI/GrilloView.h"
+#include "../UI/ParameterBox.h"
 
 namespace valley
 {
@@ -505,6 +506,144 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
                txt ("Grillo: los carriles dicen qué sonido mueven"));
     }
 
+    // 7b. Todos los demás mandos también se automatizan desde Valley
+    {
+        const auto at = [&edit] (double beat) { return edit.tempoSequence.toTime (te::BeatPosition::fromBeats (beat)); };
+        const auto rich = hat ("\"mods\":[{\"id\":3,\"type\":\"lfo\",\"on\":true,\"p\":{\"rate\":3,\"amt\":0.5},\"routes\":[{\"to\":\"pan\",\"d\":0.8}]}],"
+                               "\"fx\":[{\"id\":4,\"type\":\"delay\",\"on\":true,\"p\":{\"mix\":0.4}},{\"id\":5,\"type\":\"drive\",\"on\":true,\"p\":{}}]", "\"cut\":6000");
+        const auto withMaster = project (rich + "," + bell(), pattern ({ 0, 1, 4, 7, 8, 12 })).replace ("\"name\":\"MASTER\",\"p\":{},\"mods\":[],\"fx\":[]",
+                                                                                                "\"name\":\"MASTER\",\"p\":{},\"mods\":[],\"fx\":[{\"id\":1,\"type\":\"eq\",\"on\":true,\"p\":{}}]");
+        g->setProject (withMaster);
+        g->update();
+
+        const auto list = g->getCatalogue();
+        const int before = g->getNumAutomatableParameters();
+        std::set<juce::String> ids;
+        for (auto& e : list) ids.insert (e.id);
+        // 3 generales, 16 macros y, por sonido, 68 mandos más silenciar y solo; más el máster y los cuatro módulos
+        check (ids.size() == list.size() && list.size() == (size_t) (3 + 16 + 16 * 70 + 1 + (1 + 9) + (1 + 6) + (1 + 5) + (1 + 4)) && before < 40,
+               fmt ("Grillo: %d mandos para automatizar, y solo %d creados", (int) list.size(), before));
+
+        // Con una curva fija suena igual que con el mando puesto ahí
+        struct Case { const char* id; float value; const char* name; };
+        juce::StringArray different, silent, wrongNames;
+        double worst = 0;
+
+        for (const auto& c : { Case { "s1.cut", 0.35f, "HAT · Filtro · Corte" }, { "s1.start", 0.1f, "HAT · Inicio" }, { "s1.flt_type", 1.0f / 95.0f, "HAT · Filtro · Tipo" },
+                               { "s1.aa", 0.6f, "HAT · Amplitud · Ataque" }, { "s1.pan", 0.1f, "HAT · Panorama" }, { "s1.f4.mix", 0.9f, "HAT · Retardo · Mezcla" },
+                               { "s1.f4.active", 0.0f, "HAT · Retardo · Encendido" }, { "s1.m3.amt", 1.0f, "HAT · LFO · Cantidad" }, { "s1.m3.active", 0.0f, "HAT · LFO · Encendido" },
+                               { "s1.f5.type", 1.0f, "HAT · Saturación · Tipo" }, { "s1.mute", 1.0f, "HAT · Silenciar" }, { "s2.solo", 1.0f, "CAMPANA · Solo" },
+                               { "s1.arp_on", 1.0f, "HAT · Arpegiador · Arpegio" }, { "master.f1.low", 0.9f, "Máster · Ecualizador · Graves" }, { "swing", 1.0f, "Swing" } })
+        {
+            g->setProject (withMaster);
+            g->update();
+            const auto plain = render (*t, folder, 0.0, 2.0);
+            auto* p = g->useParameter (c.id);
+
+            if (p == nullptr)
+            {
+                different.add (juce::String (c.id) + txt (" no existe"));
+                continue;
+            }
+
+            if (AudioEngine::getParameterDisplayName (*p) != "Grillo: " + txt (c.name))
+                wrongNames.add (AudioEngine::getParameterDisplayName (*p));
+
+            p->setParameter (c.value, juce::sendNotificationSync);
+            const auto fixed = render (*t, folder, 0.0, 2.0);
+            g->setProject (withMaster);
+            g->update();
+            p->getCurve().addPoint (at (0.0), c.value, 1.0f, nullptr);
+            p->updateStream();
+            const auto driven = render (*t, folder, 0.0, 2.0);
+            p->getCurve().clear (nullptr);
+            p->updateStream();
+            g->update();
+            const double d = difference (fixed, driven), effect = difference (plain, driven), back = difference (plain, render (*t, folder, 0.0, 2.0));
+            worst = std::max (worst, d);
+            if (d > 1.0e-4 || back > 1.0e-6) different.add (juce::String (c.id) + fmt (" (%.1e, %.1e)", d, back));
+            if (effect < 0.005)              silent.add (c.id);
+        }
+
+        check (different.isEmpty(), fmt ("Grillo: automatizado suena como con el mando puesto ahí (la mayor diferencia, %.1e) ", worst) + different.joinIntoString (", "));
+        check (silent.isEmpty(), txt ("Grillo: y todos se notan ") + silent.joinIntoString (", "));
+        check (wrongNames.isEmpty(), txt ("Grillo: cada carril dice sonido, efecto y mando ") + wrongNames.joinIntoString (", "));
+
+        // Un salto justo en una nota: esa nota ya lo lleva, y la anterior no. INICIO solo cuenta al empezar cada nota
+        {
+            const auto text = project (hat(), pattern ({ 0, 3, 6, 9, 12 }));
+            auto* p = g->useParameter ("s1.start");
+            g->setProject (text);
+            g->update();
+            const auto plain = render (*t, folder, 0.0, 2.0);
+            p->setParameter (0.2f, juce::sendNotificationSync);
+            const auto fixed = render (*t, folder, 0.0, 2.0);
+            g->setProject (text);
+            g->update();
+            p->getCurve().addPoint (at (0.0), 0.0f, 1.0f, nullptr);
+            p->getCurve().addPoint (at (1.5), 0.2f, 1.0f, nullptr);
+            p->updateStream();
+            double worstBefore = 0, worstAfter = 0;
+
+            for (const int block : { 512, 300, 1024 })
+            {
+                const auto jump = render (*t, folder, 0.0, 2.0, block);
+                worstBefore = std::max (worstBefore, difference (plain, jump, 0, 35990));
+                worstAfter = std::max (worstAfter, difference (fixed, jump, 54000, 96000));
+                // La nota del salto, desde su primera muestra (el final de la anterior ya no suena)
+                worstAfter = std::max (worstAfter, difference (fixed, jump, 36000, 36200) > 2.0 * difference (fixed, plain, 30000, 35990) + 1.0e-4 ? 1.0 : 0.0);
+            }
+
+            check (worstBefore < 1.0e-5 && worstAfter < 1.0e-4 && difference (plain, fixed, 36000, 40000) > 0.01,
+                   fmt ("Grillo: un salto en una nota cae en esa nota (antes %.1e, después %.1e)", worstBefore, worstAfter));
+
+            // Guardado dentro del proyecto: al volver a crearlo tiene el mando y su curva
+            auto copy = g->state.createCopy();
+            copy.removeProperty (te::IDs::id, nullptr);
+            const te::Plugin::Ptr again = edit.getPluginCache().createNewPlugin (copy);
+            auto* restored = again != nullptr ? again->getAutomatableParameterByID ("s1.start").get() : nullptr;
+            check (restored != nullptr && restored->getCurve().getNumPoints() == 2 && again->getNumAutomatableParameters() == 36 + 0,
+                   fmt ("Grillo: al abrir un proyecto vuelven los mandos con curva y solo esos (%d)", again != nullptr ? again->getNumAutomatableParameters() : 0));
+            p->getCurve().clear (nullptr);
+            p->updateStream();
+            g->update();
+        }
+
+        // El menú: ofrece todo y crea el que se elige
+        {
+            ParameterBox box;
+            te::AutomatableParameter* chosen = nullptr;
+            box.getGroups = [&] { return std::vector<ParameterBox::Group> { { g, g->getAutomatableParameters(), [] (te::AutomatableParameter& x) { return AudioEngine::getParameterDisplayName (x); } } }; };
+            g->setProject (withMaster);
+            g->update();
+            auto* p = g->useParameter ("s1.f4.fb");
+            p->getCurve().addPoint (at (0.0), 0.5f, 1.0f, nullptr);
+            std::vector<std::function<te::AutomatableParameter*()>> actions;
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            const auto menu = box.createMenu (actions);
+            const double took = juce::Time::getMillisecondCounterHiRes() - start;
+            juce::StringArray path, dotted;
+            int items = 0;
+
+            for (juce::PopupMenu::MenuItemIterator i (menu, true); i.next();)
+            {
+                auto& item = i.getItem();
+                if (item.itemID > 0) ++items;
+                if (item.text.startsWith (txt ("●"))) dotted.add (item.text.substring (2));
+                if (item.text == "Resonancia" && chosen == nullptr) chosen = actions[(size_t) item.itemID - 1]();
+            }
+
+            check (items == (int) actions.size() && items == (int) list.size() + 1 && chosen != nullptr && chosen->paramID == "s1.res"
+                     && dotted.joinIntoString ("/") == txt ("Grillo: HAT · Retardo · Feedback/Grillo/1 · HAT/Efectos/Retardo/Feedback"),
+                   fmt ("Grillo: el menú ofrece %d mandos por submenús (%.1f ms) ", items, took) + dotted.joinIntoString ("/"));
+            p->getCurve().clear (nullptr);
+            p->updateStream();
+        }
+
+        g->setProject (project (hat(), pattern ({ 0, 4, 8, 12 })));
+        g->update();
+    }
+
     // 8. Grabar en el patrón lo que se toca, y deshacerlo
     {
         Player p (edit, project (hat() + "," + bell(), pattern ({})));
@@ -844,6 +983,66 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
 
             in->closeInput();
             audio.getTransport().stop (false, true);
+
+            // Con la automatización de Valley encendida, lo que se mueve en su ventana mientras suena se graba en la pista
+            te::AutomatableParameter* touched = nullptr;
+            audio.onParameterTouched = [&touched] (te::AutomatableParameter& p) { touched = &p; };
+            const auto cutAt = [] (int hz) { return hat ({}, "\"cut\":" + juce::String (hz)); };
+            in->setPart (Grillo::soundPart, cutAt (8000));
+            in->update();
+            in->setPartFromWindow (Grillo::soundPart, cutAt (7000), true);
+            in->finishWindowChange();
+            const bool nothing = touched == nullptr && in->findParameter ("s1.cut") == nullptr;
+
+            audio.setAutomationMode (true);
+            audio.getTransport().setPosition (te::TimePosition());
+            audio.getTransport().play (false);
+
+            // Al paso del reloj: Tracktion apunta cada cambio donde cree que va la canción
+            const auto live = [&] (int blocks)
+            {
+                for (int i = 0; i < blocks; ++i)
+                {
+                    run (4);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (21);
+                }
+            };
+
+            live (20);
+            std::vector<te::TimePosition> times;
+
+            for (int i = 0; i < 10; ++i)
+            {
+                in->setPartFromWindow (Grillo::soundPart, cutAt (6000 - i * 500), true);
+                live (5);
+                times.push_back (audio.getTransport().getPosition());
+            }
+
+            in->finishWindowChange();
+            live (5);
+            audio.getTransport().stop (false, false);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            auto* cut = in->findParameter ("s1.cut");
+            const int points = cut != nullptr ? cut->getCurve().getNumPoints() : 0;
+            float highest = 0, lowest = 1;
+
+            for (int i = 0; i < points; ++i)
+            {
+                highest = std::max (highest, cut->getCurve().getPointValue (i));
+                lowest = std::min (lowest, cut->getCurve().getPointValue (i));
+            }
+
+            const auto& info = grillo::soundParams[grillo::soundParams.indexOf ("cut")];
+            double off = 0;
+
+            // Tracktion quita los puntos que sobran: lo que cuenta es que la curva pase por donde estuvo el mando
+            for (size_t i = 0; cut != nullptr && i + 1 < times.size(); ++i)
+                off = std::max (off, std::abs (te::getValueAt (*cut, times[i]) - grillo::pNorm (info, 6000 - (double) i * 500)));
+
+            check (nothing && cut != nullptr && touched == cut && points >= 3 && off < 0.05 && std::abs (highest - grillo::pNorm (info, 7000)) < 1.0e-3 && std::abs (lowest - grillo::pNorm (info, 1500)) < 1.0e-3,
+                   fmt ("Grillo: lo que se mueve en su ventana se graba en la pista (%d puntos, de %.3f a %.3f, a %.3f como mucho)", points, highest, lowest, off));
+            audio.setAutomationMode (false);
+            audio.onParameterTouched = nullptr;
         }
 
         audio.newProject();

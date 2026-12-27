@@ -1,6 +1,7 @@
 #include "GrilloEngine.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace valley::grillo
 {
@@ -553,7 +554,7 @@ void Engine::scheduleStep (int i, const Pattern& pat, int64_t k, double nominal,
     if (! conditionOk (st.condition, k / tr.length)) return;
     if (st.probability < 1 && random.next() >= st.probability) return;
 
-    double time = nominal + (k & 1 ? swing * 0.5 * sd : 0) + st.shift * sd;
+    double time = nominal + (k & 1 ? (hostSwing >= 0 ? (double) hostSwing : swing) * 0.5 * sd : 0) + st.shift * sd;
 
     // Al empezar en mitad del patrón, los pasos que ya habrían sonado no suenan (con 1 ms de margen)
     const double late = located ? t - 0.001 * sampleRate : -INFINITY;
@@ -727,7 +728,7 @@ void Engine::voiceMods (Voice& v, Sound& cs, int n)
 
     for (auto& m : cs.mods)
     {
-        if (! m.perVoice || ! m.on || m.voiceIndex < 0) continue;
+        if (! m.perVoice || ! m.active || m.voiceIndex < 0) continue;
         double* const s = v.ms + m.voiceIndex * 8;
         const float* const val = m.val;
         double out = 0;
@@ -1053,6 +1054,58 @@ void Engine::evalMod (Modulator& m, Sound& cs, int ti, int n)
     s.out = out;
 }
 
+void Engine::setHostValues (const HostValue* values, int num)
+{
+    hostValues = values;
+    numHostValues = num;
+    hostSwing = -1;
+
+    if (std::exchange (hostSwitches, false))
+    {
+        const auto restore = [] (Sound& s)
+        {
+            s.muted = s.mute; s.soloed = s.solo;
+            for (auto& m : s.mods) m.active = m.on;
+            for (auto& f : s.fx)   f.active = f.on;
+        };
+
+        for (auto* s : sounds) restore (*s);
+        restore (*master);
+    }
+
+    for (int i = 0; i < num; ++i)
+    {
+        const auto& h = values[i];
+        auto& cs = h.sound < 0 ? *master : *sounds[(size_t) h.sound];
+        const bool on = h.value >= 0.5f;
+
+        switch (h.what)
+        {
+            case HostValue::swing:  hostSwing = h.value; break;
+            case HostValue::mute:   cs.muted = on;  hostSwitches = true; break;
+            case HostValue::solo:   cs.soloed = on; hostSwitches = true; break;
+
+            case HostValue::active:
+                if (h.id.kind == ParamId::fx) { for (auto& f : cs.fx)   if (f.id == h.id.owner) f.active = on; }
+                else                          { for (auto& m : cs.mods) if (m.id == h.id.owner) m.active = on; }
+                hostSwitches = true;
+                break;
+
+            case HostValue::param:
+            {
+                // prepareMods lo repite en cada bloque, pero va después de que empiecen las notas, y hay mandos que solo
+                // cuentan ahí (INICIO, ARPEGIO…). Si Grillo tiene un carril para lo mismo, manda el suyo
+                const auto& pat = *patterns[(size_t) cur];
+                const auto& lanes = h.sound < 0 ? pat.masterLanes : pat.tracks[(size_t) h.sound].lanes;
+                const auto same = [&h] (const Lane& l) { return l.id.kind == h.id.kind && l.id.name == h.id.name && l.id.owner == h.id.owner; };
+                Route r;
+                if (! (playing && std::any_of (lanes.begin(), lanes.end(), same)) && cs.resolve (h.id, r)) cs.setCurrent (r.kind, r.index, r.param, h.value);
+                break;
+            }
+        }
+    }
+}
+
 void Engine::prepareMods (Sound& cs, int ti, int n, const std::vector<Lane>* lanes)
 {
     std::memcpy (cs.cur, cs.base, sizeof (cs.cur));
@@ -1062,6 +1115,13 @@ void Engine::prepareMods (Sound& cs, int ti, int n, const std::vector<Lane>* lan
     // Lo que mueve Valley hace de mando
     if (const float v = hostVolume[ti >= 0 ? ti : numTracks]; v >= 0) cs.cur[ti >= 0 ? (int) si::vol : 0] = v;
     for (auto& m : cs.mods) if (m.hostMacro >= 0 && hostMacro[m.hostMacro] >= 0) m.cur[0] = hostMacro[m.hostMacro];
+
+    for (int i = 0; i < numHostValues; ++i)
+    {
+        const auto& h = hostValues[i];
+        Route r;
+        if (h.what == HostValue::param && h.sound == ti && cs.resolve (h.id, r)) cs.setCurrent (r.kind, r.index, r.param, h.value);
+    }
 
     if (playing && lanes != nullptr)
     {
@@ -1084,7 +1144,7 @@ void Engine::prepareMods (Sound& cs, int ti, int n, const std::vector<Lane>* lan
 
     for (auto& m : cs.mods)
     {
-        if (! m.on) { m.s.out = 0; continue; }
+        if (! m.active) { m.s.out = 0; continue; }
         evalMod (m, cs, ti, n);
         if (m.perVoice) continue;
         for (auto& r : m.routes) cs.route (r, m.s.out);
@@ -1115,7 +1175,7 @@ void Engine::runFx (Sound& cs, float* L, float* R, int n)
             if (x != f.lastSum[p]) { f.lastSum[p] = x; f.ne[p] = (float) x; f.val[p] = (float) pDen (FP[p], x); }
         }
 
-        if (f.on && f.fx != nullptr) f.fx->process (L, R, n, f.val, context);
+        if (f.active && f.fx != nullptr) f.fx->process (L, R, n, f.val, context);
     }
 }
 
@@ -1159,7 +1219,7 @@ void Engine::processTrack (int i, int n, bool anySolo)
 
     if (newest != nullptr)
         for (auto& m : cs.mods)
-            if (m.perVoice && m.on && m.voiceIndex >= 0)
+            if (m.perVoice && m.active && m.voiceIndex >= 0)
                 for (auto& r : m.routes)
                     if (r.kind != ParamId::sound) cs.route (r, newest->modOut[m.voiceIndex]);
 
@@ -1190,7 +1250,7 @@ void Engine::processTrack (int i, int n, bool anySolo)
         heal (cs, i);
     }
 
-    const bool audible = ! cs.mute && (! anySolo || cs.solo);
+    const bool audible = ! cs.muted && (! anySolo || cs.soloed);
     float peak = 0;
 
     for (int j = 0; j < n; ++j)
@@ -1289,7 +1349,7 @@ void Engine::process (const float* inL, const float* inR, float* outL, float* ou
     std::memset (mL, 0, sizeof (mL));
     std::memset (mR, 0, sizeof (mR));
     bool anySolo = false;
-    for (auto* s : sounds) anySolo = anySolo || s->solo;
+    for (auto* s : sounds) anySolo = anySolo || s->soloed;
     for (int i = 0; i < numTracks; ++i) processTrack (i, n, anySolo);
     processMaster (n);
 

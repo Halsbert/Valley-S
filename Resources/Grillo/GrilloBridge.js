@@ -418,6 +418,19 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     return card;
   };
 
+  /* Cualquier mando se automatiza también en la pista de Valley. DISPARO, no: obliga a rehacer el sonido */
+  const knobMenu = UI.knobMenu;
+  UI.knobMenu = function (e, k) {
+    const ref = k.o.ref, menu = this.menu;
+    if (!ref || /\.trig$/.test(ref.id)) { knobMenu.call(this, e, k); return; }
+    this.menu = function (ev, items) {
+      const at = items.findIndex((x) => x.t === 'Automatizar en este patrón');
+      items.splice(at, 0, { t: 'Automatizar en Valley', f: () => { App.commit(); send('automate', { s: ref.s, id: ref.id }); App.msg('SE VE EN LA PISTA DE VALLEY'); } });
+      return menu.call(this, ev, items);
+    };
+    try { knobMenu.call(this, e, k); } finally { this.menu = menu; }
+  };
+
   /* ── 9. Archivo, ajustes y ayuda ── */
   UI.fileMenu = function (e) {
     this.menu(e, [{ h: 'PROYECTO DE GRILLO' },
@@ -458,7 +471,8 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     for (const d of $$('.help .kbd div')) { const k = d.firstChild; if (text[k.textContent]) d.lastChild.textContent = text[k.textContent]; if (k.textContent === 'Ctrl+S / Ctrl+O') k.textContent = 'Ctrl+S'; }
     $('.help .hcol').prepend(h('div', { class: 'hsec' }, h('h4', null, 'EN VALLEY'), [
       'Grillo suena por su pista y va con Valley: al darle a reproducir, los patrones siguen su tempo, su posición y su bucle. Las notas MIDI de la pista tocan el sonido elegido.',
-      'Desde Valley se automatizan los volúmenes, el patrón, los punch-in y las macros que tengan un número en su botón VALLEY. Lo demás se automatiza aquí, en AUTOMATIZACIÓN.',
+      'Todo se puede automatizar en la pista de Valley: clic derecho en un mando → Automatizar en Valley, o elígelo en el menú de la pista. Con el modo automatización encendido y sonando, lo que muevas aquí se graba.',
+      'En AUTOMATIZACIÓN, los carriles son del patrón y se repiten con él. Si un mando tiene los dos, manda el del patrón.',
       'Clic derecho en un mando → Aprender MIDI CC: lo mueve el control que toques en Valley.',
     ].map((t) => h('p', null, t))));
   };

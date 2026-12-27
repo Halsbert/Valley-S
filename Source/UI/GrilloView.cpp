@@ -547,7 +547,7 @@ namespace
         Dial (AudioEngine& a, Grillo& g, Screen& s, const char* paramId)  : audio (a), plugin (g), screen (s)
         {
             ref.id = paramId;
-            setTooltip (txt ("Arrastra para cambiarlo (con Mayús, más fino). Doble clic: por defecto"));
+            setTooltip (txt ("Arrastra para cambiarlo (con Mayús, más fino). Doble clic: por defecto. Clic derecho: automatizarlo"));
         }
 
         /** El mando del sonido elegido. En el máster solo hay volumen. */
@@ -643,7 +643,17 @@ namespace
         void mouseDown (const juce::MouseEvent& e) override
         {
             if (e.mods.isPopupMenu())
+            {
+                juce::PopupMenu m;
+                m.addItem (1, "Automatizar en la pista");
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<Dial> (this)] (int r)
+                {
+                    if (safe != nullptr && r == 1)
+                        if (auto* p = safe->plugin.useParameter (Grillo::getHostId (safe->ref)))
+                            ParameterCatalogue::gesture (*p, ParameterCatalogue::Gesture::show);
+                });
                 return;
+            }
 
             dragging = true;
             dragValue = value;
@@ -704,6 +714,11 @@ namespace
         void begin()
         {
             plugin.beginChange (label.toLowerCase());
+
+            // Con la automatización encendida, el mando que se toca es el que se ve en la pista (y se graba si suena)
+            if (host == nullptr && audio.isAutomationMode())
+                host = plugin.useParameter (Grillo::getHostId (ref));
+
             if (host != nullptr) audio.beginParameterGesture (*host);
         }
 
@@ -737,8 +752,8 @@ namespace
         {
             selected = isSelected;
             name = plugin.getSoundName (index);
-            muted = plugin.isMuted (index);
-            solo = plugin.isSolo (index);
+            muted = plugin.isMutedNow (index);
+            solo = plugin.isSoloNow (index);
             steps = plugin.getSteps (index, pattern);
             empty = plugin.getSamplesOf (index).isEmpty() && ! hasOwnSource();
             repaint();
@@ -747,6 +762,13 @@ namespace
         void update (const grillo::Status& st)
         {
             const double now = nowMs();
+
+            if (const bool m = plugin.isMutedNow (index), s = plugin.isSoloNow (index); m != muted || s != solo)
+            {
+                muted = m;
+                solo = s;
+                repaint();
+            }
 
             if (st.triggers[index] != triggers)
             {
@@ -836,8 +858,8 @@ namespace
                         return;
 
                     safe->plugin.beginChange (r == 1 ? "silenciar" : "solo");
-                    if (r == 1)  safe->plugin.setMuted (safe->index, ! safe->muted);
-                    else         safe->plugin.setSolo (safe->index, ! safe->solo);
+                    if (r == 1)  safe->plugin.setMuted (safe->index, ! safe->plugin.isMuted (safe->index));
+                    else         safe->plugin.setSolo (safe->index, ! safe->plugin.isSolo (safe->index));
                 });
                 return;
             }

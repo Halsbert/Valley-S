@@ -2,10 +2,13 @@
 
 #include "Common.h"
 #include "Engine/ClipAudio.h"
+#include "Engine/ParameterCatalogue.h"
 #include "GrilloLibrary.h"
 
 #include <array>
+#include <map>
 #include <mutex>
+#include <optional>
 
 /*
     Grillo: la caja de ritmos y sintetizador de muestras GRILLO como instrumento de Valley S.
@@ -15,8 +18,11 @@
     patrón, el máster y lo general) para que deshacer solo cambie lo que cambió.
 
     Valley manda en el transporte: el secuenciador de Grillo va siempre a la posición, al tempo y al bucle del
-    proyecto. Las notas MIDI de la pista tocan el sonido elegido, como en el original. Desde Valley se automatizan
-    los volúmenes, el patrón, los punch-in y 16 macros; lo demás se automatiza en los carriles de Grillo.
+    proyecto. Las notas MIDI de la pista tocan el sonido elegido, como en el original.
+
+    Desde Valley se automatiza todo: los volúmenes, el patrón, los punch-in y 16 macros están siempre; los demás mandos
+    (más de mil) se crean al usarlos (ParameterCatalogue). Sus identificadores son «s3.cut», «s3.f2.mix», «master.m1.val»,
+    «s3.mute», «s3.f2.active» o «swing».
 */
 namespace valley::grillo
 {
@@ -24,6 +30,7 @@ namespace valley::grillo
     struct ParamRef { int sound = 0; juce::String id; };
 
     class Grillo  : public te::Plugin,
+                    public ParameterCatalogue,
                     private te::AutomatableParameter::Listener,
                     private juce::Timer
     {
@@ -172,6 +179,19 @@ namespace valley::grillo
         te::AutomatableParameter* findHostParam (const ParamRef&) const;
         juce::String getHostParamName (te::AutomatableParameter&) const;
 
+        std::vector<Entry> getCatalogue() const override;
+        te::AutomatableParameter* useParameter (const juce::String& id) override;
+        te::AutomatableParameter* findParameter (const juce::String& id) const override;
+        /** El identificador con el que Valley automatiza ese mando. */
+        static juce::String getHostId (const ParamRef&);
+        /** Un cambio que llega de la ventana. Con la automatización de Valley encendida, el mando que se mueve allí se
+            enseña en su pista y, si está sonando, se graba, igual que uno de Valley; hasta finishWindowChange. */
+        bool setPartFromWindow (int part, const juce::String& json, bool undoable);
+        void finishWindowChange();
+        /** Lo que suena ahora: si Valley lo está automatizando, lo que diga su curva. */
+        bool isMutedNow (int sound) const                        { return getFlagNow (sound, "mute"); }
+        bool isSoloNow (int sound) const                         { return getFlagNow (sound, "solo"); }
+
         /** Hace ya lo que normalmente espera al temporizador (pruebas y antes de exportar). */
         void update()                                            { timerCallback(); }
 
@@ -202,6 +222,9 @@ namespace valley::grillo
 
         struct Found { int part = -1; json::Value* values = nullptr; const Param* param = nullptr; };
         Found findParam (const ParamRef&);
+        /** Un efecto («f3») o un modulador («m2») de un sonido, y su tipo. */
+        struct Module { json::Value* value = nullptr; const ParamList* params = nullptr; const char* name = nullptr; };
+        Module findModule (int sound, const juce::String& id);
 
         //==============================================================================
         // Lo que usa el hilo de audio. Los datos nuevos se dejan en un buzón por parte: si llega otro antes de que
@@ -212,6 +235,7 @@ namespace valley::grillo
             std::array<std::atomic<Pattern*>, numPatterns> patterns {};
             std::atomic<std::vector<PatternChange>*> changes { nullptr };
             std::atomic<Engine::Global*> global { nullptr };
+            std::atomic<std::vector<double>*> times { nullptr };
 
             ~Mailbox();
             void collect (Engine&);
@@ -220,9 +244,11 @@ namespace valley::grillo
         struct Live
         {
             explicit Live (double rate)  : engine (rate), compiler (rate) {}
+            ~Live()                                              { delete pointTimes; }
             Engine engine;
             Compiler compiler;
             Mailbox mail;
+            std::vector<double>* pointTimes = nullptr;           // solo el audio
         };
 
         std::unique_ptr<Live> live;
@@ -231,6 +257,10 @@ namespace valley::grillo
         void deliverPatternChanges (Live&, bool direct);
         void findPatternChanges();
         std::vector<PatternChange> patternChanges;               // de la curva de automatización del patrón
+        /** Los instantes (en segundos) donde las curvas tienen un punto: ahí se corta el bloque, para que un salto caiga
+            en su muestra y la nota de ese mismo instante ya lo note. */
+        std::vector<double> findPointTimes() const;
+        bool pointTimesPending = true;
         std::atomic<bool> panic { false }, recording { false };
         std::atomic<int> livePunch { 0 };
         std::atomic<double> loopEnd { INFINITY };                // fin del bucle de Valley, en semicorcheas
@@ -286,6 +316,28 @@ namespace valley::grillo
         std::array<te::AutomatableParameter::Ptr, maxHostMacros> macros;
         te::AutomatableParameter::Ptr patternParam, punchParam;
         bool syncing = false, paramsPending = true, patternChangesPending = true, wasReading = true;
+
+        // Los que se crean al usarlos. No se borran nunca mientras exista Grillo, así que el audio los lee de una lista
+        // fija que solo crece
+        struct Target { int sound = -1; juce::String id; const Param* info = nullptr; HostValue value; };
+        struct Slot { te::AutomatableParameter* param = nullptr; HostValue value; };
+        static constexpr int maxSlots = 1024;
+        std::vector<HostParam*> onDemand;                        // los tiene te::AutomatableEditItem
+        std::vector<Slot> slots;
+        std::vector<HostValue> hostValues;                       // solo el audio
+        std::atomic<int> numSlots { 0 };
+        HostParam* addHostParam (const juce::String& id, const juce::String& name, juce::Range<float>, int states, std::function<juce::String (float)>);
+        std::optional<Target> findTarget (const juce::String& id) const;
+        HostParam* createOnDemand (const juce::String& id);
+        /** Lo que vale en el proyecto, de 0 a 1; negativo si ya no existe. */
+        double getTargetValue (const Target&) const;
+        void setTargetValue (const Target&, float);
+        /** Qué mandos cambian si esa parte pasa a valer eso. Vacío si no es mover un mando, sino un cambio mayor. */
+        juce::StringArray getMovedParams (int part, const juce::String& json) const;
+        void followProject (te::AutomatableParameter&);          // pone el de Valley donde está ya el de Grillo
+        std::map<juce::String, te::AutomatableParameter::Ptr> moving;
+        juce::String getModuleName (int sound, const juce::String& id) const;
+        bool getFlagNow (int sound, const char* id) const;
 
         void syncHostParams();
         void curveHasChanged (te::AutomatableParameter&) override;

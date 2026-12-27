@@ -158,6 +158,7 @@ namespace
             plugin.audition ({});
             plugin.stopLearning();
             plugin.cancelSampling();
+            plugin.finishWindowChange();
             plugin.setMonitoring (false);
             plugin.closeInput();
 
@@ -356,10 +357,15 @@ namespace
                                               : part < Grillo::masterPart  ? txt ("el patrón ") + juce::String (part - Grillo::patternPart + 1)
                                               : part == Grillo::masterPart ? txt ("el máster") : juce::String ("Grillo")));
 
-                if (plugin.setPart (part, m["json"].toString(), undoable))
+                if (plugin.setPartFromWindow (part, m["json"].toString(), undoable))
                     seen[(size_t) part] = plugin.getPartRevision (part);
             }
-            else if (type == "commit")      gesture.reset();
+            else if (type == "commit")      { plugin.finishWindowChange(); gesture.reset(); }
+            else if (type == "automate")
+            {
+                if (auto* p = plugin.useParameter (Grillo::getHostId ({ (int) m["s"], m["id"].toString() })))
+                    ParameterCatalogue::gesture (*p, ParameterCatalogue::Gesture::show);
+            }
             else if (type == "on")          { held.insert ({ (int) m["i"], (int) m["n"] }); plugin.noteOn (m["i"], m["n"], (float) (double) m["v"]); }
             else if (type == "off")         { held.erase ({ (int) m["i"], (int) m["n"] }); plugin.noteOff (m["i"], m["n"]); }
             else if (type == "punch")       plugin.setPunch (m["id"]);

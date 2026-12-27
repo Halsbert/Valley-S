@@ -47,14 +47,22 @@ struct TrackArea::TrackHeader  : public juce::Component
         paramBox.setTooltip (txt ("Parámetro que se ve y se dibuja en la pista (el último mando que toques también lo elige)"));
         paramBox.setWantsKeyboardFocus (false);
         paramBox.setMouseClickGrabsKeyboardFocus (false);
-        paramBox.onChange = [this]
+        paramBox.getGroups = [this]
         {
-            auto params = AudioEngine::getTrackParameters (track);
-            auto i = paramBox.getSelectedId() - 1;
+            std::vector<ParameterBox::Group> groups;
 
-            if (juce::isPositiveAndBelow (i, params.size()))
-                owner.setShownParam (track, params[i]);
+            // Seguidos los de un mismo plugin, como salen de getTrackParameters
+            for (auto* p : AudioEngine::getTrackParameters (track))
+            {
+                if (groups.empty() || groups.back().plugin.get() != p->getPlugin())
+                    groups.push_back ({ p->getPlugin(), {}, [] (te::AutomatableParameter& x) { return AudioEngine::getParameterDisplayName (x); } });
+
+                groups.back().params.add (p);
+            }
+
+            return groups;
         };
+        paramBox.onChosen = [this] (te::AutomatableParameter& p) { owner.setShownParam (track, &p); };
         addChildComponent (paramBox);
         refreshParams();
 
@@ -305,20 +313,10 @@ struct TrackArea::TrackHeader  : public juce::Component
 
     void refreshParams()
     {
-        // Lista de parámetros, con ● delante de los que ya tienen automatización
-        auto params = AudioEngine::getTrackParameters (track);
+        // El elegido, con ● delante si ya tiene automatización
         auto* shown = owner.getShownParam (track);
-        paramBox.clear (juce::dontSendNotification);
-
-        for (int i = 0; i < params.size(); ++i)
-        {
-            auto name = AudioEngine::getParameterDisplayName (*params[i]);
-            paramBox.addItem ((params[i]->getCurve().getNumPoints() > 0 ? txt ("● ") : juce::String()) + name, i + 1);
-
-            if (params[i] == shown)
-                paramBox.setSelectedId (i + 1, juce::dontSendNotification);
-        }
-
+        paramBox.show (shown, shown == nullptr ? juce::String()
+                                               : (shown->getCurve().getNumPoints() > 0 ? txt ("● ") : juce::String()) + AudioEngine::getParameterDisplayName (*shown));
         paramBox.setVisible (audio.isAutomationMode());
     }
 
@@ -326,12 +324,13 @@ struct TrackArea::TrackHeader  : public juce::Component
         se actualiza cuando cambia qué parámetros tienen automatización (grabar, deshacer...). */
     void syncFromModel()
     {
-        if (audio.isAutomationMode() && ! paramBox.isPopupActive())
+        if (audio.isAutomationMode() && ! paramBox.isOpen())
         {
+            // También el nombre: en Grillo lleva el del sonido, que se puede cambiar
             juce::String signature;
 
-            for (auto* p : AudioEngine::getTrackParameters (track))
-                signature << (p->getCurve().getNumPoints() > 0 ? "1" : "0");
+            if (auto* p = owner.getShownParam (track))
+                signature << (p->getCurve().getNumPoints() > 0 ? "1" : "0") << p->paramID << AudioEngine::getParameterDisplayName (*p);
 
             if (signature != automatedSignature)
             {
@@ -580,7 +579,7 @@ struct TrackArea::TrackHeader  : public juce::Component
     valley::ValleySlider volume;
     juce::TextButton muteButton { "M" }, soloButton { "S" }, recButton { "R" }, monitorButton { "I" }, foldButton;
     juce::Rectangle<int> dbBounds, infoBounds;
-    juce::ComboBox paramBox;
+    ParameterBox paramBox;
     juce::String automatedSignature;
 };
 

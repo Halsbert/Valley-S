@@ -1,6 +1,8 @@
 #include "Grillo.h"
 #include "GrilloSamples.h"
 
+#include <set>
+
 namespace valley::grillo
 {
 namespace
@@ -100,32 +102,78 @@ namespace
     constexpr double maxSampledSeconds = 600;           // como el original
 
     juce::String punchName (int id)                     { return id > 0 && id <= numPunch ? txt (punchNames[id - 1]) : juce::String ("NO"); }
+
+    /** Los nombres del original van en mayúsculas: en los menús de Valley, solo la primera. */
+    juce::String readable (const juce::String& name)
+    {
+        // Los que allí van cortados para que quepan debajo de su mando
+        static const std::pair<const char*, const char*> whole[] =
+        {
+            { "MS LIBRE", "Tiempo libre" }, { "LFO", "LFO" }, { "RESONAN.", "Resonancia" }, { "ENVOLV.", "Envolvente" }, { "VAR", "Variación" },
+            { "PROFUND.", "Profundidad" }, { "REALIM.", "Realimentación" }, { "FRECUENC.", "Frecuencia" }, { "FREC. MED", "Frecuencia de los medios" }
+        };
+
+        for (auto& [from, to] : whole)
+            if (name == txt (from))
+                return txt (to);
+
+        // toLowerCase no toca las letras con acento en Windows
+        const auto lower = name.substring (1).toLowerCase().replaceCharacters (txt ("ÁÉÍÓÚÑ"), txt ("áéíóúñ"));
+        return (name.substring (0, 1) + lower).replace ("l/r", "L/R");
+    }
+
+    /** Valores distintos de un mando por pasos; 0 si es continuo. */
+    int statesOf (const Param& p)
+    {
+        return p.curve == Curve::lin || p.curve == Curve::exp ? 0 : juce::roundToInt (p.max - p.min) + 1;
+    }
+
+    /** Cambia si el modulador va por voces, y eso obliga a rehacer el sonido: no puede ir con una curva. */
+    bool canAutomate (const Param& p)                   { return std::string_view (p.id) != "trig"; }
+
+    /** En qué submenú va cada mando de un sonido. */
+    struct SoundGroup { const char* menu; const char* section; int first, last; };
+
+    constexpr SoundGroup soundGroups[] =
+    {
+        { "Muestra", "", si::start, si::loop },             { "Motor", "", si::engine, si::engine },
+        { "Motor", "Stretch", si::st_speed, si::st_size },   { "Motor", "Granular", si::gr_pos, si::gr_width },
+        { "Motor", "Wavetable", si::wt_pos, si::wt_bend },   { "Motor", "FM", si::fm_pos, si::fm_fb },
+        { "Motor", "Aditiva", si::ad_pos, si::ad_str },      { "Motor", "Física", si::ph_decay, si::ph_dry },
+        { "Motor", "Vocoder", si::vc_car, si::vc_dry },      { "Oscilador", "", si::osc_wave, si::osc_det },
+        { "Filtro", "", si::flt_type, si::flvl },            { "Filtro", "Envolvente del filtro", si::fa, si::fr },
+        { "Amplitud", "", si::aa, si::ar },                  { "Amplitud", "", si::vsens, si::poly },
+        { "Arpegiador", "", si::arp_on, si::arp_gate }
+    };
 }
 
 //==============================================================================
-/** Un mando de Valley. Los que van por números enteros (patrón y punch-in) no tienen valores intermedios. */
+/** Un mando de Valley. Los que van por pasos (patrón, punch-in, tipos, encendidos) no tienen valores intermedios. */
 class Grillo::HostParam  : public te::AutomatableParameter
 {
 public:
-    HostParam (Grillo& g, const juce::String& id, const juce::String& name, juce::Range<float> range, bool isWhole)
-        : te::AutomatableParameter (id, name, g, juce::NormalisableRange<float> (range.getStart(), range.getEnd(), isWhole ? 1.0f : 0.0f)), whole (isWhole)
+    HostParam (Grillo& g, const juce::String& id, const juce::String& name, juce::Range<float> range, int numStates)
+        : te::AutomatableParameter (id, name, g, juce::NormalisableRange<float> (range.getStart(), range.getEnd())),
+          states (numStates), step (states > 1 ? range.getLength() / (float) (states - 1) : 0.0f)
     {
     }
 
     ~HostParam() override                               { notifyListenersOfDeletion(); }
 
-    bool isDiscrete() const override                    { return whole; }
-    int getNumberOfStates() const override              { return whole ? juce::roundToInt (valueRange.end - valueRange.start) + 1 : 0; }
-    float getValueForState (int i) const override       { return valueRange.start + (float) i; }
-    int getStateForValue (float v) const override       { return juce::roundToInt (v - valueRange.start); }
-    float snapToState (float v) const override          { return whole ? std::round (v) : v; }
+    bool isDiscrete() const override                    { return step > 0; }
+    int getNumberOfStates() const override              { return states; }
+    float getValueForState (int i) const override       { return valueRange.start + (float) i * step; }
+    int getStateForValue (float v) const override       { return step > 0 ? juce::roundToInt ((v - valueRange.start) / step) : 0; }
+    float snapToState (float v) const override          { return step > 0 ? getValueForState (getStateForValue (v)) : v; }
 
     /** Tiene curva de automatización. Tracktion no da por activa la que solo tiene un punto (es un valor fijo). */
     void checkCurve()                                   { auto& c = getCurve(); hasCurve.store (c.getNumPoints() > 0 && ! c.bypass.get()); }
     std::atomic<bool> hasCurve { false };
+    Target target;                                      // solo los que se crean al usarlos
 
 private:
-    const bool whole;
+    const int states;
+    const float step;
 };
 
 //==============================================================================
@@ -265,15 +313,11 @@ Grillo::Grillo (te::PluginCreationInfo info)
 {
     const auto add = [this] (const juce::String& id, const juce::String& name, juce::Range<float> range, bool whole, std::function<juce::String (float)> text)
     {
-        auto* host = new HostParam (*this, id, name, range, whole);
-        te::AutomatableParameter::Ptr p (host);
-        p->valueToStringFunction = std::move (text);
-        p->stringToValueFunction = [] (const juce::String& s) { return s.getFloatValue(); };
-        addAutomatableParameter (p);
-        p->addListener (this);
-        host->checkCurve();
-        return p;
+        return te::AutomatableParameter::Ptr (addHostParam (id, name, range, whole ? juce::roundToInt (range.getLength()) + 1 : 0, std::move (text)));
     };
+
+    slots.resize ((size_t) maxSlots);
+    hostValues.resize ((size_t) maxSlots);
 
     const auto decibels = [] (float n)                  { return formatValue (volumeParam(), pDen (volumeParam(), n)); };
 
@@ -314,6 +358,17 @@ Grillo::Grillo (te::PluginCreationInfo info)
     for (int part = 0; part < numParts; ++part)
         loadPart (part);
 
+    // Las curvas que trae el proyecto, con sus mandos
+    juce::StringArray automated;
+
+    for (const auto& child : state)
+        if (child.hasType (te::IDs::AUTOMATIONCURVE) && child.getNumChildren() > 0)
+            automated.add (child[te::IDs::paramID].toString());
+
+    for (auto& id : automated)
+        if (getAutomatableParameterByID (id) == nullptr)
+            createOnDemand (id);
+
     libraryRevision = Library::get().getRevision();
     startTimerHz (30);
 }
@@ -327,6 +382,7 @@ Grillo::~Grillo()
     remove (patternParam); remove (punchParam);
     for (auto& p : volumes) remove (p);
     for (auto& p : macros) remove (p);
+    for (auto* p : onDemand) p->removeListener (this);
 
     input->close();
     delete nextAudition.load();
@@ -733,9 +789,19 @@ Grillo::Found Grillo::findParam (const ParamRef& ref)
         return f;
     }
 
-    const bool isFx = id[0] == 'f';
-    auto* list = child (holder, isFx ? "fx" : "mods");
-    const int owner = juce::String (id.substr (1, dot - 1)).getIntValue();
+    const auto module = findModule (ref.sound, utf8 (id.substr (0, dot)));
+    const int i = module.params != nullptr ? module.params->indexOf (id.substr (dot + 1)) : -1;
+    if (i < 0) return {};
+    f.param = &(*module.params)[i];
+    f.values = &member (*module.value, "p");
+    return f;
+}
+
+Grillo::Module Grillo::findModule (int sound, const juce::String& id)
+{
+    const bool isFx = id.startsWithChar ('f');
+    auto* list = child (parts[(size_t) (sound < 0 ? (int) masterPart : soundPart + sound)].value, isFx ? "fx" : "mods");
+    const int owner = id.substring (1).getIntValue();
 
     if (list == nullptr || ! list->isArray())
         return {};
@@ -746,16 +812,11 @@ Grillo::Found Grillo::findParam (const ParamRef& ref)
             continue;
 
         const auto type = o.stringOr ("type", "");
-        const ParamList* params = nullptr;
 
-        if (isFx) { for (auto& t : fxTypes)  if (type == t.id) params = &t.params; }
-        else      { for (auto& t : modTypes) if (type == t.id) params = &t.params; }
+        if (isFx) { for (auto& t : fxTypes)  if (type == t.id) return { &o, &t.params, t.name }; }
+        else      { for (auto& t : modTypes) if (type == t.id) return { &o, &t.params, t.name }; }
 
-        const int i = params != nullptr ? params->indexOf (id.substr (dot + 1)) : -1;
-        if (i < 0) return {};
-        f.param = &(*params)[i];
-        f.values = &member (o, "p");
-        return f;
+        return {};
     }
 
     return {};
@@ -856,7 +917,380 @@ te::AutomatableParameter* Grillo::findHostParam (const ParamRef& ref) const
                 if (const int host = (int) m.numberOr ("host", 0); host >= 1 && host <= maxHostMacros)
                     return macros[(size_t) (host - 1)].get();
 
+    for (auto* p : onDemand)
+        if (p->target.sound == ref.sound && p->target.id == ref.id)
+            return p;
+
     return nullptr;
+}
+
+Grillo::HostParam* Grillo::addHostParam (const juce::String& id, const juce::String& name, juce::Range<float> range, int states, std::function<juce::String (float)> text)
+{
+    auto* host = new HostParam (*this, id, name, range, states);
+    te::AutomatableParameter::Ptr p (host);
+    p->valueToStringFunction = std::move (text);
+    p->stringToValueFunction = [] (const juce::String& s) { return s.getFloatValue(); };
+    addAutomatableParameter (p);
+    p->addListener (this);
+    host->checkCurve();
+    return host;
+}
+
+juce::String Grillo::getHostId (const ParamRef& ref)
+{
+    return (ref.sound < 0 ? juce::String ("master") : "s" + juce::String (ref.sound + 1)) + "." + ref.id;
+}
+
+std::optional<Grillo::Target> Grillo::findTarget (const juce::String& id) const
+{
+    Target t;
+
+    if (id == "swing")
+    {
+        t.id = id;
+        t.value.what = HostValue::swing;
+        return t;
+    }
+
+    const auto owner = id.upToFirstOccurrenceOf (".", false, false);
+    t.id = id.fromFirstOccurrenceOf (".", false, false);
+
+    if (owner != "master")
+    {
+        t.sound = owner.substring (1).getIntValue() - 1;
+
+        if (! owner.startsWithChar ('s') || ! juce::isPositiveAndBelow (t.sound, numTracks))
+            return std::nullopt;
+    }
+
+    t.value.sound = (int8_t) t.sound;
+
+    if (t.id == "mute" || t.id == "solo")
+    {
+        t.value.what = t.id == "mute" ? HostValue::mute : HostValue::solo;
+        return t.sound >= 0 ? std::optional (t) : std::nullopt;
+    }
+
+    const std::lock_guard l (modelLock);
+    auto& self = const_cast<Grillo&> (*this);
+
+    if (t.id.endsWith (".active"))
+    {
+        const auto module = t.id.upToFirstOccurrenceOf (".", false, false);
+        t.value.what = HostValue::active;
+        t.value.id.kind = module.startsWithChar ('f') ? ParamId::fx : ParamId::mod;
+        t.value.id.owner = module.substring (1).getIntValue();
+        return self.findModule (t.sound, module).value != nullptr ? std::optional (t) : std::nullopt;
+    }
+
+    t.info = self.findParam ({ t.sound, t.id }).param;
+    t.value.id = parseParamId (t.id.toStdString(), t.sound < 0);
+    return t.info != nullptr && canAutomate (*t.info) && t.value.id.kind != ParamId::none ? std::optional (t) : std::nullopt;
+}
+
+Grillo::HostParam* Grillo::createOnDemand (const juce::String& id)
+{
+    const auto target = findTarget (id);
+    const int slot = numSlots.load (std::memory_order_relaxed);
+
+    if (! target || slot >= maxSlots)
+        return nullptr;
+
+    HostParam* p = nullptr;
+
+    if (const auto* info = target->info)
+        p = addHostParam (id, readable (txt (info->label)), { 0.0f, 1.0f }, statesOf (*info), [info] (float v) { return formatValue (*info, pDen (*info, v)); });
+    else if (target->value.what == HostValue::swing)
+        p = addHostParam (id, "Swing", { 0.0f, 1.0f }, 0, [] (float v) { return juce::String (juce::roundToInt (50 + v * 25)) + "%"; });
+    else
+        p = addHostParam (id, target->value.what == HostValue::mute ? "Silenciar" : target->value.what == HostValue::solo ? "Solo" : "Encendido",
+                          { 0.0f, 1.0f }, 2, [] (float v) { return v >= 0.5f ? txt ("SÍ") : juce::String ("NO"); });
+
+    p->target = *target;
+    onDemand.push_back (p);
+
+    if (const double v = getTargetValue (*target); v >= 0 && p->getCurve().getNumPoints() == 0)
+    {
+        const juce::ScopedValueSetter<bool> guard (syncing, true);
+        p->setParameter ((float) v, juce::dontSendNotification);
+    }
+
+    slots[(size_t) slot] = { p, target->value };
+    numSlots.store (slot + 1, std::memory_order_release);
+    ++revision;                                         // la vista vuelve a mirar qué mandos lleva Valley
+    return p;
+}
+
+te::AutomatableParameter* Grillo::findParameter (const juce::String& id) const
+{
+    if (auto p = getAutomatableParameterByID (id))
+        return p.get();
+
+    // Los volúmenes y las macros con número ya tienen el suyo
+    const auto target = findTarget (id);
+    return target ? findHostParam ({ target->sound, target->id }) : nullptr;
+}
+
+te::AutomatableParameter* Grillo::useParameter (const juce::String& id)
+{
+    auto* const p = findParameter (id);
+    return p != nullptr ? p : createOnDemand (id);
+}
+
+double Grillo::getTargetValue (const Target& t) const
+{
+    if (t.info != nullptr)
+        return getParam ({ t.sound, t.id });
+
+    const std::lock_guard l (modelLock);
+
+    if (t.value.what == HostValue::swing)
+        return juce::jlimit (0.0, 1.0, parts[generalPart].value.numberOr ("swing", 0));
+
+    if (t.value.what != HostValue::active)
+        return getFlag (t.sound, t.id == "mute" ? "mute" : "solo") ? 1 : 0;
+
+    const auto module = const_cast<Grillo&> (*this).findModule (t.sound, t.id.upToFirstOccurrenceOf (".", false, false));
+    return module.value == nullptr ? -1 : module.value->get ("on") == nullptr || isTrue (*module.value, "on") ? 1 : 0;
+}
+
+void Grillo::setTargetValue (const Target& t, float v)
+{
+    if (t.info != nullptr)
+        return setParam ({ t.sound, t.id }, v);
+
+    const std::lock_guard l (modelLock);
+    const double old = getTargetValue (t);
+
+    if (old < 0)
+        return;
+
+    if (t.value.what == HostValue::swing)
+    {
+        if (std::abs (old - v) < 1.0e-6)
+            return;
+
+        member (parts[generalPart].value, "swing") = number (v);
+        return storePart (generalPart);
+    }
+
+    if (t.value.what != HostValue::active)
+        return setFlag (t.sound, t.id == "mute" ? "mute" : "solo", v >= 0.5f);
+
+    if ((old >= 0.5) == (v >= 0.5f))
+        return;
+
+    member (*findModule (t.sound, t.id.upToFirstOccurrenceOf (".", false, false)).value, "on") = boolean (v >= 0.5f);
+    storePart (t.sound < 0 ? (int) masterPart : soundPart + t.sound);
+}
+
+bool Grillo::getFlagNow (int sound, const char* id) const
+{
+    if (auto* p = findHostParam ({ sound, id }))
+        if (const float v = valueOf (*p, edit.getAutomationRecordManager().isReadingAutomation()); v >= 0)
+            return v >= 0.5f;
+
+    return getFlag (sound, id);
+}
+
+/** «Retardo», o «Retardo 2» si es el segundo de ese sonido. */
+juce::String Grillo::getModuleName (int sound, const juce::String& id) const
+{
+    const std::lock_guard l (modelLock);
+    const auto module = const_cast<Grillo&> (*this).findModule (sound, id);
+
+    if (module.value == nullptr)
+        return {};
+
+    int same = 0;
+
+    if (auto* list = parts[(size_t) (sound < 0 ? (int) masterPart : soundPart + sound)].value.get (id.startsWithChar ('f') ? "fx" : "mods"))
+        for (auto& o : list->arr)
+        {
+            if (o.stringOr ("type", "") == module.value->stringOr ("type", "")) ++same;
+            if (&o == module.value) break;
+        }
+
+    return readable (txt (module.name)) + (same > 1 ? " " + juce::String (same) : juce::String());
+}
+
+std::vector<ParameterCatalogue::Entry> Grillo::getCatalogue() const
+{
+    const std::lock_guard l (modelLock);
+    std::vector<Entry> list;
+
+    list.push_back ({ "pattern", txt ("Patrón"), {}, {} });
+    list.push_back ({ "punch", "Punch-in", {}, {} });
+    list.push_back ({ "swing", "Swing", {}, {} });
+
+    for (int i = 0; i < maxHostMacros; ++i)
+        list.push_back ({ macros[(size_t) i]->paramID, getHostParamName (*macros[(size_t) i]), { "Macros" }, {} });
+
+    for (int sound = -1; sound < numTracks; ++sound)
+    {
+        const auto name = sound < 0 ? txt ("Máster") : juce::String (sound + 1) + txt (" · ") + getSoundName (sound);
+        const auto add = [&] (const juce::String& id, const juce::String& label, juce::StringArray path = {}, const juce::String& section = {})
+        {
+            path.insert (0, name);
+            list.push_back ({ getHostId ({ sound, id }), label, path, section });
+        };
+
+        list.push_back ({ getVolumeParam (sound).paramID, "Volumen", { name }, {} });
+
+        if (sound >= 0)
+        {
+            add ("pan", "Panorama");
+            add ("mute", "Silenciar");
+            add ("solo", "Solo");
+
+            for (auto& g : soundGroups)
+                for (int i = g.first; i <= g.last; ++i)
+                    add (soundParams[i].id, readable (txt (soundParams[i].label)), { txt (g.menu) }, txt (g.section));
+        }
+
+        const auto& holder = parts[(size_t) (sound < 0 ? (int) masterPart : soundPart + sound)].value;
+
+        for (const char kind : { 'f', 'm' })
+            if (auto* modules = holder.get (kind == 'f' ? "fx" : "mods"); modules != nullptr && modules->isArray())
+                for (auto& o : modules->arr)
+                {
+                    const auto id = juce::String::charToString ((juce::juce_wchar) kind) + juce::String ((int) o.numberOr ("id", -1));
+                    const auto module = const_cast<Grillo&> (*this).findModule (sound, id);
+
+                    if (module.value != &o)
+                        continue;
+
+                    const juce::StringArray path { kind == 'f' ? "Efectos" : "Moduladores", getModuleName (sound, id) };
+                    add (id + ".active", "Encendido", path);
+
+                    for (int i = 0; i < module.params->n; ++i)
+                        if (canAutomate ((*module.params)[i]))
+                            add (id + "." + (*module.params)[i].id, readable (txt ((*module.params)[i].label)), path);
+                }
+    }
+
+    return list;
+}
+
+juce::StringArray Grillo::getMovedParams (int part, const juce::String& json) const
+{
+    const auto next = parseText (json);
+    const std::lock_guard l (modelLock);
+    const auto& now = parts[(size_t) part].value;
+    juce::StringArray moved;
+
+    if (part == generalPart)
+    {
+        if (std::abs (next.numberOr ("swing", 0) - now.numberOr ("swing", 0)) > 1.0e-9)
+            moved.add ("swing");
+
+        return moved;
+    }
+
+    if (part >= patternPart && part < masterPart)
+        return moved;
+
+    const int sound = part == masterPart ? -1 : part - soundPart;
+
+    const auto compare = [&] (const json::Value& a, const json::Value& b, const ParamList& params, const juce::String& prefix)
+    {
+        static const json::Value none;
+        const auto *pa = a.get ("p"), *pb = b.get ("p");
+
+        for (int i = 0; i < params.n; ++i)
+            if (const auto& p = params[i]; (pa != nullptr ? pa : &none)->numberOr (p.id, p.def) != (pb != nullptr ? pb : &none)->numberOr (p.id, p.def))
+                moved.add (getHostId ({ sound, prefix + p.id }));
+    };
+
+    compare (now, next, sound < 0 ? masterParams : soundParams, {});
+
+    for (auto* flag : { "mute", "solo" })
+        if (sound >= 0 && isTrue (now, flag) != isTrue (next, flag))
+            moved.add (getHostId ({ sound, flag }));
+
+    for (const char kind : { 'f', 'm' })
+    {
+        const auto *a = now.get (kind == 'f' ? "fx" : "mods"), *b = next.get (kind == 'f' ? "fx" : "mods");
+
+        if (a == nullptr || b == nullptr || a->arr.size() != b->arr.size())
+            continue;
+
+        for (size_t i = 0; i < a->arr.size(); ++i)
+        {
+            const auto &x = a->arr[i], &y = b->arr[i];
+            const int id = (int) x.numberOr ("id", -1);
+            const auto name = juce::String::charToString ((juce::juce_wchar) kind) + juce::String (id);
+
+            if (id != (int) y.numberOr ("id", -2) || x.stringOr ("type", "") != y.stringOr ("type", ""))
+                continue;
+
+            if (const auto module = const_cast<Grillo&> (*this).findModule (sound, name); module.params != nullptr)
+                compare (x, y, *module.params, name + ".");
+
+            const auto on = [] (const json::Value& v) { return v.get ("on") == nullptr || isTrue (v, "on"); };
+
+            if (on (x) != on (y))
+                moved.add (getHostId ({ sound, name + ".active" }));
+        }
+    }
+
+    // Cargar un sonido o repartir valores al azar no es mover un mando
+    if (moved.size() > 4)
+        moved.clear();
+
+    return moved;
+}
+
+bool Grillo::setPartFromWindow (int part, const juce::String& json, bool undoable)
+{
+    juce::Array<te::AutomatableParameter*> moved;
+
+    if (edit.getAutomationRecordManager().isWritingAutomation())
+        for (auto& id : getMovedParams (part, json))
+            if (auto* p = useParameter (id))
+            {
+                // Antes de cambiarlo: al grabar, el primer punto es lo que valía
+                if (moving.emplace (id, p).second)
+                    gesture (*p, Gesture::begin);
+
+                moved.add (p);
+            }
+
+    const bool ok = setPart (part, json, undoable);
+
+    for (auto* p : moved)
+        followProject (*p);
+
+    return ok;
+}
+
+void Grillo::finishWindowChange()
+{
+    for (auto& [id, p] : std::exchange (moving, {}))
+        gesture (*p, Gesture::end);
+}
+
+void Grillo::followProject (te::AutomatableParameter& p)
+{
+    double v = -1;
+
+    for (int i = -1; i < numTracks; ++i)
+        if (&p == &getVolumeParam (i))
+            v = getParam ({ i, "vol" });
+
+    for (auto* h : onDemand)
+        if (h == &p)
+            v = getTargetValue (h->target);
+
+    for (int s = -1; s < numTracks; ++s)
+        for (auto& ref : getMacros (s))
+            if (findHostParam (ref) == &p)
+                v = getParam (ref);
+
+    const juce::ScopedValueSetter<bool> guard (syncing, true);
+
+    if (v >= 0)
+        p.setParameter ((float) v, juce::sendNotificationSync);
 }
 
 juce::String Grillo::getHostParamName (te::AutomatableParameter& p) const
@@ -879,6 +1313,30 @@ juce::String Grillo::getHostParamName (te::AutomatableParameter& p) const
                     users.addIfNotAlreadyThere (getSoundName (s));
 
         return p.getParameterName() + txt (" · ") + (users.isEmpty() ? txt ("sin asignar") : users.joinIntoString (", "));
+    }
+
+    for (auto* h : onDemand)
+    {
+        const auto& t = h->target;
+
+        if (h != &p || t.value.what == HostValue::swing)
+            continue;
+
+        auto name = t.sound < 0 ? txt ("Máster") : getSoundName (t.sound);
+
+        if (t.id.containsChar ('.'))
+        {
+            const auto module = getModuleName (t.sound, t.id.upToFirstOccurrenceOf (".", false, false));
+            return name + txt (" · ") + (module.isEmpty() ? txt ("(quitado)") : module) + txt (" · ") + p.getParameterName();
+        }
+
+        // «Posición» la hay en cuatro motores: se dice de cuál
+        if (t.info != nullptr)
+            for (auto& g : soundGroups)
+                if (const int i = soundParams.indexOf (t.info->id); i >= g.first && i <= g.last && std::string_view (g.menu) != "Muestra" && t.id != "engine")
+                    name << txt (" · ") << (*g.section != 0 ? txt (g.section) : txt (g.menu));
+
+        return name + txt (" · ") + p.getParameterName();
     }
 
     return p.getParameterName();
@@ -908,6 +1366,10 @@ void Grillo::syncHostParams()
 
     set (*patternParam, getPattern() + 1);
 
+    for (auto* p : onDemand)
+        if (const double v = getTargetValue (p->target); v >= 0)
+            set (*p, v);
+
     std::array<double, maxHostMacros> values;
     values.fill (-1.0);
 
@@ -936,6 +1398,10 @@ void Grillo::parameterChanged (te::AutomatableParameter& p, float v)
     if (&p == patternParam.get())
         return setPattern (juce::roundToInt (v) - 1);
 
+    for (auto* h : onDemand)
+        if (h == &p)
+            return setTargetValue (h->target, v);
+
     if (&p != punchParam.get())
         for (int s = -1; s < numTracks; ++s)
             for (auto& ref : getMacros (s))
@@ -950,6 +1416,30 @@ void Grillo::curveHasChanged (te::AutomatableParameter& p)
 
     if (&p == patternParam.get())
         patternChangesPending = true;
+    else
+        pointTimesPending = true;
+}
+
+std::vector<double> Grillo::findPointTimes() const
+{
+    std::vector<double> times;
+
+    visitAllAutomatableParams ([&] (te::AutomatableParameter& p)
+    {
+        // El patrón lleva su propia lista, y los punch-in entran como los escritos en el patrón: al empezar un bloque
+        if (&p == patternParam.get() || &p == punchParam.get())
+            return;
+
+        const auto& curve = p.getCurve();
+
+        if (! curve.bypass.get())
+            for (int i = 0; i < curve.getNumPoints(); ++i)
+                times.push_back (curve.getPointTime (i).inSeconds());
+    });
+
+    std::sort (times.begin(), times.end());
+    times.erase (std::unique (times.begin(), times.end()), times.end());
+    return times;
 }
 
 /** Lo que pide Valley (0-1), o negativo si ese mando lo lleva Grillo. */
@@ -1008,6 +1498,7 @@ Grillo::Mailbox::~Mailbox()
     for (auto& p : patterns) delete p.load();
     delete changes.load();
     delete global.load();
+    delete times.load();
 }
 
 /** En el hilo de audio, al empezar cada bloque. */
@@ -1103,6 +1594,8 @@ void Grillo::initialise (const te::PluginInitialisationInfo& info)
         findPatternChanges();
 
     deliverPatternChanges (*fresh, true);
+    fresh->pointTimes = new std::vector<double> (findPointTimes());
+    pointTimesPending = false;
     updateLoopEnd();
 
     if (sampling)
@@ -1421,6 +1914,9 @@ void Grillo::timerCallback()
                 deliverPatternChanges (*live, false);
             }
 
+            if (std::exchange (pointTimesPending, false))
+                delete live->mail.times.exchange (new std::vector<double> (findPointTimes()));
+
             // Muestras nuevas en la biblioteca (o que faltaban y han aparecido)
             const auto now = Library::get().getRevision();
             const bool retry = ! missing.isEmpty() && ticks % 60 == 0;
@@ -1497,6 +1993,21 @@ void Grillo::readHostParams (Engine& e, bool reading)
     for (int i = 0; i < maxHostMacros; ++i)  e.setHostMacro (i, valueOf (*macros[(size_t) i], reading));
 
     e.setHostPunch (juce::roundToInt (punchParam->getCurrentValue()));
+
+    int num = 0;
+
+    for (int i = 0, n = numSlots.load (std::memory_order_acquire); i < n; ++i)
+    {
+        const auto& s = slots[(size_t) i];
+
+        if (const float v = valueOf (*s.param, reading); v >= 0)
+        {
+            hostValues[(size_t) num] = s.value;
+            hostValues[(size_t) num++].value = v;
+        }
+    }
+
+    e.setHostValues (hostValues.data(), num);
 }
 
 void Grillo::applyToBuffer (const te::PluginRenderContext& fc)
@@ -1518,6 +2029,13 @@ void Grillo::applyToBuffer (const te::PluginRenderContext& fc)
 
     auto& e = live->engine;
     live->mail.collect (e);
+
+    if (live->mail.times.load (std::memory_order_relaxed) != nullptr)
+    {
+        Engine::Garbage old;
+        old.times = std::exchange (live->pointTimes, live->mail.times.exchange (nullptr, std::memory_order_acquire));
+        if (old.times != nullptr) e.discard (old);
+    }
 
     if (panic.exchange (false))
     {
@@ -1583,12 +2101,20 @@ void Grillo::applyToBuffer (const te::PluginRenderContext& fc)
 
     for (int done = 0; done < total;)
     {
-        const int num = std::min (BS, total - done);
+        int num = std::min (BS, total - done);
         const auto t = t0 + te::TimeDuration::fromSamples (done, sampleRate);
 
-        // Una muestra después: un punto puesto justo aquí ya cuenta
+        // Los valores se leen algo más de una muestra después: un punto puesto justo aquí ya cuenta. Y donde hay otro
+        // punto se corta el trozo, para leerlos otra vez
         if (automated)
-            updateParameterStreams (t + te::TimeDuration::fromSamples (1, sampleRate));
+        {
+            const double from = t.inSeconds(), ahead = 1.1 / sampleRate;
+            updateParameterStreams (te::TimePosition::fromSeconds (from + ahead));
+
+            if (const auto* times = live->pointTimes)
+                if (const auto next = std::upper_bound (times->begin(), times->end(), from + ahead); next != times->end() && *next < from + num / sampleRate)
+                    num = juce::jlimit (1, num, (int) std::floor ((*next - from) * sampleRate + 1.0e-4));
+        }
 
         readHostParams (e, reading);
         position.set (t);
