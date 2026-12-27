@@ -107,7 +107,7 @@ namespace
         face->setVisible (true);
         for (int h : { 222, 262, 300, 450 })
             for (bool compact : { false, true })
-                for (const char* view : { "Muestra", "Moduladores", "Matriz" })
+                for (const char* view : { "Sample", "Modulators", "Matrix" })
                 {
                     face->setSize (face->idealWidth (compact), h);
                     click (view);
@@ -165,9 +165,9 @@ namespace
             }
         };
         click ("Auto");     // que la vista no salte
-        click ("Matriz");
+        click ("Matrix");
         tryAll();
-        click ("Moduladores");
+        click ("Modulators");
         tryAll();
         for (float mode : { 1.0f, 2.0f, 0.0f })
         {
@@ -212,7 +212,7 @@ namespace
         g->clearSample();
 
         const auto alive = face->createComponentSnapshot (face->getLocalBounds());
-        for (const char* view : { "Muestra", "Moduladores", "Matriz" })
+        for (const char* view : { "Sample", "Modulators", "Matrix" })
         {
             click (view);
             const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -255,34 +255,34 @@ namespace
             return nullptr;
         };
         const auto shoot = [&] (const juce::String& name) { pump (180); save (*rack, folder.getChildFile ("cara_Granite" + name + ".png")); };
-        for (const juce::String view : { "Muestra", "Moduladores", "Matriz" })
+        for (const juce::String view : { "Sample", "Modulators", "Matrix" })
         {
             if (auto* c = dig (*rack, view)) c->mouseDown (mouse (*c, { 4, 4 }, { 4, 4 }, false));
-            shoot (view == "Muestra" ? "" : view == "Matriz" ? "_3" : "_2");
+            shoot (view == "Sample" ? "" : view == "Matrix" ? "_3" : "_2");
         }
 
         if (driver != nullptr)
         {
             // Capturarse a sí mismo con los botones del panel, y dejarlo
             const auto press = [&] (const juce::String& name) { if (auto* c = dig (*rack, name)) c->mouseDown (mouse (*c, { 4, 4 }, { 4, 4 }, false)); };
-            press ("Muestra");
+            press ("Sample");
             g->setCaptureSeconds (1);
             g->setOwnOutput (true);
             pump (1400);
-            press ("Capturar");
+            press ("Capture");
             const bool taken = g->getCaptureState() == Granite::Capture::taken;
             shoot ("_captura");
-            press ("Cancelar");
+            press ("Cancel");
             say (taken && g->getCaptureState() == Granite::Capture::idle, "Granite: Capturar y Cancelar, desde el panel");
             g->setOwnOutput (false);
         }
         for (auto* c : rack->getChildren())
             if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Compact") b->setToggleState (true, juce::sendNotificationSync);
         rack->setSize (960, 266);
-        for (const juce::String view : { "Muestra", "Moduladores", "Matriz" })
+        for (const juce::String view : { "Sample", "Modulators", "Matrix" })
         {
             if (auto* c = dig (*rack, view)) c->mouseDown (mouse (*c, { 4, 4 }, { 4, 4 }, false));
-            shoot (view == "Muestra" ? "_compacto" : view == "Matriz" ? "_compacto3" : "_compacto2");
+            shoot (view == "Sample" ? "_compacto" : view == "Matrix" ? "_compacto3" : "_compacto2");
         }
         audio.getTransport().stop (false, false);
         window.clearContentComponent();

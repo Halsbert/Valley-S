@@ -502,7 +502,7 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         g->setParam ({ 0, "vol" }, 0.9);
         g->update();
         check (toProject && std::abs (volume.getCurrentValue() - 0.9f) < 1.0e-4f, "Grillo: los mandos de Valley y los de Grillo van juntos");
-        check (audio.getParameterDisplayName (volume) == txt ("Grillo: Volumen 1 · HAT") && audio.getParameterDisplayName (macro) == txt ("Grillo: Macro 1 · HAT"),
+        check (audio.getParameterDisplayName (volume) == txt ("Grillo: Volume 1 · HAT") && audio.getParameterDisplayName (macro) == txt ("Grillo: Macro 1 · HAT"),
                txt ("Grillo: los carriles dicen qué sonido mueven"));
     }
 
@@ -529,11 +529,11 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         juce::StringArray different, silent, wrongNames;
         double worst = 0;
 
-        for (const auto& c : { Case { "s1.cut", 0.35f, "HAT · Filtro · Corte" }, { "s1.start", 0.1f, "HAT · Inicio" }, { "s1.flt_type", 1.0f / 95.0f, "HAT · Filtro · Tipo" },
-                               { "s1.aa", 0.6f, "HAT · Amplitud · Ataque" }, { "s1.pan", 0.1f, "HAT · Panorama" }, { "s1.f4.mix", 0.9f, "HAT · Retardo · Mezcla" },
-                               { "s1.f4.active", 0.0f, "HAT · Retardo · Encendido" }, { "s1.m3.amt", 1.0f, "HAT · LFO · Cantidad" }, { "s1.m3.active", 0.0f, "HAT · LFO · Encendido" },
-                               { "s1.f5.type", 1.0f, "HAT · Saturación · Tipo" }, { "s1.mute", 1.0f, "HAT · Silenciar" }, { "s2.solo", 1.0f, "CAMPANA · Solo" },
-                               { "s1.arp_on", 1.0f, "HAT · Arpegiador · Arpegio" }, { "master.f1.low", 0.9f, "Máster · Ecualizador · Graves" }, { "swing", 1.0f, "Swing" } })
+        for (const auto& c : { Case { "s1.cut", 0.35f, "HAT · Filter · Cutoff" }, { "s1.start", 0.1f, "HAT · Start" }, { "s1.flt_type", 1.0f / 95.0f, "HAT · Filter · Type" },
+                               { "s1.aa", 0.6f, "HAT · Amplitude · Attack" }, { "s1.pan", 0.1f, "HAT · Pan" }, { "s1.f4.mix", 0.9f, "HAT · Delay · Dry/Wet" },
+                               { "s1.f4.active", 0.0f, "HAT · Delay · On" }, { "s1.m3.amt", 1.0f, "HAT · LFO · Amount" }, { "s1.m3.active", 0.0f, "HAT · LFO · On" },
+                               { "s1.f5.type", 1.0f, "HAT · Saturation · Type" }, { "s1.mute", 1.0f, "HAT · Mute" }, { "s2.solo", 1.0f, "CAMPANA · Solo" },
+                               { "s1.arp_on", 1.0f, "HAT · Arpeggiator · Arp" }, { "master.f1.low", 0.9f, "Master · Equalizer · Lows" }, { "swing", 1.0f, "Swing" } })
         {
             g->setProject (withMaster);
             g->update();
@@ -630,11 +630,11 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
                 auto& item = i.getItem();
                 if (item.itemID > 0) ++items;
                 if (item.text.startsWith (txt ("●"))) dotted.add (item.text.substring (2));
-                if (item.text == "Resonancia" && chosen == nullptr) chosen = actions[(size_t) item.itemID - 1]();
+                if (item.text == "Resonance" && chosen == nullptr) chosen = actions[(size_t) item.itemID - 1]();
             }
 
             check (items == (int) actions.size() && items == (int) list.size() + 1 && chosen != nullptr && chosen->paramID == "s1.res"
-                     && dotted.joinIntoString ("/") == txt ("Grillo: HAT · Retardo · Feedback/Grillo/1 · HAT/Efectos/Retardo/Feedback"),
+                     && dotted.joinIntoString ("/") == txt ("Grillo: HAT · Delay · Feedback/Grillo/1 · HAT/Effects/Delay/Feedback"),
                    fmt ("Grillo: el menú ofrece %d mandos por submenús (%.1f ms) ", items, took) + dotted.joinIntoString ("/"));
             p->getCurve().clear (nullptr);
             p->updateStream();
@@ -685,7 +685,7 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         const bool ignored = p.plugin->getProject() == before;
         p.plugin->learnController ({ 1, "cut" });
         move (20);
-        const bool learned = ! p.plugin->isLearning() && p.plugin->takeMessages().contains ("CC 74 ASIGNADO") && p.plugin->getPart (1) == sound
+        const bool learned = ! p.plugin->isLearning() && p.plugin->takeMessages().contains ("CC 74 ASSIGNED") && p.plugin->getPart (1) == sound
                               && p.plugin->getPart (Grillo::generalPart).contains ("\"2:74\":{\"s\":1,\"id\":\"cut\"}");
         move (127);
         const bool high = p.plugin->getParam ({ 1, "cut" }) == 1.0;

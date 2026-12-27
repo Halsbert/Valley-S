@@ -109,7 +109,7 @@ namespace
         // Los que allí van cortados para que quepan debajo de su mando
         static const std::pair<const char*, const char*> whole[] =
         {
-            { "FREE MS", "Free Time" }, { "LFO", "LFO" }, { "RES", "Resonance" }, { "ENV", "Envelope" }, { "VAR", "Variation" },
+            { "DRY/WET", "Dry/Wet" }, { "ARP", "Arp" }, { "FREE MS", "Free Time" }, { "LFO", "LFO" }, { "RES", "Resonance" }, { "ENV", "Envelope" }, { "VAR", "Variation" },
             { "DEPTH", "Depth" }, { "FEEDBACK", "Feedback" }, { "FREQ", "Frequency" }, { "MID FREQ", "Mid Frequency" }
         };
 
