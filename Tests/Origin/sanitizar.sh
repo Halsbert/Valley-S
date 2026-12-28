@@ -27,13 +27,18 @@ if [ "$kind" = rtsan ]; then
     compile DeviceRack.cpp "$out/rack.o" "-DVALLEY_RTSAN"
     link=$(sed -E "s#[^ ]*/DeviceRack\.cpp\.o#$out/rack.o#; s#^: && [^ ]+#: \&\& ${CLANG:-clang++-20} -fsanitize=realtime#" <<< "$link")
 else
-    compile Effects.cpp "$out/effects.o" "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=null"
-    link=$(sed -E "s#[^ ]*/Effects\.cpp\.o#$out/effects.o#; s#^: && ([^ ]+)#: \&\& \1 -fsanitize=address,undefined#" <<< "$link")
+    for file in Effects Origin2 OriginEngine OriginTables; do
+        compile $file.cpp "$out/$file.o" "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=null"
+        link=$(sed -E "s#[^ ]*/$file\.cpp\.o#$out/$file.o#" <<< "$link")
+    done
+    link=$(sed -E "s#^: && ([^ ]+)#: \&\& \1 -fsanitize=address,undefined#" <<< "$link")
 fi
 eval "$(sed -E "s#-o \"?[^\"]*Valley S\"?#-o \"$out/ValleyS\"#" <<< "$link")"
 
 export RTSAN_OPTIONS=halt_on_error=false ASAN_OPTIONS=detect_leaks=0:alloc_dealloc_mismatch=0:halt_on_error=0 UBSAN_OPTIONS=print_stacktrace=1
 python3 -B "$here/medir.py" "$out/ValleyS" "$out/medidas" inventario "${groups[@]}" 2>&1 | grep -E "^\[|Error|ERROR|runtime error" || true
-bad=$({ grep -hE "RealtimeSanitizer|AddressSanitizer|runtime error" "$out"/medidas/avisos_*.txt 2>/dev/null || true; } | wc -l)
+# ORIGIN 2, con los mismos trabajos que el motor suelto
+python3 -B "$here/medir_motor.py" "$out/ValleyS" "$out/medidas2" nivel clics azar 2>&1 | grep -E "^\[|Error|ERROR|runtime error|casos" || true
+bad=$({ grep -hE "RealtimeSanitizer|AddressSanitizer|runtime error" "$out"/medidas/avisos_*.txt "$out"/medidas2/avisos_*.txt 2>/dev/null || true; } | wc -l)
 echo "== $kind: $bad avisos =="
 [ "$bad" = 0 ]
