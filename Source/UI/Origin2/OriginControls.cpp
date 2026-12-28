@@ -523,6 +523,75 @@ void Fader::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+Readout::Readout (Shared& s, int index, const juce::String& name, int d)  : Control (s, index, name, d)
+{
+    if (isSwitch()) setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+juce::Rectangle<int> Readout::valueArea() const
+{
+    return getLocalBounds().withTrimmedLeft (juce::jmin (getWidth() / 2, juce::roundToInt (widthOf (font (11.5f), getName())) + 5));
+}
+
+void Readout::mouseDown (const juce::MouseEvent& e)
+{
+    if (! isSwitch() || e.mods.isPopupMenu()) { Control::mouseDown (e); return; }
+    byKeyboard = false;
+    setReal (real() > 0.5f ? 0.0f : 1.0f);
+}
+
+void Readout::mouseDoubleClick (const juce::MouseEvent& e)      { if (! isSwitch()) Control::mouseDoubleClick (e); }
+
+void Readout::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat();
+    const auto f = font (g, 11.5f);
+    const bool target = shared.carried != noSource && dest != noDest, over = target && shared.carriedOver == dest;
+    if (target)
+    {
+        g.setColour (tone::amber.withAlpha (over ? 0.55f : 0.22f));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (tone::amber);
+        g.drawRoundedRectangle (r.reduced (0.6f), 3.0f, over ? 2.0f : 1.0f);
+    }
+    else if (isHot() || isActive()) { g.setColour (tone::grid); g.fillRoundedRectangle (r, 3.0f); }
+
+    const float x = r.getX() + 3.0f, w = widthOf (f, getName());
+    g.setFont (f);
+    if (isSwitch())
+    {
+        const bool on = real() > 0.5f;
+        g.setColour (on ? tone::amber : tone::faint);
+        const juce::Rectangle<float> led (x, r.getCentreY() - 3.0f, 6.0f, 6.0f);
+        if (on) g.fillEllipse (led); else g.drawEllipse (led.reduced (0.5f), 1.0f);
+        g.setColour (tone::trace);
+        g.drawText (getName(), r.withTrimmedLeft (12.0f), juce::Justification::centredLeft, false);
+    }
+    else
+    {
+        g.setColour (tone::faint);
+        g.drawText (getName(), r.withX (x), juce::Justification::centredLeft, false);
+        g.setColour (isActive() ? tone::amber : tone::trace);
+        g.drawText (label(), juce::Rectangle<float> (x + w + 5.0f, r.getY(), juce::jmax (0.0f, r.getRight() - x - w - 5.0f), r.getHeight()), juce::Justification::centredLeft, false);
+
+        if (const auto routes = shared.routesTo (dest); ! routes.empty())
+        {
+            // Una raya con lo que lo mueven, y un punto por donde va
+            const float v = shown(), left = x, width = r.getWidth() - 6.0f, y = r.getBottom() - 1.6f;
+            for (int i : routes)
+            {
+                const auto wire = shared.wires[(size_t) i];
+                const float a = juce::jlimit (0.0f, 1.0f, shared.swings (wire.source) ? v - wire.amount : v), b = juce::jlimit (0.0f, 1.0f, v + wire.amount);
+                g.setColour (wire.source == shared.source ? tone::amber : tone::faint);
+                g.fillRect (left + width * juce::jmin (a, b), y - 1.0f, juce::jmax (2.0f, width * std::abs (b - a)), 1.8f);
+            }
+            if (shared.sounding) faces::dot (g, { left + width * juce::jlimit (0.0f, 1.0f, v + shared.offset[(size_t) dest]), y }, 2.2f, tone::light);
+        }
+    }
+    if (showsFocus()) focusRing (g, r);
+}
+
+//==============================================================================
 Box::Box (Shared& s, int index, const juce::String& name, int width, int d)  : Control (s, index, name, d), labelWidth (width) { travel = 220.0f; }
 
 void Box::paint (juce::Graphics& g)
@@ -569,13 +638,25 @@ Choice::Choice (Shared& s, int index, const juce::String& name, bool dark)  : Co
 void Choice::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
+    const auto f = font (g, textSize);
+    if (flat)
+    {
+        if (isHot()) { g.setColour (juce::Colour (0x26000000)); g.fillRoundedRectangle (r, 3.5f); }
+        r.reduce (6.0f, 0.0f);
+        g.setColour (tone::text);
+        g.setFont (f);
+        g.drawText (text(), r, juce::Justification::left, true);
+        icon (g, Icon::down, juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ juce::jmin (r.getRight() - 4.0f, r.getX() + widthOf (f, text()) + 11.0f), r.getCentreY() }), tone::text);
+        if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
+        return;
+    }
     if (! onScreen) plate (g, r, false, isHot());
     else if (isHot()) { g.setColour (tone::grid); g.fillRoundedRectangle (r, 3.0f); }
-    r.reduce (8.0f, 0.0f);
+    r.reduce (juce::jmin (8.0f, r.getWidth() * 0.09f), 0.0f);
     icon (g, Icon::down, r.removeFromRight (8.0f).withSizeKeepingCentre (8.0f, 8.0f), onScreen ? tone::trace : tone::text);
     r.removeFromRight (4.0f);
     g.setColour (onScreen ? tone::trace : tone::text);
-    g.setFont (font (g, 12.5f));
+    g.setFont (f);
     g.drawText (text(), r, onScreen ? juce::Justification::right : juce::Justification::left, true);
     if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
 }
@@ -596,7 +677,7 @@ void Choice::open()
     {
         if (group)
             if (const auto now = group (i); now != last) { m.addSectionHeader (now); last = now; }
-        m.addItem (names[i], true, i == link->choice(), [safe, i] { if (safe != nullptr) safe->setReal ((float) i); });
+        m.addItem (names[i], ! allowed || allowed (i), i == link->choice(), [safe, i] { if (safe != nullptr) safe->setReal ((float) i); });
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withMinimumWidth (getWidth()).withDeletionCheck (*this));
 }
@@ -822,13 +903,28 @@ juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
         m.addSubMenu (title, s, true, nullptr, in);
     };
     add (m, toPitch, "Pitch (all)");
-    for (int o = 0; o < numOscs; ++o) sub ("OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + o)), { toPosition + o, toSemi + o, toFine + o, toLevel + o, toPan + o }, 2);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        // Lo de siempre y, aparte, lo que es de cada motor
+        juce::PopupMenu s;
+        const auto part = [&] (const char* title, std::initializer_list<int> list) { s.addSectionHeader (title); for (int d : list) add (s, d + o, name (d + o).substring (2)); };
+        for (int d : { toPosition, toSemi, toFine, toLevel, toPan }) add (s, d + o, name (d + o).substring (2));
+        part ("Unison", { toDetune, toWidth });
+        part ("Shape", { toModAmount, toWarp, toFold });
+        s.addColumnBreak();
+        part ("Granular", { toGrainSize, toDensity, toSpray, toGrainPitch });
+        part ("Harmonic", { toTilt, toOddEven, toFocus, toStretch });
+        const int p = ticked < toModAmount || ticked >= toDrift ? -1 : (ticked - toModAmount) % numOscs;
+        const bool in = p == o || (ticked >= toPosition && ticked < toSub && (ticked - toPosition) % numOscs == o);
+        m.addSubMenu ("OSC " + letterOf (o), s, true, nullptr, in);
+    }
     sub ("Sub", { toSub }, 0);
     sub ("Filter", { toCutoff, toRes, toDrive, toFilterEnv, toFilterMix }, 0);
     for (int e = 0; e < numEnvs; ++e) sub ("ENV " + juce::String (e + 1), { toEnv + 4 * e, toEnv + 4 * e + 1, toEnv + 4 * e + 2, toEnv + 4 * e + 3 }, 6);
     juce::PopupMenu rates;
     for (int l = 0; l < numLfos; ++l) add (rates, toLfoRate + l, name (toLfoRate + l));
     m.addSubMenu ("LFO Rate", rates, true, nullptr, ticked >= toLfoRate && ticked < toVolume);
+    add (m, toDrift, "Drift");
     add (m, toVolume, "Volume");
     return m;
 }

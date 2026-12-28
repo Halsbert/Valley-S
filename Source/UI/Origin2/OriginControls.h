@@ -164,6 +164,21 @@ namespace valley::origin2::ui
         juce::Rectangle<int> valueArea() const override         { return getLocalBounds().removeFromTop (17).removeFromRight (getWidth() * 3 / 5); }
     };
 
+    /** Nombre y valor en una línea, dentro de una pantalla: para los que no caben como deslizador. */
+    class Readout  : public Control
+    {
+    public:
+        Readout (Shared&, int index, const juce::String& name, int dest = noDest);
+        void paint (juce::Graphics&) override;
+        /** Los que se encienden y se apagan, con un clic. */
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        juce::Rectangle<int> valueArea() const override;
+
+    private:
+        bool isSwitch() const                   { return spec().unit == fx::Unit::toggle; }
+    };
+
     /** Nombre y casilla: se arrastra arriba y abajo. */
     class Box  : public Control
     {
@@ -187,8 +202,12 @@ namespace valley::origin2::ui
         void mouseUp (const juce::MouseEvent&) override         {}
         void mouseDoubleClick (const juce::MouseEvent&) override {}
         void open();
+        bool flat = false;                      // solo el texto y la flecha: en la cabecera de un panel
+        float textSize = 12.5f;
         /** Si las opciones van en grupos: el nombre del grupo de cada una. */
         std::function<juce::String (int)> group;
+        /** Las que no valen ahora salen apagadas. */
+        std::function<bool (int)> allowed;
 
     private:
         bool onScreen;
@@ -265,6 +284,8 @@ namespace valley::origin2::ui
         unsigned seenVersion = 0;
     };
 
+    /** Una letra por oscilador. */
+    inline juce::String letterOf (int oscillator)       { return juce::String::charToString ((juce::juce_wchar) ('A' + oscillator)); }
     /** Los destinos en submenús (OSC A, Filter, ENV 1…). done recibe el elegido. */
     juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done);
     juce::PopupMenu sourceMenu (const Origin2&, int ticked, std::function<void (int)> done);

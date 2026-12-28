@@ -44,8 +44,8 @@ bool Listener::read()
 }
 
 //==============================================================================
-TableScreen::TableScreen (Shared& s, int o)
-    : shared (s), oscillator (o), name ("Wavetable", "Choose a wavetable", {}),
+TableScreen::TableScreen (Shared& s, int o, bool big)
+    : shared (s), oscillator (o), large (big), name ("Wavetable", "Choose a wavetable", {}),
       position (s, osc (o, oscPosition), "Pos", toPosition + o), phase (s, osc (o, oscPhase), "Phase"), random (s, osc (o, oscRandom), "Random")
 {
     const auto letter = juce::String::charToString ((juce::juce_wchar) ('A' + o));
@@ -59,7 +59,8 @@ TableScreen::TableScreen (Shared& s, int o)
     phase.setTooltip ("Phase where each note starts");
     random.setTitle ("OSC " + letter + " Phase Random");
     random.setTooltip ("How much the start phase changes from note to note. At 0 % every hit is identical");
-    for (auto* f : { &position, &phase, &random }) addAndMakeVisible (f);
+    for (auto* f : { &position, &phase, &random }) addChildComponent (f);
+    for (auto* f : { &position, &phase, &random }) f->setVisible (! large);
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
 }
 
@@ -72,10 +73,14 @@ void TableScreen::resized()
     for (auto* f : { &position, &phase, &random }) f->setBounds (r.removeFromTop (h));
 }
 
-juce::Rectangle<float> TableScreen::scene() const       { return getLocalBounds().toFloat().withTrimmedRight (128.0f).reduced (10.0f, 8.0f); }
+juce::Rectangle<float> TableScreen::scene() const
+{
+    const auto r = getLocalBounds().toFloat();
+    return large ? r.withTrimmedTop (18.0f).reduced (r.getWidth() * 0.08f, 12.0f) : r.withTrimmedRight (128.0f).reduced (10.0f, 8.0f);
+}
 
 /** Un ciclo en su sitio: los de atrás, más arriba, a la derecha y más pequeños. */
-juce::Path TableScreen::line (const Table& t, float frame) const
+juce::Path TableScreen::line (const Table& t, float frame, bool shaped) const
 {
     const auto r = scene();
     const float depth = t.frames > 1 ? frame / (float) (t.frames - 1) : 0.0f, shrink = 1.0f - 0.26f * depth;
@@ -85,6 +90,24 @@ juce::Path TableScreen::line (const Table& t, float frame) const
     constexpr int level = 3, points = 128, stride = (1 << Table::bits (level)) / points;
     const float *a = t.frame (level, f), *b = t.frame (level, juce::jmin (t.frames - 1, f + 1));
     juce::Path p;
+    if (shaped)
+    {
+        // El mismo camino que hace el motor: Sync, Warp y Fold
+        const float turns = shape[4] > 0 ? std::exp2 (4.0f * shape[4]) : 1.0f;
+        constexpr int fine = 512, size = 1 << Table::bits (level);
+        for (int i = 0; i <= fine; ++i)
+        {
+            float gain = 1, phase_ = (float) i / (float) fine * turns;
+            phase_ = Oscillator::warped ((int) shape[0], shape[1], phase_ - std::floor (phase_), gain) * (float) size;
+            const int at = (int) phase_, next = (at + 1) & (size - 1);
+            const float part = phase_ - (float) at;
+            const auto read = [&] (const float* c) { return c[at & (size - 1)] + part * (c[next] - c[at & (size - 1)]); };
+            const float y = Oscillator::folded (shape[2], gain * (read (a) + mix * (read (b) - read (a))));
+            const juce::Point<float> q (x0 + width * (float) i / (float) fine, y0 - tall * juce::jlimit (-1.45f, 1.45f, y));
+            if (i == 0) p.startNewSubPath (q); else p.lineTo (q);
+        }
+        return p;
+    }
     for (int i = 0; i <= points; ++i)
     {
         const int at = (i * stride) & ((1 << Table::bits (level)) - 1);
@@ -129,12 +152,12 @@ void TableScreen::paint (juce::Graphics& g)
         g.drawImage (mesh, getLocalBounds().toFloat());
 
         const float last = (float) (table->frames - 1);
-        const auto at = line (*table, shared.value (osc (oscillator, oscPosition)) * 0.01f * last);
+        const auto at = line (*table, shared.value (osc (oscillator, oscPosition)) * 0.01f * last, shape[3] > 0);
         glow (g, at, tone::amber, 2.0f, 4.0f);
         if (live >= 0)
         {
             // Donde está ahora la nota, si algo mueve la posición
-            const auto now = line (*table, live * last);
+            const auto now = line (*table, live * last, shape[3] > 0);
             g.setColour (tone::light);
             g.strokePath (now, juce::PathStrokeType (2.0f));
         }
@@ -158,6 +181,9 @@ void TableScreen::tick()
     }
     const int i = juce::jmax (0, Factory::indexOf (shared.synth.getTableId (oscillator).toStdString()));
     if (const juce::String text (Factory::name (i)); name.getButtonText() != text) name.setButtonText (text);
+
+    const float warp = (float) shared.choice (osc (oscillator, oscWarp)), fold = shared.value (osc (oscillator, oscFold)) * 0.01f, sync = shared.choice (osc (oscillator, oscModType)) == syncMod ? shared.value (osc (oscillator, oscModAmount)) * 0.01f : 0.0f;
+    if (const std::array<float, 5> now { warp, shared.value (osc (oscillator, oscWarpAmount)) * 0.01f, fold, warp > 0 || fold > 0 || sync > 0 ? 1.0f : 0.0f, sync }; now != shape) { shape = now; repaint(); }
 
     const bool moves = shared.sounding && ! shared.routesTo (toPosition + oscillator).empty();
     if (const float now = moves ? shared.synth.getView().position[oscillator].load (std::memory_order_relaxed) : -1.0f; std::abs (now - live) > 0.0015f)

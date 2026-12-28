@@ -7,7 +7,7 @@ using namespace faces;
 
 //==============================================================================
 /** El metal de un sitio pequeño, para la fila de dispositivos. */
-class RackView final  : public juce::Component, private juce::Timer
+class RackView final  : public juce::Component, public AudioDropTarget, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     RackView (AudioEngine& a, Origin2& s)
@@ -50,6 +50,13 @@ public:
             screen (image, scale, presets.getBounds().toFloat().expanded (1.0f));
             screen (image, scale, curve.getBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f));
         });
+        if (dropping)
+        {
+            g.setColour (tone::amber.withAlpha (0.30f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (3.0f), 6.0f);
+            g.setColour (tone::ember);
+            g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (3.0f), 6.0f, 2.0f);
+        }
         if (message.isEmpty()) return;
         g.setColour (tone::text);
         g.setFont (font (g, 12.0f));
@@ -58,8 +65,29 @@ public:
 
     void tick();
 
+    // Soltar audio: al primer oscilador de granos o al primero libre
+    double getMaxSeconds() const override                   { return Origin2::maxSampleSeconds; }
+    void audioOver (juce::Point<int>, bool over) override   { if (std::exchange (dropping, over) != over) repaint(); }
+    bool audioDropped (const AudioPiece& piece, juce::Point<int>, juce::String& error) override
+    {
+        const int o = shared.synth.getDropOscillator();
+        audioOver ({}, false);
+        if (! shared.synth.setSample (o, piece, error)) return false;
+        shared.say ("Grains of OSC " + letterOf (o) + ": " + piece.name);
+        return true;
+    }
+    bool isInterestedInFileDrag (const juce::StringArray& files) override   { return audiodrop::hasAudioFiles (files); }
+    void fileDragEnter (const juce::StringArray&, int, int) override        { audioOver ({}, true); }
+    void fileDragExit (const juce::StringArray&) override                   { audioOver ({}, false); }
+    void filesDropped (const juce::StringArray& files, int, int) override
+    {
+        audioOver ({}, false);
+        audiodrop::dropFiles (*this, files, [] (int) { return juce::Point<int>(); });
+    }
+
 private:
     void timerCallback() override;
+    bool dropping = false;
     Shared shared;
     Listener listener;
     PresetBar presets;
@@ -121,7 +149,6 @@ namespace
             else                                                    syncAll (*child);
         }
     }
-    juce::String letterOf (int o)       { return juce::String::charToString ((juce::juce_wchar) ('A' + o)); }
 }
 
 void RackView::timerCallback()
@@ -139,23 +166,10 @@ void RackView::tick()
 }
 
 //==============================================================================
-SynthPage::Osc::Osc (Shared& s, int o)
-    : before ("Previous Wavetable", "Previous wavetable", Icon::left), after ("Next Wavetable", "Next wavetable", Icon::right),
-      copy ("Copy OSC " + letterOf (o), "Copy or swap this oscillator", Icon::copy),
-      power (s, osc (o, oscOn), "OSC " + letterOf (o) + " On"), routing (s, osc (o, oscRoute), "OSC " + letterOf (o) + " Route", { "Filter", "Direct" }),
-      screen (s, o),
-      level (s, osc (o, oscLevel), "Level", toLevel + o, 40.0f), tune (s, osc (o, oscSemi), "Tune", toSemi + o, 40.0f),
-      fine (s, osc (o, oscFine), "Fine", toFine + o, 40.0f), pan (s, osc (o, oscPan), "Pan", toPan + o, 40.0f)
-{
-    routing.setTooltip ("Through the filter, or straight to the output");
-    for (auto* k : { &level, &tune, &fine, &pan }) k->setTitle ("OSC " + letterOf (o) + " " + k->getName());
-    for (auto* b : { &before, &after, &copy }) b->flat = true;
-}
-
 SynthPage::SynthPage (Shared& s, Listener& l)
     : shared (s), listener (l),
-      subPower (s, subOn, "Sub On"), subOctaves (s, subOctave, "Sub Octave", { txt ("−2"), txt ("−1"), "0" }), subRouting (s, subRoute, "Sub Route", { "Filter", "Direct" }),
-      subKnob (s, subLevel, "Level", toSub, 46.0f),
+      subPower (s, subOn, "Sub On"), subAlone (s, subSolo, "Sub Solo", "S"), subOctaves (s, subOctave, "Sub Octave", { txt ("−2"), txt ("−1"), "0" }), subRouting (s, subRoute, "Sub Route", { "Filter", "Direct" }),
+      subStart (s, subPhase, "Phase", 44), subKnob (s, subLevel, "Level", toSub, 46.0f),
       filterPower (s, filterOn, "Filter On"), model (s, filterModel, "Filter Model"), curve (s),
       cutoff (s, filterCutoff, "Cutoff", toCutoff, 58.0f, true), resonance (s, filterRes, "Res", toRes, 38.0f, true), drive (s, filterDrive, "Drive", toDrive, 38.0f, true),
       envAmount (s, filterEnv, "Env 2", toFilterEnv, 38.0f), keyTrack (s, filterKey, "Key Track", noDest, 38.0f), mix (s, filterMix, "Mix", toFilterMix, 38.0f)
@@ -163,30 +177,25 @@ SynthPage::SynthPage (Shared& s, Listener& l)
     setInterceptsMouseClicks (false, true);
     for (int o = 0; o < numOscs; ++o)
     {
-        auto* p = oscs.add (new Osc (s, o));
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &p->before, &p->after, &p->copy, &p->power, &p->routing, &p->screen, &p->level, &p->tune, &p->fine, &p->pan }) addAndMakeVisible (c);
-        p->before.onClick = [p] { p->screen.step (-1); };
-        p->after.onClick = [p] { p->screen.step (1); };
-        p->copy.onClick = [this, o] { copyMenu (o); };
-
-        const float w = 361.0f, x = (float) o * 365.5f;
-        const auto put = [x] (juce::Component& c, float a, float b, float cw, float ch) { c.setBounds (juce::Rectangle<float> (x + a, b, cw, ch).toNearestInt()); };
-        put (p->power, w - 32, 6, 24, 24);
-        put (p->copy, w - 60, 6, 24, 24);
-        put (p->after, w - 88, 6, 24, 24);
-        put (p->before, w - 112, 6, 24, 24);
-        put (p->screen, 10, 36, w - 20, 146);
-        int i = 0;
-        for (auto* k : { &p->level, &p->tune, &p->fine, &p->pan }) put (*k, 4.0f + 65.0f * (float) i++, 188, 65, 99);
-        put (p->routing, w - 96, 224, 87, 23);
+        auto* p = oscs.add (new OscPanel (s, o, false));
+        p->onCopy = [this, o, p] { copyMenu (o, p->copy); };
+        // El botón que lo abre está dentro de lo que se va a esconder: se espera a que acabe el clic
+        p->onExpand = [safe = juce::Component::SafePointer<SynthPage> (this), o] { juce::MessageManager::callAsync ([safe, o] { if (safe != nullptr) safe->expand (o); }); };
+        p->setBounds (juce::Rectangle<float> ((float) o * 365.5f, 0.0f, OscPanel::smallWidth, OscPanel::smallHeight).toNearestInt());
+        addAndMakeVisible (p);
     }
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subOctaves, &subRouting, &subKnob, &filterPower, &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subAlone, &subOctaves, &subRouting, &subStart, &subKnob, &filterPower, &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix }) addAndMakeVisible (c);
     subKnob.setTitle ("Sub Level");
+    subStart.setTitle ("Sub Phase");
+    subStart.setTooltip ("Phase where the sub starts with each note");
+    subAlone.setTooltip ("Hear only the soloed sources. It is not saved in the preset");
     subRouting.setTooltip ("Direct keeps the low end steady whatever the filter does");
     subPower.setBounds (196, 302, 24, 24);
-    subOctaves.setBounds (14, 372, 108, 23);
-    subRouting.setBounds (14, 428, 108, 23);
+    subAlone.setBounds (168, 303, 22, 22);
+    subOctaves.setBounds (14, 366, 108, 23);
+    subRouting.setBounds (14, 415, 108, 23);
+    subStart.setBounds (14, 454, 108, 23);
     subKnob.setBounds (138, 352, 78, 104);
 
     resonance.setTitle ("Resonance");
@@ -203,81 +212,131 @@ SynthPage::SynthPage (Shared& s, Listener& l)
     for (auto* k : { &resonance, &drive, &envAmount, &keyTrack, &mix }) k->setBounds (fx + 538 + 63 * i++, 358, 63, 103);
 }
 
+void SynthPage::expand (int o)
+{
+    if (o == expanded) return;
+    expanded = o;
+    editor.reset();
+    if (o >= 0)
+    {
+        editor = std::make_unique<OscPanel> (shared, o, true);
+        editor->onCopy = [this, o] { if (editor != nullptr) copyMenu (o, editor->copy); };
+        editor->onExpand = [safe = juce::Component::SafePointer<SynthPage> (this)] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->expand (-1); }); };
+        editor->setBounds (0, 0, (int) OscPanel::largeWidth, (int) OscPanel::largeHeight);
+        largeStill = {};
+    }
+    for (auto* c : getChildren()) c->setVisible (o < 0);
+    if (editor != nullptr) addAndMakeVisible (*editor);
+    repaint();
+}
+
+int SynthPage::oscillatorAt (juce::Point<int> p) const
+{
+    if (expanded >= 0) return editor->getBounds().contains (p) ? expanded : -1;
+    for (int o = 0; o < numOscs; ++o) if (oscs[o]->getBounds().contains (p)) return o;
+    return -1;
+}
+
+void SynthPage::showDrop (int o)
+{
+    for (int i = 0; i < numOscs; ++i)
+        for (auto* p : { oscs[i], expanded == i ? editor.get() : nullptr })
+            if (p != nullptr && p->audioOver != (i == o)) { p->audioOver = i == o; p->repaint(); }
+}
+
 void SynthPage::paint (juce::Graphics& g)
 {
+    if (editor != nullptr)
+    {
+        largeStill.paint (g, *this, [this] (juce::Image& image, float scale)
+        {
+            juce::Graphics t (image);
+            t.addTransform (juce::AffineTransform::scale (scale));
+            editor->drawStill (image, t, scale, {});
+        });
+        return;
+    }
     still.paint (g, *this, [this] (juce::Image& image, float scale)
     {
-        for (int o = 0; o < numOscs; ++o)
-        {
-            panel (image, scale, { (float) o * 365.5f, 0.0f, 361.0f, 292.0f });
-            screen (image, scale, oscs[o]->screen.getBounds().toFloat());
-        }
         panel (image, scale, { 0.0f, 296.0f, 228.0f, 196.0f });
         panel (image, scale, { 232.0f, 296.0f, 860.0f, 196.0f });
         screen (image, scale, curve.getBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f));
 
         juce::Graphics t (image);
         t.addTransform (juce::AffineTransform::scale (scale));
-        for (int o = 0; o < numOscs; ++o)
-        {
-            const float x = (float) o * 365.5f;
-            heading (t, "OSC " + letterOf (o), x + 12.0f, 7.0f);
-            t.setColour (tone::line);
-            t.fillRect (x + 66.0f, 11.0f, 1.0f, 14.0f);
-            words (t, "Wavetable", { x + 76.0f, 7.0f, 90.0f, 22.0f }, juce::Justification::centredLeft, 13.0f);
-            words (t, "Route", { x + 265.0f, 204.0f, 87.0f, 16.0f }, juce::Justification::centred);
-        }
+        for (int o = 0; o < numOscs; ++o) oscs[o]->drawStill (image, t, scale, { (float) o * 365.5f, 0.0f });
         heading (t, "Sub", 12.0f, 303.0f);
-        icon (t, Icon::sine, { 16.0f, 334.0f, 22.0f, 14.0f }, tone::text, 1.6f);
-        words (t, "Sine", { 46.0f, 331.0f, 70.0f, 20.0f });
-        words (t, "Octave", { 14.0f, 354.0f, 108.0f, 16.0f });
-        words (t, "Route", { 14.0f, 410.0f, 108.0f, 16.0f });
+        icon (t, Icon::sine, { 16.0f, 330.0f, 22.0f, 14.0f }, tone::text, 1.6f);
+        words (t, "Sine", { 46.0f, 327.0f, 70.0f, 20.0f });
+        words (t, "Octave", { 14.0f, 349.0f, 108.0f, 16.0f });
+        words (t, "Route", { 14.0f, 398.0f, 108.0f, 16.0f });
         heading (t, "Filter", 244.0f, 303.0f);
     });
 }
 
 void SynthPage::tick (bool heard)
 {
-    // Lo apagado se ve apagado
-    const auto dim = [this] (int index, std::initializer_list<juce::Component*> parts)
-    {
-        const float alpha = shared.value (index) > 0.5f ? 1.0f : 0.42f;
-        for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha);
-    };
-    for (int o = 0; o < numOscs; ++o)
-    {
-        auto& p = *oscs[o];
-        dim (osc (o, oscOn), { &p.screen, &p.level, &p.tune, &p.fine, &p.pan, &p.routing });
-        p.screen.tick();
-    }
-    dim (subOn, { &subOctaves, &subRouting, &subKnob });
-    dim (filterOn, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix, &model });
+    // Lo apagado se ve apagado, y lo que un Solo deja callado, también
+    bool anySolo = shared.value (subSolo) > 0.5f;
+    for (int o = 0; o < numOscs; ++o) anySolo = anySolo || shared.value (osc (o, oscSolo)) > 0.5f;
+    const auto sounds = [&] (int o) { return ! anySolo || shared.value (osc (o, oscSolo)) > 0.5f; };
+    if (editor != nullptr) { editor->tick (sounds (expanded)); return; }
+
+    const auto dim = [] (float alpha, std::initializer_list<juce::Component*> parts) { for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha); };
+    for (int o = 0; o < numOscs; ++o) oscs[o]->tick (sounds (o));
+    dim (shared.value (subOn) > 0.5f ? (! anySolo || shared.value (subSolo) > 0.5f ? 1.0f : 0.62f) : 0.42f, { &subOctaves, &subRouting, &subStart, &subKnob });
+    dim (shared.value (filterOn) > 0.5f ? 1.0f : 0.42f, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix, &model });
     curve.tick (listener, heard);
 }
 
-void SynthPage::copyMenu (int from)
+void copyOscillator (Shared& shared, int from, int to, bool swap)
 {
-    const auto safe = juce::Component::SafePointer<SynthPage> (this);
-    const auto put = [safe, from] (int to, bool swap)
+    auto& synth = shared.synth;
+    shared.refresh();
+    std::vector<std::pair<int, float>> values;
+    for (int p = 0; p < oscParams; ++p)
     {
-        if (safe == nullptr) return;
-        auto& synth = safe->shared.synth;
-        std::vector<std::pair<int, float>> values;
-        for (int p = 0; p < oscParams; ++p)
+        if (p == oscSolo) continue;
+        float here = shared.value (osc (from, p)), there = shared.value (osc (to, p));
+        if (p == oscModSource)
         {
-            values.push_back ({ osc (to, p), safe->shared.value (osc (from, p)) });
-            if (swap) values.push_back ({ osc (from, p), safe->shared.value (osc (to, p)) });
+            // Quién modula a quién se copia tal como era: el que se modulaba a sí mismo sigue haciéndolo
+            const auto other = [&] (float who) { const int w = juce::roundToInt (who); return (float) (w == from ? to : w == to ? from : w); };
+            here = other (here);
+            there = other (there);
         }
-        const auto a = synth.getTableId (from), b = synth.getTableId (to);
-        synth.setMany (values, swap ? "Swap Oscillators" : "Copy Oscillator");
-        synth.setTableId (to, a);
-        if (swap) synth.setTableId (from, b);
-    };
+        values.push_back ({ osc (to, p), here });
+        if (swap) values.push_back ({ osc (from, p), there });
+    }
+    if (swap)
+    {
+        // Lo que los modulaba, y lo que ellos modulaban, va con ellos: suena igual
+        for (int o = 0; o < numOscs; ++o)
+            if (const int who = shared.choice (osc (o, oscModSource)); o != from && o != to && (who == from || who == to)) values.push_back ({ osc (o, oscModSource), (float) (who == from ? to : from) });
+        for (int r = 0; r < numRoutes; ++r)
+        {
+            const int d = shared.wires[(size_t) r].dest, first = d >= toPosition && d < toSub ? toPosition : d >= toModAmount && d < toDrift ? toModAmount : -1;
+            if (first < 0) continue;
+            const int o = (d - first) % numOscs;
+            if (o == from || o == to) values.push_back ({ route (r, routeDest), (float) (d - o + (o == from ? to : from)) });
+        }
+    }
+    const auto table = synth.getTableId (from), otherTable = synth.getTableId (to), texture = synth.getTextureId (from), otherTexture = synth.getTextureId (to);
+    synth.setMany (values, swap ? "Swap Oscillators" : "Copy Oscillator");
+    synth.setTableId (to, table);
+    synth.setTextureId (to, texture);
+    if (swap) { synth.setTableId (from, otherTable); synth.setTextureId (from, otherTexture); }
+    shared.refresh();
+}
+
+void SynthPage::copyMenu (int from, juce::Component& button)
+{
     juce::PopupMenu m;
+    const auto put = [safe = juce::Component::SafePointer<SynthPage> (this), from] (int to, bool swap) { if (safe != nullptr) copyOscillator (safe->shared, from, to, swap); };
     for (int o = 0; o < numOscs; ++o) if (o != from) m.addItem ("Copy to OSC " + letterOf (o), [put, o] { put (o, false); });
     m.addSeparator();
     for (int o = 0; o < numOscs; ++o) if (o != from) m.addItem ("Swap with OSC " + letterOf (o), [put, o] { put (o, true); });
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (oscs[from]->copy).withDeletionCheck (*this));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button).withDeletionCheck (*this));
 }
 
 //==============================================================================
@@ -899,7 +958,7 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     : audio (a), synth (s), keep (&s), shared (a, s), listener (s),
       presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to go back to your sound; changes made in between are dropped (Undo brings them back)"),
       saveButton ("Save", "Save this sound as a preset"), undoButton ("Undo", "Undo", Icon::undo), redoButton ("Redo", "Redo", Icon::redo),
-      mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
+      mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), driftBox (shared, drift, "Drift", 34, toDrift), varianceBox (shared, variance, "Variance", 56), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
       output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
 {
     setTitle ("ORIGIN 2");
@@ -943,6 +1002,10 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
         x += widths[i] + 4;
         addAndMakeVisible (t);
     }
+    driftBox.setBounds (572, 56, 94, 24);
+    varianceBox.setBounds (680, 56, 112, 24);
+    driftBox.setTooltip ("Each oscillator of each note wanders slowly around its pitch, up to 10 cents. The average stays in tune");
+    varianceBox.setTooltip ("Each note starts a little different: level, attack, brightness and phase. At 0 % every hit is identical");
     mode.setBounds (806, 56, 174, 24);
     voices.setBounds (996, 56, 90, 24);
     glideBox.setBounds (1100, 56, 112, 24);
@@ -951,7 +1014,7 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     glideBox.setTooltip ("Time to slide from one note to the next. In Mono and Legato, only when notes overlap");
     voices.setTitle ("Voices");
     bend.setTitle ("Pitch Bend Range");
-    for (auto* c : std::initializer_list<juce::Component*> { &mode, &voices, &glideBox, &bend }) addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<juce::Component*> { &driftBox, &varianceBox, &mode, &voices, &glideBox, &bend }) addAndMakeVisible (c);
 
     pages[0] = std::make_unique<SynthPage> (shared, listener);
     pages[1] = std::make_unique<MatrixPage> (shared);
@@ -1047,9 +1110,11 @@ void Canvas::paint (juce::Graphics& g)
     g.fillRoundedRectangle (tab.getX() + 8.0f, tab.getBottom() + 1.0f, tab.getWidth() - 16.0f, 2.6f, 1.3f);
     drawLamp (g, { 1092, 25 }, 5.0f, midiLit, tone::amber, juce::Colour (0xff8b8179));
     words (g, "MIDI", { 1103, 15, 40, 20 });
+    // Con mucho unison o muchos granos caben menos notas: se dice cuántas
     const int sounding = juce::jmax (0, seenVoices);
-    words (g, juce::String (sounding) + (sounding == 1 ? " voice" : " voices"), { 1150, 15, 70, 20 }, juce::Justification::centredLeft, 12.5f, tone::soft);
-    if (synth.isEdited()) words (g, "Edited", { 1236, 15, 74, 20 }, juce::Justification::centredRight, 12.5f, tone::soft);
+    const bool tight = seenLimit < juce::roundToInt (shared.value (polyphony));
+    words (g, juce::String (sounding) + (tight ? " of " + juce::String (seenLimit) + " voices" : sounding == 1 ? juce::String (" voice") : juce::String (" voices")), { 1146, 15, 92, 20 }, juce::Justification::centredLeft, 12.5f, tone::soft);
+    if (synth.isEdited()) words (g, "Edited", { 1240, 15, 70, 20 }, juce::Justification::centredRight, 12.5f, tone::soft);
 }
 
 void Canvas::paintOverChildren (juce::Graphics& g)
@@ -1113,9 +1178,13 @@ void Canvas::tick()
     if (const auto n = view.notes.load (std::memory_order_relaxed); n != seenNotes) { seenNotes = n; midiUntil = now + 90; }
     const bool lit = now < midiUntil;
     const int sounding = view.voices.load (std::memory_order_relaxed);
-    bool top = lit != midiLit || sounding != seenVoices;
+    const int limit = view.limit.load (std::memory_order_relaxed);
+    bool top = lit != midiLit || sounding != seenVoices || limit != seenLimit;
     midiLit = lit;
     seenVoices = sounding;
+    if (limit < seenLimit && limit < juce::roundToInt (shared.value (polyphony)) && seenLimit >= juce::roundToInt (shared.value (polyphony)))
+        say ("This sound is heavy: " + juce::String (limit) + (limit == 1 ? " note fits" : " notes fit") + " at once. Lower Unison or grain Density for more.");
+    seenLimit = limit;
 
     // Lo que no corre prisa, cinco veces por segundo
     if (slowly++ % 6 == 0)
@@ -1144,6 +1213,37 @@ bool Canvas::keyPressed (const juce::KeyPress& k)
 }
 
 //==============================================================================
+int Canvas::dropAt (juce::Point<int> p) const
+{
+    if (page == 0)
+        if (const int o = static_cast<const SynthPage&> (*pages[0]).oscillatorAt (p - pages[0]->getPosition()); o >= 0) return o;
+    return synth.getDropOscillator();
+}
+
+void Canvas::audioOver (juce::Point<int> p, bool over)
+{
+    if (over && page != 0) showPage (0);            // para que se vea dónde va a caer
+    static_cast<SynthPage&> (*pages[0]).showDrop (over ? dropAt (p) : -1);
+}
+
+bool Canvas::audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::String& error)
+{
+    const int o = dropAt (p);
+    audioOver (p, false);
+    if (! synth.setSample (o, piece, error)) return false;
+    say ("\"" + Origin2::textureName (synth.getTextureId (o)) + "\" is now the grain source of OSC " + letterOf (o));
+    return true;
+}
+
+void Canvas::filesDropped (const juce::StringArray& files, int x, int y)
+{
+    audioOver ({}, false);
+    // Uno por oscilador: del segundo en adelante no hay sitio claro
+    juce::StringArray first;
+    for (auto& f : files) if (first.isEmpty() && AudioEngine::isAudioFile (juce::File (f))) first.add (f);
+    audiodrop::dropFiles (*this, first, [x, y] (int) { return juce::Point<int> (x, y); });
+}
+
 int Canvas::targetAt (juce::Point<int> p)
 {
     for (auto* c = getComponentAt (p); c != nullptr && c != this; c = c->getParentComponent())

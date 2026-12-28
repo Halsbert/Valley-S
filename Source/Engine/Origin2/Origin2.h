@@ -71,6 +71,10 @@ namespace valley::origin2
         /** El que suena, para dibujarlo: vacío mientras se prepara o si no está. */
         std::shared_ptr<const Texture> getTexture (int oscillator) const    { return shownTexture[(size_t) oscillator]; }
         bool isTextureMissing (int oscillator) const;
+        /** Vuelve a mirar qué muestras se pueden soltar (o si ha aparecido una que faltaba). */
+        void refreshSamples()                                   { for (int o = 0; o < numOscs; ++o) refreshTexture (o); }
+        /** Cuántas muestras suyas siguen en memoria (para las pruebas). */
+        int getNumKept() const                                  { return (int) kept.size(); }
         juce::StringArray getSampleIds() const override;
 
         /** Varios mandos a la vez, en un solo paso de deshacer (o dentro del que ya está abierto). */

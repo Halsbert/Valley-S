@@ -2,6 +2,7 @@
 // El sonido del motor se mide aparte, con sus límites: Tests/Origin/medir_motor.py.
 #include "SelfTestArrange.h"
 #include "ClipAudio.h"
+#include "Kick/KickSamples.h"
 #include "Origin2/Origin2.h"
 #include "UI/Origin2/OriginWindowTest.h"
 
@@ -45,6 +46,26 @@ namespace
         double rise = 0, power = 1.0e-12;
         for (int i = from * 512 + 1; i < to * 512; ++i) { const double x = b.getSample (0, i), d = x - b.getSample (0, i - 1); rise += d * d; power += x * x; }
         return (float) std::sqrt (rise / power);
+    }
+    /** Un tono con armónicos: lo que grabaría alguien tocando una nota. */
+    AudioPiece tone (double hz, double seconds, const juce::String& name, double sampleRate = 44100.0)
+    {
+        AudioPiece p;
+        p.name = name;
+        p.sampleRate = sampleRate;
+        p.left.resize ((size_t) (seconds * sampleRate));
+        for (size_t i = 0; i < p.left.size(); ++i)
+        {
+            const double t = (double) i / sampleRate, x = juce::MathConstants<double>::twoPi * hz * t;
+            p.left[i] = (float) (0.4 * std::min (1.0, t * 40.0) * (0.5 * std::sin (x) + 0.6 * std::sin (2 * x + 0.4) + 0.3 * std::sin (3 * x + 1.0) + 0.1 * std::sin (5 * x)));
+        }
+        return p;
+    }
+    /** La frecuencia que suena, por cómo se repite la onda. */
+    double pitchOf (const Audio& b, int from, int to)
+    {
+        std::vector<float> x (b.getReadPointer (0) + from * 512, b.getReadPointer (0) + to * 512);
+        return Texture::findRoot (x, {}, rate);
     }
     std::vector<float> values (Origin2& s)
     {
@@ -113,6 +134,7 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         say (wrong.isEmpty(), txt ("y todo lo que se enseña se puede volver a escribir  ") + wrong.joinIntoString (" / "));
     }
 
+    juce::String error_;
     audio.newProject();
     for (auto* each : audio.getTracks()) audio.deleteTrack (each);
     audio.setBpm (120.0);
@@ -250,6 +272,7 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         s->chooseSlot (true);
         s->setMany ({ { macro0 + 2, 33.0f } }, "prueba");
         s->setMacroName (2, "Fuerza");
+        s->setSample (1, tone (261.63, 1.0, "Do de prueba"), note);
         auto& tempo = track->edit.tempoSequence;
         if (auto clip = track->insertMIDIClip ("origin2", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
             for (int i = 0; i < 4; ++i) clip->getSequence().addNote (36 + 3 * i, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.8), 100, 0, nullptr);
@@ -258,12 +281,19 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         const auto before = render (*track, folder.getChildFile ("origin2.wav"), 2.0);
         const auto wanted = s->makePatch();
         const auto file = folder.getChildFile ("origin2" + juce::String (projectExtension));
-        te::EditFileOperations (audio.getEdit()).writeToFile (file, false);
+        bool saved = false;
+        audio.saveProjectAs (file, [&saved] (bool ok) { saved = ok; });
+        wait (200);
+        const auto ids = s->getSampleIds();
+        // Como en otro ordenador: la muestra solo está al lado del proyecto
+        const auto beside = kick::SampleStore::projectSamples (file);
+        const bool travels = saved && ids.size() == 1 && beside.getNumberOfChildFiles (juce::File::findFiles) >= 1;
         keep = nullptr;
         s = nullptr;
         const bool opened = audio.openProject (file);
         for (auto* t : audio.getTracks()) if (auto* found = dynamic_cast<Origin2*> (AudioEngine::getInstrumentOf (*t))) { s = found; track = t; }
-        say (opened && s != nullptr && juce::JSON::toString (s->makePatch()) == juce::JSON::toString (wanted) && s->isOnB() && s->getMacroName (2) == "Fuerza", txt ("al volver a abrir el proyecto están el sonido, la tabla, las macros y A/B"));
+        say (travels, "al guardar el proyecto, la muestra se copia a su lado");
+        say (opened && s != nullptr && s->getTextureId (1).endsWith ("|Do de prueba") && ! s->isTextureMissing (1) && juce::JSON::toString (s->makePatch()) == juce::JSON::toString (wanted) && s->isOnB() && s->getMacroName (2) == "Fuerza", txt ("al volver a abrir el proyecto están el sonido, la tabla, las macros y A/B"));
         if (s == nullptr) return;
         keep = s;
         const auto after = render (*track, folder.getChildFile ("origin2.wav"), 2.0);
@@ -283,6 +313,83 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         o.setTableId (0, "breath");
         while (o.isLoadingTable (0) && waited < 5000) { wait (20); waited += 20; }
         say (! o.isLoadingTable (0) && o.getTable (0) != nullptr && o.getTable (0)->id == "breath", "elegir otra tabla la calcula en otro hilo y la pone sola");
+    }
+
+    //--- Los tres motores suenan afinados, y al volver a uno está como se dejó
+    {
+        auto p = loose();
+        auto& o = *fresh (p);
+        o.setMany ({ { osc (0, oscPosition), 0.0f }, { osc (0, focus), 0.0f }, { osc (0, grainSize), 1000.0f }, { osc (0, grainDensity), 1.0f }, { osc (0, grainJitter), 0.0f }, { osc (0, grainSpray), 0.0f } }, "prueba");     // un grano detrás de otro
+        o.setTextureId (0, "felt");
+        o.finishLoading();
+        juce::StringArray heard;
+        bool right = true;
+        for (int e : { (int) wavetable, (int) granular, (int) harmonic })
+        {
+            o.setMany ({ { osc (0, oscEngine), (float) e } }, "prueba");
+            play (o, { { 0, juce::MidiMessage::allSoundOff (1) } }, 4);
+            const auto b = play (o, { on (0, 57) }, 70);
+            const double hz = pitchOf (b, 20, 70);
+            right = right && level (b, 20, 70) > 0.02f && std::abs (12.0 * std::log2 (juce::jmax (1.0, hz) / 220.0)) < 0.15;
+            heard.add (fmt ("%.1f Hz", hz));
+        }
+        say (right, txt ("tabla, granos y armónico dan la misma nota (La, 220 Hz)  ") + heard.joinIntoString (" / "));
+        p->baseClassDeinitialise();
+    }
+
+    //--- Una muestra suya: entra afinada en un paso de deshacer, va con el proyecto y con los presets, y si falta se dice
+    {
+        s->loadPreset (Presets::factory()[0].patch, error_);
+        const auto before = values (*s);
+        const auto piece = tone (329.63, 2.0, "Mi grabado");
+        juce::String error;
+        const int target = s->getDropOscillator();
+        const bool added = s->setSample (target, piece, error);
+        const auto now = [&] (int param) { return juce::roundToInt (s->getParam (osc (target, param)).getCurrentExplicitValue()); };
+        auto& steps = audio.getEdit().getUndoManager();         // el proyecto se ha vuelto a abrir: es otro
+        const bool set = added && now (oscEngine) == granular && now (oscOn) == 1 && Origin2::textureName (s->getTextureId (target)) == "Mi grabado" && s->getSampleIds().size() == 1;
+        steps.undo();
+        const bool undone = values (*s) == before && ! Origin2::isSample (s->getTextureId (target)) && s->getSampleIds().isEmpty();
+        steps.redo();
+        say (set && undone && s->getSampleIds().size() == 1, "una muestra suya enciende los granos de un oscilador, y se deshace de una vez");
+
+        auto p = loose (s->state.createCopy());
+        auto& o = *fresh (p);
+        o.setMany ({ { osc (0, oscOn), target == 0 ? 1.0f : 0.0f }, { osc (target, grainSpray), 0.0f }, { osc (target, grainSize), 1000.0f }, { osc (target, grainDensity), 1.0f }, { osc (target, grainJitter), 0.0f }, { osc (target, oscPosition), 40.0f } }, "prueba");
+        const auto root = o.getTexture (target) != nullptr ? o.getTexture (target)->rootHz : 0.0f;
+        const double hz = pitchOf (play (o, { on (0, 57) }, 70), 20, 70);
+        say (std::abs (root - 329.63f) < 1.0f && std::abs (12.0 * std::log2 (juce::jmax (1.0, hz) / 220.0)) < 0.15, fmt ("y se afina sola: grabada en %.1f Hz, tocada en La suena a %.1f Hz", root, hz));
+        p->baseClassDeinitialise();
+
+        const auto patch = s->makePatch();
+        s->setMany ({ { osc (0, oscSolo), 1.0f } }, "prueba");
+        const bool soloFree = juce::JSON::toString (s->makePatch()) == juce::JSON::toString (patch);
+        s->loadPreset (Presets::factory()[0].patch, error_);
+        const bool soloOff = s->getParam (osc (0, oscSolo)).getCurrentExplicitValue() == 0.0f;
+        s->loadPreset (patch, error_);
+        say (soloFree && soloOff && error_.isEmpty() && s->getSampleIds().size() == 1 && Origin2::textureName (s->getTextureId (target)) == "Mi grabado", "un preset se lleva la muestra, y los Solo no se guardan");
+
+        auto elsewhere = patch.clone();
+        elsewhere.getDynamicObject()->setProperty ("textures", juce::Array<juce::var> { txt ("v0000|Otra grabación"), "choir", "una-que-no-existe" });
+        s->loadPreset (elsewhere, error_);
+        say (error_.contains (txt ("Otra grabación")) && error_.contains ("una-que-no-existe") && s->isTextureMissing (0) && s->getTextureId (2) == "choir", txt ("una muestra que no está se dice por su nombre  ") + error_);
+        s->loadPreset (Presets::factory()[0].patch, error_);
+
+        // Cambiar de muestra sin parar mientras suenan granos: nada se borra antes de tiempo, y lo que ya no usa nadie se suelta
+        auto q = loose();
+        auto& live = *fresh (q);
+        live.setMany ({ { osc (0, oscEngine), (float) granular }, { osc (0, grainDensity), 60.0f }, { env (0, envRelease), 5.0f } }, "prueba");
+        bool finite = true;
+        const auto b = play (live, { on (0, 48), on (0, 55), on (0, 60) }, 240, [&] (int k) { if (k % 12 == 4) { live.setSample (0, tone (200.0 + 20.0 * (k / 12), 0.4, "Vuelta " + juce::String (k)), error); live.finishLoading(); } });
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) finite = finite && std::isfinite (b.getSample (c, i));
+        live.setTextureId (0, "choir");
+        live.finishLoading();
+        play (live, { { 0, juce::MidiMessage::allSoundOff (1) } }, 20);
+        live.refreshSamples();
+        play (live, {}, 2);
+        live.refreshSamples();
+        say (finite && level (b, 200, 240) > 0.02f && live.getNumKept() == 0, fmt ("veinte muestras seguidas mientras suena: sin cortes, y al acabar quedan %d en memoria", live.getNumKept()));
+        q->baseClassDeinitialise();
     }
 
     //--- La matriz mueve el sonido, y tocar

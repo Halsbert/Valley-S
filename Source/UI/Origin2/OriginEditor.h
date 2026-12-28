@@ -1,7 +1,8 @@
 #pragma once
 
-#include "OriginScreens.h"
+#include "OriginSources.h"
 #include "OriginView.h"
+#include "UI/AudioDrop.h"
 
 namespace valley::origin2::ui
 {
@@ -18,36 +19,40 @@ namespace valley::origin2::ui
         juce::uint32 since = 0;
     };
 
-    /** El sinte: tres osciladores, el sub y el filtro. */
+    /** Un oscilador entero en el sitio de otro, con su tabla y su audio. Al cambiarlos, también lo que los modula: suena igual. */
+    void copyOscillator (Shared&, int from, int to, bool swap);
+
+    /** El sinte: tres osciladores, el sub y el filtro. O uno de los osciladores en grande, con todos sus mandos. */
     class SynthPage  : public juce::Component
     {
     public:
         SynthPage (Shared&, Listener&);
         void paint (juce::Graphics&) override;
         void tick (bool heard);
+        /** −1: los tres. */
+        void expand (int oscillator);
+        int getExpanded() const                 { return expanded; }
+        /** El oscilador que hay en ese punto, o −1. */
+        int oscillatorAt (juce::Point<int>) const;
+        /** Se arrastra audio encima de ese oscilador (−1: de ninguno). */
+        void showDrop (int oscillator);
 
     private:
-        struct Osc
-        {
-            Osc (Shared&, int index);
-            Push before, after, copy;
-            Switch power;
-            Segments routing;
-            TableScreen screen;
-            Knob level, tune, fine, pan;
-        };
-        void copyMenu (int oscillator);
+        void copyMenu (int oscillator, juce::Component& button);
         Shared& shared;
         Listener& listener;
-        juce::OwnedArray<Osc> oscs;
-        Switch subPower;
+        juce::OwnedArray<OscPanel> oscs;
+        std::unique_ptr<OscPanel> editor;       // el que está en grande
+        int expanded = -1;
+        Switch subPower, subAlone;
         Segments subOctaves, subRouting;
+        Box subStart;
         Knob subKnob;
         Switch filterPower;
         Choice model;
         FilterScreen curve;
         Knob cutoff, resonance, drive, envAmount, keyTrack, mix;
-        Still still;
+        Still still, largeStill;
     };
 
     /** Las dieciséis rutas en una tabla: lo mismo que se ve en los aros de los mandos. */
@@ -180,10 +185,10 @@ namespace valley::origin2::ui
 
     //==============================================================================
     /** La ventana entera, a 1320 × 880 puntos; la escala la pone quien la contiene. */
-    class Canvas  : public juce::Component, private juce::Timer
+    class Canvas  : public juce::Component, public AudioDropTarget, public juce::FileDragAndDropTarget, private juce::Timer
     {
     public:
-        static constexpr int width = 1320, height = 880;
+        static constexpr int width = 1320, height = 880, numVoicesMost = Engine::numVoices;
         Canvas (AudioEngine&, Origin2&, std::function<void (float)> onSize);
         ~Canvas() override;
         void paint (juce::Graphics&) override;
@@ -195,8 +200,19 @@ namespace valley::origin2::ui
         /** Un fotograma. Lo llaman el reloj y las pruebas. */
         void tick();
         Shared& getShared()                                     { return shared; }
+        SynthPage& getSynthPage()                               { return static_cast<SynthPage&> (*pages[0]); }
+
+        // Soltar audio: en el oscilador de debajo del ratón, que pasa a Granular
+        double getMaxSeconds() const override                   { return Origin2::maxSampleSeconds; }
+        void audioOver (juce::Point<int>, bool over) override;
+        bool audioDropped (const AudioPiece&, juce::Point<int>, juce::String& error) override;
+        bool isInterestedInFileDrag (const juce::StringArray& files) override   { return audiodrop::hasAudioFiles (files); }
+        void fileDragMove (const juce::StringArray&, int x, int y) override     { audioOver ({ x, y }, true); }
+        void fileDragExit (const juce::StringArray&) override                   { audioOver ({}, false); }
+        void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     private:
+        int dropAt (juce::Point<int>) const;
         void timerCallback() override                           { if (isShowing()) tick(); }
         void carry (int source, juce::Point<int>, bool dropped);
         int targetAt (juce::Point<int>);
@@ -213,7 +229,7 @@ namespace valley::origin2::ui
         Push slotA, slotB, copySlot, compare, saveButton, undoButton, redoButton;
         juce::OwnedArray<Push> pageTabs;
         Segments mode;
-        Box voices, glideBox, bend;
+        Box driftBox, varianceBox, voices, glideBox, bend;
         std::unique_ptr<juce::Component> pages[3];
         int page = 0;
         juce::OwnedArray<Knob> macros;
@@ -229,7 +245,7 @@ namespace valley::origin2::ui
         juce::uint32 messageUntil = 0, midiUntil = 0;
         juce::Point<int> carriedAt;
         unsigned seenNotes = 0;
-        int seenVoices = -1, slowly = 0;
+        int seenVoices = -1, seenLimit = numVoicesMost, slowly = 0;
         bool midiLit = false;
     };
 

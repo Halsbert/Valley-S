@@ -216,8 +216,10 @@ juce::StringArray Origin2::getSampleIds() const
     for (int o = 0; o < numOscs; ++o) add (getTextureId (o));
     for (auto* k : { &ids::otherSlot, &ids::beforeCompare, &ids::presetPatch })
         if (const auto text = state.getProperty (*k, {}).toString(); text.isNotEmpty())
-            if (auto* array = juce::JSON::parse (text).getProperty ("textures", {}).getArray())
-                for (auto& id : *array) add (id.toString());
+        {
+            const auto textures = juce::JSON::parse (text).getProperty ("textures", {});
+            for (int i = 0; i < textures.size(); ++i) add (textures[i].toString());
+        }
     return list;
 }
 

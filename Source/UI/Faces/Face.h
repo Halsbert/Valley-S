@@ -43,6 +43,9 @@ namespace valley::faces
 
     private:
         float before = 0.0f;
+        /** Mientras dura el gesto. Tracktion abre un paso de deshacer nuevo a los 350 ms de quietud: con la rueda o las flechas, el gesto quedaba partido
+            y al deshacer sonaba lo de antes pero se guardaba lo de después. */
+        std::shared_ptr<te::Edit::UndoTransactionInhibitor> together;
     };
 
     /** Un mando: se arrastra en cualquier punto de su zona y lo dibuja la cara (nombre y valor incluidos). */

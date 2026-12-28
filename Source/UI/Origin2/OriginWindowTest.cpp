@@ -84,6 +84,22 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
             write (image, folder.getChildFile ("origin2_" + juce::String (names[page]) + "_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
         }
 
+    // Cada oscilador en grande
+    canvas.showPage (0);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        canvas.getSynthPage().expand (o);
+        frames (6);
+        const float scale = (float) (double) options.getProperty ("editorScale", 1.0);
+        auto image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
+        frames (2);
+        const double t = juce::Time::getMillisecondCounterHiRes();
+        image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
+        report ("editor " + letterOf (o), juce::Time::getMillisecondCounterHiRes() - t);
+        write (image, folder.getChildFile ("origin2_editor" + letterOf (o) + "_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
+    }
+    canvas.getSynthPage().expand (-1);
+
     // Mientras se arrastra el LFO 1 hacia Cutoff
     canvas.showPage (0);
     frames (2);
@@ -245,6 +261,11 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
         wait (700);
         undo.undo();
         say (rolled && unrolled && std::abs (up - 0.03f) < 0.002f && std::abs (position (osc (0, oscFine)) - rest) < 1.0e-5f, "ventana: la rueda y las flechas van por pasos, y cada tanda se deshace entera");
+        // Y lo que se guardaría en el proyecto es lo que suena
+        const auto stored = [synth] (int i) { return std::abs ((float) synth->state.getProperty (juce::Identifier (synth->getSpecs()[(size_t) i].id), synth->getSpecs()[(size_t) i].def) - synth->getParam (i).getCurrentExplicitValue()) < 1.0e-4f; };
+        bool kept_ = true;
+        for (int i = 0; i < numParams; ++i) kept_ = kept_ && stored (i);
+        say (kept_, "ventana: tras deshacer, lo que se guarda es lo que suena");
         say (canvas.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)) && ! canvas.keyPressed (juce::KeyPress ('a')) && ! fine->keyPressed (juce::KeyPress ('a')), "ventana: el espacio va a Valley y las letras quedan libres para tocar");
 
         // ── La tabla de Mod Matrix enseña la misma ruta
@@ -256,54 +277,124 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
         if (remove != nullptr) remove->onClick();
         say (! wired(), txt ("ventana: y desde ahí se quita"));
 
-        // ── Todos los parámetros se pueden mover desde la ventana
+        // ── Todo lo que se puede ver: las tres páginas, cada motor en los tres osciladores y cada oscilador en grande
+        const auto everyView = [&] (const std::function<void (const juce::String&)>& look)
+        {
+            for (int e = 0; e < numOscEngines; ++e)
+            {
+                canvas.showPage (0);
+                synth->setMany ({ { osc (0, oscEngine), (float) e }, { osc (1, oscEngine), (float) e }, { osc (2, oscEngine), (float) e } }, "prueba");
+                for (int o = -1; o < numOscs; ++o)
+                {
+                    canvas.getSynthPage().expand (o);
+                    canvas.tick();
+                    look ("motor " + juce::String (e) + (o < 0 ? juce::String() : ", " + letterOf (o) + " en grande"));
+                }
+                canvas.getSynthPage().expand (-1);
+            }
+            for (int page = 1; page < 3; ++page) { canvas.showPage (page); canvas.tick(); look (page == 1 ? "Mod Matrix" : "Settings"); }
+            synth->setMany ({ { osc (0, oscEngine), 0.0f }, { osc (1, oscEngine), 0.0f }, { osc (2, oscEngine), 0.0f } }, "prueba");
+            canvas.showPage (0);
+            canvas.tick();
+        };
         {
             std::set<int> reached;
-            for (int page = 0; page < 3; ++page)
+            everyView ([&] (const juce::String&)
             {
-                canvas.showPage (page);
                 for (int k = 0; k < numLfos; ++k)
                 {
                     for (auto* name : { "ENV ", "LFO " })
                         if (auto* t = find<Tab> (canvas, name + juce::String (k + 1))) { t->mouseDown (mouse.event (*t, start, start, false, 1)); t->mouseUp (mouse.event (*t, start, start, false, 1)); }
                     std::vector<Control*> all;
                     collect (canvas, all);
-                    for (auto* x : all) reached.insert (x->getIndex());
+                    for (auto* x : all) if (x->isShowing() || dynamic_cast<LfoPanel*> (x->getParentComponent()) != nullptr) reached.insert (x->getIndex());
                 }
-            }
+            });
             juce::StringArray missing;
             for (int i = 0; i < numParams; ++i)
             {
                 const auto id = synth->getSpecs()[(size_t) i].id;
-                // Las curvas se arrastran en el dibujo; el origen y el destino, en sus menús; de motor todavía hay uno
-                const bool elsewhere = id.contains ("Curve") || id.endsWith ("Source") || id.endsWith ("Dest") || id.endsWith ("Engine");
+                // Las curvas se arrastran en el dibujo; el origen y el destino, en sus menús
+                const bool elsewhere = id.contains ("Curve") || (id.startsWith ("mod") && (id.endsWith ("Source") || id.endsWith ("Dest")));
                 if (reached.count (i) == 0 && ! elsewhere) missing.add (id);
             }
-            say (missing.isEmpty(), txt ("ventana: todos los parámetros tienen su mando  ") + missing.joinIntoString (" "));
+            say (missing.isEmpty(), txt ("ventana: todos los parámetros tienen su mando a la vista  ") + missing.joinIntoString (" "));
         }
 
         // ── Nada se sale ni se pisa, y todo tiene nombre
         {
             juce::StringArray wrong;
-            for (int page = 0; page < 3; ++page)
+            int seen = 0;
+            everyView ([&] (const juce::String& where)
             {
-                canvas.showPage (page);
                 const std::function<void (juce::Component&)> look = [&] (juce::Component& parent)
                 {
                     const auto isControl = [] (juce::Component* x) { return dynamic_cast<Control*> (x) != nullptr || dynamic_cast<Push*> (x) != nullptr || dynamic_cast<Tab*> (x) != nullptr; };
                     for (auto* a : parent.getChildren())
                     {
                         if (! a->isVisible() || dynamic_cast<juce::TooltipWindow*> (a) != nullptr) continue;
-                        if (! parent.getLocalBounds().contains (a->getBounds())) wrong.addIfNotAlreadyThere ("fuera: " + a->getTitle());
-                        if (isControl (a) && a->getTitle().isEmpty()) wrong.addIfNotAlreadyThere ("sin nombre en " + parent.getTitle());
+                        seen += isControl (a) ? 1 : 0;
+                        if (! parent.getLocalBounds().contains (a->getBounds())) wrong.addIfNotAlreadyThere (where + ", fuera: " + a->getTitle());
+                        if (isControl (a) && a->getTitle().isEmpty()) wrong.addIfNotAlreadyThere (where + ", sin nombre en " + parent.getTitle());
                         for (auto* b : parent.getChildren())
-                            if (a != b && b->isVisible() && isControl (a) && isControl (b) && a->getBounds().reduced (1).intersects (b->getBounds().reduced (1))) wrong.addIfNotAlreadyThere (a->getTitle() + " pisa " + b->getTitle());
+                            if (a != b && b->isVisible() && isControl (a) && isControl (b) && a->getBounds().reduced (1).intersects (b->getBounds().reduced (1))) wrong.addIfNotAlreadyThere (where + ", " + a->getTitle() + " pisa " + b->getTitle());
                         look (*a);
                     }
                 };
                 look (canvas);
-            }
-            say (wrong.isEmpty(), "ventana: cada mando cabe, no pisa a otro y tiene su nombre  " + wrong.joinIntoString (" / "));
+            });
+            say (wrong.isEmpty() && seen > 1000, fmt ("ventana: cada mando cabe, no pisa a otro y tiene su nombre (%d mirados)  ", seen) + wrong.joinIntoString (" / "));
+        }
+
+        // ── Soltar un audio en OSC B: se ilumina, pasa a Granular y se deshace de una vez
+        {
+            AudioPiece piece;
+            piece.name = "Suelto";
+            piece.sampleRate = 48000.0;
+            for (int i = 0; i < 24000; ++i) piece.left.push_back (0.5f * std::sin (0.0288f * (float) i));
+            auto& page = canvas.getSynthPage();
+            const juce::Point<int> overB (550, 200);
+            canvas.audioOver (overB, true);
+            const bool aimed = page.oscillatorAt (overB - page.getPosition()) == 1;
+            juce::String error;
+            const bool dropped = canvas.audioDropped (piece, overB, error);
+            canvas.tick();
+            const bool in = juce::roundToInt (value (osc (1, oscEngine))) == granular && value (osc (1, oscOn)) > 0.5f && Origin2::textureName (synth->getTextureId (1)) == "Suelto" && ! Origin2::isSample (synth->getTextureId (0));
+            undo.undo();
+            canvas.tick();
+            say (aimed && dropped && in && juce::roundToInt (value (osc (1, oscEngine))) == wavetable && ! Origin2::isSample (synth->getTextureId (1)), "ventana: un audio soltado en OSC B entra en sus granos, y se deshace de una vez");
+        }
+
+        // ── Cambiar dos osciladores de sitio no cambia el sonido, ni aunque se modulen entre ellos o los mueva un LFO
+        {
+            juce::String ignored;
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
+            synth->setMany ({ { osc (0, oscEngine), (float) harmonic }, { osc (0, oscModType), (float) phaseMod }, { osc (0, oscModSource), (float) modFromB }, { osc (0, oscUnison), 3.0f }, { osc (1, oscOn), 1.0f }, { osc (1, oscSemi), 7.0f }, { osc (1, oscPan), -40.0f },
+                              { osc (2, oscOn), 1.0f }, { osc (2, oscModType), (float) ringMod }, { osc (2, oscModSource), (float) modFromA }, { osc (2, oscSemi), 12.0f },
+                              { route (0, routeSource), (float) fromLfo }, { route (0, routeDest), (float) (toModAmount + 0) }, { route (0, routeAmount), 40.0f }, { route (1, routeSource), (float) fromLfo }, { route (1, routeDest), (float) (toPosition + 1) }, { route (1, routeAmount), 30.0f } }, "prueba");
+            synth->finishLoading();
+            const auto hear = [&]
+            {
+                synth->flushPluginStateToValueTree();
+                auto p = audio.getEdit().getPluginCache().createNewPlugin (synth->state.createCopy());
+                auto& o = *dynamic_cast<Origin2*> (p.get());
+                o.finishLoading();
+                Player player (o);
+                std::vector<float> heard;
+                player.run (1, { juce::MidiMessage::noteOn (1, 48, 0.8f), juce::MidiMessage::noteOn (1, 55, 0.8f) });
+                for (int k = 0; k < 60; ++k) { player.run (1); for (int c = 0; c < 2; ++c) heard.insert (heard.end(), player.buffer.getReadPointer (c), player.buffer.getReadPointer (c) + Player::block); }
+                return heard;
+            };
+            const auto apart = [] (const std::vector<float>& x, const std::vector<float>& y) { float worst = 0; for (size_t i = 0; i < std::min (x.size(), y.size()); ++i) worst = std::max (worst, std::abs (x[i] - y[i])); return worst; };
+            const auto one = hear();
+            copyOscillator (canvas.getShared(), 0, 1, true);
+            const bool moved = juce::roundToInt (value (osc (1, oscEngine))) == harmonic && juce::roundToInt (value (osc (1, oscModSource))) == modFromA && juce::roundToInt (value (osc (2, oscModSource))) == modFromB && juce::roundToInt (value (route (0, routeDest))) == toModAmount + 1;
+            const auto two = hear();
+            float loudest = 0;
+            for (float x : one) loudest = std::max (loudest, std::abs (x));
+            say (moved && loudest > 0.02f && apart (one, two) < 1.0e-4f, fmt ("ventana: cambiar A y B de sitio suena igual (diferencia %.6f)", apart (one, two)));
+            undo.undo();
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
         }
 
         struct Pair { juce::String what; juce::Colour text, back; };

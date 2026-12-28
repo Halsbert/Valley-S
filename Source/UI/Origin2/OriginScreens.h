@@ -23,11 +23,12 @@ namespace valley::origin2::ui
         std::vector<float> wave = std::vector<float> ((size_t) faces::Spectrum::size);
     };
 
-    /** La tabla en perspectiva, su nombre y desde dónde se lee. */
+    /** La tabla en perspectiva, su nombre y desde dónde se lee. El ciclo en ámbar es el que suena, con su Warp y su Fold. */
     class TableScreen  : public juce::Component
     {
     public:
-        TableScreen (Shared&, int oscillator);
+        /** large: en el editor grande, donde los tres deslizadores son mandos aparte. */
+        TableScreen (Shared&, int oscillator, bool large = false);
         void paint (juce::Graphics&) override;
         void resized() override;
         void mouseDown (const juce::MouseEvent& e) override     { position.mouseDown (e.getEventRelativeTo (&position)); }
@@ -38,12 +39,15 @@ namespace valley::origin2::ui
         void openMenu();
 
     private:
-        juce::Path line (const Table&, float frame) const;
+        /** shaped: con el Warp, el Fold y las vueltas de Sync. */
+        juce::Path line (const Table&, float frame, bool shaped = false) const;
         juce::Rectangle<float> scene() const;
         Shared& shared;
         int oscillator;
+        bool large;
         Push name;
         Fader position, phase, random;
+        std::array<float, 5> shape {};          // lo que dobla el ciclo: si cambia, se vuelve a dibujar
         juce::Image mesh;
         float meshScale = 0;
         const Table* drawn = nullptr;

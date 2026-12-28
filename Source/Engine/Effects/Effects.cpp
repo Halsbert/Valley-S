@@ -1219,7 +1219,7 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::toggle:   return v >= 0.5f ? txt ("Yes") : txt ("No");
         case Unit::choice:   return s.choices[juce::jlimit (0, s.choices.size() - 1, juce::roundToInt (v))];
         case Unit::steps:    return (juce::roundToInt (v) > 0 ? "+" : "") + juce::String (juce::roundToInt (v)) + " st";
-        case Unit::cents:    return (v > 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " ct";
+        case Unit::cents:    return (v > 0.05f && s.min < 0 ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " ct";
         case Unit::pan:      return std::abs (v) < 0.5f ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v))) + (v < 0 ? " L" : " R");
         case Unit::bipolar:  return (v >= 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, std::abs (v - std::round (v)) < 0.05f ? 0 : 1) + " %";
         case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : (hz < 99.95f ? juce::String (hz, 1) : juce::String (juce::roundToInt (hz))) + " Hz"; }

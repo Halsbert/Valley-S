@@ -192,6 +192,18 @@ void icon (juce::Graphics& g, Icon which, juce::Rectangle<float> box, juce::Colo
             g.fillPath (p);
             return;
         }
+        case Icon::expand:
+            lines ({ { 0.08f, -0.40f }, { 0.40f, -0.40f }, { 0.40f, -0.08f } });
+            lines ({ { -0.08f, 0.40f }, { -0.40f, 0.40f }, { -0.40f, 0.08f } });
+            lines ({ { 0.38f, -0.38f }, { 0.08f, -0.08f } });
+            lines ({ { -0.38f, 0.38f }, { -0.08f, 0.08f } });
+            break;
+        case Icon::shrink:
+            lines ({ { 0.06f, -0.38f }, { 0.06f, -0.06f }, { 0.38f, -0.06f } });
+            lines ({ { -0.06f, 0.38f }, { -0.06f, 0.06f }, { -0.38f, 0.06f } });
+            lines ({ { 0.08f, -0.08f }, { 0.42f, -0.42f } });
+            lines ({ { -0.08f, 0.08f }, { -0.42f, 0.42f } });
+            break;
         case Icon::copy:
             p.addRoundedRectangle (juce::Rectangle<float> (at (-0.42f, -0.16f), at (0.18f, 0.42f)), 1.2f);
             lines ({ { -0.16f, -0.42f }, { 0.42f, -0.42f }, { 0.42f, 0.16f } });

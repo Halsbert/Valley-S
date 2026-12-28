@@ -40,6 +40,6 @@ namespace valley::origin2::ui
     void well (juce::Graphics&, juce::Rectangle<float>, bool active, bool hot);
     void focusRing (juce::Graphics&, juce::Rectangle<float>, float corner = 4.0f);
 
-    enum class Icon { power, left, right, down, copy, grip, undo, redo, more, close, sine, triangle, sawUp, sawDown, square, hold, wander };
+    enum class Icon { power, left, right, down, copy, grip, undo, redo, more, close, sine, triangle, sawUp, sawDown, square, hold, wander, expand, shrink };
     void icon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour, float width = 1.4f);
 }

@@ -59,6 +59,7 @@ void Link::begin (bool newStep)
         param->getEdit().getUndoManager().beginNewTransaction (param->getParameterName());
 
     before = value();
+    together = std::make_shared<te::Edit::UndoTransactionInhibitor> (param->getEdit());
     audio.beginParameterGesture (*param);
 }
 
@@ -68,6 +69,7 @@ void Link::end()
 
     if (const float now = value(); now != before)
         param->getEdit().getUndoManager().perform (new ValueChange (keep, param, before, now));
+    together.reset();
 }
 
 void Link::reset()
