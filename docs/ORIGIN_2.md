@@ -375,6 +375,7 @@ escuchado.
 | Autooscilación del ladder | No llega | Afinada: 0,07 % de error, el peor | 3 % |
 | Clics, por encima de 9 kHz, con un seno a −13,7 dBFS | −22 a −39 dBFS | −80,6 dBFS el peor | −80 |
 | Mismo audio con cualquier bloque | Sí | Sí (bloques de 1 a 2048) | Sí |
+| Que cada mando, origen y destino de la matriz cambie el sonido | Sin medir | 232 de 232 | Todos |
 | Un gesto, un paso de deshacer | Con el arreglo de `2a10a47` | Sí, también conectar una ruta o cargar un preset | Sí |
 | Contraste de los textos | 1,5:1 el peor, ya arreglado | 4,5:1 o más | 4,5:1 |
 | CPU con 8 voces de tres osciladores (este servidor) | 12,2 % | 3,9 % | — |
@@ -390,6 +391,9 @@ solo para exportar) baja a −73…−61 y −59…−42.
   primera versión era una curva fija, y la prueba de aliasing dentro de Valley la pilló: −27 dB con un pulso estrecho.
 - **Los moduladores** van cada 16 muestras de cada voz, y todo lo que mueven va en línea recta hasta el siguiente cálculo. Lo que sube y baja el nivel lleva además 4 ms de
   suavizado, para que mover un mando no deje esquinas.
+- **Un LFO en Free es uno solo para todas las notas,** así que su Rate lo mueven las macros, los controles MIDI y la última nota tocada, pero no las ENV ni los demás LFO, que son
+  de cada nota. La ayuda del botón lo dice.
+- **Cada lado de A/B** guarda también su nombre y su preset de partida, para que Compare vuelva al suyo.
 - **OSC B y C ya suenan** como tablas de onda. En la maqueta son granos y armónico: es la fase 2.
 - **ENV y LFO están siempre a la vista,** también en Mod Matrix y en Settings, y con ellos las macros, la salida y el teclado.
 - **La salida solo se lee en un sitio.** La maqueta la enseñaba dos veces.

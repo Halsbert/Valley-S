@@ -268,16 +268,31 @@ bool Origin2::isEdited() const
 }
 
 //==============================================================================
+/** El sonido de este lado, con el preset del que salió: el nombre y Compare van con cada uno. Con Compare puesto, el del usuario y no el que se oye. */
+juce::String Origin2::makeSlot() const
+{
+    auto patch = isComparing() ? juce::JSON::parse (state[ids::beforeCompare].toString()) : makePatch();
+    if (auto* o = patch.getDynamicObject()) o->setProperty ("loaded", state.getProperty (ids::presetPatch, {}).toString());
+    return juce::JSON::toString (patch, true);
+}
+
 void Origin2::chooseSlot (bool b)
 {
     if (b == isOnB()) return;
     auto* um = getUndoManager();
-    const auto here = juce::JSON::toString (makePatch(), true);
+    const auto here = makeSlot();
     const auto there = juce::JSON::parse (state.getProperty (ids::otherSlot, {}).toString());
     juce::String note;
     // La primera vez el otro lado está vacío: empieza con una copia de este
-    if (there.isVoid()) { if (um != nullptr) um->beginNewTransaction (b ? "ORIGIN 2: B" : "ORIGIN 2: A"); }
-    else applyPatch (there, b ? "ORIGIN 2: B" : "ORIGIN 2: A", note);
+    applyPatch (there.isVoid() ? juce::JSON::parse (here) : there, b ? "ORIGIN 2: B" : "ORIGIN 2: A", note);
+    if (! there.isVoid())
+    {
+        const auto loaded = there.getProperty ("loaded", {}).toString();
+        state.setProperty (ids::presetName, there.getProperty ("name", "Init").toString(), um);
+        if (loaded.isNotEmpty()) state.setProperty (ids::presetPatch, loaded, um);
+        else state.removeProperty (ids::presetPatch, um);
+    }
+    state.removeProperty (ids::beforeCompare, um);
     state.setProperty (ids::otherSlot, here, um);
     state.setProperty (ids::onB, b, um);
 }
@@ -286,7 +301,7 @@ void Origin2::copyToOtherSlot()
 {
     auto* um = getUndoManager();
     if (um != nullptr) um->beginNewTransaction (isOnB() ? "ORIGIN 2: Copy B to A" : "ORIGIN 2: Copy A to B");
-    state.setProperty (ids::otherSlot, juce::JSON::toString (makePatch(), true), um);
+    state.setProperty (ids::otherSlot, makeSlot(), um);
 }
 
 void Origin2::compare (bool on)
@@ -319,7 +334,12 @@ void Origin2::prepare (double sr, int)
     // El audio está parado: las tablas entran ya, aunque haya que calcularlas (al exportar no puede faltar ninguna)
     engine.setOversampling (quality.load() == 1 ? 4 : 2);
     engine.prepare (sr);
-    for (int o = 0; o < numOscs; ++o) engine.setTable (o, Factory::get (chosen[(size_t) o].load()).get());
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto* table = Factory::get (chosen[(size_t) o].load()).get();
+        wanted[(size_t) o].store (table);       // si no, el primer bloque volvería a poner la de antes
+        engine.setTable (o, table);
+    }
 }
 
 void Origin2::applyToBuffer (const te::PluginRenderContext& fc)

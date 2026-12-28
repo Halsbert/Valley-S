@@ -546,7 +546,7 @@ LfoPanel::LfoPanel (Shared& s)
         t->setBounds (8 + 61 * l, 6, 59, 24);
         addAndMakeVisible (t);
     }
-    trigger.setTooltip ("Note starts the cycle with every note. Free keeps running and, with Sync, follows the song");
+    trigger.setTooltip ("Note starts the cycle with every note. Free is one cycle for all of them and, with Sync, follows the song. Only macros and MIDI can move the rate of a Free LFO");
     target.textSize = 12.5f;
     target.onClick = [this] { openTargets(); };
     depth.words = [this] (float) { return current < 0 ? txt ("—") : fx::Effect::format (depth.spec(), depth.real()); };

@@ -32,7 +32,9 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `afinacion` | De C1 a C8, a 44,1, 48 y 96 kHz | 0,1 cents |
 | `nivel` | Mismo audio con cualquier bloque, techo de la salida, forma de las tablas y continua | −120 dBFS; 0 dBFS y −40 dB; 0,1 dB; −60 dBFS |
 | `filtros` | Corte real de los diez filtros y afinación al autooscilar | 3 % hasta 16 kHz |
-| `clics` | Treinta y dos cosas que se tocan o se mueven con la nota puesta | −80 dBFS por encima de 9 kHz |
+| `clics` | Treinta y tres cosas que se tocan o se mueven con la nota puesta | −80 dBFS por encima de 9 kHz |
+| `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (232 casos) | −60 dB de diferencia como poco |
+| `descanso` | Que el techo de la salida no se acuerde de lo de antes de un silencio | 0,05 dB |
 | `azar` | 400 ajustes al azar | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
 | `aliasing` | Las 19 tablas, de C2 a G7; y los filtros con Drive (solo informa) | −70 dB |
 | `cpu` | Coste de 1 a 16 voces: media, mediana y p99 | Solo informa |

@@ -80,6 +80,7 @@ namespace valley::origin2
         bool isOnB() const                                      { return (bool) state.getProperty (ids::onB, false); }
         void chooseSlot (bool b);
         void copyToOtherSlot();
+        juce::String makeSlot() const;
         bool isComparing() const                                { return state.hasProperty (ids::beforeCompare); }
         void compare (bool on);
 

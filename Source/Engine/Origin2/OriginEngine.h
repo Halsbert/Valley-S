@@ -8,7 +8,7 @@
 #include <cstdint>
 
 /*
-    El motor de ORIGIN 2. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/engine_probe.cpp).
+    El motor de ORIGIN 2. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/motor_test.cpp).
 
     Cada voz va entera al doble de la frecuencia (o al cuádruple): osciladores, filtro y saturación. Se suman las voces y se baja
     una sola vez con un filtro de media banda. Los moduladores se calculan cada 16 muestras de cada voz y todo lo que mueven va
@@ -173,6 +173,8 @@ namespace valley::origin2
 
         void begin (const float* params, const Clock&);
         void measure (const float* params, Base&) const;
+        /** Un origen que es igual para todas las notas; 0 si es de cada una. */
+        float common (int source, const float* params) const;
         /** Los mandos que suben y bajan el nivel van con 4 ms de más: un movimiento no deja esquinas que suenen a clic. */
         void glideParams (float* now, float seconds) const;
         void renderSegment (float* L, float* R, int n, const float* params);
@@ -223,6 +225,8 @@ namespace valley::origin2
         std::array<float, numParams> lately {};                 // por dónde van los mandos que se mueven despacio
         bool gliding = false, fresh = true;
         std::array<LfoState, numLfos> freeLfos;                 // los que van por su cuenta o con la canción
+        std::array<float, numLfos> freeOffset {};               // lo que la matriz mueve su Rate
+        struct { float velocity = 1, note = 0, random = 0; int channel = 1; } latest;       // la última nota tocada
         int model = 0, oldModel = 0;
         float modelFade = 1;                                    // al cambiar de filtro suenan los dos 10 ms
 

@@ -168,6 +168,7 @@ def clicks(p):
         "legato_glide": (dict(sine, **leg, glide=60), a + [on(1.0, 57)], []),
         "poly_repetida": (sine, a + [off(0.95, 45), on(1.0, 45)], []),
         "todo_fuera": (sine, a + [[1.0, 0xb0, 120, 0]], []),
+        "todo_fuera_y_nota": (dict(sine, oscALevel=-12), chord + [[0.9995, 0xb0, 120, 0], on(1.0, 60)], []),       # las 16 apagándose y llega otra
         "cambia_tabla": (sine, a, [[1.0, "tableA", 5]]),
         "enciende_B": (dict(sine, oscBPos=0), a, [[1.0, "oscBOn", 1]]),
         "apaga_A": (sine, a, [[1.0, "oscAOn", 0]]),
@@ -218,7 +219,9 @@ def level(p):
     notes = [on(0.05, 36, 100), off(0.8, 36), on(0.9, 48, 100), on(0.95, 55, 80), on(1.0, 60, 60), off(1.8, 48), off(1.8, 55), off(1.9, 60)]
     busy = dict(oscAPos=40, oscBOn=1, oscBSemi=7, oscBPos=60, oscBPan=-50, subOn=1, filterCutoff=70, filterRes=60, filterDrive=12, filterEnv=30, env2Decay=400,
                 lfo1Sync=0, lfo1Hz=3, mod1Source=1, mod1Dest=toDest("A Position"), mod1Amount=30, lfo2Shape=6, lfo2Trigger=1, mod2Source=2, mod2Dest=toDest("Cutoff"), mod2Amount=15,
-                mod3Source=27, mod3Dest=toDest("A Pan"), mod3Amount=60, glide=40)
+                mod3Source=27, mod3Dest=toDest("A Pan"), mod3Amount=60, glide=40,
+                lfo3Trigger=1, lfo3Sync=0, lfo3Hz=5, mod4Source=3, mod4Dest=toDest("B Position"), mod4Amount=25, macro1=50, mod5Source=13, mod5Dest=toDest("LFO 3 Rate"), mod5Amount=40,
+                mod6Source=21, mod6Dest=toDest("LFO 3 Rate"), mod6Amount=-20)
     jobs = [dict(name=f"b{b}", seconds=2.5, block=b, set=busy, midi=notes, playing=1) for b in (128, 1, 7, 64, 441, 512, 2048)]
     jobs.append(dict(name="otra", seconds=2.5, block=128, set=busy, midi=notes, playing=1))
     jobs.append(dict(name="init", seconds=2.2, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
@@ -254,6 +257,62 @@ def level(p):
         print(f"  cuadrada de {name}: armónicos a {error:.2f} dB de los suyos, pares a {db(lines[1::2].max() / lines[0]):.0f} dB" + check(error < 0.1 and db(lines[1::2].max() / lines[0]) < -80, f"la cuadrada de {name} no es una cuadrada"))
     dc = [float(db(wav(f"dc{t}")[int(1.0 * SR):int(1.0 * SR) + int(round(65 * 1.0) * SR / hz(36)), 0].mean())) for t in range(TABLES)]
     print(f"  continua: la peor {max(dc):.1f} dBFS" + check(max(dc) < -60, f"continua: {max(dc):.1f} dBFS"))
+
+
+def rested(p):
+    """El techo no se acuerda de lo de antes: tras un silencio, una nota floja suena igual que la primera."""
+    loud, soft = [on(0.05 + 0.001 * i, 36 + 3 * i) for i in range(16)] + [off(0.6, 36 + 3 * i) for i in range(16)], [on(1.0, 60, 40)]
+    s = dict(BARE, velocity=100, oscAPos=0, volume=12, env1Release=1)
+    _, wav = p.run("descanso", [dict(name="solo", seconds=1.5, set=s, midi=soft), dict(name="tras", seconds=1.5, set=s, midi=loud + soft)])
+    a, b = (np.abs(wav(n)[int(1.0 * SR):int(1.05 * SR)]).max() for n in ("solo", "tras"))
+    print(f"  tras un silencio, la nota suena a {db(b / a):+.2f} dB de como suena sola" + check(abs(db(b / a)) < 0.05, f"el techo se acuerda de lo de antes: {db(b / a):+.2f} dB"))
+
+
+def everything(p):
+    """Nada de adorno: cada mando, cada origen y cada destino de la matriz cambian el sonido."""
+    notes = [on(0.05, 48, 100), [0.1, 0xb0, 1, 90], [0.1, 0xb0, 74, 70], [0.1, 0xd0, 80, 0], on(0.3, 55, 60), [0.4, 0xe0, 0, 90], off(0.6, 48), off(0.8, 55), on(0.85, 60, 100), off(1.1, 60)]
+    base = dict(velocity=50, glide=0, oscAPos=30, oscBOn=1, oscCOn=1, oscBPos=60, oscCPos=45, tableB=3, tableC=8, oscBSemi=7, oscCSemi=12, oscBPan=-40, oscCPan=40, oscARoute=0, subOn=1, subRoute=0,
+                filterModel=0, filterCutoff=78, filterRes=30, filterDrive=8, filterKey=30, filterEnv=24, filterMix=90, volume=-12)
+    for e in range(1, 5): base.update({f"env{e}Attack": 30, f"env{e}Decay": 150, f"env{e}Sustain": 50, f"env{e}Release": 120, f"env{e}CurveA": 20, f"env{e}CurveD": 30, f"env{e}CurveR": 30})
+    for l in range(1, 9): base.update({f"lfo{l}Shape": l % 5, f"lfo{l}Sync": 1, f"lfo{l}Beats": 12, f"lfo{l}Hz": 3})
+    links = [("LFO %d" % l, d) for l, d in zip(range(1, 9), ("A Position", "Cutoff", "B Position", "C Position", "A Pan", "B Pan", "C Pan", "Drive"))] + [("ENV 3", "B Level"), ("ENV 4", "C Level")]
+    source = lambda name: (["Off"] + [f"LFO {i}" for i in range(1, 9)] + [f"ENV {i}" for i in range(1, 5)] + [f"Macro {i}" for i in range(1, 9)] + ["Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random"]).index(name)
+    for i, (s, d) in enumerate(links, 1): base.update({f"mod{i}Source": source(s), f"mod{i}Dest": toDest(d), f"mod{i}Amount": 25})
+    plain = {k: v for k, v in base.items() if not k.startswith("mod")}
+
+    jobs, pairs = [], []
+    def compare(name, one, other, midi=notes):
+        for tag, s in (("a", one), ("b", other)): jobs.append(dict(name=f"{len(pairs)}{tag}", seconds=1.3, set=s, midi=midi))
+        pairs.append(name)
+    for ident, lo, hi, choices in parameters():
+        if ident.startswith(("mod", "macro")): continue
+        s = dict(base)
+        if ident.endswith("Hz"): s[ident[:4] + "Sync"] = 0
+        if ident == "glide": s.update(voiceMode=2)
+        now = s.get(ident, dict(oscAOn=1, filterOn=1, polyphony=16, subOctave=1, filterMix=100).get(ident, 0))
+        new = (0 if now else 1) if choices and hi == 1 else ((now + 1) % (hi + 1) if choices else (lo + 0.25 * (hi - lo) if now > (lo + hi) / 2 else hi - 0.3 * (hi - lo)))
+        if ident == "polyphony": new = 1
+        if ident.startswith("table"): new = 14
+        compare(ident, s, {**s, ident: new})
+    for d in range(1, toDest("Volume") + 1):
+        for free in ((0, 1) if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate") else (0,)):
+            s = dict(base, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
+            if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate"): s.update({f"lfo{d - toDest('LFO 1 Rate') + 1}Sync": 0, f"lfo{d - toDest('LFO 1 Rate') + 1}Trigger": free})
+            compare(f"destino {d}{' con el LFO libre' if free else ''}", s, dict(s, mod16Amount=20 if d != toDest("Pitch") else 5))
+    for i in range(1, 28):
+        s = dict(plain, mod1Source=i, mod1Dest=toDest("Cutoff"), **{f"macro{m}": 60 for m in range(1, 9)})
+        compare(f"origen {i}", s, dict(s, mod1Amount=30))
+    for r in range(1, 17):
+        s = {**plain, f"mod{r}Source": source("LFO 1"), f"mod{r}Dest": toDest("Cutoff"), f"mod{r}Amount": 40}
+        compare(f"ruta {r}, su interruptor", s, {**s, f"mod{r}On": 0})
+    _, wav = p.run("mandos", jobs)
+    dead, least = [], (0, "")
+    for i, name in enumerate(pairs):
+        a, b = wav(f"{i}a"), wav(f"{i}b")
+        change = float(db(np.sqrt(np.mean((a - b) ** 2)) / np.sqrt(np.mean(a ** 2))))
+        if change < -60: dead.append(f"{name} ({change:.0f} dB)")
+        else: least = min(least, (change, name))
+    print(f"  {len(pairs)} cosas que se mueven, {len(dead)} no cambian nada; la que menos cambia, {least[1]} ({least[0]:.0f} dB)" + check(not dead, "no cambian el sonido: " + ", ".join(dead)))
 
 
 def fuzz(p, cases=400):
@@ -326,7 +385,7 @@ def cpu(p, passes=3):
         print(f"  {j['name']:10s} media {v['mean']:5.2f} % · mediana {v['median']:5.2f} % · p99 {v['p99']:5.2f} %")
 
 
-GROUPS = dict(afinacion=pitch, nivel=level, filtros=filters, clics=clicks, azar=fuzz, aliasing=alias, cpu=cpu)
+GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, cpu=cpu)
 
 if __name__ == "__main__":
     args = sys.argv[1:]

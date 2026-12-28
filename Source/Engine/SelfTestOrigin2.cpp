@@ -131,6 +131,22 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
     };
     const auto fresh = [] (te::Plugin::Ptr p) { return dynamic_cast<Origin2*> (p.get()); };
 
+    //--- Se cambia de tabla y se exporta antes de que esté hecha: suena la pedida, no la de antes. (Va lo primero: después ya están todas)
+    {
+        int waiting = 1;
+        while (waiting < Factory::count() && Factory::isReady (waiting)) ++waiting;
+        auto p = loose();
+        auto& o = *fresh (p);
+        const auto restart = [&o] { o.baseClassDeinitialise(); o.baseClassInitialise ({ te::TimePosition(), rate, 512 }); };
+        o.setTableId (0, Factory::id (waiting));
+        restart();
+        const auto soon = play (o, { on (0, 48) }, 12);
+        o.finishLoading();
+        restart();
+        const auto later = play (o, { on (0, 48) }, 12);
+        say (waiting < Factory::count() && level (soon, 2, 12) > 0.02f && apart (soon, later) < 1.0e-6f, fmt ("al exportar nada más cambiar de tabla suena la nueva (diferencia %.6f)", apart (soon, later)));
+    }
+
     //--- Los presets
     {
         juce::StringArray bad;
@@ -209,7 +225,22 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         const bool original = values (*s) == a && s->isComparing();
         s->compare (false);
         say (original && values (*s) == b && ! s->isComparing() && s->isEdited(), txt ("Compare deja oír el preset como estaba y devuelve el tuyo"));
+
+        // Cada lado, con su nombre y su preset de partida. Y cambiar de lado con Compare puesto no mezcla los dos
+        s->loadPreset (Presets::factory()[5].patch, note);
         s->chooseSlot (false);
+        s->setMany ({ { filterCutoff, 55.0f } }, "prueba");
+        const auto mine = values (*s);
+        const bool named = s->getPresetName() == Presets::factory()[3].name && s->isEdited();
+        s->compare (true);
+        s->chooseSlot (true);
+        const bool other = s->getPresetName() == Presets::factory()[5].name && ! s->isComparing() && ! s->isEdited();
+        s->chooseSlot (false);
+        const bool kept = values (*s) == mine && s->getPresetName() == Presets::factory()[3].name;
+        s->compare (true);
+        const bool own = values (*s) == a;
+        s->compare (false);
+        say (named && other && kept && own && values (*s) == mine, txt ("cada lado de A/B lleva su nombre y su preset, también si se cambia con Compare puesto"));
     }
 
     //--- Guardar el proyecto, abrirlo y exportar
