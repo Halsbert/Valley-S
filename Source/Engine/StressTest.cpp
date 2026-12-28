@@ -443,7 +443,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "arrastrar audio", 2 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -804,14 +804,57 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (6);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (7);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
                                                          : which == 2 ? grillo::Grillo::xmlTypeName
                                                          : which == 3 ? kick::Suricaja::xmlTypeName
-                                                         : which == 5 ? granite::Granite::xmlTypeName : percu::Percuspin::xmlTypeName);
+                                                         : which == 5 ? granite::Granite::xmlTypeName
+                                                         : which == 6 ? "valleyOrigin" : percu::Percuspin::xmlTypeName);
+    }
+    else if (op == "origin")
+    {
+        juce::Array<fx::Effect*> all;
+        for (auto* tr : audio.getTracks())
+            if (auto* p = AudioEngine::getInstrumentOf (*tr); p != nullptr && p->getPluginType() == "valleyOrigin")
+                if (auto* e = dynamic_cast<fx::Effect*> (p)) all.add (e);
+
+        if (all.isEmpty() || (all.size() < 3 && rnd.nextInt (8) == 0))
+        {
+            if (t == nullptr || AudioEngine::getInstrumentOf (*t) == nullptr) return;
+            note (op + " (poner): " + t->getName());
+            audio.setNativeInstrument (*t, "valleyOrigin");
+            return;
+        }
+
+        auto& synth = *all[rnd.nextInt (all.size())];
+        const auto& specs = synth.getSpecs();
+        const auto set = [&] (const char* id, float value)
+        {
+            for (int i = 0; i < (int) specs.size(); ++i)
+                if (specs[(size_t) i].id == id)
+                    synth.getParam (i).setParameter (value, juce::sendNotificationSync);
+        };
+        const int what = rnd.nextInt (7);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "motores", "modo de teclado", "cargar audio", "quitar audio", "grabar su salida" }[what]);
+
+        // Un preset cambia los 652 parámetros a la vez, así que también se prueba de golpe
+        if (what == 0)
+            for (int i = 0; i < 12; ++i) synth.getParam (rnd.nextInt ((int) specs.size())).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
+        else if (what == 1)
+            for (int i = 0; i < (int) specs.size(); ++i)
+            {
+                if (rnd.nextInt (4) == 0) synth.getParam (i).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
+                else                      synth.getParam (i).setParameter (specs[(size_t) i].def, juce::sendNotificationSync);
+            }
+        else if (what == 2)
+            for (auto* id : { "oscAmode", "oscBmode", "oscCmode" }) set (id, (float) rnd.nextInt (8));
+        else if (what == 3) { set ("keyboardMode", (float) rnd.nextInt (3)); set ("arpMode", rnd.nextBool() ? 0.0f : (float) rnd.nextInt (5)); }
+        else if (what == 4) synth.importSource (toneFile);
+        else if (what == 5) synth.clearOriginSource();
+        else                synth.recordOriginTake();
     }
     else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
