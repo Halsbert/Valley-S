@@ -26,7 +26,13 @@ class OriginPage final : public juce::Component, private juce::Timer
             const auto& spec=engine.getSpecs()[size_t(i)];
             auto* control=controls.add(new ParamControl(audio,&engine.getParam(i),spec.name,&spec));
             addAndMakeVisible(control);
+            inkOnPearl(*control);
         }
+    }
+    /** Los mandos van sobre marfil: con los grises claros de la ventana oscura no se leen. */
+    static void inkOnPearl(ParamControl& control)
+    {
+        for(auto* label:{&control.name,&control.value})label->setColour(juce::Label::textColourId,graphite);
     }
     juce::TextButton scaleButton {"Scala .scl"}, equal {"12 EDO"}, variation {"Randomize"};
     std::unique_ptr<juce::FileChooser> chooser;

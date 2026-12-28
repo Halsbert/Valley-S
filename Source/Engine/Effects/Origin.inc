@@ -98,7 +98,7 @@ struct Movement
         s.push_back (p ("attack","Attack",1,4000,grains?180:9,Unit::ms,70));
         s.push_back (p ("decay","Decay",10,5000,450,Unit::ms,500));
         s.push_back (p ("sustain","Sustain",0,100,74,Unit::percent));
-        s.push_back (p ("release","Output",10,6000,grains?1700:180,Unit::ms,500));
+        s.push_back (p ("release","Release",10,6000,grains?1700:180,Unit::ms,500));
         s.push_back (p ("env","Filter Env",-100,100,24,Unit::percent));
         s.push_back (p ("tune","Transpose",-36,24,grains?0:-24,Unit::plain));
         s.push_back (p ("beats","Cycle (beats)",0.125f,16,grains?8:2,Unit::plain,2));

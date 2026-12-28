@@ -147,7 +147,7 @@ void setupSlices()
     backSlice.onClick=[this]{previousSlice();};
     commitSlice.setEnabled(false);
     notice(txt("Record while playing or load the current source. Drag the upper waveform to trim."));
-    sliceNotice.setColour(juce::Label::textColourId,graphite);
+    sliceNotice.setColour(juce::Label::textColourId,Colours::text);
 }
 void layoutSlices(juce::Rectangle<int>& area)
 {

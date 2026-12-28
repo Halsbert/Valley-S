@@ -93,7 +93,7 @@ void setupForge()
     forgeTilt.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,false);refreshForge();forgeStatus(txt("Harmonics boosted. Click Create WAV to apply."));};
     forgeSpin.onClick=[this]{saveForgeStep();forge.deform(forgeFrame,true);refreshForge();forgeStatus(txt("Phase scattered. Click Create WAV to apply."));};
     forgeApply.onClick=[this]{applyForge();};
-    forgeInfo.setColour(juce::Label::textColourId,graphite);
+    forgeInfo.setColour(juce::Label::textColourId,Colours::text);
     forgeStatus(txt("Draw above or edit harmonics below. Set the MIDI root before analyzing audio."));
     refreshForge();
 }

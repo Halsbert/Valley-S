@@ -7,7 +7,7 @@ void setupConsole(juce::ComboBox& bank)
 {
     brand.setText(engine.getName(),juce::dontSendNotification);
     brand.setFont(juce::FontOptions(18.f,juce::Font::bold));
-    brand.setColour(juce::Label::textColourId,graphite);
+    brand.setColour(juce::Label::textColourId,Colours::text);
     addAndMakeVisible(brand);
     for(int i=0;i<bank.getNumItems();++i)sounds.addItem(bank.getItemText(i),bank.getItemId(i));
     sounds.setTextWhenNothingSelected(txt("Presets"));
@@ -48,7 +48,9 @@ void layoutNavigation(juce::Rectangle<int> row)
 void addQuick(int index,const juce::String& name)
 {
     const auto& spec=engine.getSpecs()[size_t(index)];
-    addAndMakeVisible(controls.add(new ParamControl(audio,&engine.getParam(index),name,&spec)));
+    auto* control=controls.add(new ParamControl(audio,&engine.getParam(index),name,&spec));
+    addAndMakeVisible(control);
+    inkOnPearl(*control);
 }
 void populateConsole()
 {

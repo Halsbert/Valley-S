@@ -91,7 +91,7 @@ void showBrowserControls()
 
 void paintBrowser(juce::Graphics& g)
 {
-    g.setColour(graphite);
+    g.setColour(Colours::text);
     g.setFont(juce::FontOptions(15.f,juce::Font::bold));
     auto header=plot.reduced(6,0).withTrimmedTop(42).removeFromTop(40);
     g.drawText(txt("FACTORY BANK    /    ")+juce::String(resultCount)+" of "+juce::String(entries.size()),
@@ -144,7 +144,7 @@ void setupBrowser()
     };
     resetSearch.onClick();
     soundType.onChange=soundColour.onChange=searchSound.onTextChange=[this]{filterSounds();};
-    searchSound.setTextToShowWhenEmpty(txt("Search sounds or tags"),graphite.withAlpha(.65f));
+    searchSound.setTextToShowWhenEmpty(txt("Search sounds or tags"),Colours::textDim);
     searchSound.onEscapeKey=[this]{closeBrowser.triggerClick();};
     searchSound.onReturnKey=[this]{
         for(auto* item:entries)

@@ -30,7 +30,7 @@ static void expand (std::vector<ParamSpec>& s)
         add(p("auxAttack","Attack",1,5000,50,Unit::ms,200),i);
         add(p("auxDecay","Decay",1,5000,600,Unit::ms,300),i);
         add(p("auxSustain","Sustain",0,100,35,Unit::percent),i);
-        add(p("auxRelease","Output",5,6000,450,Unit::ms,500),i);
+        add(p("auxRelease","Release",5,6000,450,Unit::ms,500),i);
     }
     for(int i=0;i<8;++i)
     {
