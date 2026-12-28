@@ -328,7 +328,33 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             std::vector<Canvas*> canvases;
             collect (*window, canvases);
             const auto area = canvases.empty() ? juce::Rectangle<int>() : window->getLocalArea (canvases[0], canvases[0]->getLocalBounds());
-            say (! canvases.empty() && area.getWidth() <= window->getWidth() + 1 && area.getHeight() <= window->getHeight() + 1, txt ("ventana: al cambiar de tamaño cabe entera  ") + area.toString());
+            // Ni cortada ni con franjas: el dibujo ocupa la ventana entera
+            say (! canvases.empty() && std::abs (area.getWidth() - window->getWidth()) <= 2 && std::abs (area.getHeight() - window->getHeight()) <= 2,
+                 txt ("ventana: al cambiar de tamaño ocupa la ventana, entera  ") + area.toString() + " en " + window->getLocalBounds().toString());
+            // Con otra forma a la fuerza (Windows no deja; en Linux, sí), se ve entera y centrada
+            window->setSize (1000, 900);
+            wait (250);
+            const auto forced = canvases.empty() ? juce::Rectangle<int>() : window->getLocalArea (canvases[0], canvases[0]->getLocalBounds());
+            say (! forced.isEmpty() && window->getLocalBounds().expanded (1).contains (forced) && std::abs (forced.getCentreX() - window->getWidth() / 2) <= 2 && std::abs (forced.getCentreY() - window->getHeight() / 2) <= 2,
+                 txt ("ventana: y con otra forma a la fuerza no se corta  ") + forced.toString() + " en " + window->getLocalBounds().toString());
+        }
+        {
+            // Windows pregunta por la ventana con su marco: la forma tiene que ser la de lo de dentro. Aquí, con un marco de mentira
+            juce::Component content;
+            WindowLimits limits (content, 0.72f, 3.0f);
+            const juce::BorderSize<int> frame (31, 8, 8, 8);
+            limits.pretend = frame;
+            juce::StringArray wrong;
+            const auto old = frame.addedTo (juce::Rectangle<int> (100, 100, 1320, 880));
+            for (auto wanted : { juce::Rectangle<int> (100, 100, 1056, 704), { 100, 100, 700, 300 }, { 100, 100, 1500, 880 }, { 100, 100, 1320, 1000 }, { 100, 100, 9000, 9000 } })
+                for (int edge = 0; edge < 4; ++edge)        // moverla sin más, y tirar del borde derecho, del de abajo y de la esquina
+                {
+                    auto outer = frame.addedTo (wanted);
+                    limits.checkBounds (outer, old, { 0, 0, 20000, 20000 }, false, false, edge >= 2, edge == 1 || edge == 3);
+                    const auto inside = frame.subtractedFrom (outer);
+                    if (std::abs (inside.getWidth() - inside.getHeight() * 1.5) > 1.5 || inside.getWidth() < 950 || inside.getWidth() > 3960) wrong.add (inside.toString());
+                }
+            say (wrong.isEmpty(), txt ("ventana: con la barra de título de Windows conserva su forma  ") + wrong.joinIntoString (" / "));
         }
         {
             // Lo que cuesta un fotograma: todo lo que se mueve con tres notas sonando y las tres posiciones moduladas (sin tarjeta gráfica)

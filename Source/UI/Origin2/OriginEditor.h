@@ -232,4 +232,19 @@ namespace valley::origin2::ui
         int seenVoices = -1, slowly = 0;
         bool midiLit = false;
     };
+
+    //==============================================================================
+    /** Los límites de la ventana. La forma fija es la del contenido, pero el sistema pregunta por la ventana entera: en Windows, con su barra de título y su marco.
+        Se descuentan; si no, la proporción sale mal y el teclado queda cortado por abajo. */
+    class WindowLimits final  : public juce::BorderedComponentBoundsConstrainer
+    {
+    public:
+        WindowLimits (juce::Component& content, float smallest, float largest);
+        juce::ComponentBoundsConstrainer* getWrappedConstrainer() const override    { return &inner; }
+        juce::BorderSize<int> getAdditionalBorder() const override;
+        std::optional<juce::BorderSize<int>> pretend;           // para probar en Linux el marco de Windows
+    private:
+        juce::Component& content;
+        mutable juce::ComponentBoundsConstrainer inner;
+    };
 }

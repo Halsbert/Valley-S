@@ -1176,6 +1176,24 @@ void Canvas::carry (int source, juce::Point<int> at, bool dropped)
     if (dropped) repaint();
 }
 
+//==============================================================================
+WindowLimits::WindowLimits (juce::Component& c, float smallest, float largest)  : content (c)
+{
+    inner.setFixedAspectRatio ((double) Canvas::width / Canvas::height);
+    inner.setSizeLimits (juce::roundToInt (Canvas::width * smallest), juce::roundToInt (Canvas::height * smallest), juce::roundToInt (Canvas::width * largest), juce::roundToInt (Canvas::height * largest));
+}
+
+juce::BorderSize<int> WindowLimits::getAdditionalBorder() const
+{
+    if (pretend) return *pretend;
+    auto* window = dynamic_cast<juce::ResizableWindow*> (content.getTopLevelComponent());
+    if (window == nullptr) return {};
+    const auto own = window->getContentComponentBorder();                   // nada, con la barra de título del sistema
+    juce::BorderSize<int> frame;
+    if (auto* peer = window->getPeer())
+        if (const auto f = peer->getFrameSizeIfPresent()) frame = *f;
+    return { own.getTop() + frame.getTop(), own.getLeft() + frame.getLeft(), own.getBottom() + frame.getBottom(), own.getRight() + frame.getRight() };
+}
 }
 
 //==============================================================================
@@ -1189,9 +1207,8 @@ namespace
     public:
         Editor (AudioEngine& a, Origin2& s)  : audio (a), keep (&s), canvas (a, s, [this] (float size) { resizeTo (size); })
         {
+            setOpaque (true);
             addAndMakeVisible (canvas);
-            limits.setFixedAspectRatio ((double) ui::Canvas::width / ui::Canvas::height);
-            limits.setSizeLimits (juce::roundToInt (ui::Canvas::width * smallest), juce::roundToInt (ui::Canvas::height * smallest), ui::Canvas::width * 3, ui::Canvas::height * 3);
             const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
             const auto area = screen != nullptr ? screen->userBounds : juce::Rectangle<float> (1600.0f, 1000.0f);
             const float fits = juce::jmin ((float) area.getWidth() / ui::Canvas::width, (float) (area.getHeight() - 40) / ui::Canvas::height);
@@ -1204,10 +1221,16 @@ namespace
         bool allowWindowResizing() override                                 { return true; }
         juce::ComponentBoundsConstrainer* getBoundsConstrainer() override   { return &limits; }
 
+        void paint (juce::Graphics& g) override                             { g.fillAll (ui::tone::metal); }
+
         void resized() override
         {
-            const float size = (float) getWidth() / (float) ui::Canvas::width;
-            canvas.setTransform (juce::AffineTransform::scale (size));
+            // Con su forma no sobra nada. Si el sistema impone otra, entera y centrada: nunca cortada
+            const float wide = (float) getWidth() / (float) ui::Canvas::width, tall = (float) getHeight() / (float) ui::Canvas::height;
+            const bool fits = std::abs (wide * ui::Canvas::height - (float) getHeight()) <= 2.0f;
+            const float size = fits ? wide : juce::jmin (wide, tall);
+            canvas.setTransform (juce::AffineTransform::scale (size).translated (fits ? 0.0f : std::floor (((float) getWidth() - ui::Canvas::width * size) * 0.5f),
+                                                                                 fits ? 0.0f : std::floor (((float) getHeight() - ui::Canvas::height * size) * 0.5f)));
             if (ready && isShowing())
                 if (const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
                     audio.getSettings().setValue (key (screen->userBounds), size);
@@ -1239,7 +1262,7 @@ namespace
 
         AudioEngine& audio;
         te::Plugin::Ptr keep;
-        juce::ComponentBoundsConstrainer limits;
+        ui::WindowLimits limits { *this, smallest, 3.0f };
         ui::Canvas canvas;
         bool ready = false, placed = false;
     };
