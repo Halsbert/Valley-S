@@ -86,6 +86,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestCaja.cpp
     Source/Engine/SelfTestPercu.cpp
     Source/Engine/SelfTestGranite.cpp
+    Source/Engine/SelfTestOrigin2.cpp
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/SelfTestUse.cpp

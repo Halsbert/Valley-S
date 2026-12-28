@@ -1,0 +1,286 @@
+// Autopruebas de ORIGIN 2 dentro de Valley: parámetros, presets, tablas, A/B, deshacer, guardar, exportar, notas y la ventana.
+// El sonido del motor se mide aparte, con sus límites: Tests/Origin/medir_motor.py.
+#include "SelfTestArrange.h"
+#include "ClipAudio.h"
+#include "Origin2/Origin2.h"
+#include "UI/Origin2/OriginWindowTest.h"
+
+namespace valley
+{
+namespace
+{
+    using namespace origin2;
+    constexpr double rate = 48000.0;
+    using Audio = juce::AudioBuffer<float>;
+
+    Audio play (Origin2& s, std::vector<std::pair<int, juce::MidiMessage>> events, int blocks, std::function<void (int)> each = {})
+    {
+        constexpr int block = 512;
+        Audio out (2, blocks * block), b (2, block);
+        for (int k = 0; k < blocks; ++k)
+        {
+            if (each) each (k);
+            te::MidiMessageArray midi;
+            for (auto& [at, m] : events) if (at == k) midi.addMidiMessage (m, 0.0, te::MPESourceID());
+            b.clear();
+            const auto start = te::TimePosition::fromSeconds (k * block / rate);
+            s.applyToBuffer (te::PluginRenderContext (&b, juce::AudioChannelSet::stereo(), 0, block, &midi, 0.0, { start, start + te::TimeDuration::fromSeconds (block / rate) }, false, false, false, false));
+            for (int c = 0; c < 2; ++c) out.copyFrom (c, k * block, b, c, 0, block);
+        }
+        return out;
+    }
+    std::pair<int, juce::MidiMessage> on (int k, int note, float velocity = 0.8f)       { return { k, juce::MidiMessage::noteOn (1, note, velocity) }; }
+    std::pair<int, juce::MidiMessage> off (int k, int note)                             { return { k, juce::MidiMessage::noteOff (1, note) }; }
+
+    float level (const Audio& b, int fromBlock, int toBlock)     { return b.getMagnitude (fromBlock * 512, (toBlock - fromBlock) * 512); }
+    float apart (const Audio& a, const Audio& b)
+    {
+        float worst = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < std::min (a.getNumSamples(), b.getNumSamples()); ++i) worst = std::max (worst, std::abs (a.getSample (c, i) - b.getSample (c, i)));
+        return worst;
+    }
+    /** Cuánto cambia de una muestra a la siguiente respecto al nivel: sube con el brillo. */
+    float brightness (const Audio& b, int from, int to)
+    {
+        double rise = 0, power = 1.0e-12;
+        for (int i = from * 512 + 1; i < to * 512; ++i) { const double x = b.getSample (0, i), d = x - b.getSample (0, i - 1); rise += d * d; power += x * x; }
+        return (float) std::sqrt (rise / power);
+    }
+    std::vector<float> values (Origin2& s)
+    {
+        std::vector<float> v;
+        for (int i = 0; i < s.getNumParams(); ++i) v.push_back (s.getParam (i).getCurrentExplicitValue());
+        return v;
+    }
+    Audio render (te::AudioTrack& track, const juce::File& file, double seconds)
+    {
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        te::Renderer::Parameters p (track.edit);
+        p.destFile = file;
+        p.audioFormat = &wav;
+        p.bitDepth = 32;
+        p.sampleRateForAudio = rate;
+        p.blockSizeForAudio = 512;
+        p.time = { te::TimePosition(), te::TimePosition::fromSeconds (seconds) };
+        p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &track });
+        p.usePlugins = true;
+        p.useMasterPlugins = false;
+        p.canRenderInMono = false;
+        p.checkNodesForAudio = false;
+        p.ditheringEnabled = false;
+        te::Renderer::renderToFile ("origin2", p);
+        AudioPiece piece;
+        clipaudio::readFile (file, piece);
+        Audio b (2, piece.length());
+        if (piece.length() > 0) { b.copyFrom (0, 0, piece.left.data(), piece.length()); b.copyFrom (1, 0, (piece.right.empty() ? piece.left : piece.right).data(), piece.length()); }
+        return b;
+    }
+    void wait (int ms)      { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+}
+
+void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTestCheck& check)
+{
+    std::cout << "  ..    ORIGIN 2" << std::endl;
+    const auto say = [&] (bool ok, const juce::String& what)    { check (ok, "ORIGIN 2: " + what); };
+
+    //--- Los parámetros y los valores escritos a mano
+    const auto specs = makeSpecs();
+    {
+        juce::StringArray ids, names;
+        for (auto& s : specs) { ids.addIfNotAlreadyThere (s.id); names.addIfNotAlreadyThere (s.name); }
+        say ((int) specs.size() == numParams && ids.size() == numParams && names.size() == numParams, fmt ("%d parámetros, cada uno con su id y su nombre", (int) numParams));
+        say ((int) sourceNames().size() == numSources && (int) destNames().size() == numDests, "un nombre para cada origen y cada destino de la matriz");
+
+        struct Typed { int index; const char* text; float expected; };
+        juce::StringArray wrong;
+        for (auto t : { Typed { filterCutoff, "1.2k", hzToPitch (1200) }, { filterCutoff, "440 hz", 69 }, { filterCutoff, "A4", 69 }, { filterCutoff, "f#2", 42 }, { filterCutoff, "99999", highestCutoff }, { volume, "-6 dB", -6 },
+                        { volume, "-inf", -60 }, { osc (0, oscPan), "30 L", -30 }, { osc (0, oscPan), "c", 0 }, { osc (0, oscSemi), "+7", 7 }, { osc (0, oscSemi), "1 oct", 12 }, { osc (0, oscFine), "3,5", 3.5f },
+                        { env (0, envAttack), "1.5 s", 1500 }, { env (0, envAttack), "20", 20 }, { filterModel, "SVF Notch 12", (float) svfNotch }, { lfo (0, lfoShape), "saw d", (float) sawDown }, { lfo (0, lfoSync), "off", 0 },
+                        { env (0, envSustain), "nada", 42 }, { env (0, envSustain), "", 42 } })
+            if (std::abs (fx::Effect::parse (specs[(size_t) t.index], t.text, 42.0f) - t.expected) > 0.02f) wrong.add (t.text);
+        say (wrong.isEmpty(), "los valores escritos a mano se entienden con su unidad  " + wrong.joinIntoString (" / "));
+
+        // Lo que se escribe en pantalla, vuelto a leer, da el mismo valor (hasta donde llegan los decimales)
+        for (int i = 0; i < numParams; ++i)
+            for (float t : { 0.0f, 0.23f, 0.5f, 0.81f, 1.0f })
+            {
+                const auto& s = specs[(size_t) i];
+                const float v = Range::of (params()[(size_t) i]).from (t), stepped = s.choices.isEmpty() && s.unit != fx::Unit::toggle ? v : std::round (v);
+                const auto once = fx::Effect::format (s, stepped);
+                if (fx::Effect::format (s, fx::Effect::parse (s, once, -12345.0f)) != once) wrong.addIfNotAlreadyThere (s.id + " " + once);
+            }
+        say (wrong.isEmpty(), txt ("y todo lo que se enseña se puede volver a escribir  ") + wrong.joinIntoString (" / "));
+    }
+
+    audio.newProject();
+    for (auto* each : audio.getTracks()) audio.deleteTrack (each);
+    audio.setBpm (120.0);
+    auto* track = audio.addInstrumentTrack();
+    auto* s = track == nullptr ? nullptr : dynamic_cast<Origin2*> (audio.setNativeInstrument (*track, Origin2::xmlTypeName));
+    say (s != nullptr && AudioEngine::getInstrumentOf (*track) == s, txt ("se pone en una pista como los demás instrumentos"));
+    if (s == nullptr) return;
+    te::Plugin::Ptr keep (s);
+    auto& undo = audio.getEdit().getUndoManager();
+    // Para tocarlo a mano, uno suelto: el de la pista puede estar tocándolo la tarjeta
+    const auto loose = [&] (juce::ValueTree state = {})
+    {
+        auto p = state.isValid() ? audio.getEdit().getPluginCache().createNewPlugin (state) : audio.getEdit().getPluginCache().createNewPlugin (Origin2::xmlTypeName, {});
+        if (auto* o = dynamic_cast<Origin2*> (p.get())) { o->finishLoading(); o->baseClassInitialise ({ te::TimePosition(), rate, 512 }); }
+        return p;
+    };
+    const auto fresh = [] (te::Plugin::Ptr p) { return dynamic_cast<Origin2*> (p.get()); };
+
+    //--- Los presets
+    {
+        juce::StringArray bad;
+        juce::String note, error;
+        for (auto& item : Presets::factory())
+        {
+            const bool ok = s->loadPreset (item.patch, note);
+            if (! ok || note.isNotEmpty() || s->isEdited() || s->getPresetName() != item.name) bad.add (item.name + " (" + note + ")");
+            auto p = loose (s->state.createCopy());
+            const auto b = play (*fresh (p), { on (0, 48), on (0, 55), off (60, 48), off (60, 55) }, 90);
+            if (level (b, 10, 60) < 0.02f || level (b, 0, 90) > 1.0f) bad.add (item.name + fmt (" suena a %.3f", level (b, 10, 60)));
+        }
+        say (Presets::factory().size() >= 13 && bad.isEmpty(), fmt ("los %d presets se cargan enteros y suenan  ", (int) Presets::factory().size()) + bad.joinIntoString (" / "));
+
+        s->loadPreset (Presets::factory()[1].patch, note);
+        const auto file = folder.getChildFile ("Prueba" + juce::String (Presets::extension));
+        const bool wrote = Presets::write (file, s->makePatch(), "Prueba", error);
+        const auto patch = Presets::read (file, error);
+        const auto before = values (*s);
+        const auto table = s->getTableId (0), macro = s->getMacroName (0);
+        s->loadPreset (Presets::factory()[0].patch, note);
+        const bool changed = values (*s) != before && s->getTableId (0) != table && s->getMacroName (0) != macro;
+        s->loadPreset (patch, note);
+        say (wrote && changed && values (*s) == before && s->getTableId (0) == table && s->getMacroName (0) == macro && s->getPresetName() == "Prueba", "guardar un preset y abrirlo devuelve el mismo sonido, su tabla y sus macros");
+
+        const auto junk = folder.getChildFile ("no_es_un_preset.origin");
+        junk.replaceWithText ("{ \"format\": \"otra cosa\" }");
+        const bool rejected = Presets::read (junk, error).isVoid() && error.contains ("not an ORIGIN 2 preset");
+        junk.replaceWithText ("esto no es JSON {{{");
+        const bool broken = Presets::read (junk, error).isVoid() && error.isNotEmpty();
+        auto newer = patch.clone();
+        newer["params"].getDynamicObject()->setProperty ("oscZWarp", 3.0);
+        newer["params"].getDynamicObject()->setProperty ("filterRes", 5000.0);
+        newer.getDynamicObject()->setProperty ("tables", juce::Array<juce::var> { "una-que-no-existe", "basic", "basic" });
+        s->loadPreset (newer, note);
+        say (rejected && broken && note.contains ("1 setting") && note.contains ("una-que-no-existe") && s->getParam (filterRes).getCurrentExplicitValue() == 100.0f && s->getTableId (0) == "basic",
+             txt ("un archivo ajeno o roto se rechaza, y de uno más nuevo se pone lo que se puede y se avisa  ") + note);
+    }
+
+    //--- Un cambio grande es un solo paso de deshacer
+    {
+        juce::String note;
+        s->loadPreset (Presets::factory()[2].patch, note);
+        const auto first = values (*s);
+        const auto name = s->getPresetName(), table = s->getTableId (0);
+        s->loadPreset (Presets::factory()[9].patch, note);
+        const auto second = values (*s);
+        undo.undo();
+        const bool back = values (*s) == first && s->getPresetName() == name && s->getTableId (0) == table;
+        undo.redo();
+        const bool again = values (*s) == second && s->getPresetName() == Presets::factory()[9].name;
+        undo.undo();
+        bool sounding = true;       // el valor guardado y el que suena, los dos
+        for (int i = 0; i < numParams; ++i) sounding = sounding && std::abs ((float) s->state.getProperty (juce::Identifier (specs[(size_t) i].id), specs[(size_t) i].def) - s->getParam (i).getCurrentValue()) < 1.0e-4f;
+        say (first != second && back && again && sounding, "cargar un preset se deshace y se rehace de una vez, lo que suena y lo que se guarda");
+    }
+
+    //--- A/B y Compare
+    {
+        juce::String note;
+        s->loadPreset (Presets::factory()[3].patch, note);
+        const auto a = values (*s);
+        s->chooseSlot (true);
+        const bool copied = values (*s) == a && s->isOnB();
+        s->setMany ({ { filterCutoff, 40.0f }, { osc (1, oscSemi), 5.0f } }, "prueba");
+        const auto b = values (*s);
+        s->chooseSlot (false);
+        const bool isA = values (*s) == a;
+        s->chooseSlot (true);
+        const bool isB = values (*s) == b;
+        undo.undo();
+        const bool undone = values (*s) == a && ! s->isOnB();
+        undo.redo();
+        say (copied && b != a && isA && isB && undone && values (*s) == b, "A y B guardan cada uno su sonido, y el cambio se deshace");
+        s->compare (true);
+        const bool original = values (*s) == a && s->isComparing();
+        s->compare (false);
+        say (original && values (*s) == b && ! s->isComparing() && s->isEdited(), txt ("Compare deja oír el preset como estaba y devuelve el tuyo"));
+        s->chooseSlot (false);
+    }
+
+    //--- Guardar el proyecto, abrirlo y exportar
+    {
+        juce::String note;
+        s->loadPreset (Presets::factory()[1].patch, note);
+        s->chooseSlot (true);
+        s->setMany ({ { macro0 + 2, 33.0f } }, "prueba");
+        s->setMacroName (2, "Fuerza");
+        auto& tempo = track->edit.tempoSequence;
+        if (auto clip = track->insertMIDIClip ("origin2", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+            for (int i = 0; i < 4; ++i) clip->getSequence().addNote (36 + 3 * i, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.8), 100, 0, nullptr);
+        s->getParam (filterCutoff).getCurve().addPoint (te::TimePosition(), 50.0f, 0.0f, nullptr);
+        s->getParam (filterCutoff).getCurve().addPoint (te::TimePosition::fromSeconds (1.9), 110.0f, 0.0f, nullptr);
+        const auto before = render (*track, folder.getChildFile ("origin2.wav"), 2.0);
+        const auto wanted = s->makePatch();
+        const auto file = folder.getChildFile ("origin2" + juce::String (projectExtension));
+        te::EditFileOperations (audio.getEdit()).writeToFile (file, false);
+        keep = nullptr;
+        s = nullptr;
+        const bool opened = audio.openProject (file);
+        for (auto* t : audio.getTracks()) if (auto* found = dynamic_cast<Origin2*> (AudioEngine::getInstrumentOf (*t))) { s = found; track = t; }
+        say (opened && s != nullptr && juce::JSON::toString (s->makePatch()) == juce::JSON::toString (wanted) && s->isOnB() && s->getMacroName (2) == "Fuerza", txt ("al volver a abrir el proyecto están el sonido, la tabla, las macros y A/B"));
+        if (s == nullptr) return;
+        keep = s;
+        const auto after = render (*track, folder.getChildFile ("origin2.wav"), 2.0);
+        say (before.getNumSamples() > 90000 && before.getMagnitude (0, before.getNumSamples()) > 0.05f && apart (before, after) < 1.0e-5f,
+             fmt ("y exporta lo mismo, con su automatización (diferencia %.7f)", apart (before, after)));
+        say (s->getParam (filterCutoff).getCurve().getNumPoints() == 2, "la curva de Cutoff sigue en su sitio");
+    }
+
+    //--- Tablas: se calculan aparte y entran cuando están, sin parar el sonido
+    {
+        auto p = loose();
+        auto& o = *fresh (p);
+        o.setTableId (0, "tabla-inventada");
+        const auto b = play (o, { on (0, 48) }, 20);
+        say (level (b, 4, 20) > 0.02f && o.getTableId (0) == "tabla-inventada", "una tabla que no existe suena con la primera y no pierde su nombre");
+        int waited = 0;
+        o.setTableId (0, "breath");
+        while (o.isLoadingTable (0) && waited < 5000) { wait (20); waited += 20; }
+        say (! o.isLoadingTable (0) && o.getTable (0) != nullptr && o.getTable (0)->id == "breath", "elegir otra tabla la calcula en otro hilo y la pone sola");
+    }
+
+    //--- La matriz mueve el sonido, y tocar
+    {
+        auto p = loose(), q = loose();
+        auto &a = *fresh (p), &b = *fresh (q);
+        for (auto* o : { &a, &b }) o->setMany ({ { filterCutoff, hzToPitch (300) } }, "prueba");
+        b.setMany ({ { macro0, 100.0f }, { route (0, routeSource), (float) fromMacro }, { route (0, routeDest), (float) toCutoff }, { route (0, routeAmount), 50.0f } }, "prueba");
+        const float dull = brightness (play (a, { on (0, 48) }, 40), 20, 40), open = brightness (play (b, { on (0, 48) }, 40), 20, 40);
+        say (open > 1.6f * dull, fmt ("una macro conectada a Cutoff abre el filtro (brillo %.3f → %.3f)", dull, open));
+
+        const auto pedal = play (a, { { 0, juce::MidiMessage::allNotesOff (1) }, { 20, juce::MidiMessage::controllerEvent (1, 64, 127) }, on (20, 60), off (24, 60), { 60, juce::MidiMessage::controllerEvent (1, 64, 0) } }, 130);
+        say (level (pedal, 40, 60) > 0.02f && level (pedal, 110, 130) < 1.0e-4f, "el pedal sostiene la nota y al soltarlo se apaga");
+        play (a, { on (0, 60), on (0, 64) }, 10);
+        a.midiPanic();
+        say (level (play (a, {}, 40), 30, 40) < 1.0e-5f, txt ("el botón de pánico lo calla todo"));
+
+        // Cambiar el sobremuestreo con notas puestas: ni saltos ni silencio para siempre
+        bool finite = true;
+        const auto quality = play (a, { on (0, 50), on (40, 53), on (80, 57) }, 120, [&] (int k) { if (k == 20) a.setQuality (1); if (k == 60) a.setQuality (0); });
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < quality.getNumSamples(); ++i) finite = finite && std::isfinite (quality.getSample (c, i));
+        float jump = 0;
+        for (int i = 1; i < quality.getNumSamples(); ++i) jump = std::max (jump, std::abs (quality.getSample (0, i) - quality.getSample (0, i - 1)));
+        say (finite && level (quality, 100, 120) > 0.02f && jump < 0.12f, fmt ("cambiar de 2x a 4x tocando no hace clic (salto mayor %.3f)", jump));
+        for (auto& each : { p, q }) each->baseClassDeinitialise();
+    }
+
+    ui::checkWindow (audio, *track, folder, say);
+    keep = nullptr;
+    audio.newProject();
+}
+}

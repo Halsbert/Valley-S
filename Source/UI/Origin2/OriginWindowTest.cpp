@@ -2,6 +2,8 @@
 #include "OriginWindowTest.h"
 #include "UI/ValleyLookAndFeel.h"
 
+#include <set>
+
 /** La ventana de ORIGIN 2 sin nadie delante: capturas con sonido y gestos hechos con un ratón simulado. */
 namespace valley::origin2::ui
 {
@@ -94,5 +96,277 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
     auto rack = createRackView (audio, synth);
     rack->setSize (700, 190);
     write (rack->createComponentSnapshot (rack->getLocalBounds(), true, 1.0f), folder.getChildFile ("origin2_fila_100.png"));
+}
+
+//==============================================================================
+namespace
+{
+    template <typename Type>
+    void collect (juce::Component& c, std::vector<Type*>& into)
+    {
+        for (auto* child : c.getChildren())
+        {
+            if (auto* t = dynamic_cast<Type*> (child)) into.push_back (t);
+            collect (*child, into);
+        }
+    }
+    template <typename Type>
+    Type* find (juce::Component& c, const juce::String& title)
+    {
+        std::vector<Type*> all;
+        collect (c, all);
+        for (auto* t : all) if (t->getTitle() == title) return t;
+        return nullptr;
+    }
+
+    /** Lo que recibiría un componente con el ratón de verdad: pulsar, arrastrar y soltar. */
+    struct Mouse
+    {
+        juce::MouseEvent event (juce::Component& c, juce::Point<float> at, juce::Point<float> from, bool shift, int clicks) const
+        {
+            const auto now = juce::Time::getCurrentTime();
+            const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | (shift ? juce::ModifierKeys::shiftModifier : 0));
+            return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure, 0, 0, 0, 0, &c, &c, now, from, now, clicks, at != from };
+        }
+        void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> to, bool shift = false) const
+        {
+            c.mouseDown (event (c, from, from, shift, 1));
+            for (int i = 1; i <= 4; ++i) c.mouseDrag (event (c, from + (to - from) * ((float) i * 0.25f), from, shift, 1));
+            c.mouseUp (event (c, to, from, shift, 1));
+        }
+        void doubleClick (juce::Component& c, juce::Point<float> at) const      { c.mouseDoubleClick (event (c, at, at, false, 2)); }
+    };
+
+    void wait (int ms)          { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+
+    double contrast (juce::Colour a, juce::Colour b)
+    {
+        const auto light = [] (juce::Colour c)
+        {
+            const auto line = [] (float v) { return v <= 0.04045f ? v / 12.92 : std::pow ((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * line (c.getFloatRed()) + 0.7152 * line (c.getFloatGreen()) + 0.0722 * line (c.getFloatBlue()) + 0.05;
+        };
+        const double x = light (a), y = light (b);
+        return x > y ? x / y : y / x;
+    }
+}
+
+void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& folder, const std::function<void (bool, const juce::String&)>& say)
+{
+    auto* synth = dynamic_cast<Origin2*> (audio.setNativeInstrument (track, Origin2::xmlTypeName));
+    if (synth == nullptr) { say (false, "ventana: no hay instrumento"); return; }
+    te::Plugin::Ptr keep (synth);
+    juce::String note;
+    synth->loadPreset (Presets::factory()[0].patch, note);
+    synth->finishLoading();
+    auto& undo = audio.getEdit().getUndoManager();
+    const auto value = [synth] (int i) { return synth->getParam (i).getCurrentValue(); };
+    const auto position = [synth] (int i) { return synth->getParam (i).getCurrentNormalisedValue(); };
+    const Mouse mouse;
+
+    {
+        Canvas canvas (audio, *synth, nullptr);
+        canvas.addToDesktop (0);
+        canvas.setVisible (true);
+        wait (120);
+        auto* tab = find<Tab> (canvas, "LFO 1");
+        auto* cutoff = find<Knob> (canvas, "Cutoff");
+        auto* fine = find<Knob> (canvas, "OSC A Fine");
+        say (tab != nullptr && cutoff != nullptr && fine != nullptr, txt ("ventana: están la pestaña del LFO 1 y los mandos"));
+        if (tab == nullptr || cutoff == nullptr || fine == nullptr) return;
+        const auto middle = [] (juce::Component& c) { return juce::Point<float> ((float) c.getWidth() * 0.5f, 15.0f + ((float) c.getHeight() - 31.0f) * 0.5f); };
+
+        // ── Arrastrar el LFO 1 hasta Cutoff
+        synth->setMany ({ { filterCutoff, hzToPitch (600) } }, "prueba");
+        undo.beginNewTransaction();
+        const juce::Point<float> start (30.0f, 12.0f), there = tab->getLocalPoint (cutoff, middle (*cutoff));
+        tab->mouseDown (mouse.event (*tab, start, start, false, 1));
+        tab->mouseDrag (mouse.event (*tab, there, start, false, 1));
+        const bool lit = canvas.getShared().carried == fromLfo && canvas.getShared().carriedOver == toCutoff;
+        tab->mouseUp (mouse.event (*tab, there, start, false, 1));
+        const auto wired = [&] { return juce::roundToInt (value (route (0, routeSource))) == fromLfo && juce::roundToInt (value (route (0, routeDest))) == toCutoff; };
+        say (lit && wired() && std::abs (value (route (0, routeAmount)) - 25.0f) < 0.1f && canvas.getShared().carried == noSource, "ventana: arrastrar LFO 1 hasta Cutoff lo ilumina y al soltar lo conecta al 25 %");
+        undo.undo();
+        const bool gone = ! wired() && value (route (0, routeAmount)) == 0.0f;
+        undo.redo();
+        say (gone && wired(), "ventana: conectar es un solo paso de deshacer");
+        canvas.tick();
+
+        // ── El aro mueve la cantidad, no el mando
+        const float cut = value (filterCutoff);
+        const auto ring = middle (*cutoff).translated (0.0f, -(58.0f * 0.5f + 9.5f));
+        mouse.drag (*cutoff, ring, ring.translated (0.0f, -19.0f));
+        const float amount = value (route (0, routeAmount));
+        say (amount > 35.0f && value (filterCutoff) == cut, fmt ("ventana: tirar del aro cambia la modulación (25 → %.0f %%) y no el corte", amount));
+        undo.undo();
+        say (std::abs (value (route (0, routeAmount)) - 25.0f) < 0.1f, "ventana: y se deshace de una vez");
+
+        // ── Arrastrar, fino, doble clic y valor escrito
+        const auto c = middle (*fine);
+        const float before = position (osc (0, oscFine));
+        mouse.drag (*fine, c, c.translated (0.0f, -38.0f));
+        const float coarse = position (osc (0, oscFine)) - before;
+        undo.undo();
+        const bool back = std::abs (position (osc (0, oscFine)) - before) < 1.0e-5f;
+        mouse.drag (*fine, c, c.translated (0.0f, -38.0f), true);
+        const float slow = position (osc (0, oscFine)) - before;
+        say (std::abs (coarse - 0.2f) < 0.01f && back && std::abs (slow - 0.02f) < 0.002f, fmt ("ventana: arrastrar mueve el mando, con Shift diez veces menos (%.3f y %.3f), y un gesto se deshace de una vez", coarse, slow));
+        mouse.doubleClick (*fine, c);
+        say (value (osc (0, oscFine)) == 0.0f, "ventana: doble clic, al valor de serie");
+
+        const auto type = [&] (Control& on, const juce::String& text)
+        {
+            on.typeValue();
+            std::vector<juce::TextEditor*> fields;
+            collect (canvas, fields);
+            if (fields.empty()) return false;
+            fields.back()->setText (text, false);
+            fields.back()->onReturnKey();
+            wait (60);
+            fields.clear();
+            collect (canvas, fields);
+            return fields.empty();
+        };
+        const bool typed = type (*cutoff, "880 hz") && std::abs (value (filterCutoff) - 81.0f) < 0.01f;
+        const bool kept = type (*cutoff, "no es un valor") && std::abs (value (filterCutoff) - 81.0f) < 0.01f;
+        undo.undo();
+        say (typed && kept, "ventana: el valor se escribe con su unidad, y lo que no se entiende no cambia nada");
+
+        // ── Rueda y flechas: un gesto acaba cuando se para
+        const float rest = position (osc (0, oscFine));
+        juce::MouseWheelDetails turn { 0.0f, 0.12f, false, false, false };
+        for (int i = 0; i < 5; ++i) fine->mouseWheelMove (mouse.event (*fine, c, c, false, 0).withNewPosition (c), turn);
+        const bool rolled = position (osc (0, oscFine)) > rest + 0.03f;
+        wait (700);
+        undo.undo();
+        const bool unrolled = std::abs (position (osc (0, oscFine)) - rest) < 1.0e-5f;
+        for (int i = 0; i < 3; ++i) fine->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        const float up = position (osc (0, oscFine)) - rest;
+        wait (700);
+        undo.undo();
+        say (rolled && unrolled && std::abs (up - 0.03f) < 0.002f && std::abs (position (osc (0, oscFine)) - rest) < 1.0e-5f, "ventana: la rueda y las flechas van por pasos, y cada tanda se deshace entera");
+        say (canvas.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)) && ! canvas.keyPressed (juce::KeyPress ('a')) && ! fine->keyPressed (juce::KeyPress ('a')), "ventana: el espacio va a Valley y las letras quedan libres para tocar");
+
+        // ── La tabla de Mod Matrix enseña la misma ruta
+        canvas.showPage (1);
+        auto* from = find<Push> (canvas, "Slot 1 Source");
+        auto* to = find<Push> (canvas, "Slot 1 Destination");
+        auto* remove = find<Push> (canvas, "Remove Slot 1");
+        say (from != nullptr && to != nullptr && from->getButtonText() == "LFO 1" && to->getButtonText() == "Cutoff", txt ("ventana: Mod Matrix enseña lo mismo que el aro"));
+        if (remove != nullptr) remove->onClick();
+        say (! wired(), txt ("ventana: y desde ahí se quita"));
+
+        // ── Todos los parámetros se pueden mover desde la ventana
+        {
+            std::set<int> reached;
+            for (int page = 0; page < 3; ++page)
+            {
+                canvas.showPage (page);
+                for (int k = 0; k < numLfos; ++k)
+                {
+                    for (auto* name : { "ENV ", "LFO " })
+                        if (auto* t = find<Tab> (canvas, name + juce::String (k + 1))) { t->mouseDown (mouse.event (*t, start, start, false, 1)); t->mouseUp (mouse.event (*t, start, start, false, 1)); }
+                    std::vector<Control*> all;
+                    collect (canvas, all);
+                    for (auto* x : all) reached.insert (x->getIndex());
+                }
+            }
+            juce::StringArray missing;
+            for (int i = 0; i < numParams; ++i)
+            {
+                const auto id = synth->getSpecs()[(size_t) i].id;
+                // Las curvas se arrastran en el dibujo; el origen y el destino, en sus menús; de motor todavía hay uno
+                const bool elsewhere = id.contains ("Curve") || id.endsWith ("Source") || id.endsWith ("Dest") || id.endsWith ("Engine");
+                if (reached.count (i) == 0 && ! elsewhere) missing.add (id);
+            }
+            say (missing.isEmpty(), txt ("ventana: todos los parámetros tienen su mando  ") + missing.joinIntoString (" "));
+        }
+
+        // ── Nada se sale ni se pisa, y todo tiene nombre
+        {
+            juce::StringArray wrong;
+            for (int page = 0; page < 3; ++page)
+            {
+                canvas.showPage (page);
+                const std::function<void (juce::Component&)> look = [&] (juce::Component& parent)
+                {
+                    const auto isControl = [] (juce::Component* x) { return dynamic_cast<Control*> (x) != nullptr || dynamic_cast<Push*> (x) != nullptr || dynamic_cast<Tab*> (x) != nullptr; };
+                    for (auto* a : parent.getChildren())
+                    {
+                        if (! a->isVisible() || dynamic_cast<juce::TooltipWindow*> (a) != nullptr) continue;
+                        if (! parent.getLocalBounds().contains (a->getBounds())) wrong.addIfNotAlreadyThere ("fuera: " + a->getTitle());
+                        if (isControl (a) && a->getTitle().isEmpty()) wrong.addIfNotAlreadyThere ("sin nombre en " + parent.getTitle());
+                        for (auto* b : parent.getChildren())
+                            if (a != b && b->isVisible() && isControl (a) && isControl (b) && a->getBounds().reduced (1).intersects (b->getBounds().reduced (1))) wrong.addIfNotAlreadyThere (a->getTitle() + " pisa " + b->getTitle());
+                        look (*a);
+                    }
+                };
+                look (canvas);
+            }
+            say (wrong.isEmpty(), "ventana: cada mando cabe, no pisa a otro y tiene su nombre  " + wrong.joinIntoString (" / "));
+        }
+
+        struct Pair { juce::String what; juce::Colour text, back; };
+        juce::StringArray pale;
+        for (auto p : { Pair { "texto sobre metal", tone::text, tone::metal }, { "texto secundario sobre metal", tone::soft, juce::Colour (0xffc6bdb5) }, { "texto sobre pantalla", tone::trace, tone::screen }, { "ejes sobre pantalla", tone::faint, tone::screen },
+                        { txt ("texto sobre ámbar"), tone::text, tone::amber }, { txt ("ámbar sobre hueco"), tone::amber, tone::groove }, { "texto sobre casilla", tone::text, juce::Colour (0xffc6bdb5) } })
+            if (contrast (p.text, p.back) < 4.5) pale.add (p.what + fmt (" %.1f", contrast (p.text, p.back)));
+        say (pale.isEmpty(), txt ("ventana: todos los textos, con contraste de 4,5 o más  ") + pale.joinIntoString (" / "));
+        canvas.showPage (0);
+    }
+
+    // ── La ventana de verdad: se abre, guarda su forma, y desaparece con el instrumento sin protestar
+    {
+        synth->showWindowExplicitly();
+        wait (400);
+        auto* window = dynamic_cast<juce::Component*> (synth->windowState->pluginWindow.get());
+        say (window != nullptr && window->isShowing(), "ventana: se abre desde la pista");
+        if (window != nullptr)
+        {
+            window->setSize (window->getWidth() * 4 / 5, window->getHeight() * 4 / 5);
+            wait (250);
+            std::vector<Canvas*> canvases;
+            collect (*window, canvases);
+            const auto area = canvases.empty() ? juce::Rectangle<int>() : window->getLocalArea (canvases[0], canvases[0]->getLocalBounds());
+            say (! canvases.empty() && area.getWidth() <= window->getWidth() + 1 && area.getHeight() <= window->getHeight() + 1, txt ("ventana: al cambiar de tamaño cabe entera  ") + area.toString());
+        }
+        {
+            // Lo que cuesta un fotograma: todo lo que se mueve con tres notas sonando y las tres posiciones moduladas (sin tarjeta gráfica)
+            te::Plugin::Ptr loose = audio.getEdit().getPluginCache().createNewPlugin (Origin2::xmlTypeName, {});
+            auto& other = *dynamic_cast<Origin2*> (loose.get());
+            other.setMany ({ { osc (1, oscOn), 1.0f }, { osc (2, oscOn), 1.0f }, { route (0, routeSource), 1.0f }, { route (0, routeDest), (float) toPosition }, { route (0, routeAmount), 30.0f }, { route (1, routeSource), 1.0f }, { route (1, routeDest), (float) toPosition + 1 },
+                             { route (1, routeAmount), 30.0f }, { route (2, routeSource), 1.0f }, { route (2, routeDest), (float) toCutoff }, { route (2, routeAmount), -30.0f } }, "prueba");
+            other.finishLoading();
+            Canvas canvas (audio, other, nullptr);
+            canvas.setVisible (true);
+            Player p (other);
+            p.run (4, { juce::MidiMessage::noteOn (1, 48, 0.8f), juce::MidiMessage::noteOn (1, 55, 0.8f), juce::MidiMessage::noteOn (1, 60, 0.8f) });
+            juce::Image image (juce::Image::ARGB, Canvas::width, Canvas::height, true);
+            std::vector<juce::Component*> live;
+            for (auto* name : { "Filter Curve", "ENV 1 Curve", "LFO 1 Shape", "Output Level", "Cutoff" }) if (auto* c = find<juce::Component> (canvas, name)) live.push_back (c);
+            std::vector<TableScreen*> tables;
+            collect (canvas, tables);
+            double sum = 0;
+            constexpr int frames = 40;
+            for (int i = 0; i < frames; ++i)
+            {
+                p.run (3);
+                const double t = juce::Time::getMillisecondCounterHiRes();
+                canvas.tick();
+                juce::Graphics g (image);
+                const auto paint = [&] (juce::Component& c, juce::Rectangle<int> r) { juce::Graphics::ScopedSaveState state (g); g.reduceClipRegion (canvas.getLocalArea (&c, r)); canvas.paintEntireComponent (g, false); };
+                for (auto* c : live) paint (*c, c->getLocalBounds());
+                for (auto* c : tables) paint (*c, c->getLocalBounds().withTrimmedRight (128));
+                if (i > 0) sum += juce::Time::getMillisecondCounterHiRes() - t;
+            }
+            say (live.size() == 5 && tables.size() == 3 && sum / (frames - 1) < 60.0, fmt ("ventana: dibujar todo lo que se mueve cuesta %.1f ms por fotograma, sin tarjeta gráfica", sum / (frames - 1)));
+        }
+        keep = nullptr;
+        juce::Component::SafePointer<juce::Component> safe (window);
+        audio.setInstrument (track, nullptr);
+        wait (300);
+        say (safe == nullptr || ! safe->isVisible(), "ventana: al quitar el instrumento se cierra sola");
+    }
+    juce::ignoreUnused (folder);
 }
 }

@@ -225,7 +225,8 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
         setTableId (o, id);
     }
     juce::StringArray macros;
-    for (int m = 0; m < numMacros; ++m) macros.add (patch.getProperty ("macros", {})[m].toString().removeCharacters ("|\r\n").substring (0, 14));
+    const auto given = patch.getProperty ("macros", {});
+    for (int m = 0; m < numMacros; ++m) macros.add (m < given.size() ? given[m].toString().removeCharacters ("|\r\n").substring (0, 14) : juce::String());
     const auto names = macros.joinIntoString ("|");
     state.setProperty (ids::macros, names.containsOnly ("|") ? juce::String() : names, um);
 

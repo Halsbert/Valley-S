@@ -178,7 +178,7 @@ SynthPage::SynthPage (Shared& s, Listener& l)
         put (p->screen, 10, 36, w - 20, 146);
         int i = 0;
         for (auto* k : { &p->level, &p->tune, &p->fine, &p->pan }) put (*k, 4.0f + 65.0f * (float) i++, 188, 65, 99);
-        put (p->routing, w - 102, 224, 92, 23);
+        put (p->routing, w - 96, 224, 87, 23);
     }
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subOctaves, &subRouting, &subKnob, &filterPower, &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix }) addAndMakeVisible (c);
@@ -225,7 +225,7 @@ void SynthPage::paint (juce::Graphics& g)
             t.setColour (tone::line);
             t.fillRect (x + 66.0f, 11.0f, 1.0f, 14.0f);
             words (t, "Wavetable", { x + 76.0f, 7.0f, 90.0f, 22.0f }, juce::Justification::centredLeft, 13.0f);
-            words (t, "Route", { x + 259.0f, 204.0f, 92.0f, 16.0f }, juce::Justification::centred);
+            words (t, "Route", { x + 265.0f, 204.0f, 87.0f, 16.0f }, juce::Justification::centred);
         }
         heading (t, "Sub", 12.0f, 303.0f);
         icon (t, Icon::sine, { 16.0f, 334.0f, 22.0f, 14.0f }, tone::text, 1.6f);
