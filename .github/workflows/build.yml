@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\compilar.log"
-          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare --parallel 2>&1 | Tee-Object -FilePath $log
+          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test --parallel 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           # Los errores, como aviso en la página de la compilación (se leen sin abrir el registro)
           if ($code -ne 0) {
@@ -164,6 +164,28 @@ jobs:
             if ($p.ExitCode -ne 0 -or -not (Select-String -Path $log -SimpleMatch "ORIGIN_OK" -Quiet)) { $failed = $true }
           }
           if ($failed) { throw "Falló la prueba de ORIGIN" }
+
+      - name: Preparar Python (para medir ORIGIN)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: ORIGIN suena y responde como la referencia (parámetros, presets, proyectos antiguos, deshacer…)
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          foreach ($test in "Origin_forge_test", "Origin_slices_test") {
+            $exe = Get-ChildItem build -Recurse -Filter "$test.exe" | Select-Object -First 1
+            & $exe.FullName
+            if ($LASTEXITCODE -ne 0) { Write-Error "Ha fallado $test"; exit 1 }
+          }
+          python -m pip install --quiet --disable-pip-version-check numpy==2.5.3 scipy==1.18.1
+          if ($LASTEXITCODE -ne 0) { Write-Error "No se han podido instalar numpy y scipy"; exit 1 }
+          $env:PYTHONUTF8 = "1"
+          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          # El coste (cpu) solo se apunta en el registro: no hace fallar la prueba
+          python Tests/Origin/medir.py $exe.FullName "$env:RUNNER_TEMP\origin" inventario afinacion continua presets proyectos deshacer azar cpu --rapido
+          if ($LASTEXITCODE -ne 0) { Write-Error "ORIGIN ya no suena o no responde como la referencia (Tests/Origin/README.md)"; exit 1 }
 
       - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
         shell: pwsh

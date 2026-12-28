@@ -14,6 +14,8 @@ namespace valley
     void startSelfTest (const juce::File&);
     void stopSelfTest();
     std::shared_ptr<void> validateOrigin(AudioEngine&,VirtualAudioDriver&,std::function<void(bool)>);
+    int runOriginProbe (AudioEngine&, const juce::File& jobs, const juce::File& folder);
+    bool openOriginEditor (juce::Component&, int preset);
 
     class MainWindow  : public juce::DocumentWindow
     {
@@ -227,6 +229,17 @@ namespace valley
                 return;
             }
 
+            // Medir ORIGIN sin tarjeta (Tests/Origin/README.md): Valley S.exe --origin-probe <trabajos.json> <carpeta>
+            if (commandLine.contains ("--origin-probe"))
+            {
+                const auto args = argsAfter (commandLine, "--origin-probe");
+                const auto here = juce::File::getCurrentWorkingDirectory();
+                audio = std::make_unique<AudioEngine>();
+                setApplicationReturnValue (args.size() < 2 ? 1 : runOriginProbe (*audio, here.getChildFile (args[0]), here.getChildFile (args[1])));
+                quit();
+                return;
+            }
+
             if (commandLine.contains ("--origin-test"))
             {
                 createAudio (commandLine);
@@ -431,6 +444,43 @@ namespace valley
                     auto* w = new Watch();
                     w->p = keep;
                     w->startTimer (5);
+                });
+                return;
+            }
+
+            // Para ver ORIGIN funcionando (y hacer capturas): Valley S.exe --demo-origin [número de preset] [--sin-ventana] [--virtual]
+            // Pista con ORIGIN, una frase con notas ligadas, cortas y saltos de octava en bucle, y su ventana abierta
+            if (commandLine.contains ("--demo-origin"))
+            {
+                createAudio (commandLine);
+                window = std::make_unique<MainWindow> (*audio);
+                const auto args = argsAfter (commandLine, "--demo-origin");
+                const int preset = args.size() > 0 ? args[0].getIntValue() : 1;
+                const bool open = ! commandLine.contains ("--sin-ventana");
+
+                juce::Timer::callAfterDelay (1500, [this, preset, open]
+                {
+                    audio->setBpm (140.0);
+                    auto* t = audio->addInstrumentTrack();
+                    if (t == nullptr || audio->setNativeInstrument (*t, "valleyOrigin") == nullptr)
+                        return;
+
+                    auto& tempo = audio->getEdit().tempoSequence;
+
+                    if (auto clip = t->insertMIDIClip ("origin", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (8.0))), nullptr))
+                        for (auto [beat, length, note] : std::initializer_list<std::tuple<double, double, int>> { { 0.0, 1.6, 48 }, { 1.5, 0.5, 51 }, { 2.0, 0.2, 48 }, { 2.5, 0.2, 60 },
+                                                                                                                  { 3.0, 0.9, 46 }, { 4.0, 2.1, 43 }, { 6.0, 0.2, 55 }, { 6.5, 0.2, 43 }, { 7.0, 0.8, 50 } })
+                            clip->getSequence().addNote (note, te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (length), 100, 0, nullptr);
+
+                    audio->selectTrack (t);
+                    audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (8.0) });
+                    audio->setCycleOn (true);
+                    audio->getTransport().play (false);
+                    juce::Timer::callAfterDelay (1500, [this, preset, open]
+                    {
+                        if (open && window != nullptr && ! openOriginEditor (*window, preset))
+                            std::cout << "No encuentro ORIGIN en la fila de dispositivos" << std::endl;
+                    });
                 });
                 return;
             }

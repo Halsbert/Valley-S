@@ -6,6 +6,8 @@
 #include "Engine/Effects/Estuario.h"
 #include "Engine/Benchmark.h"
 #include "Engine/VirtualDevice.h"
+#include "Engine/Exporter.h"
+#include "Engine/NativeHelpers.h"
 #include <iostream>
 #include <array>
 #include "PluginWindow.h"
@@ -23,6 +25,7 @@
 namespace valley
 {
 struct OriginValidation;
+struct OriginProbe;
 namespace
 {
     //==============================================================================
@@ -2772,4 +2775,5 @@ void DeviceRack::timerCallback()
 }
 
 #include "OriginValidation.inc"
+#include "OriginProbe.inc"
 }

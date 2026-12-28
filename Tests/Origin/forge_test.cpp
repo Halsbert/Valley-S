@@ -1,4 +1,6 @@
-#include "../Source/Engine/Effects/OriginForge.h"
+// Las tablas del Forge de ORIGIN: análisis de un audio, edición y exportar sin perder amplitud ni fase.
+#include "../../Source/Engine/Effects/OriginForge.h"
+#undef NDEBUG       // las comprobaciones cuentan también en Release
 #include <cassert>
 #include <iostream>
 using valley::origin::Forge;

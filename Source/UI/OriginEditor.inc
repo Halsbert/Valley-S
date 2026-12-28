@@ -2,6 +2,7 @@
 class OriginPage final : public juce::Component, private juce::Timer
 {
     friend struct valley::OriginValidation;
+    friend struct valley::OriginProbe;
     AudioEngine& audio;
     fx::Effect& engine;
     juce::OwnedArray<ParamControl> controls;

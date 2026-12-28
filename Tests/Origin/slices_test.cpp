@@ -1,4 +1,6 @@
-#include "../Source/Engine/Effects/OriginSlices.h"
+// Los trozos de Resample de ORIGIN: orden, inversión, repeticiones y bordes sin saltos.
+#include "../../Source/Engine/Effects/OriginSlices.h"
+#undef NDEBUG       // las comprobaciones cuentan también en Release
 #include <cassert>
 #include <numeric>
 #include <cstdio>

@@ -333,6 +333,19 @@ if (VALLEY_BUILD_GRILLO_COMPARE)
     endif()
 endif()
 
+# Piezas de ORIGIN que se prueban sueltas, sin abrir el programa (Tests/Origin/README.md)
+option(VALLEY_BUILD_ORIGIN_TESTS "Compilar las pruebas sueltas de ORIGIN" ON)
+
+if (VALLEY_BUILD_ORIGIN_TESTS)
+    foreach (test forge slices)
+        add_executable(Origin_${test}_test Tests/Origin/${test}_test.cpp)
+
+        if (MSVC)
+            target_compile_options(Origin_${test}_test PRIVATE /utf-8)
+        endif()
+    endforeach()
+endif()
+
 # Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)
 option(VALLEY_BUILD_TEST_PLUGIN "Compilar el plugin VST3 de prueba" ON)
 
