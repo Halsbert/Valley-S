@@ -1,0 +1,136 @@
+#pragma once
+
+#include "Engine/Effects/Effects.h"
+#include "OriginEngine.h"
+
+/*
+    ORIGIN 2, el instrumento: el motor de OriginEngine.h dentro de Valley. Su ventana está en UI/Origin2.
+
+    Va aparte del ORIGIN de siempre («valleyOrigin»), que se queda como está para que los proyectos guardados suenen igual.
+    Los parámetros salen de OriginParams.cpp y se guardan por su id. Las tablas de onda, el A/B y el preset cargado van en el
+    estado del instrumento, así que también viajan con el proyecto y se deshacen.
+*/
+namespace valley { class AudioEngine; }
+
+namespace valley::origin2
+{
+    std::vector<fx::ParamSpec> makeSpecs();
+
+    class Origin2 final  : public fx::Effect
+    {
+    public:
+        static constexpr const char* xmlTypeName = "valleyOrigin2";
+        static const char* getPluginName()                      { return "ORIGIN 2"; }
+
+        explicit Origin2 (te::PluginCreationInfo);
+        ~Origin2() override;
+
+        juce::String getName() const override                   { return getPluginName(); }
+        juce::String getPluginType() override                   { return xmlTypeName; }
+        juce::String getShortName (int) override                { return getPluginName(); }
+        bool isSynth() override                                 { return true; }
+        bool takesMidiInput() override                          { return true; }
+        bool takesAudioInput() override                         { return false; }
+        bool producesAudioWhenNoAudioInput() override           { return true; }
+        bool noTail() override                                  { return false; }
+        double getTailLength() const override;
+        bool canSleep() const override                          { return false; }
+        void midiPanic() override                               { panic.store (true); }
+        void applyToBuffer (const te::PluginRenderContext&) override;
+        void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+        std::unique_ptr<EditorComponent> createEditor() override;       // en UI/Origin2/OriginEditor.cpp
+        static inline AudioEngine* owner = nullptr;                     // lo necesita la ventana (gestos, ajustes, pista elegida)
+
+        //==============================================================================
+        // Todo lo que sigue, desde el hilo de la interfaz.
+
+        /** La tabla de un oscilador, por su nombre interno («basic»). Si no está hecha todavía, se calcula aparte y entra cuando esté. */
+        juce::String getTableId (int oscillator) const;
+        void setTableId (int oscillator, const juce::String& id);
+        /** La que suena, para dibujarla. */
+        std::shared_ptr<const Table> getTable (int oscillator) const    { return shown[(size_t) oscillator]; }
+        bool isLoadingTable (int oscillator) const;
+        /** Espera a que estén todas (para las pruebas). */
+        void finishLoading()                                    { for (int o = 0; o < numOscs; ++o) { Factory::get (chosen[(size_t) o].load()); refreshTable (o); } }
+
+        /** Varios mandos a la vez, en un solo paso de deshacer (o dentro del que ya está abierto). */
+        void setMany (const std::vector<std::pair<int, float>>&, const juce::String& undoName, bool newStep = true);
+
+        /** Cómo se llama cada macro («Macro 1» si no se le ha puesto nombre). */
+        juce::String getMacroName (int macro) const;
+        void setMacroName (int macro, const juce::String&);
+
+        /** 0: 2x. 1: 4x. 2: 2x al tocar y 4x al exportar. */
+        int getQuality() const                                  { return juce::jlimit (0, 2, (int) state.getProperty (ids::quality, 0)); }
+        void setQuality (int);
+
+        // ── Presets
+        /** El sonido entero: solo lo que no está como de serie. */
+        juce::var makePatch() const;
+        /** Pone ese sonido en un solo paso de deshacer. false si no es un sonido de ORIGIN 2; `note` cuenta lo que no se ha podido poner. */
+        bool applyPatch (const juce::var&, const juce::String& undoName, juce::String& note);
+        /** Lo mismo, y se queda como el preset cargado (el nombre y a qué se vuelve con Compare). */
+        bool loadPreset (const juce::var&, juce::String& note);
+        juce::String getPresetName() const                      { return state.getProperty (ids::presetName, "Init").toString(); }
+        void setPresetName (const juce::String&);
+        /** Si se ha tocado algo desde que se cargó. */
+        bool isEdited() const;
+
+        // ── A/B: dos sonidos en la misma pista. Compare: oír un momento el preset como estaba
+        bool isOnB() const                                      { return (bool) state.getProperty (ids::onB, false); }
+        void chooseSlot (bool b);
+        void copyToOtherSlot();
+        bool isComparing() const                                { return state.hasProperty (ids::beforeCompare); }
+        void compare (bool on);
+
+        const Display& getView() const                          { return view; }
+        double getRate() const                                  { return rate; }
+
+        struct ids
+        {
+            static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, quality { "originQuality" }, presetName { "originPreset" },
+                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" };
+        };
+
+    private:
+        void prepare (double, int) override;
+        void clear() override                                   { panic.store (true); }
+        void process (float*, float*, int, const fx::BlockInfo&) override;
+        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+        void refreshTable (int oscillator);
+
+        Engine engine;
+        Display view;
+        std::array<float, numParams> now {};
+        std::atomic<bool> panic { false };
+        std::array<Midi, 1024> events;
+        int numEvents = 0, nextEvent = 0, blockPosition = 0;
+        std::atomic<int> quality { 0 };
+
+        /** La tabla que tiene que sonar. Las de fábrica no se borran nunca: el audio puede seguir con la anterior. */
+        std::array<std::atomic<int>, numOscs> chosen {};
+        std::array<std::atomic<const Table*>, numOscs> wanted {};
+        std::array<std::shared_ptr<const Table>, numOscs> shown;
+
+        struct Loader;
+        juce::SharedResourcePointer<Loader> loader;
+
+        JUCE_DECLARE_WEAK_REFERENCEABLE (Origin2)
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Origin2)
+    };
+
+    void registerOrigin2 (te::Engine&, AudioEngine&);
+
+    /** Los presets: los de fábrica (Resources/Origin/Origin2Presets.json) y los del usuario, en Documentos/Valley S/ORIGIN. */
+    struct Presets
+    {
+        struct Item { juce::String name, category, about; juce::var patch; juce::File file; };
+        static const std::vector<Item>& factory();
+        static juce::File folder();
+        static std::vector<Item> user();
+        static constexpr const char* extension = ".origin";
+        /** Lee un archivo de preset. */
+        static juce::var read (const juce::File&, juce::String& error);
+        static bool write (const juce::File&, const juce::var& patch, const juce::String& name, juce::String& error);
+    };
+}

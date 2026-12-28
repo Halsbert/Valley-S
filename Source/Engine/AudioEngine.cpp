@@ -3,6 +3,7 @@
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
 #include "Granite/Granite.h"
+#include "Origin2/Origin2.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
@@ -739,6 +740,16 @@ namespace ClipHelpers
 }
 
 //==============================================================================
+void sendLiveMidi (AudioEngine& audio, const juce::MidiMessage& m)
+{
+    for (auto& d : audio.getEngine().getDeviceManager().getMidiInDevices())
+        if (d != nullptr && d->getName() == virtualKeyboardName)
+        {
+            d->handleIncomingMidiMessage (m, d->getMPESourceID());
+            return;
+        }
+}
+
 /** Pasa las notas del teclado en pantalla al dispositivo MIDI virtual de Valley S. */
 class AudioEngine::KeyboardForwarder  : private juce::MidiKeyboardState::Listener
 {
@@ -749,17 +760,7 @@ public:
 private:
     AudioEngine& owner;
 
-    void send (const juce::MidiMessage& m)
-    {
-        for (auto& d : owner.engine.getDeviceManager().getMidiInDevices())
-        {
-            if (d != nullptr && d->getName() == virtualKeyboardName)
-            {
-                d->handleIncomingMidiMessage (m, d->getMPESourceID());
-                return;
-            }
-        }
-    }
+    void send (const juce::MidiMessage& m)      { sendLiveMidi (owner, m); }
 
     void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override
     {
@@ -912,6 +913,7 @@ AudioEngine::AudioEngine()
     kick::registerKickopotamus (engine);
     percu::registerPercuspin (engine);
     granite::registerGranite (engine);
+    origin2::registerOrigin2 (engine, *this);
     grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);

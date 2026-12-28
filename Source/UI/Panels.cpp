@@ -1,6 +1,7 @@
 #include "Panels.h"
 #include "BinaryData.h"
 #include "Engine/Granite/Granite.h"
+#include "Engine/Origin2/Origin2.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
@@ -1185,7 +1186,7 @@ int BrowserPanel::countFor (Category c)
 {
     switch (c)
     {
-        case Category::instruments:  return 7 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, Granite, Kickopotamus, Suricaja, Percuspín y Grillo
+        case Category::instruments:  return 8 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, ORIGIN 2, Granite, Kickopotamus, Suricaja, Percuspín y Grillo
         case Category::effects:      return (int) fx::getEffectTypes().size();
         case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
         case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
@@ -1247,12 +1248,15 @@ void BrowserPanel::rebuildItems()
             if (matches (synth.name))
                 items.add (synth);
 
-            for (auto type : { "valleyOrigin", granite::Granite::xmlTypeName })
+            struct Native { const char* type; const char* name; const char* detail; };
+            for (auto [type, name, detail] : { Native { "valleyOrigin", "ORIGIN", "Valley S · Hybrid Synthesizer" },
+                                               Native { origin2::Origin2::xmlTypeName, origin2::Origin2::getPluginName(), "Valley S · Wavetable synthesizer (in development)" },
+                                               Native { granite::Granite::xmlTypeName, "Granite", "Valley S · Granular synthesizer for your samples" } })
             {
                 Item instrument;
                 instrument.xmlType = type;
-                instrument.name = instrument.xmlType == "valleyOrigin" ? "ORIGIN" : "Granite";
-                instrument.detail = instrument.xmlType == "valleyOrigin" ? txt ("Valley S · Hybrid Synthesizer") : txt ("Valley S · Granular synthesizer for your samples");
+                instrument.name = name;
+                instrument.detail = txt (detail);
                 instrument.isValleySynth = true;
                 instrument.key = juce::String ("synth:") + type;
                 if (matches (instrument.name)) items.add (instrument);

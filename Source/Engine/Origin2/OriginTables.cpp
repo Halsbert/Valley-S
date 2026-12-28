@@ -1,6 +1,7 @@
 #include "OriginTables.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -13,6 +14,7 @@ namespace
 {
     constexpr double pi = 3.14159265358979323846, tau = 2.0 * pi;
     using Complex = std::complex<double>;
+    constexpr size_t largest = 16384;                           // la transformada mayor que se hace
 
     /** Transformada de Fourier en el sitio (el tamaño, potencia de dos). forward = false: la inversa, sin dividir. */
     void transform (std::vector<Complex>& x, bool forward)
@@ -27,12 +29,12 @@ namespace
         }
         static const auto turns = []
         {
-            std::vector<Complex> t (4096);                      // para el tamaño mayor, 8192
-            for (size_t i = 0; i < t.size(); ++i) t[i] = std::polar (1.0, tau * (double) i / 8192.0);
+            std::vector<Complex> t (largest / 2);
+            for (size_t i = 0; i < t.size(); ++i) t[i] = std::polar (1.0, tau * (double) i / (double) largest);
             return t;
         }();
         for (size_t len = 2; len <= n; len <<= 1)
-            for (size_t i = 0, step = 8192 / len; i < n; i += len)
+            for (size_t i = 0, step = largest / len; i < n; i += len)
                 for (size_t k = 0; k < len / 2; ++k)
                 {
                     const auto a = x[i + k], b = x[i + k + len / 2];
@@ -134,7 +136,7 @@ std::unique_ptr<Table> Table::make (std::string id, std::string name, const std:
 //==============================================================================
 namespace
 {
-    constexpr int frames = 64;
+    constexpr int frames = 65;                                      // así 25, 50 y 75 % caen justo en un ciclo
     using Harmonics = std::function<Complex (int h, double x)>;     // el armónico h en la posición x (0–1). −i·a: seno de amplitud a
     using Wave = std::function<double (double phase, double x)>;    // la onda, con la fase de 0 a 1
     constexpr Complex sine (0, -1);
@@ -273,10 +275,11 @@ namespace
         return list;
     }
 
-    std::mutex lock;
-    std::vector<std::shared_ptr<const Table>>& made()
+    /** Cada tabla con su cerrojo: mientras se calcula una, las demás se pueden usar. */
+    struct Slot { std::mutex lock; std::atomic<bool> ready { false }; std::shared_ptr<const Table> table; };
+    std::vector<Slot>& slots()
     {
-        static std::vector<std::shared_ptr<const Table>> list (recipes().size());
+        static std::vector<Slot> list (recipes().size());
         return list;
     }
 }
@@ -292,16 +295,15 @@ int Factory::indexOf (const std::string& id)
 
 bool Factory::isReady (int i)
 {
-    const std::lock_guard<std::mutex> guard (lock);
-    return i >= 0 && i < count() && made()[(size_t) i] != nullptr;
+    return i >= 0 && i < count() && slots()[(size_t) i].ready.load (std::memory_order_acquire);
 }
 
 std::shared_ptr<const Table> Factory::get (int i)
 {
     if (i < 0 || i >= count()) return nullptr;
-    const std::lock_guard<std::mutex> guard (lock);
-    auto& slot = made()[(size_t) i];
-    if (slot != nullptr) return slot;
+    auto& slot = slots()[(size_t) i];
+    const std::lock_guard<std::mutex> guard (slot.lock);
+    if (slot.table != nullptr) return slot.table;
 
     const auto& r = recipes()[(size_t) i];
     std::vector<Table::Spectrum> spectra;
@@ -316,7 +318,7 @@ std::shared_ptr<const Table> Factory::get (int i)
         else
         {
             // Dibujada con ocho puntos por muestra: lo que pasa del armónico 1023 no se dobla hacia abajo
-            constexpr size_t n = 16384;
+            constexpr size_t n = largest;
             std::vector<Complex> w (n);
             for (size_t k = 0; k < n; ++k) w[k] = r.wave ((double) k / (double) n, x);
             transform (w, true);
@@ -324,7 +326,8 @@ std::shared_ptr<const Table> Factory::get (int i)
         }
         spectra.push_back (std::move (s));
     }
-    slot = Table::fromSpectra (std::string ("factory:") + r.id, r.name, spectra, true);
-    return slot;
+    slot.table = Table::fromSpectra (r.id, r.name, spectra, true);
+    slot.ready.store (true, std::memory_order_release);
+    return slot.table;
 }
 }

@@ -32,7 +32,7 @@ namespace valley::origin2
             const std::string letter (1, (char) ('A' + o)), id = "osc" + letter, name = letter + " ";
             put (osc (o, oscOn), id + "On", name + "On", 0, 1, o == 0 ? 1.0f : 0.0f, Shown::toggle);
             pick (osc (o, oscEngine), id + "Engine", name + "Engine", { "Wavetable" }, 0);
-            put (osc (o, oscPosition), id + "Pos", name + "Position", 0, 100, 0, Shown::percent);
+            put (osc (o, oscPosition), id + "Pos", name + "Position", 0, 100, 50, Shown::percent);        // en Basic Shapes, la sierra
             put (osc (o, oscSemi), id + "Semi", name + "Tune", -48, 48, 0, Shown::steps);
             put (osc (o, oscFine), id + "Fine", name + "Fine", -100, 100, 0, Shown::cents);
             put (osc (o, oscLevel), id + "Level", name + "Level", -60, 6, 0, Shown::dB, -12);

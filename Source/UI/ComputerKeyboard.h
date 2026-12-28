@@ -11,6 +11,26 @@
 */
 namespace valley
 {
+    class AudioEngine;
+
+    /** Un mensaje MIDI por el mismo camino que el teclado de pantalla: a la pista elegida, y se graba. Está en AudioEngine.cpp. */
+    void sendLiveMidi (AudioEngine&, const juce::MidiMessage&);
+
+    /** Pulsa una tecla en la ventana principal: así reproducir, deshacer, rehacer y guardar hacen lo de siempre.
+        Algo después, no ahora mismo: al deshacer puede desaparecer el instrumento, y con él su ventana. */
+    inline void pressInValley (const juce::KeyPress& key)
+    {
+        juce::MessageManager::callAsync ([key]
+        {
+            auto& desktop = juce::Desktop::getInstance();
+
+            for (int i = desktop.getNumComponents(); --i >= 0;)
+                if (auto* w = dynamic_cast<juce::DocumentWindow*> (desktop.getComponent (i)); w != nullptr && w->getName().startsWith ("Valley S"))
+                    if (auto* content = w->getContentComponent())
+                        content->keyPressed (key);
+        });
+    }
+
     struct ComputerKeyboard
     {
         static constexpr int numKeys = 17;   // A W S E D F T G Y H U J K O L P ; : del Do al Mi de la octava siguiente

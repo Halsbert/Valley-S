@@ -1,0 +1,681 @@
+#include "OriginScreens.h"
+
+namespace valley::origin2::ui
+{
+using namespace faces;
+
+namespace
+{
+    void clipTo (juce::Graphics& g, juce::Rectangle<float> r, float corner = 5.0f)
+    {
+        juce::Path p;
+        p.addRoundedRectangle (r, corner);
+        g.reduceClipRegion (p);
+    }
+    void axisText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Justification j)
+    {
+        g.setFont (font (11.5f));
+        g.setColour (tone::text);
+        g.drawText (t, r, j, false);
+    }
+    const juce::String minus = juce::String::charToString ((juce::juce_wchar) 0x2212);
+}
+
+//==============================================================================
+bool Listener::read()
+{
+    peakLeft = peakRight = 0;
+    const auto* t = synth.getTraces();
+    if (t == nullptr) return false;
+    const auto now = t->write.load (std::memory_order_acquire);
+    if (now == last) return false;
+    constexpr unsigned size = fx::Effect::Traces::size;
+    for (unsigned i = juce::jmin (now - last, size); i > 0; --i)
+    {
+        peakLeft = juce::jmax (peakLeft, std::abs (t->left[(now - i) & (size - 1)].load (std::memory_order_relaxed)));
+        peakRight = juce::jmax (peakRight, std::abs (t->right[(now - i) & (size - 1)].load (std::memory_order_relaxed)));
+    }
+    last = now;
+    const auto n = (unsigned) wave.size();
+    for (unsigned i = 0; i < n; ++i)
+        wave[i] = 0.5f * (t->left[(now - n + i) & (size - 1)].load (std::memory_order_relaxed) + t->right[(now - n + i) & (size - 1)].load (std::memory_order_relaxed));
+    spectrum.feed (wave.data(), synth.getRate());
+    return true;
+}
+
+//==============================================================================
+TableScreen::TableScreen (Shared& s, int o)
+    : shared (s), oscillator (o), name ("Wavetable", "Choose a wavetable", {}),
+      position (s, osc (o, oscPosition), "Pos", toPosition + o), phase (s, osc (o, oscPhase), "Phase"), random (s, osc (o, oscRandom), "Random")
+{
+    const auto letter = juce::String::charToString ((juce::juce_wchar) ('A' + o));
+    name.flat = name.onScreen = true;
+    name.textSize = 12.5f;
+    name.setTitle ("OSC " + letter + " Wavetable");
+    name.onClick = [this] { openMenu(); };
+    addAndMakeVisible (name);
+    position.setTitle ("OSC " + letter + " Position");
+    phase.setTitle ("OSC " + letter + " Start Phase");
+    phase.setTooltip ("Phase where each note starts");
+    random.setTitle ("OSC " + letter + " Phase Random");
+    random.setTooltip ("How much the start phase changes from note to note. At 0 % every hit is identical");
+    for (auto* f : { &position, &phase, &random }) addAndMakeVisible (f);
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+}
+
+void TableScreen::resized()
+{
+    auto r = getLocalBounds().reduced (6, 5).removeFromRight (118);
+    name.setBounds (r.removeFromTop (20));
+    r.removeFromTop (2);
+    const int h = r.getHeight() / 3;
+    for (auto* f : { &position, &phase, &random }) f->setBounds (r.removeFromTop (h));
+}
+
+juce::Rectangle<float> TableScreen::scene() const       { return getLocalBounds().toFloat().withTrimmedRight (128.0f).reduced (10.0f, 8.0f); }
+
+/** Un ciclo en su sitio: los de atrás, más arriba, a la derecha y más pequeños. */
+juce::Path TableScreen::line (const Table& t, float frame) const
+{
+    const auto r = scene();
+    const float depth = t.frames > 1 ? frame / (float) (t.frames - 1) : 0.0f, shrink = 1.0f - 0.26f * depth;
+    const float width = r.getWidth() * 0.74f * shrink, x0 = r.getX() + r.getWidth() * 0.34f * depth, y0 = r.getBottom() - r.getHeight() * (0.21f + 0.52f * depth), tall = r.getHeight() * 0.155f * shrink;
+    const int f = juce::jlimit (0, juce::jmax (0, t.frames - 2), (int) frame);
+    const float mix = frame - (float) f;
+    constexpr int level = 3, points = 128, stride = (1 << Table::bits (level)) / points;
+    const float *a = t.frame (level, f), *b = t.frame (level, juce::jmin (t.frames - 1, f + 1));
+    juce::Path p;
+    for (int i = 0; i <= points; ++i)
+    {
+        const int at = (i * stride) & ((1 << Table::bits (level)) - 1);
+        const juce::Point<float> q (x0 + width * (float) i / (float) points, y0 - tall * juce::jlimit (-1.45f, 1.45f, a[at] + mix * (b[at] - a[at])));
+        if (i == 0) p.startNewSubPath (q); else p.lineTo (q);
+    }
+    return p;
+}
+
+void TableScreen::paint (juce::Graphics& g)
+{
+    const auto table = shared.synth.getTable (oscillator);
+    const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    clipTo (g, getLocalBounds().toFloat().reduced (1.0f));
+
+    if (table != nullptr)
+    {
+        if (mesh.isNull() || meshScale != scale || drawn != table.get())
+        {
+            // La malla no cambia al mover la posición: se dibuja una vez, de atrás adelante, tapando lo que queda detrás
+            meshScale = scale;
+            drawn = table.get();
+            mesh = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), juce::jmax (1, juce::roundToInt ((float) getHeight() * scale)), true);
+            juce::Graphics m (mesh);
+            m.addTransform (juce::AffineTransform::scale (scale));
+            constexpr int rows = 25;
+            for (int k = rows; --k >= 0;)
+            {
+                const float depth = (float) k / (float) (rows - 1);
+                const auto path = line (*table, depth * (float) (table->frames - 1));
+                auto fill = path;
+                const auto b = path.getBounds();
+                fill.lineTo (fill.getCurrentPosition().x, b.getBottom() + 14.0f);
+                fill.lineTo (path.getPointAlongPath (0.0f).x, b.getBottom() + 14.0f);
+                fill.closeSubPath();
+                m.setColour (juce::Colour (0xff201e1d).withAlpha (0.88f));
+                m.fillPath (fill);
+                m.setColour (tone::trace.withAlpha (0.92f - 0.62f * depth));
+                m.strokePath (path, juce::PathStrokeType (0.85f));
+            }
+        }
+        g.drawImage (mesh, getLocalBounds().toFloat());
+
+        const float last = (float) (table->frames - 1);
+        const auto at = line (*table, shared.value (osc (oscillator, oscPosition)) * 0.01f * last);
+        glow (g, at, tone::amber, 2.0f, 4.0f);
+        if (live >= 0)
+        {
+            // Donde está ahora la nota, si algo mueve la posición
+            const auto now = line (*table, live * last);
+            g.setColour (tone::light);
+            g.strokePath (now, juce::PathStrokeType (2.0f));
+        }
+    }
+    if (loading)
+    {
+        g.setColour (tone::faint);
+        g.setFont (font (12.0f));
+        g.drawText ("Building wavetable...", scene(), juce::Justification::centredBottom, false);
+    }
+}
+
+void TableScreen::tick()
+{
+    const auto table = shared.synth.getTable (oscillator);
+    const bool waiting = shared.synth.isLoadingTable (oscillator);
+    if (table.get() != drawn || waiting != loading)
+    {
+        loading = waiting;
+        repaint();
+    }
+    const int i = juce::jmax (0, Factory::indexOf (shared.synth.getTableId (oscillator).toStdString()));
+    if (const juce::String text (Factory::name (i)); name.getButtonText() != text) name.setButtonText (text);
+
+    const bool moves = shared.sounding && ! shared.routesTo (toPosition + oscillator).empty();
+    if (const float now = moves ? shared.synth.getView().position[oscillator].load (std::memory_order_relaxed) : -1.0f; std::abs (now - live) > 0.0015f)
+    {
+        live = now;
+        repaint (scene().toNearestInt().expanded (8));
+    }
+}
+
+void TableScreen::step (int by)
+{
+    const int n = Factory::count(), i = juce::jmax (0, Factory::indexOf (shared.synth.getTableId (oscillator).toStdString()));
+    shared.synth.getUndoManager()->beginNewTransaction ("Wavetable");
+    shared.synth.setTableId (oscillator, Factory::id ((i + by + n) % n));
+}
+
+void TableScreen::openMenu()
+{
+    juce::PopupMenu m;
+    const auto now = shared.synth.getTableId (oscillator);
+    for (int i = 0; i < Factory::count(); ++i)
+        m.addItem (Factory::name (i), true, now == Factory::id (i), [safe = juce::Component::SafePointer<TableScreen> (this), i]
+        {
+            if (safe == nullptr) return;
+            safe->shared.synth.getUndoManager()->beginNewTransaction ("Wavetable");
+            safe->shared.synth.setTableId (safe->oscillator, Factory::id (i));
+        });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (name).withMaximumNumColumns (2).withDeletionCheck (*this));
+}
+
+//==============================================================================
+FilterScreen::FilterScreen (Shared& s)  : shared (s)
+{
+    setTitle ("Filter Curve");
+    setTooltip ("Drag the handle: across for Cutoff, up and down for Resonance. Shift for fine");
+    seen.fill (-1);
+}
+
+static constexpr float filterTop = 12.0f, filterBottom = -48.0f, spectrumFloor = -90.0f;
+static float filterY (juce::Rectangle<float> r, float db)       { return r.getY() + (filterTop - db) / (filterTop - filterBottom) * r.getHeight(); }
+
+juce::Path FilterScreen::curve (float cutoffHz) const
+{
+    const auto r = plot();
+    const int model = shared.choice (filterModel);
+    const float res = shared.value (filterRes) * 0.01f, mix = shared.value (filterMix) * 0.01f;
+    return faces::curve (150, [&] (float t)
+    {
+        const float hz = xToHz (t);
+        return juce::Point<float> (r.getX() + t * r.getWidth(), juce::jlimit (r.getY() - 20.0f, r.getBottom() + 20.0f, filterY (r, Engine::filterGain (model, hz, cutoffHz, res, mix))));
+    });
+}
+
+juce::Point<float> FilterScreen::handle() const
+{
+    const auto r = plot();
+    const float hz = pitchToHz (shared.value (filterCutoff));
+    const float db = Engine::filterGain (shared.choice (filterModel), hz, hz, shared.value (filterRes) * 0.01f, shared.value (filterMix) * 0.01f);
+    return { juce::jlimit (r.getX() + 6.0f, r.getRight() - 6.0f, hzToX (hz, r.getX(), r.getWidth())), juce::jlimit (r.getY() + 8.0f, r.getBottom() - 8.0f, filterY (r, db)) };
+}
+
+void FilterScreen::paint (juce::Graphics& g)
+{
+    const auto r = plot();
+    for (int db = 12; db >= -48; db -= 12)
+        axisText (g, (db < 0 ? minus : juce::String()) + juce::String (std::abs (db)), { 0.0f, juce::jlimit (r.getY(), r.getBottom() - 12.0f, filterY (r, (float) db) - 6.0f), 25.0f, 12.0f }, juce::Justification::centredRight);
+    const bool narrow = r.getWidth() < 300.0f;
+    for (int hz : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
+    {
+        if (narrow && hz != 20 && hz != 100 && hz != 1000 && hz != 10000) continue;
+        const float x = hzToX ((float) hz, r.getX(), r.getWidth());
+        axisText (g, hz >= 1000 ? juce::String (hz / 1000) + "k" : juce::String (hz), juce::Rectangle<float> (36.0f, 14.0f).withCentre ({ juce::jlimit (r.getX() + 8.0f, r.getRight() - 9.0f, x), r.getBottom() + 10.0f }), juce::Justification::centred);
+    }
+
+    juce::Graphics::ScopedSaveState state (g);
+    clipTo (g, r.reduced (0.8f));
+    g.setColour (tone::grid);
+    for (int hz : { 50, 100, 200, 500, 1000, 2000, 5000, 10000 }) g.fillRect (hzToX ((float) hz, r.getX(), r.getWidth()), r.getY(), 0.8f, r.getHeight());
+    for (int db = 0; db >= -36; db -= 12) g.fillRect (r.getX(), filterY (r, (float) db), r.getWidth(), db == 0 ? 1.4f : 0.8f);
+
+    // Lo medido: la salida, en su propia escala
+    if (! bars.empty())
+    {
+        juce::Path p;
+        p.startNewSubPath (r.getBottomLeft());
+        for (size_t i = 0; i < bars.size(); ++i)
+            p.lineTo (r.getX() + r.getWidth() * (float) i / (float) (bars.size() - 1), r.getBottom() - r.getHeight() * juce::jlimit (0.0f, 1.0f, 1.0f - bars[i] / spectrumFloor));
+        p.lineTo (r.getBottomRight());
+        p.closeSubPath();
+        g.setColour (tone::trace.withAlpha (0.24f));
+        g.fillPath (p);
+        g.setColour (tone::trace.withAlpha (0.40f));
+        g.strokePath (p, juce::PathStrokeType (0.8f));
+    }
+
+    const bool on = shared.value (filterOn) > 0.5f;
+    const float hz = pitchToHz (shared.value (filterCutoff));
+    const auto line = curve (hz);
+    const auto colour = on ? tone::amber : tone::faint;
+    fillUnder (g, line, r.getBottom(), r.getY(), colour.withAlpha (0.20f), colour.withAlpha (0.02f));
+    if (on) glow (g, line, colour, 2.0f, 4.0f); else dashed (g, line, colour, 1.4f);
+    if (on && liveCutoff > 0)
+    {
+        g.setColour (tone::light.withAlpha (0.85f));
+        g.strokePath (curve (liveCutoff), juce::PathStrokeType (1.2f));
+    }
+    dot (g, handle(), across != nullptr || near ? 7.5f : 6.0f, tone::amber, across != nullptr || near ? tone::light : juce::Colour (0xff4a2410), 1.8f);
+
+    // Qué es cada cosa
+    g.setFont (font (11.0f));
+    g.setColour (tone::faint);
+    g.drawText (narrow ? juce::String ("Output") : "Output  0 to " + minus + "90 dBFS", r.reduced (8.0f, 5.0f), juce::Justification::topRight, false);
+}
+
+void FilterScreen::tick (Listener& listener, bool heard)
+{
+    const std::array<float, 6> now { shared.value (filterCutoff), shared.value (filterRes), shared.value (filterMix), shared.value (filterModel), shared.value (filterOn), (float) getWidth() };
+    bool changed = now != seen;
+    seen = now;
+
+    // La curva que suena, si algo mueve el corte
+    const float cut = shared.sounding ? shared.synth.getView().cutoff.load (std::memory_order_relaxed) : 0.0f;
+    const float live = cut > 0 && std::abs (std::log2 (cut / pitchToHz (now[0]))) > 0.01f ? cut : 0.0f;
+    if (std::abs (live - liveCutoff) > 0.5f) { liveCutoff = live; changed = true; }
+
+    if (! heard) listener.spectrum.fall (4.0f);
+    if (listener.spectrum.silent()) { if (! bars.empty()) { bars.clear(); changed = true; } }
+    else
+    {
+        bars.resize (juce::jmax ((size_t) 40, (size_t) (plot().getWidth() / 2.0f)));
+        for (size_t i = 0; i < bars.size(); ++i) bars[i] = juce::jmax (spectrumFloor, listener.spectrum.at (xToHz ((float) i / (float) (bars.size() - 1))));
+        changed = true;
+    }
+    if (changed) repaint();
+}
+
+void FilterScreen::mouseMove (const juce::MouseEvent& e)
+{
+    const bool now = e.position.getDistanceFrom (handle()) < 14.0f;
+    if (now != near) { near = now; repaint(); }
+}
+
+void FilterScreen::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) return;
+    across = std::make_unique<Link> (shared.audio, shared.synth, filterCutoff);
+    upward = std::make_unique<Link> (shared.audio, shared.synth, filterRes);
+    across->begin();
+    upward->begin (false);
+    const auto r = plot();
+    // Fuera del tirador, el corte salta a donde se pulsa
+    if (e.position.getDistanceFrom (handle()) > 14.0f && r.contains (e.position)) across->move (hzToPitch (xToHz (juce::jlimit (0.0f, 1.0f, (e.position.x - r.getX()) / r.getWidth()))));
+    startCut = across->normalised();
+    startRes = upward->normalised();
+    from = e.position;
+    fine = e.mods.isShiftDown();
+    repaint();
+}
+
+void FilterScreen::mouseDrag (const juce::MouseEvent& e)
+{
+    if (across == nullptr) return;
+    if (e.mods.isShiftDown() != fine) { fine = ! fine; from = e.position; startCut = across->normalised(); startRes = upward->normalised(); }
+    const auto r = plot();
+    const float k = fine ? 0.1f : 1.0f;
+    across->moveNormalised (juce::jlimit (0.0f, 1.0f, startCut + (e.position.x - from.x) / r.getWidth() * k));
+    upward->moveNormalised (juce::jlimit (0.0f, 1.0f, startRes - (e.position.y - from.y) / r.getHeight() * k));
+}
+
+void FilterScreen::mouseUp (const juce::MouseEvent&)
+{
+    if (across != nullptr) across->end();
+    if (upward != nullptr) upward->end();
+    across.reset();
+    upward.reset();
+    repaint();
+}
+
+void FilterScreen::mouseDoubleClick (const juce::MouseEvent&)
+{
+    shared.synth.setMany ({ { filterCutoff, shared.synth.getSpecs()[filterCutoff].def }, { filterRes, shared.synth.getSpecs()[filterRes].def } }, "Reset Filter");
+}
+
+//==============================================================================
+EnvScreen::EnvScreen (Shared& s)  : shared (s)
+{
+    setTooltip ("Drag the points. The small ones bend each segment. Double-click to reset");
+    seen.fill (-1);
+}
+
+void EnvScreen::show (int e)
+{
+    which = e;
+    setTitle ("ENV " + juce::String (e + 1) + " Curve");
+    seen.fill (-1);
+    dotX = -1;
+    repaint();
+}
+
+/** Cada parte ocupa según el recorrido de su mando, no según los milisegundos: así un ataque de 5 ms también se puede coger. */
+EnvScreen::Shape EnvScreen::shape() const
+{
+    const auto part = [this] (int p) { return shared.synth.getParam (env (which, p)).getCurrentNormalisedValue(); };
+    Shape s;
+    s.x[0] = 0;
+    s.x[1] = 0.27f * part (envAttack);
+    s.x[2] = s.x[1] + 0.05f + 0.24f * part (envDecay);
+    s.x[3] = s.x[2] + 0.12f;
+    s.x[4] = s.x[3] + 0.04f + 0.26f * part (envRelease);
+    s.sustain = shared.value (env (which, envSustain)) * 0.01f;
+    return s;
+}
+
+juce::Point<float> EnvScreen::at (int grab) const
+{
+    const auto r = plot().reduced (9.0f, 9.0f);
+    const auto s = shape();
+    const auto point = [&r] (float x, float y) { return juce::Point<float> (r.getX() + x * r.getWidth(), r.getBottom() - y * r.getHeight()); };
+    switch (grab)
+    {
+        case peak:          return point (s.x[1], 1.0f);
+        case corner:        return point (s.x[2], s.sustain);
+        case tail:          return point (s.x[4], 0.0f);
+        case attackBend:    return point (0.5f * s.x[1], Envelope::bend (0.5f, shared.value (env (which, envAttackCurve))));
+        case decayBend:     return point (0.5f * (s.x[1] + s.x[2]), 1.0f + (s.sustain - 1.0f) * Envelope::bend (0.5f, shared.value (env (which, envDecayCurve))));
+        default:            return point (0.5f * (s.x[3] + s.x[4]), s.sustain * (1.0f - Envelope::bend (0.5f, shared.value (env (which, envReleaseCurve)))));
+    }
+}
+
+int EnvScreen::find (juce::Point<float> p) const
+{
+    int best = -1;
+    float nearest = 15.0f;
+    for (int i = 0; i < numGrabs; ++i)
+        if (const float d = p.getDistanceFrom (at (i)) + (i >= attackBend ? 4.0f : 0.0f); d < nearest) { nearest = d; best = i; }
+    return best;
+}
+
+void EnvScreen::paint (juce::Graphics& g)
+{
+    const auto r = plot(), in = r.reduced (9.0f, 9.0f);
+    for (int i = 0; i <= 100; i += 25)
+        axisText (g, juce::String (i), { 0.0f, in.getBottom() - in.getHeight() * (float) i * 0.01f - 6.0f, 25.0f, 12.0f }, juce::Justification::centredRight);
+
+    juce::Graphics::ScopedSaveState state (g);
+    clipTo (g, r.reduced (0.8f));
+    g.setColour (tone::grid);
+    for (int i = 0; i <= 4; ++i) g.fillRect (r.getX(), in.getBottom() - in.getHeight() * (float) i * 0.25f, r.getWidth(), 0.8f);
+
+    const auto s = shape();
+    const auto point = [&in] (float x, float y) { return juce::Point<float> (in.getX() + x * in.getWidth(), in.getBottom() - y * in.getHeight()); };
+    for (float x : { s.x[1], s.x[2], s.x[3] }) g.fillRect (point (x, 0).x, r.getY(), 0.8f, r.getHeight());
+
+    juce::Path p;
+    p.startNewSubPath (point (0, 0));
+    const auto part = [&] (float x0, float x1, float y0, float y1, int curveIndex)
+    {
+        const float bend = shared.value (env (which, curveIndex));
+        for (int i = 1; i <= 24; ++i) { const float t = (float) i / 24.0f; p.lineTo (point (x0 + (x1 - x0) * t, y0 + (y1 - y0) * Envelope::bend (t, bend))); }
+    };
+    part (0, s.x[1], 0, 1, envAttackCurve);
+    part (s.x[1], s.x[2], 1, s.sustain, envDecayCurve);
+    p.lineTo (point (s.x[3], s.sustain));
+    part (s.x[3], s.x[4], s.sustain, 0, envReleaseCurve);
+    fillUnder (g, p, in.getBottom(), in.getY(), tone::amber.withAlpha (0.34f), tone::amber.withAlpha (0.10f));
+    glow (g, p, tone::amber, 2.0f, 4.0f);
+
+    // Lo que dura cada parte, debajo de ella
+    g.setFont (font (11.0f));
+    g.setColour (tone::faint);
+    const auto name = [&] (float x0, float x1, const char* letter, int index)
+    {
+        const auto text = juce::String (letter) + " " + shared.synth.getParam (env (which, index)).getCurrentValueAsStringWithLabel();
+        const auto box = juce::Rectangle<float> (juce::jmax (62.0f, (x1 - x0) * in.getWidth()), 13.0f).withCentre ({ point (0.5f * (x0 + x1), 0).x, r.getY() + 11.0f });
+        g.drawText (text, box.withX (juce::jmax (r.getX() + 5.0f, box.getX())), juce::Justification::centred, false);
+    };
+    if (held == peak || over == peak) name (0, s.x[1], "A", envAttack);
+    if (held == corner || over == corner) name (s.x[1], s.x[2], "D", envDecay);
+    if (held == tail || over == tail) name (s.x[3], s.x[4], "R", envRelease);
+
+    for (int i = numGrabs; --i >= 0;)
+    {
+        const bool big = i <= tail, active = i == held || (held < 0 && i == over);
+        const auto c = at (i);
+        if (big)
+        {
+            const auto box = juce::Rectangle<float> (active ? 11.0f : 9.0f, active ? 11.0f : 9.0f).withCentre (c);
+            g.setColour (active ? tone::light : juce::Colour (0xffffe3c8));
+            g.fillRoundedRectangle (box, 1.6f);
+            g.setColour (juce::Colour (0xff4a2410));
+            g.drawRoundedRectangle (box, 1.6f, 1.2f);
+        }
+        else dot (g, c, active ? 4.6f : 3.2f, tone::groove, active ? tone::light : tone::amber, 1.5f);
+    }
+    if (dotX >= 0) dot (g, point (dotX, dotLevel), 4.0f, tone::light, tone::groove, 1.4f);
+}
+
+void EnvScreen::tick()
+{
+    std::array<float, envParams> now;
+    for (int i = 0; i < envParams; ++i) now[(size_t) i] = shared.value (env (which, i));
+    bool changed = now != seen;
+    seen = now;
+
+    const auto& view = shared.synth.getView();
+    float x = -1, level = 0;
+    if (const int stage = shared.sounding ? view.envStage[which].load (std::memory_order_relaxed) : -1; stage >= 0)
+    {
+        const auto s = shape();
+        const float t = view.envTime[which].load (std::memory_order_relaxed);
+        level = view.envLevel[which].load (std::memory_order_relaxed);
+        x = stage == Envelope::attack ? s.x[1] * t : stage == Envelope::decay ? s.x[1] + (s.x[2] - s.x[1]) * t : stage == Envelope::sustain ? 0.5f * (s.x[2] + s.x[3]) : s.x[3] + (s.x[4] - s.x[3]) * t;
+    }
+    if (std::abs (x - dotX) > 0.001f || std::abs (level - dotLevel) > 0.004f) { dotX = x; dotLevel = level; changed = true; }
+    if (changed) repaint();
+}
+
+void EnvScreen::mouseMove (const juce::MouseEvent& e)
+{
+    if (const int now = find (e.position); now != over) { over = now; repaint(); }
+}
+
+void EnvScreen::mouseDown (const juce::MouseEvent& e)
+{
+    held = e.mods.isPopupMenu() ? -1 : find (e.position);
+    if (held < 0) return;
+    const auto link = [this] (int p) { return std::make_unique<Link> (shared.audio, shared.synth, env (which, p)); };
+    across = held == peak ? link (envAttack) : held == corner ? link (envDecay) : held == tail ? link (envRelease) : nullptr;
+    upward = held == corner ? link (envSustain) : held == attackBend ? link (envAttackCurve) : held == decayBend ? link (envDecayCurve) : held == releaseBend ? link (envReleaseCurve) : nullptr;
+    bool first = true;
+    for (auto* l : { across.get(), upward.get() }) if (l != nullptr) { l->begin (first); first = false; }
+    startAcross = across != nullptr ? across->normalised() : 0;
+    startUp = upward != nullptr ? upward->normalised() : 0;
+    from = e.position;
+    repaint();
+}
+
+void EnvScreen::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0) return;
+    const auto in = plot().reduced (9.0f, 9.0f);
+    const float k = e.mods.isShiftDown() ? 0.1f : 1.0f;
+    const auto d = (e.position - from) * k;
+    if (across != nullptr) across->moveNormalised (juce::jlimit (0.0f, 1.0f, startAcross + d.x / (in.getWidth() * (held == peak ? 0.27f : held == corner ? 0.24f : 0.26f))));
+    if (upward != nullptr)
+    {
+        // Las curvas se tuercen hacia donde se tira: al bajar, una caída más rápida
+        const float way = held == corner ? 1.0f : held == attackBend ? 0.9f : -0.9f;
+        upward->moveNormalised (juce::jlimit (0.0f, 1.0f, startUp - way * d.y / in.getHeight()));
+    }
+    tick();
+}
+
+void EnvScreen::mouseUp (const juce::MouseEvent&)
+{
+    for (auto* l : { across.get(), upward.get() }) if (l != nullptr) l->end();
+    across.reset();
+    upward.reset();
+    held = -1;
+    repaint();
+}
+
+void EnvScreen::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const int g = find (e.position);
+    if (g < 0) return;
+    const auto def = [this] (int p) { return std::pair<int, float> { env (which, p), shared.synth.getSpecs()[(size_t) env (which, p)].def }; };
+    if (g == corner) shared.synth.setMany ({ def (envDecay), def (envSustain) }, "Reset Envelope Point");
+    else shared.synth.setMany ({ def (g == peak ? envAttack : g == tail ? envRelease : g == attackBend ? envAttackCurve : g == decayBend ? envDecayCurve : envReleaseCurve) }, "Reset Envelope Point");
+}
+
+//==============================================================================
+LfoScreen::LfoScreen (Shared& s)  : shared (s)      { seen.fill (-1); }
+
+void LfoScreen::show (int l)
+{
+    which = l;
+    setTitle ("LFO " + juce::String (l + 1) + " Shape");
+    seen.fill (-1);
+    phase = -1;
+    history.clear();
+    repaint();
+}
+
+void LfoScreen::paint (juce::Graphics& g)
+{
+    const auto r = plot(), in = r.reduced (0.0f, 10.0f);
+    const bool up = shared.value (lfo (which, lfoPolarity)) > 0.5f;
+    const auto yOf = [&] (float v) { return up ? in.getBottom() - v * in.getHeight() : in.getCentreY() - v * in.getHeight() * 0.5f; };
+    for (int i = 0; i <= 4; ++i)
+    {
+        const float v = up ? (float) i * 0.25f : (float) i * 0.5f - 1.0f;
+        axisText (g, (v > 0 && ! up ? "+" : v < 0 ? minus : juce::String()) + juce::String (juce::roundToInt (std::abs (v) * 100.0f)), { 0.0f, yOf (v) - 6.0f, 26.0f, 12.0f }, juce::Justification::centredRight);
+    }
+
+    juce::Graphics::ScopedSaveState state (g);
+    clipTo (g, r.reduced (0.8f));
+    g.setColour (tone::grid);
+    for (int i = 0; i <= 4; ++i) g.fillRect (r.getX(), yOf (up ? (float) i * 0.25f : (float) i * 0.5f - 1.0f), r.getWidth(), 0.8f);
+    for (int i = 1; i < 8; ++i) g.fillRect (r.getX() + r.getWidth() * (float) i / 8.0f, r.getY(), i == 4 ? 1.4f : 0.8f, r.getHeight());
+    g.setColour (tone::faint.withAlpha (0.5f));
+    g.fillRect (r.getX(), yOf (0), r.getWidth(), 1.2f);
+
+    const int shape = shared.choice (lfo (which, lfoShape));
+    if (shape == sampleHold || shape == smoothRandom)
+    {
+        g.setFont (font (11.0f));
+        g.setColour (tone::faint);
+        g.drawText (history.empty() ? "Play a note to see the values it draws" : "Last values", r.reduced (8.0f, 5.0f), history.empty() ? juce::Justification::centred : juce::Justification::topLeft, false);
+        if (history.size() > 1)
+            line (g, faces::curve ((int) history.size() - 1, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), yOf (history[(size_t) juce::roundToInt (t * (float) (history.size() - 1))])); }), tone::trace, 1.8f);
+        return;
+    }
+
+    const float offset = shared.value (lfo (which, lfoPhase)) / 360.0f;
+    const auto valueAt = [&] (float t) { const float v = Engine::lfoWave (shape, t); return up ? 0.5f + 0.5f * v : v; };
+    const auto path = faces::curve (240, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), yOf (valueAt (t + offset))); });
+    fillUnder (g, path, yOf (0), r.getY(), tone::amber.withAlpha (0.20f), tone::amber.withAlpha (0.12f));
+    glow (g, path, tone::amber, 2.0f, 4.0f);
+    if (phase >= 0)
+    {
+        const float x = r.getX() + phase * r.getWidth();
+        g.setColour (tone::light.withAlpha (0.35f));
+        g.fillRect (x - 0.5f, r.getY(), 1.0f, r.getHeight());
+        dot (g, { x, yOf (valueAt (phase + offset)) }, 4.4f, tone::light, tone::groove, 1.4f);
+    }
+}
+
+void LfoScreen::tick()
+{
+    std::array<float, lfoParams> now;
+    for (int i = 0; i < lfoParams; ++i) now[(size_t) i] = shared.value (lfo (which, i));
+    if (now[lfoShape] != seen[lfoShape]) history.clear();
+    bool changed = now != seen;
+    seen = now;
+
+    const auto& view = shared.synth.getView();
+    const float p = shared.sounding ? view.lfoPhase[which].load (std::memory_order_relaxed) : -1.0f;
+    if (const int shape = juce::roundToInt (now[lfoShape]); shape == sampleHold || shape == smoothRandom)
+    {
+        if (shared.sounding)
+        {
+            history.push_back (view.lfoValue[which].load (std::memory_order_relaxed));
+            if (history.size() > 180) history.erase (history.begin());
+            changed = true;
+        }
+    }
+    else if (std::abs (p - phase) > 0.0005f) { phase = p; changed = true; }
+    if (changed) repaint();
+}
+
+//==============================================================================
+OutputMeter::OutputMeter()      { setTooltip ("Output level in dBFS. Click to reset the peak"); setTitle ("Output Level"); }
+
+float OutputMeter::heightOf (float db)
+{
+    // De 6 en 6 dB hasta −24 y de 12 en 12 hasta −60: la parte de arriba es la que hay que ver bien
+    constexpr float marks[][2] = { { 0, 1.0f }, { -24, 0.49f }, { -60, 0.0f } };
+    if (db >= 0) return 1;
+    for (int i = 0; i < 2; ++i)
+        if (db >= marks[i + 1][0]) return marks[i + 1][1] + (db - marks[i + 1][0]) / (marks[i][0] - marks[i + 1][0]) * (marks[i][1] - marks[i + 1][1]);
+    return 0;
+}
+
+void OutputMeter::tick (Listener& listener, bool heard)
+{
+    bool changed = false;
+    for (int c = 0; c < 2; ++c)
+    {
+        const float now = heard ? juce::Decibels::gainToDecibels (c == 0 ? listener.peakLeft : listener.peakRight, -100.0f) : -100.0f, before = level[c];
+        level[c] = juce::jmax (now, level[c] - 1.1f);           // cae unos 33 dB por segundo
+        if (now >= hold[c]) { hold[c] = now; wait[c] = 45; }
+        else if (wait[c] > 0) --wait[c];
+        else hold[c] = juce::jmax (-100.0f, hold[c] - 1.1f);
+        if (now > top + 0.05f) { top = now; changed = true; }
+        changed = changed || (heightOf (before) != heightOf (level[c]) && (before > -61.0f || level[c] > -61.0f));
+    }
+    if (changed) repaint();
+}
+
+void OutputMeter::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    const auto text = top <= -60.0f ? minus + juce::String::charToString ((juce::juce_wchar) 0x221e) : juce::String (std::abs (top) < 0.05f ? 0.0f : top, 1).replaceCharacter ('-', (juce::juce_wchar) 0x2212);
+    g.setColour (tone::text);
+    g.setFont (font (12.5f));
+    g.drawText (text, r.removeFromTop (16.0f), juce::Justification::centred, false);
+    g.setFont (font (11.5f));
+    auto feet = r.removeFromBottom (15.0f);
+    r.removeFromTop (6.0f);
+    const float w = 13.0f, x0 = r.getX() + 4.0f;
+    for (int c = 0; c < 2; ++c)
+    {
+        const juce::Rectangle<float> bar (x0 + (float) c * (w + 3.0f), r.getY(), w, r.getHeight());
+        g.setColour (tone::screen);
+        g.fillRoundedRectangle (bar, 2.0f);
+        const auto in = bar.reduced (2.0f);
+        constexpr int cells = 56;
+        const float cell = in.getHeight() / (float) cells;
+        const int lit = juce::roundToInt (heightOf (level[c]) * (float) cells), held = juce::roundToInt (heightOf (hold[c]) * (float) cells);
+        for (int i = 0; i < cells; ++i)
+        {
+            const bool on = i < lit || (i == held - 1 && hold[c] > -60.0f);
+            const auto box = juce::Rectangle<float> (in.getX(), in.getBottom() - cell * (float) (i + 1) + 0.6f, in.getWidth(), cell - 1.2f);
+            g.setColour (! on ? juce::Colour (0xff39332f) : i >= cells - 1 ? juce::Colour (0xffff6b4a) : tone::trace.interpolatedWith (tone::amber, 0.25f + 0.75f * (float) i / (float) cells));
+            g.fillRect (box);
+        }
+        g.setColour (tone::text);
+        g.drawText (c == 0 ? "L" : "R", juce::Rectangle<float> (bar.getX(), feet.getY() + 2.0f, w, 13.0f), juce::Justification::centred, false);
+    }
+    const float x = x0 + 2.0f * w + 6.0f;
+    for (int db : { 0, -6, -12, -18, -24, -36, -48, -60 })
+    {
+        const float y = r.getBottom() - 2.0f - heightOf ((float) db) * (r.getHeight() - 4.0f);
+        g.setColour (tone::text.withAlpha (0.55f));
+        g.fillRect (x - 1.0f, y - 0.5f, 3.0f, 1.0f);
+        g.setColour (tone::text);
+        g.drawText ((db < 0 ? minus : juce::String()) + juce::String (std::abs (db)), juce::Rectangle<float> (x + 3.0f, y - 7.0f, 21.0f, 14.0f), juce::Justification::centredRight, false);
+    }
+}
+}

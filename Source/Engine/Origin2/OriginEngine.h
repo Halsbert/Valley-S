@@ -33,7 +33,7 @@ namespace valley::origin2
     /** Lo que se dibuja: lo escribe el audio y lo lee la ventana, sin esperarse. Es la voz tocada más tarde. */
     struct Display
     {
-        std::atomic<float> lfoPhase[numLfos] {}, envLevel[numEnvs] {}, envTime[numEnvs] {}, position[numOscs] {}, cutoff { 0 };
+        std::atomic<float> lfoPhase[numLfos] {}, lfoValue[numLfos] {}, envLevel[numEnvs] {}, envTime[numEnvs] {}, position[numOscs] {}, cutoff { 0 };
         std::atomic<float> offset[numDests] {};                 // cuánto mueve la matriz cada destino, en recorrido de mando
         std::atomic<int> envStage[numEnvs] {}, voices { 0 };
         std::atomic<uint32_t> keys[4] {};                       // las notas que suenan, un bit cada una
@@ -80,8 +80,10 @@ namespace valley::origin2
         void prepare (double sampleRate);
         /** Todo en silencio, como recién puesto (también el azar: dos exportaciones suenan igual). */
         void reset();
-        /** 2 o 4 veces la frecuencia de muestreo. Con las voces calladas o fuera del audio. */
+        /** 2 o 4 veces la frecuencia de muestreo, con el audio parado. */
         void setOversampling (int);
+        /** Lo mismo, tocando (hilo de audio): apaga lo que suena en 5 ms y cambia. */
+        void requestOversampling (int factor)                   { wantedOver = factor >= 4 ? 4 : 2; }
         int getOversampling() const                             { return over; }
         /** La tabla de un oscilador (hilo de audio). Lo que suena pasa de una a otra en 10 ms: la anterior tiene que seguir viva. */
         void setTable (int oscillator, const Table*);
@@ -128,14 +130,14 @@ namespace valley::origin2
         };
 
         /** Ciclos andados, sin quitar los enteros: el azar de cada uno sale de su número, así que se repite igual. */
-        struct LfoState { double phase = 0; uint32_t seed = 1; };
+        struct LfoState { double phase = 0; uint32_t seed = 1; float value = 0; };
 
         struct Voice
         {
             bool on = false, held = false, sustained = false, dying = false, ending = false, fresh = true;
             int note = 60, channel = 1, clock = 0;              // clock: muestras desde el último cálculo
             uint64_t order = 0;
-            float velocity = 1, press = 0, random = 0, kill = 1;
+            float velocity = 1, press = 0, random = 0, kill = 1, level = 0;    // level: la envolvente 1, sin esquinas
             double pitch = 60, glideFrom = 60;                  // en semitonos
             float glideTime = 1;                                // lo andado (0–1)
             std::array<Envelope, numEnvs> envs;
@@ -160,10 +162,19 @@ namespace valley::origin2
         struct Channel { float bend = 0, slide = 0, press = 0, wheel = 0; bool pedal = false; };
         struct Key { int note = 0, channel = 1; float velocity = 0; };
         struct Slot { int source = 0, dest = 0; float amount = 0; };
-        /** Lo que no cambia dentro de una llamada: se calcula una vez. */
-        struct Fixed { float ratio = 1, position = 0, left = 0, right = 0; };
+        /** Lo que sale de los mandos sin la matriz: se calcula una vez por llamada, no por voz. */
+        struct Base
+        {
+            struct Osc { float ratio = 1, position = 0, left = 0, right = 0; };
+            std::array<Osc, numOscs> oscs {};
+            float sub = 0;
+            std::array<float, numDests> knob {};                // valor de cada destino tocado, en recorrido de mando
+        };
 
         void begin (const float* params, const Clock&);
+        void measure (const float* params, Base&) const;
+        /** Los mandos que suben y bajan el nivel van con 4 ms de más: un movimiento no deja esquinas que suenen a clic. */
+        void glideParams (float* now, float seconds) const;
         void renderSegment (float* L, float* R, int n, const float* params);
         void fill (Voice&, Lane&, int n, const float* params);
         void control (Voice&, const float* params, int offset);
@@ -174,9 +185,9 @@ namespace valley::origin2
         static void svf (Voice::Filter&, Voice::Filter&, Lane&, Lane&, int model, int count);
         void runFilter (int model, int which, Voice&, Voice&, Lane&, Lane&, int count);
         void silence (Lane&, int from, int to) const;
-        float valueOf (int dest, float param, const Voice& v) const
+        float valueOf (int dest, float param, const Voice& v, const Base& b) const
         {
-            return touched[(size_t) dest] ? ranges[(size_t) dest].from (base[(size_t) dest] + v.offset[(size_t) dest]) : param;
+            return touched[(size_t) dest] ? ranges[(size_t) dest].from (b.knob[(size_t) dest] + v.offset[(size_t) dest]) : param;
         }
         static void pan (float amount, float gain, float& left, float& right);
         float lfoValue (int index, const LfoState&, const float* params) const;
@@ -185,13 +196,14 @@ namespace valley::origin2
         Voice* newest();
         Voice& allocate (const float* params);
         void steal (Voice&);
+        static void fadeOut (Voice&);
         void start (const Key&, const float* params, bool fromHeld);
         void release (Voice&);
         void releaseKey (int note, int channel, const float* params);
         void dropKey (int note, int channel);
 
         double rate = 48000, bpm = 120;
-        int over = 2, active = 0, tail = 0;
+        int over = 2, wantedOver = 2, active = 0, tail = 0;
         std::array<const Table*, numOscs> tables {};
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
         std::array<Channel, 17> channels;
@@ -206,10 +218,10 @@ namespace valley::origin2
         int numSlots = 0;
         std::array<bool, numDests> touched {};
         std::array<bool, numSources> used {};
-        std::array<float, numDests> base {};                    // valor de cada destino tocado, en recorrido de mando
         std::array<Range, numDests> ranges {};
-        std::array<Fixed, numOscs> fixed {};
-        float subGain = 0;
+        Base base;
+        std::array<float, numParams> lately {};                 // por dónde van los mandos que se mueven despacio
+        bool gliding = false, fresh = true;
         std::array<LfoState, numLfos> freeLfos;                 // los que van por su cuenta o con la canción
         int model = 0, oldModel = 0;
         float modelFade = 1;                                    // al cambiar de filtro suenan los dos 10 ms

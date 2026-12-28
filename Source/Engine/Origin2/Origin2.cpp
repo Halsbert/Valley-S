@@ -1,0 +1,438 @@
+#include "Origin2.h"
+#include <BinaryData.h>
+
+namespace valley::origin2
+{
+namespace
+{
+    fx::Unit unitFor (Shown s)
+    {
+        using U = fx::Unit;
+        switch (s)
+        {
+            case Shown::percent:   return U::percent;
+            case Shown::bipolar:   return U::bipolar;
+            case Shown::dB:        return U::dB;
+            case Shown::steps:     return U::steps;
+            case Shown::semitones: return U::semitones;
+            case Shown::cents:     return U::cents;
+            case Shown::pan:       return U::pan;
+            case Shown::degrees:   return U::degrees;
+            case Shown::ms:        return U::ms;
+            case Shown::hz:        return U::hz;
+            case Shown::pitch:     return U::pitch;
+            case Shown::choice:    return U::choice;
+            case Shown::toggle:    return U::toggle;
+            case Shown::count:     return U::count;
+        }
+        return U::plain;
+    }
+
+    constexpr const char* patchFormat = "valley.origin2";
+    constexpr int patchVersion = 1;
+
+    /** Tracktion guarda los valores sin apuntarlos para deshacer: se apuntan aquí, todos juntos. */
+    struct ManyValues final  : public juce::UndoableAction
+    {
+        struct Change { int index; float before, after; };
+        ManyValues (Origin2& s, std::vector<Change> c)  : keep (&s), synth (s), changes (std::move (c)) {}
+        bool perform() override     { for (auto& c : changes) synth.getParam (c.index).setParameter (c.after, juce::sendNotificationSync); return true; }
+        bool undo() override        { for (auto& c : changes) synth.getParam (c.index).setParameter (c.before, juce::sendNotificationSync); return true; }
+        int getSizeInUnits() override   { return (int) changes.size(); }
+
+        te::Plugin::Ptr keep;
+        Origin2& synth;
+        std::vector<Change> changes;
+    };
+}
+
+std::vector<fx::ParamSpec> makeSpecs()
+{
+    std::vector<fx::ParamSpec> list;
+    for (auto& p : params())
+    {
+        fx::ParamSpec s;
+        s.id = p.id;
+        s.name = p.name;
+        s.min = p.min;
+        s.max = p.max;
+        s.def = p.def;
+        s.unit = unitFor (p.shown);
+        s.centre = p.centre;
+        for (auto& c : p.choices) s.choices.add (c);
+        list.push_back (std::move (s));
+    }
+    return list;
+}
+
+//==============================================================================
+/** Hace las tablas fuera del hilo de la interfaz: calcular una tarda más que un fotograma. Lo comparten todas las instancias. */
+struct Origin2::Loader
+{
+    juce::ThreadPool pool { juce::ThreadPoolOptions().withThreadName ("Tablas de ORIGIN").withNumberOfThreads (1) };
+    ~Loader()       { pool.removeAllJobs (true, 5000); }
+};
+
+Origin2::Origin2 (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
+{
+    quality.store (getQuality());
+    for (int o = 0; o < numOscs; ++o) refreshTable (o);
+}
+
+Origin2::~Origin2() = default;
+
+double Origin2::getTailLength() const
+{
+    return juce::jlimit (0.05, 60.0, const_cast<Origin2*> (this)->getParam (env (0, envRelease)).getCurrentValue() * 0.001 + 0.3);
+}
+
+void Origin2::restorePluginStateFromValueTree (const juce::ValueTree& v)
+{
+    Effect::restorePluginStateFromValueTree (v);
+    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
+        if (v.hasProperty (*k)) state.setProperty (*k, v[*k], nullptr);
+        else state.removeProperty (*k, nullptr);
+}
+
+void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& k)
+{
+    if (v == state)
+    {
+        for (int o = 0; o < numOscs; ++o) if (k == ids::table[o]) refreshTable (o);
+        if (k == ids::quality) quality.store (getQuality());
+    }
+    Effect::valueTreePropertyChanged (v, k);
+}
+
+//==============================================================================
+juce::String Origin2::getTableId (int o) const              { return state.getProperty (ids::table[o], Factory::id (0)).toString(); }
+
+void Origin2::setTableId (int o, const juce::String& id)
+{
+    if (id != getTableId (o)) state.setProperty (ids::table[o], id, getUndoManager());
+}
+
+bool Origin2::isLoadingTable (int o) const
+{
+    return shown[(size_t) o] == nullptr || juce::String (shown[(size_t) o]->id) != getTableId (o);
+}
+
+void Origin2::refreshTable (int o)
+{
+    // Una tabla que ya no existe (o de una versión posterior) suena como la primera; el nombre guardado no se toca
+    const int index = juce::jmax (0, Factory::indexOf (getTableId (o).toStdString()));
+    chosen[(size_t) o].store (index);
+
+    if (Factory::isReady (index))
+    {
+        shown[(size_t) o] = Factory::get (index);
+        wanted[(size_t) o].store (shown[(size_t) o].get());
+        return;
+    }
+
+    loader->pool.addJob ([index, o, safe = juce::WeakReference<Origin2> (this)]
+    {
+        Factory::get (index);
+        juce::MessageManager::callAsync ([o, safe] { if (auto* synth = safe.get()) synth->refreshTable (o); });
+    });
+}
+
+void Origin2::setQuality (int q)                            { state.setProperty (ids::quality, q, getUndoManager()); }
+
+void Origin2::setMany (const std::vector<std::pair<int, float>>& wanted_, const juce::String& undoName, bool newStep)
+{
+    auto* um = getUndoManager();
+    if (um != nullptr && newStep) um->beginNewTransaction (undoName);
+    std::vector<ManyValues::Change> changes;
+    for (auto [i, v] : wanted_)
+        if (const float before = getParam (i).getCurrentExplicitValue(); before != v) changes.push_back ({ i, before, v });
+    if (changes.empty()) return;
+    auto action = std::make_unique<ManyValues> (*this, std::move (changes));
+    if (um != nullptr) um->perform (action.release());
+    else action->perform();
+}
+
+juce::String Origin2::getMacroName (int m) const
+{
+    const auto names = juce::StringArray::fromTokens (state.getProperty (ids::macros, {}).toString(), "|", {});
+    return names[m].isNotEmpty() ? names[m] : "Macro " + juce::String (m + 1);
+}
+
+void Origin2::setMacroName (int m, const juce::String& name)
+{
+    auto names = juce::StringArray::fromTokens (state.getProperty (ids::macros, {}).toString(), "|", {});
+    while (names.size() < numMacros) names.add ({});
+    names.set (m, name.removeCharacters ("|\r\n").trim().substring (0, 14));
+    const auto text = names.joinIntoString ("|");
+    state.setProperty (ids::macros, text.containsOnly ("|") ? juce::String() : text, getUndoManager());
+}
+
+//==============================================================================
+juce::var Origin2::makePatch() const
+{
+    auto* values = new juce::DynamicObject();
+    const auto& specs = getSpecs();
+    for (int i = 0; i < (int) specs.size(); ++i)
+    {
+        const auto& s = specs[(size_t) i];
+        const float v = const_cast<Origin2*> (this)->getParam (i).getCurrentExplicitValue();
+        if (std::abs (v - s.def) > 1.0e-6f * (s.max - s.min)) values->setProperty (s.id, v);
+    }
+    juce::Array<juce::var> tables;
+    for (int o = 0; o < numOscs; ++o) tables.add (getTableId (o));
+
+    auto* patch = new juce::DynamicObject();
+    patch->setProperty ("format", patchFormat);
+    patch->setProperty ("version", patchVersion);
+    patch->setProperty ("name", getPresetName());
+    patch->setProperty ("tables", tables);
+    if (const auto macros = state.getProperty (ids::macros, {}).toString(); macros.isNotEmpty())
+        patch->setProperty ("macros", juce::StringArray::fromTokens (macros, "|", {}));
+    patch->setProperty ("params", juce::var (values));
+    return juce::var (patch);
+}
+
+bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, juce::String& note)
+{
+    note = {};
+    if (patch.getProperty ("format", {}).toString() != patchFormat)
+    {
+        note = txt ("This is not an ORIGIN 2 preset.");
+        return false;
+    }
+    const auto values = patch.getProperty ("params", {}), tables = patch.getProperty ("tables", {});
+    auto* um = getUndoManager();
+    const auto& specs = getSpecs();
+    std::vector<std::pair<int, float>> wantedValues;
+    int known = 0;
+    for (int i = 0; i < (int) specs.size(); ++i)
+    {
+        const auto& s = specs[(size_t) i];
+        const auto given = values.getProperty (juce::Identifier (s.id), {});
+        const bool has = given.isDouble() || given.isInt() || given.isInt64() || given.isBool();
+        known += values.hasProperty (juce::Identifier (s.id)) ? 1 : 0;
+        wantedValues.push_back ({ i, has && std::isfinite ((double) given) ? juce::jlimit (s.min, s.max, (float) (double) given) : s.def });
+    }
+    setMany (wantedValues, undoName);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto id = tables.size() > o ? tables[o].toString() : juce::String (Factory::id (0));
+        if (Factory::indexOf (id.toStdString()) < 0)
+        {
+            note << "Wavetable \"" << id << "\" is not available. ";
+            id = Factory::id (0);
+        }
+        setTableId (o, id);
+    }
+    juce::StringArray macros;
+    for (int m = 0; m < numMacros; ++m) macros.add (patch.getProperty ("macros", {})[m].toString().removeCharacters ("|\r\n").substring (0, 14));
+    const auto names = macros.joinIntoString ("|");
+    state.setProperty (ids::macros, names.containsOnly ("|") ? juce::String() : names, um);
+
+    auto* object = values.getDynamicObject();
+    if (const int unknown = (object != nullptr ? object->getProperties().size() : 0) - known; unknown > 0)
+        note << unknown << (unknown == 1 ? " setting was" : " settings were") << " made with a newer version and ignored.";
+    note = note.trim();
+    return true;
+}
+
+bool Origin2::loadPreset (const juce::var& patch, juce::String& note)
+{
+    if (! applyPatch (patch, txt ("Load ORIGIN 2 Preset"), note)) return false;
+    auto* um = getUndoManager();
+    state.removeProperty (ids::beforeCompare, um);
+    state.setProperty (ids::presetName, patch.getProperty ("name", "Init").toString(), um);
+    state.setProperty (ids::presetPatch, juce::JSON::toString (makePatch(), true), um);
+    return true;
+}
+
+void Origin2::setPresetName (const juce::String& name)
+{
+    state.setProperty (ids::presetName, name, getUndoManager());
+    state.setProperty (ids::presetPatch, juce::JSON::toString (makePatch(), true), getUndoManager());
+}
+
+bool Origin2::isEdited() const
+{
+    const auto now_ = makePatch();
+    const auto was = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
+    const auto text = [] (const juce::var& p) { return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true); };
+    if (was.isVoid())
+    {
+        // Recién puesto: el sonido de serie
+        auto* object = now_["params"].getDynamicObject();
+        return (object != nullptr && object->getProperties().size() > 0) || getTableId (0) != Factory::id (0) || getTableId (1) != Factory::id (0) || getTableId (2) != Factory::id (0);
+    }
+    return text (now_) != text (was);
+}
+
+//==============================================================================
+void Origin2::chooseSlot (bool b)
+{
+    if (b == isOnB()) return;
+    auto* um = getUndoManager();
+    const auto here = juce::JSON::toString (makePatch(), true);
+    const auto there = juce::JSON::parse (state.getProperty (ids::otherSlot, {}).toString());
+    juce::String note;
+    // La primera vez el otro lado está vacío: empieza con una copia de este
+    if (there.isVoid()) { if (um != nullptr) um->beginNewTransaction (b ? "ORIGIN 2: B" : "ORIGIN 2: A"); }
+    else applyPatch (there, b ? "ORIGIN 2: B" : "ORIGIN 2: A", note);
+    state.setProperty (ids::otherSlot, here, um);
+    state.setProperty (ids::onB, b, um);
+}
+
+void Origin2::copyToOtherSlot()
+{
+    auto* um = getUndoManager();
+    if (um != nullptr) um->beginNewTransaction (isOnB() ? "ORIGIN 2: Copy B to A" : "ORIGIN 2: Copy A to B");
+    state.setProperty (ids::otherSlot, juce::JSON::toString (makePatch(), true), um);
+}
+
+void Origin2::compare (bool on)
+{
+    if (on == isComparing()) return;
+    auto* um = getUndoManager();
+    juce::String note;
+    if (on)
+    {
+        const auto mine = juce::JSON::toString (makePatch(), true);
+        auto original = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
+        if (original.isVoid())
+        {
+            auto* init = new juce::DynamicObject();
+            init->setProperty ("format", patchFormat);
+            original = juce::var (init);
+        }
+        applyPatch (original, txt ("Compare with Preset"), note);
+        state.setProperty (ids::beforeCompare, mine, um);
+        return;
+    }
+    const auto mine = juce::JSON::parse (state.getProperty (ids::beforeCompare, {}).toString());
+    applyPatch (mine, txt ("Back from Compare"), note);
+    state.removeProperty (ids::beforeCompare, um);
+}
+
+//==============================================================================
+void Origin2::prepare (double sr, int)
+{
+    // El audio está parado: las tablas entran ya, aunque haya que calcularlas (al exportar no puede faltar ninguna)
+    engine.setOversampling (quality.load() == 1 ? 4 : 2);
+    engine.prepare (sr);
+    for (int o = 0; o < numOscs; ++o) engine.setTable (o, Factory::get (chosen[(size_t) o].load()).get());
+}
+
+void Origin2::applyToBuffer (const te::PluginRenderContext& fc)
+{
+    if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0) return;
+
+    numEvents = nextEvent = blockPosition = 0;
+    if (panic.exchange (false)) engine.reset();
+    if (const int q = quality.load(); true) engine.requestOversampling (q == 1 || (q == 2 && fc.isRendering) ? 4 : 2);
+
+    if (auto* midi = fc.bufferForMidiMessages)
+    {
+        const auto add = [this] (const Midi& m)
+        {
+            if (numEvents >= (int) events.size()) return;
+            // En orden y sin pedir memoria: casi siempre ya vienen ordenados
+            int i = numEvents++;
+            for (; i > 0 && events[(size_t) i - 1].position > m.position; --i) events[(size_t) i] = events[(size_t) i - 1];
+            events[(size_t) i] = m;
+        };
+        if (midi->isAllNotesOff) add ({ Midi::allNotesOff, 0, 1, 0, 0 });
+        for (auto& message : *midi)
+        {
+            // Como el 4OSC de Tracktion: si el tiempo redondea al final del bloque, se queda en la última muestra
+            const int at = juce::jlimit (0, fc.bufferNumSamples - 1, juce::roundToInt (message.getTimeStamp() * rate) - fc.bufferStartSample);
+            if (Midi m; Midi::read (message.getRawData(), message.getRawDataSize(), at, m)) add (m);
+        }
+    }
+
+    Effect::applyToBuffer (fc);
+    engine.publish (view);
+}
+
+void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
+{
+    for (int i = 0; i < numParams; ++i) now[(size_t) i] = value (i);
+    for (int o = 0; o < numOscs; ++o)
+        if (auto* t = wanted[(size_t) o].load (std::memory_order_acquire)) engine.setTable (o, t);
+    std::fill (L, L + n, 0.0f);
+    std::fill (R, R + n, 0.0f);
+
+    for (int done = 0; done < n;)
+    {
+        const int here = blockPosition + done;
+        for (; nextEvent < numEvents && events[(size_t) nextEvent].position <= here; ++nextEvent) engine.handle (events[(size_t) nextEvent], now.data());
+        const int m = nextEvent < numEvents ? std::min (n - done, events[(size_t) nextEvent].position - here) : n - done;
+        engine.render (L + done, R + done, m, now.data(), { bi.bpm, bi.beat + done * bi.bpm / (60.0 * rate), bi.playing });
+        done += m;
+    }
+    blockPosition += n;
+}
+
+void registerOrigin2 (te::Engine& e, AudioEngine& a)
+{
+    Origin2::owner = &a;
+    e.getPluginManager().createBuiltInType<Origin2>();
+}
+
+//==============================================================================
+const std::vector<Presets::Item>& Presets::factory()
+{
+    static const auto list = []
+    {
+        std::vector<Item> items;
+        const auto all = juce::JSON::parse (juce::String::fromUTF8 (BinaryData::Origin2Presets_json, BinaryData::Origin2Presets_jsonSize));
+        if (auto* array = all.getArray())
+            for (auto& p : *array)
+                items.push_back ({ p["name"].toString(), p["category"].toString(), p["about"].toString(), p, {} });
+        return items;
+    }();
+    return list;
+}
+
+juce::File Presets::folder()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (appFolderName()).getChildFile ("ORIGIN");
+}
+
+std::vector<Presets::Item> Presets::user()
+{
+    std::vector<Item> items;
+    auto files = folder().findChildFiles (juce::File::findFiles, true, juce::String ("*") + extension);
+    std::sort (files.begin(), files.end(), [] (auto& a, auto& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+    for (auto& f : files) items.push_back ({ f.getFileNameWithoutExtension(), "User", {}, {}, f });
+    return items;
+}
+
+juce::var Presets::read (const juce::File& f, juce::String& error)
+{
+    error = {};
+    if (! f.existsAsFile())                         { error = f.getFileName() + " could not be found."; return {}; }
+    if (f.getSize() > 4 * 1024 * 1024)              { error = f.getFileName() + " is too large to be a preset."; return {}; }
+    juce::var patch;
+    if (juce::JSON::parse (f.loadFileAsString(), patch).failed() || patch.getProperty ("format", {}).toString() != patchFormat)
+    {
+        error = f.getFileName() + " is not an ORIGIN 2 preset.";
+        return {};
+    }
+    // El nombre es el del archivo: si alguien lo cambia fuera, manda ese
+    if (auto* o = patch.getDynamicObject()) o->setProperty ("name", f.getFileNameWithoutExtension());
+    return patch;
+}
+
+bool Presets::write (const juce::File& f, const juce::var& patch, const juce::String& name, juce::String& error)
+{
+    error = {};
+    auto copy = patch.clone();
+    if (auto* o = copy.getDynamicObject()) o->setProperty ("name", name);
+    // replaceWithText escribe aparte y cambia el nombre al final: si se corta a medias, el de antes sigue entero
+    if (f.getParentDirectory().createDirectory().failed() || ! f.replaceWithText (juce::JSON::toString (copy), false, false, "\n"))
+    {
+        error = f.getFullPathName() + " could not be written.";
+        return false;
+    }
+    return true;
+}
+}

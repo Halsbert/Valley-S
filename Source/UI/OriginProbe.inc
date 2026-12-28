@@ -27,11 +27,15 @@ struct OriginProbe
     juce::File folder;
     std::unique_ptr<juce::FileOutputStream> report;
 
-    fx::Effect* create()
+    /** type: «valleyOrigin» (el de siempre) o «valleyOrigin2». Los trabajos son los mismos para los dos. */
+    fx::Effect* create (const juce::String& type = "valleyOrigin")
     {
         auto tracks = audio.getTracks();
         auto* track = tracks.isEmpty() ? audio.addInstrumentTrack() : tracks.getFirst();
-        return track == nullptr ? nullptr : dynamic_cast<fx::Effect*> (audio.setNativeInstrument (*track, "valleyOrigin"));
+        if (track == nullptr) return nullptr;
+        // Siempre nuevo: el sonido de un trabajo no puede venir del anterior
+        if (type != "valleyOrigin") audio.setInstrument (*track, nullptr);
+        return dynamic_cast<fx::Effect*> (audio.setNativeInstrument (*track, type.toRawUTF8()));
     }
 
     static int indexOf (fx::Effect& synth, const juce::String& id)
@@ -45,6 +49,11 @@ struct OriginProbe
 
     bool set (fx::Effect& synth, const juce::String& id, double value)
     {
+        if (auto* o = dynamic_cast<origin2::Origin2*> (&synth); o != nullptr && id.startsWith ("table"))
+        {
+            o->setTableId (id.getLastCharacter() - 'A', origin2::Factory::id ((int) value));
+            return true;
+        }
         const int i = indexOf (synth, id);
         if (i >= 0) synth.getParam (i).setParameter ((float) value, juce::sendNotificationSync);
         else        std::cout << "  no existe el parámetro " << id << std::endl;
@@ -72,11 +81,17 @@ struct OriginProbe
         const int block = job.getProperty ("block", 128);
         const double seconds = job.getProperty ("seconds", 1.0);
         audio.setBpm (job.getProperty ("bpm", 120.0));
-        auto* synth = create();
+        auto* synth = create (job.getProperty ("type", "valleyOrigin").toString());
         if (synth == nullptr) return false;
         te::Plugin::Ptr keep (synth);
 
-        if (const int preset = job.getProperty ("preset", 0); preset > 0)
+        if (auto* o = dynamic_cast<origin2::Origin2*> (synth))
+        {
+            juce::String note;
+            if (const int preset = job.getProperty ("preset", 0); preset > 0) o->loadPreset (origin2::Presets::factory()[(size_t) preset - 1].patch, note);
+            o->setQuality ((int) job.getProperty ("over", 2) >= 4 ? 1 : 0);
+        }
+        else if (const int preset = job.getProperty ("preset", 0); preset > 0)
             loadPreset (*synth, preset);
 
         if (const auto path = job.getProperty ("file", {}).toString(); path.isNotEmpty())
@@ -93,7 +108,7 @@ struct OriginProbe
                     for (auto& point : *c.value.getArray())
                         synth->getParam (i).getCurve().addPoint (te::TimePosition::fromSeconds ((double) point[0]), (float) (double) point[1], 0.0f, nullptr);
 
-        const bool playing = job.hasProperty ("curves");
+        const bool playing = job.hasProperty ("curves") || (bool) job.getProperty ("playing", false);
         synth->baseClassInitialise ({ te::TimePosition(), rate, block });
         const auto midiEvents = job.getProperty ("midi", {}), moves = job.getProperty ("moves", {});
         int nextMidi = 0, nextMove = 0;
@@ -470,6 +485,9 @@ int runOriginProbe (AudioEngine& audio, const juce::File& jobs, const juce::File
         for (auto& job : *list)
             if (job.hasProperty ("save")) probe.saveProject (job); else probe.openProject (job);
     if (root.hasProperty ("captures")) probe.capture (root["captures"]);
+    if (root.hasProperty ("captures2"))
+        if (auto* synth = dynamic_cast<origin2::Origin2*> (probe.create (origin2::Origin2::xmlTypeName)))
+            origin2::ui::captureWindow (audio, *synth, root["captures2"], folder, [] (const juce::String& name, double ms) { std::cout << "  " << name << ": " << ms << " ms" << std::endl; });
     probe.report.reset();
     std::cout << "ORIGIN_PROBE " << done << " trabajos en " << folder.getFullPathName() << std::endl;
     return 0;

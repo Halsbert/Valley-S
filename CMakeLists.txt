@@ -116,6 +116,10 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Percu/Percuspin.cpp
     Source/Engine/Granite/Granite.cpp
     Source/Engine/Granite/GraniteEngine.cpp
+    Source/Engine/Origin2/OriginParams.cpp
+    Source/Engine/Origin2/OriginTables.cpp
+    Source/Engine/Origin2/OriginEngine.cpp
+    Source/Engine/Origin2/Origin2.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
     Source/Engine/Grillo/GrilloEngine.cpp
@@ -152,6 +156,11 @@ target_sources(ValleyS PRIVATE
     Source/UI/Faces/SpaceFaces.cpp
     Source/UI/Faces/ToolFaces.cpp
     Source/UI/Faces/GraniteFace.cpp
+    Source/UI/Origin2/OriginStyle.cpp
+    Source/UI/Origin2/OriginControls.cpp
+    Source/UI/Origin2/OriginScreens.cpp
+    Source/UI/Origin2/OriginEditor.cpp
+    Source/UI/Origin2/OriginWindowTest.cpp
     Source/UI/Faces/CompressorFace.cpp
     Source/UI/Faces/GlueFace.cpp
     Source/UI/Faces/GateFace.cpp
@@ -238,7 +247,8 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Percu/PercuPresets.json.gz
     Resources/Grillo/Grillo.html
     Resources/Grillo/GrilloBridge.js
-    Resources/Grillo/GrilloDemo.json)
+    Resources/Grillo/GrilloDemo.json
+    Resources/Origin/Origin2Presets.json)
 
 target_link_libraries(ValleyS PRIVATE
     ValleySData

@@ -55,7 +55,7 @@ namespace valley::origin2
         static std::unique_ptr<Table> fromSpectra (std::string id, std::string name, std::vector<Spectrum>&, bool keepFundamental);
     };
 
-    /** Las tablas de fábrica, hechas con cuentas propias. Cada una se calcula la primera vez que se pide y se queda. */
+    /** Las tablas de fábrica, hechas con cuentas propias. Cada una se calcula la primera vez que se pide y se queda para siempre. */
     struct Factory
     {
         static int count();
@@ -63,6 +63,6 @@ namespace valley::origin2
         static const char* name (int index);
         static int indexOf (const std::string& id);             // −1 si no está
         static std::shared_ptr<const Table> get (int index);    // no llamar desde el hilo de audio
-        static bool isReady (int index);
+        static bool isReady (int index);                        // no espera a nadie
     };
 }

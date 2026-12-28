@@ -10,7 +10,7 @@ namespace fast = valley::fx::fast;
 
 namespace
 {
-    constexpr float voiceScale = 0.5f;          // una voz con un oscilador a 0 dB: −15 dBFS eficaces
+    constexpr float voiceScale = 0.708f;        // una voz con un oscilador a 0 dB y Volume a 0: −12 dBFS eficaces
     constexpr float headroom = 0.6f;            // a qué nivel entra la señal en lo que satura
     constexpr double twoTo32 = 4294967296.0;
     constexpr float pi = 3.14159265f;
@@ -49,6 +49,9 @@ namespace
         return model == ladderLow12 ? low12 : model == ladderBand12 ? band12 : model == ladderHigh24 ? high24 : low24;
     }
     constexpr bool isLadder (int model)         { return model <= ladderHigh24; }
+
+    constexpr int slowParams[] = { osc (0, oscPosition), osc (0, oscLevel), osc (0, oscPan), osc (1, oscPosition), osc (1, oscLevel), osc (1, oscPan),
+                                   osc (2, oscPosition), osc (2, oscLevel), osc (2, oscPan), subLevel, filterRes, filterDrive, filterMix, volume };
 }
 
 //==============================================================================
@@ -179,13 +182,14 @@ void Engine::reset()
     dcL = dcR = 0;
     outGain = -1;                               // el primer volumen entra sin rampa
     modelFade = 1;
+    fresh = true;
 }
 
 void Engine::setOversampling (int factor)
 {
-    factor = factor >= 4 ? 4 : 2;
-    if (factor == over) return;
-    over = factor;
+    wantedOver = factor >= 4 ? 4 : 2;
+    if (wantedOver == over) return;
+    over = wantedOver;
     for (auto& v : voices) v.on = false;
     active = 0;
     down.reset();
@@ -232,7 +236,7 @@ double Engine::lfoRate (int l, const float* p, float offset) const
     if (p[lfo (l, lfoSync)] > 0.5f)
         return bpm / (60.0 * rate * beatLengths[choice (p[lfo (l, lfoBeats)])]) * (offset != 0.0f ? fast::exp2 (6.0f * offset) : 1.0f);
     const int d = toLfoRate + l;
-    return (touched[(size_t) d] ? ranges[(size_t) d].from (base[(size_t) d] + offset) : p[lfo (l, lfoHz)]) / rate;
+    return (touched[(size_t) d] ? ranges[(size_t) d].from (base.knob[(size_t) d] + offset) : p[lfo (l, lfoHz)]) / rate;
 }
 
 void Engine::pan (float amount, float gain, float& left, float& right)
@@ -248,14 +252,22 @@ Engine::Voice* Engine::newest()
 {
     Voice* best = nullptr;
     for (int i = 0; i < numVoices; ++i)
-        if (auto& v = voices[(size_t) i]; v.on && (best == nullptr || v.order > best->order)) best = &v;
+        if (auto& v = voices[(size_t) i]; v.on && ! v.dying && (best == nullptr || v.order > best->order)) best = &v;
     return best;
+}
+
+/** Se apaga en 5 ms sin moverse de su sitio. */
+void Engine::fadeOut (Voice& v)
+{
+    if (! v.on || v.dying) return;
+    v.dying = true;
+    v.held = v.sustained = false;
+    v.kill = 1;
 }
 
 /** La voz se apaga en 5 ms en otro sitio, y el suyo queda libre. */
 void Engine::steal (Voice& v)
 {
-    if (! v.on) return;
     Voice* to = &voices[(size_t) numVoices];
     for (int i = numVoices; i < numVoices + numDying; ++i)
     {
@@ -265,9 +277,7 @@ void Engine::steal (Voice& v)
     }
     if (! to->on) ++active;                     // la voz robada cuenta aparte de la que la sustituye
     *to = v;
-    to->dying = true;
-    to->held = to->sustained = false;
-    to->kill = 1;
+    fadeOut (*to);
     v.on = false;
     --active;
 }
@@ -281,15 +291,20 @@ Engine::Voice& Engine::allocate (const float* p)
     for (int i = 0; i < numVoices; ++i)
     {
         auto& v = voices[(size_t) i];
-        if (! v.on) { if (empty == nullptr) empty = &v; continue; }
+        if (! v.on) { empty = &v; continue; }
+        if (v.dying) { if (empty == nullptr || (empty->on && v.kill < empty->kill)) empty = &v; continue; }
         ++sounding;
         if (v.envs[0].stage == Envelope::release && (quiet == nullptr || v.envs[0].level * v.velocity < quiet->envs[0].level * quiet->velocity)) quiet = &v;
         if (oldest == nullptr || v.order < oldest->order) oldest = &v;
     }
-    if (sounding < most && empty != nullptr) return *empty;
+    if (sounding < most && empty != nullptr)
+    {
+        if (empty->on) --active;                // la que menos le quedaba por apagarse
+        return *empty;
+    }
     auto& chosen = quiet != nullptr ? *quiet : *oldest;
     steal (chosen);
-    return empty != nullptr && sounding < most ? *empty : chosen;
+    return chosen;
 }
 
 void Engine::start (const Key& key, const float* p, bool gliding)
@@ -362,7 +377,7 @@ void Engine::releaseKey (int note, int channel, const float* p)
                 v->channel = back.channel;
                 lastPitch = back.note;
             }
-            else { lastPitch = v->pitch; steal (*v); start (back, p, true); }
+            else { lastPitch = v->pitch; fadeOut (*v); start (back, p, true); }
             return;
         }
         if (pedal) v->sustained = true; else release (*v);
@@ -409,8 +424,8 @@ void Engine::handle (const Midi& m, const float* p)
                 lastPitch = m.note;
                 break;
             }
-            if (v != nullptr) { lastPitch = v->pitch; }
-            for (int i = 0; i < numVoices; ++i) steal (voices[(size_t) i]);
+            if (v != nullptr) lastPitch = v->pitch;
+            for (auto& x : voices) fadeOut (x);
             start (key, p, overlap);
             break;
         }
@@ -420,7 +435,7 @@ void Engine::handle (const Midi& m, const float* p)
         case Midi::press:       c.press = m.value; break;
         case Midi::wheel:       c.wheel = m.value; break;
         case Midi::notePress:
-            for (auto& v : voices) if (v.on && v.note == m.note && v.channel == m.channel) v.press = m.value;
+            for (auto& v : voices) if (v.on && ! v.dying && v.note == m.note && v.channel == m.channel) v.press = m.value;
             break;
         case Midi::sustain:
             c.pedal = m.value >= 0.5f;
@@ -432,7 +447,7 @@ void Engine::handle (const Midi& m, const float* p)
             break;
         case Midi::allSoundOff:
             numKeys = 0;
-            for (int i = 0; i < numVoices; ++i) steal (voices[(size_t) i]);
+            for (auto& v : voices) fadeOut (v);
             break;
     }
 }
@@ -451,17 +466,10 @@ void Engine::begin (const float* p, const Clock& clock)
         slots[(size_t) numSlots++] = s;
         used[(size_t) s.source] = touched[(size_t) s.dest] = true;
     }
-    for (int d = 1; d < numDests; ++d)
-        if (touched[(size_t) d]) base[(size_t) d] = d == toPitch ? 0.5f : ranges[(size_t) d].to (p[destParam (d)]);
-
-    for (int o = 0; o < numOscs; ++o)
-    {
-        auto& f = fixed[(size_t) o];
-        f.ratio = std::exp2 ((p[osc (o, oscSemi)] + 0.01f * p[osc (o, oscFine)]) / 12.0f);
-        f.position = p[osc (o, oscPosition)] * 0.01f;
-        pan (p[osc (o, oscPan)], dbToGain (p[osc (o, oscLevel)]), f.left, f.right);
-    }
-    subGain = 1.41421356f * dbToGain (p[subLevel]);
+    if (fresh) for (int i : slowParams) lately[(size_t) i] = p[i];
+    fresh = false;
+    gliding = std::any_of (std::begin (slowParams), std::end (slowParams), [&] (int i) { return lately[(size_t) i] != p[i]; });
+    measure (p, base);
 
     for (int l = 0; l < numLfos; ++l)
         if (clock.playing && p[lfo (l, lfoSync)] > 0.5f)
@@ -473,6 +481,30 @@ void Engine::begin (const float* p, const Clock& clock)
         model = wanted;
         modelFade = active > 0 ? 0.0f : 1.0f;
         for (auto& v : voices) { v.filters[1] = v.filters[0]; v.filters[0] = {}; }
+    }
+}
+
+void Engine::measure (const float* p, Base& b) const
+{
+    for (int d = 1; d < numDests; ++d)
+        if (touched[(size_t) d]) b.knob[(size_t) d] = d == toPitch ? 0.5f : ranges[(size_t) d].to (p[destParam (d)]);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& f = b.oscs[(size_t) o];
+        f.ratio = std::exp2 ((p[osc (o, oscSemi)] + 0.01f * p[osc (o, oscFine)]) / 12.0f);
+        f.position = p[osc (o, oscPosition)] * 0.01f;
+        pan (p[osc (o, oscPan)], dbToGain (p[osc (o, oscLevel)]), f.left, f.right);
+    }
+    b.sub = 1.41421356f * dbToGain (p[subLevel]);
+}
+
+void Engine::glideParams (float* now, float seconds) const
+{
+    const float left = std::exp (-seconds / 0.004f);
+    for (int i : slowParams)
+    {
+        const float away = lately[(size_t) i] - now[i];
+        if (away != 0.0f) now[i] += std::abs (away * left) < 1.0e-4f ? 0.0f : away * left;
     }
 }
 
@@ -490,6 +522,18 @@ void Engine::control (Voice& v, const float* p, int offset)
 /** Calcula los moduladores al final de este trozo y hacia dónde va cada cosa. */
 void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump)
 {
+    // Con algún mando en marcha, cada voz lo lee donde está justo en este momento
+    std::array<float, numParams> moving;
+    Base movingBase;
+    if (gliding)
+    {
+        std::copy_n (p, numParams, moving.begin());
+        glideParams (moving.data(), (float) (offset + period) / (float) rate);
+        p = moving.data();
+        measure (p, movingBase);
+    }
+    const Base& b = gliding ? movingBase : base;
+
     const auto& c = channels[(size_t) v.channel];
     const float perStep = 1.0f / (float) (period * over), slew = seconds / 0.010f;
     const auto go = [jump, perStep] (Ramp& r, float to) { if (jump) r.jump (to); else r.aim (to, perStep); };
@@ -504,8 +548,9 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         const double speed = lfoRate (l, p, touched[(size_t) (toLfoRate + l)] && ! free ? v.offset[(size_t) (toLfoRate + l)] : 0.0f);
         if (free) own.phase = freeLfos[(size_t) l].phase + speed * (offset + period);
         else      own.phase += speed * rate * seconds;
-        if (used[(size_t) (fromLfo + l)])
-            src[fromLfo + l] = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p);
+        // Los que no mueven nada, solo en la nota que se dibuja
+        if (used[(size_t) (fromLfo + l)] || v.order == counter)
+            src[fromLfo + l] = own.value = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p);
     }
     for (int e = 0; e < numEnvs; ++e)
     {
@@ -514,7 +559,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         const int first4 = toEnv + e * 4;
         if (touched[(size_t) first4] || touched[(size_t) first4 + 1] || touched[(size_t) first4 + 2] || touched[(size_t) first4 + 3])
         {
-            for (int i = 0; i < envParams; ++i) moved[i] = i < 4 ? valueOf (first4 + i, values[i], v) : values[i];
+            for (int i = 0; i < envParams; ++i) moved[i] = i < 4 ? valueOf (first4 + i, values[i], v, b) : values[i];
             values = moved;
         }
         if (seconds > 0) v.envs[(size_t) e].advance (seconds, values);
@@ -556,15 +601,15 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     for (int o = 0; o < numOscs; ++o)
     {
         auto& w = v.oscs[(size_t) o];
-        const auto& f = fixed[(size_t) o];
+        const auto& f = b.oscs[(size_t) o];
         const size_t i = (size_t) o;
         const float on = towards (w.on, p[osc (o, oscOn)] > 0.5f);
         float ratio = f.ratio, place = f.position, l = f.left, r = f.right;
         if (touched[toSemi + i] || touched[toFine + i])
-            ratio = fast::exp2 ((valueOf (toSemi + o, p[osc (o, oscSemi)], v) + 0.01f * valueOf (toFine + o, p[osc (o, oscFine)], v)) / 12.0f);
-        if (touched[toPosition + i]) place = 0.01f * valueOf (toPosition + o, 0, v);
+            ratio = fast::exp2 ((valueOf (toSemi + o, p[osc (o, oscSemi)], v, b) + 0.01f * valueOf (toFine + o, p[osc (o, oscFine)], v, b)) / 12.0f);
+        if (touched[toPosition + i]) place = 0.01f * valueOf (toPosition + o, 0, v, b);
         if (touched[toLevel + i] || touched[toPan + i])
-            pan (valueOf (toPan + o, p[osc (o, oscPan)], v), dbToGain (valueOf (toLevel + o, p[osc (o, oscLevel)], v)), l, r);
+            pan (valueOf (toPan + o, p[osc (o, oscPan)], v, b), dbToGain (valueOf (toLevel + o, p[osc (o, oscLevel)], v, b)), l, r);
 
         // Tabla nueva: la vieja se va en 10 ms
         if (w.table != tables[i] && w.old == nullptr)
@@ -586,14 +631,14 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         tune (hz * ratio, w.inc, w.nextInc, w.turn);
         w.level = Table::levelFor ((float) (std::max (w.inc, w.nextInc) / toInc));
     }
-    go (v.sub, towards (v.subOn, p[subOn] > 0.5f) * (touched[toSub] ? 1.41421356f * dbToGain (valueOf (toSub, 0, v)) : subGain) * 0.3548f);
+    go (v.sub, towards (v.subOn, p[subOn] > 0.5f) * (touched[toSub] ? 1.41421356f * dbToGain (valueOf (toSub, 0, v, b)) : b.sub) * 0.3548f);
     tune (hz * (choice (p[subOctave]) == 0 ? 0.25 : choice (p[subOctave]) == 1 ? 0.5 : 1.0), v.subInc, v.subNextInc, v.subTurn);
 
     // ── Filtro
-    const float cut = valueOf (toCutoff, p[filterCutoff], v) + 0.01f * p[filterKey] * ((float) played - 60.0f) + valueOf (toFilterEnv, p[filterEnv], v) * v.envs[1].level;
+    const float cut = valueOf (toCutoff, p[filterCutoff], v, b) + 0.01f * p[filterKey] * ((float) played - 60.0f) + valueOf (toFilterEnv, p[filterEnv], v, b) * v.envs[1].level;
     const float cutHz = std::min (440.0f * fast::exp2 ((clamp (cut, 0.0f, 140.0f) - 69.0f) / 12.0f), 0.47f * (float) rate);
-    const float res = 0.01f * valueOf (toRes, p[filterRes], v), driveDb = valueOf (toDrive, p[filterDrive], v);
-    const float wet = towards (v.filterOn, p[filterOn] > 0.5f) * 0.01f * valueOf (toFilterMix, p[filterMix], v);
+    const float res = 0.01f * valueOf (toRes, p[filterRes], v, b), driveDb = valueOf (toDrive, p[filterDrive], v, b);
+    const float wet = towards (v.filterOn, p[filterOn] > 0.5f) * 0.01f * valueOf (toFilterMix, p[filterMix], v, b);
     const float feedback = ladderFeedback (res);
     const float turn = pi * cutHz / (float) (rate * over);
     // Autooscilando, la saturación baja el tono (un 0,86 % en graves, nada a 8 kHz): se le devuelve, y con Key Track al 100 % se puede tocar
@@ -608,8 +653,11 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     // ── Volumen
     if (v.dying) v.kill = std::max (0.0f, v.kill - seconds / 0.005f);
     const float byVelocity = 1.0f + 0.01f * p[velocity] * (v.velocity * v.velocity - 1.0f);
-    go (v.amp, voiceScale * v.envs[0].level * byVelocity * smooth (v.kill));
-    v.ending = v.envs[0].stage == Envelope::off || v.kill <= 0;
+    // Un ataque de 1 ms o más entra y acaba redondeado (0,4 ms); con el ataque a cero, el golpe sale en seco
+    const float lag = 1.0e-3f * std::min (0.4f, 0.25f * p[env (0, envAttack)]), target = v.envs[0].level;
+    v.level = lag > 1.0e-5f && seconds > 0 && std::abs (target - v.level) > 1.0e-4f ? target + (v.level - target) * std::exp (-seconds / lag) : target;
+    go (v.amp, voiceScale * v.level * byVelocity * smooth (v.kill));
+    v.ending = (v.envs[0].stage == Envelope::off && v.level <= 0) || v.kill <= 0;
 }
 
 //==============================================================================
@@ -942,7 +990,20 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
 
     // ── Bajar a la frecuencia de la tarjeta, quitar la continua y el volumen
     auto* lead = newest();
-    const float target = dbToGain (lead != nullptr ? valueOf (toVolume, p[volume], *lead) : p[volume]);
+    float loud = p[volume];
+    if (gliding)
+    {
+        // Al final del trozo: por dónde van los mandos
+        std::array<float, numParams> now;
+        std::copy_n (p, numParams, now.begin());
+        glideParams (now.data(), (float) n / (float) rate);
+        for (int i : slowParams) lately[(size_t) i] = now[(size_t) i];
+        loud = now[volume];
+        if (touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (loud);
+        gliding = std::any_of (std::begin (slowParams), std::end (slowParams), [&] (int i) { return lately[(size_t) i] != p[i]; });
+        if (! gliding && touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (p[volume]);
+    }
+    const float target = dbToGain (lead != nullptr ? valueOf (toVolume, loud, *lead, base) : loud);
     if (outGain < 0) outGain = target;
     const float step = (target - outGain) / (float) n;
     const auto dc = (float) (2.0 * pi * 5.0 / rate);
@@ -984,6 +1045,11 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
 void Engine::render (float* L, float* R, int n, const float* p, const Clock& clock)
 {
     begin (p, clock);
+    if (wantedOver != over)
+    {
+        for (auto& v : voices) fadeOut (v);
+        if (active == 0) setOversampling (wantedOver);
+    }
     for (int done = 0; done < n;)
     {
         const int m = std::min (n - done, segment);
@@ -997,6 +1063,7 @@ void Engine::render (float* L, float* R, int n, const float* p, const Clock& clo
         {
             for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, 0.0f) * m;
             outGain = -1;
+            fresh = true;                       // en silencio los mandos no van a ningún sitio: la nota que venga empieza donde estén
         }
         done += m;
     }
@@ -1020,6 +1087,7 @@ void Engine::publish (Display& d) const
     {
         const double phase = v != nullptr ? v->lfos[(size_t) l].phase : freeLfos[(size_t) l].phase;
         d.lfoPhase[l].store ((float) (phase - std::floor (phase)), std::memory_order_relaxed);
+        d.lfoValue[l].store (v != nullptr ? v->lfos[(size_t) l].value : 0.0f, std::memory_order_relaxed);
     }
     for (int e = 0; e < numEnvs; ++e)
     {

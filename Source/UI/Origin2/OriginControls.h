@@ -1,0 +1,271 @@
+#pragma once
+
+#include "OriginStyle.h"
+
+/** Los mandos de la ventana de ORIGIN 2. Todos hacen lo mismo: se arrastran (con Shift, fino), doble clic al valor de serie, se escribe
+    el valor con su unidad, van con el teclado, y un gesto es un paso de deshacer. Los que se pueden modular enseñan sus rutas y se
+    ajustan desde el propio aro. */
+namespace valley::origin2::ui
+{
+    /** Una ruta de la matriz, leída una vez por fotograma. */
+    struct Wire
+    {
+        int source = noSource, dest = noDest;
+        float amount = 0;               // −1 a 1
+        bool on = true;
+        bool used() const               { return source != noSource && dest != noDest; }
+        bool operator== (const Wire& w) const   { return source == w.source && dest == w.dest && amount == w.amount && on == w.on; }
+    };
+
+    /** Lo que comparten todos los mandos de una ventana. */
+    struct Shared
+    {
+        Shared (AudioEngine& a, Origin2& s)  : audio (a), synth (s), keep (&s) {}
+
+        float value (int index) const   { return synth.getParam (index).getCurrentValue(); }
+        int choice (int index) const    { return juce::roundToInt (value (index)); }
+        /** Vuelve a leer la matriz y lo que suena. Da true si las rutas han cambiado. */
+        bool refresh();
+        std::vector<int> routesTo (int dest) const;
+        std::vector<int> routesFrom (int source) const;
+        /** Un origen que va de −1 a 1. */
+        bool swings (int source) const;
+        /** Crea la ruta (o da la que ya hay). −1 si no queda sitio. */
+        int connect (int source, int dest, float amount = 0.25f);
+        void disconnect (int route);
+        /** Elige un origen: sus destinos se ven resaltados. */
+        void choose (int source);
+        void say (const juce::String& text) const       { if (onMessage) onMessage (text); }
+
+        AudioEngine& audio;
+        Origin2& synth;
+        te::Plugin::Ptr keep;
+        std::array<Wire, numRoutes> wires;
+        unsigned version = 1;                   // sube cuando cambian las rutas, el origen elegido o lo que se arrastra
+        int source = fromLfo, carried = noSource, carriedOver = noDest;
+        bool sounding = false;
+        std::array<float, numDests> offset {};  // cuánto mueve ahora mismo la matriz cada destino
+        juce::Component* canvas = nullptr;
+        std::function<void (const juce::String&)> onMessage;
+        /** Arrastrar un origen: empieza, se mueve y se suelta (posición en la ventana). */
+        std::function<void (int source, juce::Point<int>, bool dropped)> onCarry;
+    };
+
+    /** Escribir un texto encima de cualquier sitio de la ventana: Intro o perder el foco lo dan por bueno, Escape lo deja. */
+    void typeOver (Shared&, juce::Component& over, juce::Rectangle<int> area, const juce::String& text, std::function<void (const juce::String&)> done);
+
+    //==============================================================================
+    class Control  : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+    {
+    public:
+        Control (Shared&, int index, const juce::String& name, int dest = noDest);
+        ~Control() override;
+
+        /** Para los que cambian de parámetro (la envolvente o el LFO elegidos). */
+        void setIndex (int index, int dest = noDest);
+        int getIndex() const                    { return link->index; }
+        int getDest() const                     { return dest; }
+        const fx::ParamSpec& spec() const       { return link->spec(); }
+        float real() const                      { return link->value(); }
+        juce::String text() const               { return words ? words (link->value()) : link->text(); }
+        void setReal (float v)                  { link->set (v); sync(); }
+        void typeValue();
+        void showMenu();
+
+        /** Si algo ha cambiado desde fuera, se vuelve a dibujar. */
+        virtual void sync();
+        /** Dónde se escribe el valor. */
+        virtual juce::Rectangle<int> valueArea() const          { return getLocalBounds(); }
+
+        std::function<juce::String (float)> words;              // si el valor se escribe de otra manera
+        std::function<void()> onChange;
+        float travel = 190.0f;                                  // puntos para recorrerlo entero
+
+        bool isActive() const                   { return held || isTimerRunning(); }
+        bool isHot() const                      { return isMouseOverOrDragging (true); }
+
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override       { repaint(); }
+        bool keyPressed (const juce::KeyPress&) override;
+        void focusGained (FocusChangeType) override             { repaint(); }
+        void focusLost (FocusChangeType) override               { repaint(); }
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+    protected:
+        /** La ruta que se coge en ese punto (−1: ninguna, se mueve el mando). */
+        virtual int routeAt (juce::Point<float>) const          { return -1; }
+        float shown() const                     { return seen; }
+        /** Lo que hay que escribir: el valor, o la cantidad de la ruta que se está moviendo. */
+        juce::String label() const;
+        void nudge (float steps, bool fine);
+        bool showsFocus() const                 { return hasKeyboardFocus (false) && byKeyboard; }
+        /** Un valor escrito; mientras se edita, sobre negro y en ámbar. */
+        void paintValue (juce::Graphics&, juce::Rectangle<float>, float size, juce::Justification = juce::Justification::centred, bool onScreen = false);
+
+        Shared& shared;
+        std::unique_ptr<faces::Link> link;
+        int dest = noDest;
+        bool byKeyboard = false;
+
+    private:
+        void timerCallback() override;          // la rueda: el gesto acaba cuando se para
+        void finish();
+
+        std::unique_ptr<faces::Link> held;      // lo que se está moviendo: el parámetro o la cantidad de una ruta
+        int heldRoute = -1;
+        juce::Point<float> from;
+        float base = 0;
+        bool wasFine = false, moved = false;
+        float seen = -1, seenOffset = 0;
+        unsigned seenVersion = 0;
+    };
+
+    //==============================================================================
+    class Knob  : public Control
+    {
+    public:
+        /** ring: con su aro de valor (los principales); si no, solo las marcas. */
+        Knob (Shared&, int index, const juce::String& name, int dest, float diameter, bool ring = false);
+        void paint (juce::Graphics&) override;
+        juce::Rectangle<int> valueArea() const override;
+        float from = 0.0f;                      // desde dónde se llena el aro
+        /** Si el nombre se puede cambiar (las macros): doble clic encima. */
+        std::function<void (const juce::String&)> onRename;
+        std::function<juce::String()> title;
+        int carries = noSource;                 // las macros también son un origen: se arrastran desde el nombre
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseMove (const juce::MouseEvent&) override;
+
+    protected:
+        int routeAt (juce::Point<float>) const override;
+
+    private:
+        juce::Point<float> centre() const;
+        juce::Rectangle<float> nameArea() const;
+        float diameter;
+        bool ring, carrying = false;
+    };
+
+    /** Un deslizador fino, para dentro de una pantalla: nombre, valor y raya. */
+    class Fader  : public Control
+    {
+    public:
+        Fader (Shared&, int index, const juce::String& name, int dest = noDest);
+        void paint (juce::Graphics&) override;
+        juce::Rectangle<int> valueArea() const override         { return getLocalBounds().removeFromTop (17).removeFromRight (getWidth() * 3 / 5); }
+    };
+
+    /** Nombre y casilla: se arrastra arriba y abajo. */
+    class Box  : public Control
+    {
+    public:
+        Box (Shared&, int index, const juce::String& name, int labelWidth, int dest = noDest);
+        void paint (juce::Graphics&) override;
+        juce::Rectangle<int> valueArea() const override         { return getLocalBounds().withTrimmedLeft (labelWidth); }
+
+    private:
+        int labelWidth;
+    };
+
+    /** Un desplegable. */
+    class Choice  : public Control
+    {
+    public:
+        Choice (Shared&, int index, const juce::String& name, bool onScreen = false);
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override       {}
+        void mouseUp (const juce::MouseEvent&) override         {}
+        void mouseDoubleClick (const juce::MouseEvent&) override {}
+        void open();
+        /** Si las opciones van en grupos: el nombre del grupo de cada una. */
+        std::function<juce::String (int)> group;
+
+    private:
+        bool onScreen;
+    };
+
+    /** Opciones una al lado de otra, con texto o con icono. */
+    class Segments  : public Control
+    {
+    public:
+        Segments (Shared&, int index, const juce::String& name, juce::StringArray labels, std::vector<Icon> icons = {});
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override       {}
+        void mouseUp (const juce::MouseEvent&) override         {}
+        void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+    private:
+        juce::StringArray labels;
+        std::vector<Icon> icons;
+    };
+
+    /** Encendido y apagado: el piloto de una fuente, o una casilla con su texto. */
+    class Switch  : public Control
+    {
+    public:
+        Switch (Shared&, int index, const juce::String& name, const juce::String& label = {});
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override       {}
+        void mouseUp (const juce::MouseEvent&) override         {}
+        void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+    private:
+        juce::String label;
+    };
+
+    //==============================================================================
+    /** Un botón que no es un parámetro. */
+    class Push  : public juce::Button
+    {
+    public:
+        Push (const juce::String& name, const juce::String& tip, std::optional<Icon> = {});
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        bool flat = false, onScreen = false, lit = false;       // flat: solo el icono. lit: en ámbar
+        std::optional<Icon> icon;
+        float textSize = 13.0f;
+    };
+
+    /** La pestaña de un origen (ENV 1, LFO 3…): se elige con un clic y se arrastra hasta un mando para modularlo. */
+    class Tab  : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        Tab (Shared&, int source, const juce::String& label, std::function<void()> onPick);
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override       { repaint(); }
+        bool keyPressed (const juce::KeyPress&) override;
+        void focusGained (FocusChangeType) override             { repaint(); }
+        void focusLost (FocusChangeType) override               { repaint(); }
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+        void sync();
+        std::function<bool()> chosen;
+
+    private:
+        void showMenu();
+        Shared& shared;
+        int source;
+        juce::String label;
+        std::function<void()> onPick;
+        bool carrying = false;
+        unsigned seenVersion = 0;
+    };
+
+    /** Los destinos en submenús (OSC A, Filter, ENV 1…). done recibe el elegido. */
+    juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done);
+    juce::PopupMenu sourceMenu (const Origin2&, int ticked, std::function<void (int)> done);
+    juce::String sourceName (const Origin2&, int source);
+}

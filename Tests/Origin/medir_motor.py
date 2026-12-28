@@ -72,7 +72,7 @@ def alias(p):
             for n in notes:
                 # Paso bajo abierto del todo (el peor caso); el paso banda, dos octavas por encima de la nota; el paso alto, por debajo
                 cut = 135.076 if model not in (2, 3) else (n + 24 if model == 2 else n - 12)
-                jobs.append(dict(name=f"f{model}_{drive}_{n}", rate=SR, seconds=1.9, set=dict(BARE, filterOn=1, filterModel=model, filterDrive=drive, filterCutoff=cut, oscAPos=67, volume=-12), midi=[on(0.02, n)]))
+                jobs.append(dict(name=f"f{model}_{drive}_{n}", rate=SR, seconds=1.9, set=dict(BARE, filterOn=1, filterModel=model, filterDrive=drive, filterCutoff=cut, oscAPos=50, volume=-12), midi=[on(0.02, n)]))
     _, wav = p.run("aliasing", jobs)
     out = {}
     for j in jobs:
@@ -105,7 +105,7 @@ def filters(p):
     En los paso bajo y paso alto, donde la curva cruza los dB que tocan en el corte (−3, −6 o −12); en los paso banda, su máximo; en el notch, su mínimo."""
     note, f0 = 24, hz(24)                           # armónicos cada 32,7 Hz
     cuts = (100, 250, 1000, 4000, 8000, 12000, 16000)
-    base = dict(BARE, oscAPos=67, filterOn=1, volume=-6, oscALevel=-24)       # flojo: que no sature
+    base = dict(BARE, oscAPos=50, filterOn=1, volume=-6, oscALevel=-24)       # flojo: que no sature
     jobs = []
     for sr in (44100, 48000, 96000):
         jobs.append(dict(name=f"ref_{sr}", rate=sr, seconds=3, set=dict(base, filterOn=0), midi=[on(0, note)]))
@@ -150,9 +150,9 @@ def filters(p):
 
 def clicks(p):
     """Un clic es una ráfaga de agudos que no estaba: menos de −80 dBFS por encima de 9 kHz, con un seno grave de fondo."""
-    sine = dict(BARE, oscAPos=0, env1Attack=5, env1Release=300, volume=-6)
+    sine = dict(BARE, oscAPos=0, env1Attack=5, env1Release=300, volume=-4.7)      # pico de −13,7 dBFS, como la prueba del motor clásico
     dark = dict(sine, filterOn=1, filterCutoff=69 + 12 * np.log2(900 / 440))
-    saw = dict(dark, oscAPos=67, filterCutoff=69 + 12 * np.log2(300 / 440))
+    saw = dict(dark, oscAPos=50, filterCutoff=69 + 12 * np.log2(300 / 440))
     chord = [on(0.02 + 0.03 * i, 40 + i) for i in range(16)]
     a, mono, leg = [on(0.02, 45)], dict(voiceMode=1), dict(voiceMode=2)
     lfo = dict(lfo1Shape=4, lfo1Sync=0, lfo1Hz=1.0, mod1Source=1, mod1Dest=toDest("Cutoff"), mod1Amount=20)
@@ -217,9 +217,9 @@ def level(p):
                 mod3Source=27, mod3Dest=toDest("A Pan"), mod3Amount=60, glide=40)
     jobs = [dict(name=f"b{b}", seconds=2.5, block=b, set=busy, midi=notes, playing=1) for b in (128, 1, 7, 64, 441, 512, 2048)]
     jobs.append(dict(name="otra", seconds=2.5, block=128, set=busy, midi=notes, playing=1))
-    jobs.append(dict(name="init", seconds=2.2, set=dict(oscAPos=67), midi=[on(0.05, 48, 100)]))
-    jobs.append(dict(name="hq", seconds=2.2, over=4, set=dict(oscAPos=67), midi=[on(0.05, 48, 100)]))
-    jobs.append(dict(name="init16", seconds=2.2, set=dict(oscAPos=67), midi=[on(0.05, 40 + 3 * i, 127) for i in range(16)]))
+    jobs.append(dict(name="init", seconds=2.2, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
+    jobs.append(dict(name="hq", seconds=2.2, over=4, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
+    jobs.append(dict(name="init16", seconds=2.2, set=dict(oscAPos=50), midi=[on(0.05, 40 + 3 * i, 127) for i in range(16)]))
     for t in range(TABLES): jobs.append(dict(name=f"dc{t}", seconds=2.5, set=dict(BARE, tableA=t, oscAPos=60, filterOn=1, filterDrive=24, volume=-12), midi=[on(0.0, 36)]))
     _, wav = p.run("nivel", jobs)
     ref = wav("b128")
@@ -229,6 +229,14 @@ def level(p):
     for name in ("init", "hq", "init16"):
         x = wav(name)
         print(f"  {name}: {lufs(x[SR // 5:int(2.1 * SR)], SR):.1f} LUFS, pico {db(np.abs(x).max()):.1f} dBFS")
+    # Las tablas dibujadas y las hechas por armónicos coinciden donde son la misma onda: la cuadrada
+    jobs = [dict(name="pwm", seconds=1, set=dict(BARE, tableA=1, oscAPos=0), midi=[on(0, 48)]), dict(name="basic", seconds=1, set=dict(BARE, tableA=0, oscAPos=75), midi=[on(0, 48)])]
+    _, square = p.run("formas", jobs)
+    for name in ("pwm", "basic"):
+        m = spectrum(square(name)[SR // 5:SR // 5 + 32768, 0])
+        lines = np.array([np.sqrt(np.sum(m[int(h * hz(48) * 32768 / SR) - 9:int(h * hz(48) * 32768 / SR) + 11] ** 2)) for h in range(1, 60)])
+        error = max(abs(float(db(lines[h - 1] / lines[0] * h))) for h in range(3, 60, 2))
+        print(f"  cuadrada de {name}: armónicos a {error:.2f} dB de los suyos, pares a {db(lines[1::2].max() / lines[0]):.0f} dB" + check(error < 0.1 and db(lines[1::2].max() / lines[0]) < -80, f"la cuadrada de {name} no es una cuadrada"))
     dc = [float(db(wav(f"dc{t}")[int(1.0 * SR):int(1.0 * SR) + int(round(65 * 1.0) * SR / hz(36)), 0].mean())) for t in range(TABLES)]
     print(f"  continua: la peor {max(dc):.1f} dBFS" + check(max(dc) < -60, f"continua: {max(dc):.1f} dBFS"))
 

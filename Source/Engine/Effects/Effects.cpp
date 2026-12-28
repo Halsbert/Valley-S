@@ -1204,8 +1204,9 @@ juce::String Effect::format (const ParamSpec& s, float v)
     switch (s.unit)
     {
         case Unit::dB:       return v <= s.min + 0.05f && s.min <= -59.0f ? juce::String ("-inf dB") : juce::String (v, 1) + " dB";
-        case Unit::hz:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " Hz";
-        case Unit::ms:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms";
+        // Con 100 o más, sin decimales (juce::String (v, 0) no los quita: escribe «519.997»)
+        case Unit::hz:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : (v < 99.95f ? juce::String (v, v < 10.0f ? 2 : 1) : juce::String (juce::roundToInt (v))) + " Hz";
+        case Unit::ms:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : (v < 99.95f ? juce::String (v, v < 10.0f ? 2 : 1) : juce::String (juce::roundToInt (v))) + " ms";
         case Unit::percent:  return juce::String (juce::roundToInt (v)) + " %";
         case Unit::degrees:  return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("°");
         case Unit::bits:     return juce::String (juce::roundToInt (v)) + " bits";
@@ -1221,7 +1222,7 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::cents:    return (v > 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " ct";
         case Unit::pan:      return std::abs (v) < 0.5f ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v))) + (v < 0 ? " L" : " R");
         case Unit::bipolar:  return (v >= 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, std::abs (v - std::round (v)) < 0.05f ? 0 : 1) + " %";
-        case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : juce::String (hz, hz < 100.0f ? 1 : 0) + " Hz"; }
+        case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : (hz < 99.95f ? juce::String (hz, 1) : juce::String (juce::roundToInt (hz))) + " Hz"; }
         case Unit::plain:
         default:             return juce::String (v, 2);
     }

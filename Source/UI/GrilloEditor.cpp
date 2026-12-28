@@ -10,6 +10,7 @@
 #include "Engine/Grillo/Grillo.h"
 #include "UI/AudioDrop.h"
 #include "UI/WebPage.h"
+#include "UI/ComputerKeyboard.h"
 #include "BinaryData.h"
 
 #include <charconv>
@@ -48,21 +49,6 @@ namespace
     {
         static const auto html = webpage::withScript (BinaryData::Grillo_html, BinaryData::Grillo_htmlSize, BinaryData::GrilloBridge_js, BinaryData::GrilloBridge_jsSize);
         return html;
-    }
-
-    /** Pulsa una tecla en la ventana principal: así reproducir, deshacer, rehacer y guardar hacen lo de siempre.
-        Algo después, no dentro del mensaje de la página: al deshacer puede desaparecer Grillo, y con él su ventana. */
-    void pressInValley (const juce::KeyPress& key)
-    {
-        juce::MessageManager::callAsync ([key]
-        {
-            auto& desktop = juce::Desktop::getInstance();
-
-            for (int i = desktop.getNumComponents(); --i >= 0;)
-                if (auto* w = dynamic_cast<juce::DocumentWindow*> (desktop.getComponent (i)); w != nullptr && w->getName().startsWith ("Valley S"))
-                    if (auto* content = w->getContentComponent())
-                        content->keyPressed (key);
-        });
     }
 
     /** El estado del motor, con los nombres del mensaje «st» del original. */
