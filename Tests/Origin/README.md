@@ -14,8 +14,8 @@ Con `--rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==` o dice qué ha cambiad
 | `inventario` | Parámetros, presets, tiempo de carga y memoria | Ids, orden, recorridos y opciones: idénticos (`parametros.tsv`). Se puede añadir al final |
 | `afinacion` | Error en cents de 6 motores, de C1 a C8 | Menos de 0,1 cents |
 | `continua` | Continua, repetibilidad y tamaño de bloque | Mismo audio con 64, 128, 256, 441 y 512 |
-| `presets` | Los 31, con la misma frase: LUFS, cinco bandas, anchura, continua y cola | ±0,5 dB, ±0,35 s de cola |
-| `proyectos` | Ocho proyectos guardados con la versión del 28-12-2026 | Mismos valores y curvas; exportación a ±0,5 dB |
+| `presets` | Los 31, con la misma frase: LUFS, cinco bandas, anchura, continua y cola | ±0,1 dB, ±0,35 s de cola |
+| `proyectos` | Ocho proyectos guardados con la versión del 28-12-2026 | Mismos valores y curvas; exportación a ±0,1 dB |
 | `deshacer` | Ocho gestos de la ventana: mando, opción, preset, A/B, azar, dibujar | Vuelve lo que suena y lo que se guarda |
 | `azar` | Todos los mandos al azar, a tres frecuencias | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
 | `aliasing`, `filtros`, `clics` | Lo que dice su nombre (`docs/ORIGIN_2.md`, §3) | Solo informan |

@@ -496,7 +496,7 @@ def compare(title, ref, now):
         if key != "lufs" and ref[key] < (-45 if key == "width" else -75): continue      # demasiado flojo para comparar
         d = abs(now[key] - ref[key])
         worst = max(worst, d)
-        if d > 0.5: fail(f"{title}: {key} {ref[key]:.1f} → {now[key]:.1f} dB")
+        if d > 0.1: fail(f"{title}: {key} {ref[key]:.1f} → {now[key]:.1f} dB")
     if abs(now["dc"] - ref["dc"]) > 0.003: fail(f"{title}: continua {ref['dc']:.4f} → {now['dc']:.4f}")
     return worst
 
