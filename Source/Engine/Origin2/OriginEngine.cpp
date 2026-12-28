@@ -1,0 +1,1043 @@
+#include "OriginEngine.h"
+#include "../Effects/FastMath.h"
+
+#include <complex>
+#include <cstring>
+
+namespace valley::origin2
+{
+namespace fast = valley::fx::fast;
+
+namespace
+{
+    constexpr float voiceScale = 0.5f;          // una voz con un oscilador a 0 dB: −15 dBFS eficaces
+    constexpr float headroom = 0.6f;            // a qué nivel entra la señal en lo que satura
+    constexpr double twoTo32 = 4294967296.0;
+    constexpr float pi = 3.14159265f;
+
+    float dbToGain (float db)                   { return db <= -59.95f ? 0.0f : fast::dbToGain (db); }
+    float clamp (float x, float a, float b)     { return x < a ? a : (x > b ? b : x); }
+    float smooth (float x)                      { return x * x * (3.0f - 2.0f * x); }
+
+    /** tan (x) hasta 1,5: el corte del filtro, sin llamar a la biblioteca. */
+    float fastTan (float x)
+    {
+        const float x2 = x * x;
+        return x * (945.0f - x2 * (105.0f - x2)) / (945.0f - x2 * (420.0f - 15.0f * x2));
+    }
+
+    /** Un número al azar de −1 a 1 que depende solo de la semilla y del ciclo. */
+    float dice (uint32_t seed, int64_t cycle)
+    {
+        uint32_t h = seed * 2654435761u ^ (uint32_t) (cycle * 1664525 + 1013904223);
+        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+        return (float) (h >> 8) * (2.0f / 16777216.0f) - 1.0f;
+    }
+
+    int choice (float v)                        { return (int) (v + 0.5f); }
+    /** Los trozos se calculan de cuatro en cuatro. */
+    constexpr int up4 (int n)                   { return (n + 3) & ~3; }
+
+    // Q del SVF: de 0,707 a 25. k del ladder: a 4 autooscila; la mitad del mando queda para lo que pasa cerca
+    float svfDamping (float res)                { return 1.41421356f * fast::exp2 (-5.14f * res); }
+    float ladderFeedback (float res)            { const float a = 1.0f - res; return 4.15f * (1.0f - a * std::sqrt (a)); }
+
+    /** Cuánto de la entrada y de cada etapa del ladder sale. */
+    const float* ladderTaps (int model)
+    {
+        static constexpr float low24[] = { 0, 0, 0, 0, 1 }, low12[] = { 0, 0, 1, 0, 0 }, band12[] = { 0, 2, -2, 0, 0 }, high24[] = { 1, -4, 6, -4, 1 };
+        return model == ladderLow12 ? low12 : model == ladderBand12 ? band12 : model == ladderHigh24 ? high24 : low24;
+    }
+    constexpr bool isLadder (int model)         { return model <= ladderHigh24; }
+}
+
+//==============================================================================
+bool Midi::read (const uint8_t* data, int size, int at, Midi& m)
+{
+    if (size < 2 || data[0] < 0x80 || data[0] >= 0xf0) return false;
+    const int d1 = data[1] & 127, d2 = size > 2 ? data[2] & 127 : 0;
+    m = { noteOn, at, (data[0] & 15) + 1, d1, (float) d2 / 127.0f };
+    switch (data[0] & 0xf0)
+    {
+        case 0x90: if (d2 == 0) m.type = noteOff; return true;
+        case 0x80: m.type = noteOff; return true;
+        case 0xa0: m.type = notePress; return true;
+        case 0xd0: m.type = press; m.value = (float) d1 / 127.0f; return true;
+        case 0xe0: { const int w = d1 + (d2 << 7) - 8192; m.type = bend; m.value = (float) w / (w < 0 ? 8192.0f : 8191.0f); return true; }
+        case 0xb0:
+            switch (d1)
+            {
+                case 1:   m.type = wheel; return true;
+                case 64:  m.type = sustain; return true;
+                case 74:  m.type = slide; return true;
+                case 120: m.type = allSoundOff; return true;
+                case 123: m.type = allNotesOff; return true;
+                default:  return false;
+            }
+        default: return false;
+    }
+}
+
+//==============================================================================
+float Envelope::bend (float t, float curve)
+{
+    const float a = curve * 0.09f;
+    return std::abs (a) < 0.01f ? t : (1.0f - std::exp (-a * t)) / (1.0f - std::exp (-a));
+}
+
+float Envelope::unbend (float y, float curve)
+{
+    const float a = curve * 0.09f;
+    return std::abs (a) < 0.01f ? y : -std::log (std::max (1.0e-6f, 1.0f - y * (1.0f - std::exp (-a)))) / a;
+}
+
+float Envelope::advance (float seconds, const float* p)
+{
+    const float sustainLevel = p[envSustain] * 0.01f;
+    float left = seconds * 1000.0f;             // en ms, como los mandos
+    if (stage == attack)
+    {
+        const float rest = (1.0f - time) * p[envAttack];
+        if (left >= rest) { left -= rest; stage = decay; time = 0; level = 1; }
+        else              { time += left / p[envAttack]; left = 0; level = bend (time, p[envAttackCurve]); }
+    }
+    if (stage == decay && left > 0)
+    {
+        time += left / p[envDecay];
+        if (time >= 1) stage = sustain;
+        else level = 1.0f + (sustainLevel - 1.0f) * bend (time, p[envDecayCurve]);
+    }
+    else if (stage == decay && time > 0) level = 1.0f + (sustainLevel - 1.0f) * bend (time, p[envDecayCurve]);
+    if (stage == sustain) level = sustainLevel;
+    if (stage == release)
+    {
+        time += left / p[envRelease];
+        if (time >= 1) { stage = off; level = 0; time = 0; }
+        else level = from * (1.0f - bend (time, p[envReleaseCurve]) * smooth (std::min (1.0f, time * std::max (1.0f, p[envRelease] / 1.5f))));    // 1,5 ms para empezar a bajar
+    }
+    return level;
+}
+
+//==============================================================================
+void HalfBand::run (const float* older, const float* newer, float* out)
+{
+    // Dos cadenas de pasatodo a la vez: la de las muestras pares y la de las impares. Los números salen de la fórmula del filtro elíptico simétrico
+    static const f4 c[5] = { { 0.02889567539f, 0.02889567539f, 0.1093429141f, 0.1093429141f }, { 0.225391803f, 0.225391803f, 0.35776087f, 0.35776087f },
+                             { 0.4899183325f, 0.4899183325f, 0.6112737763f, 0.6112737763f }, { 0.7174068607f, 0.7174068607f, 0.8086885532f, 0.8086885532f },
+                             { 0.8886500069f, 0.8886500069f, 0.9628586982f, 0.9628586982f } };
+    f4 x (newer[0], newer[1], older[0], older[1]);
+    for (int i = 0; i < 5; ++i)
+    {
+        const f4 y = c[i] * (x - memory[i + 1]) + memory[i];
+        memory[i] = x;
+        x = y;
+    }
+    memory[5] = x;
+    float v[4];
+    x.store (v);
+    out[0] = 0.5f * (v[0] + v[2]);
+    out[1] = 0.5f * (v[1] + v[3]);
+}
+
+void ShortHalfBand::run (const float* older, const float* newer, float* out)
+{
+    static const f4 c[2] = { { 0.04245470987f, 0.04245470987f, 0.1707398505f, 0.1707398505f }, { 0.3933198932f, 0.3933198932f, 0.7457135887f, 0.7457135887f } };
+    f4 x (newer[0], newer[1], older[0], older[1]);
+    for (int i = 0; i < 2; ++i)
+    {
+        const f4 y = c[i] * (x - memory[i + 1]) + memory[i];
+        memory[i] = x;
+        x = y;
+    }
+    memory[2] = x;
+    float v[4];
+    x.store (v);
+    out[0] = 0.5f * (v[0] + v[2]);
+    out[1] = 0.5f * (v[1] + v[3]);
+}
+
+//==============================================================================
+void Engine::prepare (double sampleRate)
+{
+    rate = sampleRate;
+    for (int d = 1; d < numDests; ++d)
+        ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : Range::of (params()[(size_t) destParam (d)]);
+    reset();
+}
+
+void Engine::reset()
+{
+    for (auto& v : voices) v = {};
+    channels.fill ({});
+    for (size_t l = 0; l < freeLfos.size(); ++l) freeLfos[l] = { 0.0, (uint32_t) (l * 977 + 31) };
+    numKeys = active = tail = 0;
+    counter = 0;
+    seeds = 1;
+    lastPitch = 60;
+    down.reset();
+    first.reset();
+    dcL = dcR = 0;
+    outGain = -1;                               // el primer volumen entra sin rampa
+    modelFade = 1;
+}
+
+void Engine::setOversampling (int factor)
+{
+    factor = factor >= 4 ? 4 : 2;
+    if (factor == over) return;
+    over = factor;
+    for (auto& v : voices) v.on = false;
+    active = 0;
+    down.reset();
+    first.reset();
+}
+
+void Engine::setTable (int o, const Table* t)
+{
+    if (tables[(size_t) o] == t) return;
+    tables[(size_t) o] = t;
+}
+
+//==============================================================================
+float Engine::lfoWave (int shape, double phase)
+{
+    const auto t = (float) (phase - std::floor (phase));
+    switch (shape)
+    {
+        case triangle: return t < 0.25f ? 4 * t : (t < 0.75f ? 2 - 4 * t : 4 * t - 4);
+        case sawUp:    return 2 * t - 1;
+        case sawDown:  return 1 - 2 * t;
+        case square:   return t < 0.5f ? 1.0f : -1.0f;
+        default:       return std::sin (2 * pi * t);
+    }
+}
+
+float Engine::lfoValue (int l, const LfoState& s, const float* p) const
+{
+    const double at = s.phase + p[lfo (l, lfoPhase)] / 360.0;
+    const int shape = choice (p[lfo (l, lfoShape)]);
+    float v;
+    if (shape == sampleHold || shape == smoothRandom)
+    {
+        const double cycle = std::floor (at);
+        v = dice (s.seed, (int64_t) cycle);
+        if (shape == smoothRandom) v += (dice (s.seed, (int64_t) cycle + 1) - v) * smooth ((float) (at - cycle));
+    }
+    else v = lfoWave (shape, at);
+    return p[lfo (l, lfoPolarity)] > 0.5f ? 0.5f + 0.5f * v : v;
+}
+
+double Engine::lfoRate (int l, const float* p, float offset) const
+{
+    if (p[lfo (l, lfoSync)] > 0.5f)
+        return bpm / (60.0 * rate * beatLengths[choice (p[lfo (l, lfoBeats)])]) * (offset != 0.0f ? fast::exp2 (6.0f * offset) : 1.0f);
+    const int d = toLfoRate + l;
+    return (touched[(size_t) d] ? ranges[(size_t) d].from (base[(size_t) d] + offset) : p[lfo (l, lfoHz)]) / rate;
+}
+
+void Engine::pan (float amount, float gain, float& left, float& right)
+{
+    if (amount == 0.0f) { left = right = gain; return; }
+    const float angle = (clamp (amount * 0.01f, -1.0f, 1.0f) + 1.0f) * 0.25f * pi;
+    left = gain * 1.41421356f * std::cos (angle);
+    right = gain * 1.41421356f * std::sin (angle);
+}
+
+//==============================================================================
+Engine::Voice* Engine::newest()
+{
+    Voice* best = nullptr;
+    for (int i = 0; i < numVoices; ++i)
+        if (auto& v = voices[(size_t) i]; v.on && (best == nullptr || v.order > best->order)) best = &v;
+    return best;
+}
+
+/** La voz se apaga en 5 ms en otro sitio, y el suyo queda libre. */
+void Engine::steal (Voice& v)
+{
+    if (! v.on) return;
+    Voice* to = &voices[(size_t) numVoices];
+    for (int i = numVoices; i < numVoices + numDying; ++i)
+    {
+        auto& d = voices[(size_t) i];
+        if (! d.on) { to = &d; break; }
+        if (d.kill < to->kill) to = &d;
+    }
+    if (! to->on) ++active;                     // la voz robada cuenta aparte de la que la sustituye
+    *to = v;
+    to->dying = true;
+    to->held = to->sustained = false;
+    to->kill = 1;
+    v.on = false;
+    --active;
+}
+
+/** Un sitio para una nota nueva: libre, la más floja de las que se están soltando o la más antigua. Nunca la recién tocada. */
+Engine::Voice& Engine::allocate (const float* p)
+{
+    const int most = (int) clamp (p[polyphony] + 0.5f, 1.0f, (float) numVoices);
+    int sounding = 0;
+    Voice *empty = nullptr, *quiet = nullptr, *oldest = nullptr;
+    for (int i = 0; i < numVoices; ++i)
+    {
+        auto& v = voices[(size_t) i];
+        if (! v.on) { if (empty == nullptr) empty = &v; continue; }
+        ++sounding;
+        if (v.envs[0].stage == Envelope::release && (quiet == nullptr || v.envs[0].level * v.velocity < quiet->envs[0].level * quiet->velocity)) quiet = &v;
+        if (oldest == nullptr || v.order < oldest->order) oldest = &v;
+    }
+    if (sounding < most && empty != nullptr) return *empty;
+    auto& chosen = quiet != nullptr ? *quiet : *oldest;
+    steal (chosen);
+    return empty != nullptr && sounding < most ? *empty : chosen;
+}
+
+void Engine::start (const Key& key, const float* p, bool gliding)
+{
+    auto& v = allocate (p);
+    v = {};
+    v.on = v.held = true;
+    v.note = key.note;
+    v.channel = key.channel;
+    v.velocity = key.velocity;
+    v.order = ++counter;
+    v.rng.s = (0x9e3779b9u ^ (++seeds * 2654435761u)) | 1u;
+    for (int i = 0; i < 4; ++i) v.rng.uni();
+    v.random = v.rng.bi();
+    v.glideFrom = gliding ? lastPitch : key.note;
+    v.glideTime = gliding && p[glide] > 0 ? 0.0f : 1.0f;
+    v.pitch = v.glideTime < 1 ? v.glideFrom : key.note;
+    for (size_t l = 0; l < v.lfos.size(); ++l) v.lfos[l] = { 0.0, (uint32_t) (seeds * 7919u + l * 104729u) };
+    for (int e = 0; e < numEnvs; ++e) v.envs[(size_t) e].start (p[env (e, envAttackCurve)]);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& w = v.oscs[(size_t) o];
+        const double turn = p[osc (o, oscPhase)] / 360.0 + p[osc (o, oscRandom)] * 0.01 * v.rng.uni();
+        w.phase = (uint32_t) (int64_t) ((turn - std::floor (turn)) * (twoTo32 - 1));
+        w.table = tables[(size_t) o];
+        w.on = p[osc (o, oscOn)] > 0.5f ? 1.0f : 0.0f;
+        w.swap.jump (1);
+    }
+    v.subOn = p[subOn] > 0.5f ? 1.0f : 0.0f;
+    v.filterOn = p[filterOn] > 0.5f ? 1.0f : 0.0f;
+    ++active;
+    lastPitch = key.note;
+}
+
+void Engine::release (Voice& v)
+{
+    v.held = v.sustained = false;
+    for (auto& e : v.envs) e.stop();
+}
+
+void Engine::dropKey (int note, int channel)
+{
+    for (int i = 0; i < numKeys; ++i)
+        if (keys[(size_t) i].note == note && keys[(size_t) i].channel == channel)
+        {
+            for (int j = i + 1; j < numKeys; ++j) keys[(size_t) j - 1] = keys[(size_t) j];
+            --numKeys;
+            return;
+        }
+}
+
+void Engine::releaseKey (int note, int channel, const float* p)
+{
+    dropKey (note, channel);
+    const bool pedal = channels[(size_t) channel].pedal;
+
+    if (choice (p[mode]) != poly)
+    {
+        auto* v = newest();
+        if (v == nullptr || ! v->held || v->note != note || v->channel != channel) return;
+        if (numKeys > 0)
+        {
+            // Queda otra tecla puesta: se vuelve a ella
+            const auto back = keys[(size_t) numKeys - 1];
+            if (choice (p[mode]) == legato)
+            {
+                v->glideFrom = v->pitch;
+                v->glideTime = p[glide] > 0 ? 0.0f : 1.0f;
+                v->note = back.note;
+                v->channel = back.channel;
+                lastPitch = back.note;
+            }
+            else { lastPitch = v->pitch; steal (*v); start (back, p, true); }
+            return;
+        }
+        if (pedal) v->sustained = true; else release (*v);
+        return;
+    }
+
+    for (int i = 0; i < numVoices; ++i)
+        if (auto& v = voices[(size_t) i]; v.on && v.held && ! v.sustained && v.note == note && v.channel == channel)
+        {
+            if (pedal) v.sustained = true; else release (v);
+        }
+}
+
+void Engine::handle (const Midi& m, const float* p)
+{
+    if (m.channel < 1 || m.channel > 16) return;
+    auto& c = channels[(size_t) m.channel];
+    switch (m.type)
+    {
+        case Midi::noteOn:
+        {
+            ++notes;
+            const Key key { m.note, m.channel, m.value };
+            dropKey (m.note, m.channel);
+            const int how = choice (p[mode]);
+            const bool overlap = numKeys > 0;
+            if (numKeys < (int) keys.size()) keys[(size_t) numKeys++] = key;
+            if (how == poly)
+            {
+                // La misma tecla otra vez (con el pedal puesto): la de antes se suelta
+                for (int i = 0; i < numVoices; ++i)
+                    if (auto& v = voices[(size_t) i]; v.on && v.held && v.note == m.note && v.channel == m.channel) release (v);
+                start (key, p, counter > 0);
+                break;
+            }
+            auto* v = newest();
+            if (how == legato && v != nullptr && v->held && overlap)
+            {
+                v->glideFrom = v->pitch;
+                v->glideTime = p[glide] > 0 ? 0.0f : 1.0f;
+                v->note = m.note;
+                v->channel = m.channel;
+                v->sustained = false;
+                lastPitch = m.note;
+                break;
+            }
+            if (v != nullptr) { lastPitch = v->pitch; }
+            for (int i = 0; i < numVoices; ++i) steal (voices[(size_t) i]);
+            start (key, p, overlap);
+            break;
+        }
+        case Midi::noteOff:     releaseKey (m.note, m.channel, p); break;
+        case Midi::bend:        c.bend = m.value; break;
+        case Midi::slide:       c.slide = m.value; break;
+        case Midi::press:       c.press = m.value; break;
+        case Midi::wheel:       c.wheel = m.value; break;
+        case Midi::notePress:
+            for (auto& v : voices) if (v.on && v.note == m.note && v.channel == m.channel) v.press = m.value;
+            break;
+        case Midi::sustain:
+            c.pedal = m.value >= 0.5f;
+            if (! c.pedal) for (auto& v : voices) if (v.on && v.sustained && v.channel == m.channel) release (v);
+            break;
+        case Midi::allNotesOff:
+            numKeys = 0;
+            for (auto& v : voices) if (v.on && ! v.dying) release (v);
+            break;
+        case Midi::allSoundOff:
+            numKeys = 0;
+            for (int i = 0; i < numVoices; ++i) steal (voices[(size_t) i]);
+            break;
+    }
+}
+
+//==============================================================================
+void Engine::begin (const float* p, const Clock& clock)
+{
+    bpm = clock.bpm > 1 ? clock.bpm : 120;
+    numSlots = 0;
+    touched.fill (false);
+    used.fill (false);
+    for (int r = 0; r < numRoutes; ++r)
+    {
+        const Slot s { choice (p[route (r, routeSource)]), choice (p[route (r, routeDest)]), p[route (r, routeAmount)] * 0.01f };
+        if (p[route (r, routeOn)] < 0.5f || s.source == noSource || s.dest == noDest || s.amount == 0.0f) continue;
+        slots[(size_t) numSlots++] = s;
+        used[(size_t) s.source] = touched[(size_t) s.dest] = true;
+    }
+    for (int d = 1; d < numDests; ++d)
+        if (touched[(size_t) d]) base[(size_t) d] = d == toPitch ? 0.5f : ranges[(size_t) d].to (p[destParam (d)]);
+
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& f = fixed[(size_t) o];
+        f.ratio = std::exp2 ((p[osc (o, oscSemi)] + 0.01f * p[osc (o, oscFine)]) / 12.0f);
+        f.position = p[osc (o, oscPosition)] * 0.01f;
+        pan (p[osc (o, oscPan)], dbToGain (p[osc (o, oscLevel)]), f.left, f.right);
+    }
+    subGain = 1.41421356f * dbToGain (p[subLevel]);
+
+    for (int l = 0; l < numLfos; ++l)
+        if (clock.playing && p[lfo (l, lfoSync)] > 0.5f)
+            freeLfos[(size_t) l].phase = clock.beat / beatLengths[choice (p[lfo (l, lfoBeats)])];
+
+    if (const int wanted = choice (p[filterModel]); wanted != model && modelFade >= 1)
+    {
+        oldModel = model;
+        model = wanted;
+        modelFade = active > 0 ? 0.0f : 1.0f;
+        for (auto& v : voices) { v.filters[1] = v.filters[0]; v.filters[0] = {}; }
+    }
+}
+
+void Engine::control (Voice& v, const float* p, int offset)
+{
+    if (v.fresh)
+    {
+        aim (v, p, offset - period, 0.0f, true);
+        v.amp.jump (0);
+        v.fresh = false;
+    }
+    aim (v, p, offset, (float) (period / rate), false);
+}
+
+/** Calcula los moduladores al final de este trozo y hacia dónde va cada cosa. */
+void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump)
+{
+    const auto& c = channels[(size_t) v.channel];
+    const float perStep = 1.0f / (float) (period * over), slew = seconds / 0.010f;
+    const auto go = [jump, perStep] (Ramp& r, float to) { if (jump) r.jump (to); else r.aim (to, perStep); };
+    const auto towards = [slew] (float& x, bool on) { x = on ? std::min (1.0f, x + slew) : std::max (0.0f, x - slew); return smooth (x); };
+
+    // ── Moduladores
+    float src[numSources];
+    for (int l = 0; l < numLfos; ++l)
+    {
+        auto& own = v.lfos[(size_t) l];
+        const bool free = choice (p[lfo (l, lfoTrigger)]) == freeRunning;
+        const double speed = lfoRate (l, p, touched[(size_t) (toLfoRate + l)] && ! free ? v.offset[(size_t) (toLfoRate + l)] : 0.0f);
+        if (free) own.phase = freeLfos[(size_t) l].phase + speed * (offset + period);
+        else      own.phase += speed * rate * seconds;
+        if (used[(size_t) (fromLfo + l)])
+            src[fromLfo + l] = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p);
+    }
+    for (int e = 0; e < numEnvs; ++e)
+    {
+        const float* values = p + env (e, 0);
+        float moved[envParams];
+        const int first4 = toEnv + e * 4;
+        if (touched[(size_t) first4] || touched[(size_t) first4 + 1] || touched[(size_t) first4 + 2] || touched[(size_t) first4 + 3])
+        {
+            for (int i = 0; i < envParams; ++i) moved[i] = i < 4 ? valueOf (first4 + i, values[i], v) : values[i];
+            values = moved;
+        }
+        if (seconds > 0) v.envs[(size_t) e].advance (seconds, values);
+        src[fromEnv + e] = v.envs[(size_t) e].level;
+    }
+    for (int m = 0; m < numMacros; ++m) src[fromMacro + m] = p[macro0 + m] * 0.01f;
+    src[fromVelocity] = v.velocity;
+    src[fromNote] = clamp ((float) (v.note - 60) / 60.0f, -1.0f, 1.0f);
+    src[fromWheel] = c.wheel;
+    src[fromPressure] = std::max (c.press, v.press);
+    src[fromSlide] = c.slide;
+    src[fromBend] = c.bend;
+    src[fromRandom] = v.random;
+
+    if (numSlots > 0)
+    {
+        for (int d = 0; d < numDests; ++d) if (touched[(size_t) d]) v.offset[(size_t) d] = 0;
+        for (int i = 0; i < numSlots; ++i) v.offset[(size_t) slots[(size_t) i].dest] += src[slots[(size_t) i].source] * slots[(size_t) i].amount;
+    }
+
+    // ── Afinación
+    if (v.glideTime < 1)
+    {
+        v.glideTime = p[glide] > 0 ? std::min (1.0f, v.glideTime + seconds * 1000.0f / p[glide]) : 1.0f;
+        v.pitch = v.glideFrom + (v.note - v.glideFrom) * v.glideTime;
+    }
+    else v.pitch = v.note;
+    const double played = v.pitch + c.bend * p[bendRange] + p[transpose] + 0.01 * p[masterTune] + (touched[toPitch] ? v.offset[toPitch] * pitchSpan : 0.0f);
+    const double hz = 440.0 * std::exp2 ((played - 69.0) / 12.0), toInc = twoTo32 / (rate * over);
+    const auto tune = [&] (double f, uint32_t& inc, uint32_t& next, int32_t& turn)
+    {
+        inc = next;
+        next = (uint32_t) std::min (0.45 * twoTo32, f * toInc);
+        if (jump) inc = next;
+        turn = (int32_t) (((int64_t) next - (int64_t) inc) / (period * over));
+    };
+
+    // ── Osciladores
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& w = v.oscs[(size_t) o];
+        const auto& f = fixed[(size_t) o];
+        const size_t i = (size_t) o;
+        const float on = towards (w.on, p[osc (o, oscOn)] > 0.5f);
+        float ratio = f.ratio, place = f.position, l = f.left, r = f.right;
+        if (touched[toSemi + i] || touched[toFine + i])
+            ratio = fast::exp2 ((valueOf (toSemi + o, p[osc (o, oscSemi)], v) + 0.01f * valueOf (toFine + o, p[osc (o, oscFine)], v)) / 12.0f);
+        if (touched[toPosition + i]) place = 0.01f * valueOf (toPosition + o, 0, v);
+        if (touched[toLevel + i] || touched[toPan + i])
+            pan (valueOf (toPan + o, p[osc (o, oscPan)], v), dbToGain (valueOf (toLevel + o, p[osc (o, oscLevel)], v)), l, r);
+
+        // Tabla nueva: la vieja se va en 10 ms
+        if (w.table != tables[i] && w.old == nullptr)
+        {
+            w.old = w.table;
+            w.table = tables[i];
+            w.oldPosition = w.position;
+            w.swap.jump (w.old != nullptr ? 0.0f : 1.0f);
+            if (w.table != nullptr) w.position.jump (place * (float) (w.table->frames - 1));
+        }
+        if (w.old != nullptr)
+        {
+            if (w.swap.target >= 1) w.old = nullptr;
+            else { go (w.oldPosition, place * (float) (w.old->frames - 1)); go (w.swap, std::min (1.0f, w.swap.target + slew)); }
+        }
+        if (w.table != nullptr) go (w.position, place * (float) (w.table->frames - 1));
+        go (w.left, on * l);
+        go (w.right, on * r);
+        tune (hz * ratio, w.inc, w.nextInc, w.turn);
+        w.level = Table::levelFor ((float) (std::max (w.inc, w.nextInc) / toInc));
+    }
+    go (v.sub, towards (v.subOn, p[subOn] > 0.5f) * (touched[toSub] ? 1.41421356f * dbToGain (valueOf (toSub, 0, v)) : subGain) * 0.3548f);
+    tune (hz * (choice (p[subOctave]) == 0 ? 0.25 : choice (p[subOctave]) == 1 ? 0.5 : 1.0), v.subInc, v.subNextInc, v.subTurn);
+
+    // ── Filtro
+    const float cut = valueOf (toCutoff, p[filterCutoff], v) + 0.01f * p[filterKey] * ((float) played - 60.0f) + valueOf (toFilterEnv, p[filterEnv], v) * v.envs[1].level;
+    const float cutHz = std::min (440.0f * fast::exp2 ((clamp (cut, 0.0f, 140.0f) - 69.0f) / 12.0f), 0.47f * (float) rate);
+    const float res = 0.01f * valueOf (toRes, p[filterRes], v), driveDb = valueOf (toDrive, p[filterDrive], v);
+    const float wet = towards (v.filterOn, p[filterOn] > 0.5f) * 0.01f * valueOf (toFilterMix, p[filterMix], v);
+    const float feedback = ladderFeedback (res);
+    const float turn = pi * cutHz / (float) (rate * over);
+    // Autooscilando, la saturación baja el tono (un 0,86 % en graves, nada a 8 kHz): se le devuelve, y con Key Track al 100 % se puede tocar
+    const float inTune = isLadder (model) && feedback > 4.0f ? 1.0f + (feedback - 4.0f) * (0.0767f * fast::exp2 (-7.6f * turn) - 0.0193f) : 1.0f;
+    go (v.g, fastTan (turn * inTune));
+    go (v.feedback, feedback);
+    go (v.damping, svfDamping (res));
+    go (v.drive, fast::dbToGain (driveDb));
+    go (v.wet, wet * fast::dbToGain (-12.0f * (1.0f - fast::exp2 (-driveDb / 8.0f))));      // más empuje, pero no más volumen
+    go (v.dry, 1.0f - wet);
+
+    // ── Volumen
+    if (v.dying) v.kill = std::max (0.0f, v.kill - seconds / 0.005f);
+    const float byVelocity = 1.0f + 0.01f * p[velocity] * (v.velocity * v.velocity - 1.0f);
+    go (v.amp, voiceScale * v.envs[0].level * byVelocity * smooth (v.kill));
+    v.ending = v.envs[0].stage == Envelope::off || v.kill <= 0;
+}
+
+//==============================================================================
+/** Lee una tabla de cuatro en cuatro muestras: entre dos ciclos y entre cuatro puntos de cada uno (reader, en OriginTables.h). */
+void Engine::readTable (const Table& t, int level, const uint32_t* phases, const Ramp& position, const Ramp& left, const Ramp& right,
+                        const Ramp* swap, bool leaving, float* L, float* R, int count, int k)
+{
+    const int bits = Table::bits (level), shift = 32 - bits, stride = (1 << bits) + Table::guard, last = std::max (0, t.frames - 2);
+    const int next = t.frames > 1 ? stride : 0;
+    const uint32_t mask = (1u << shift) - 1u;
+    const float scale = 1.0f / (float) (1u << shift);
+    const float* const data = t.frame (level, 0) - 1;
+
+    for (int i = 0; i < count; i += 4)
+    {
+        const f4 place = position.at ((float) (k + i));
+        float at[4];
+        place.store (at);
+        f4 y[4];
+        for (int j = 0; j < 4; ++j)
+        {
+            const int f = std::min (last, (int) at[j]);
+            const float* const a = data + f * stride + (phases[i + j] >> shift);
+            const f4 now = f4::load (a), then = f4::load (a + next);
+            y[j] = now + f4 (at[j] - (float) f) * (then - now);
+        }
+        turn4 (y[0], y[1], y[2], y[3]);
+        const f4 x ((float) (phases[i] & mask) * scale, (float) (phases[i + 1] & mask) * scale, (float) (phases[i + 2] & mask) * scale, (float) (phases[i + 3] & mask) * scale);
+        using namespace reader;
+        const f4 z = x - f4 (0.5f), sum = y[1] + y[2], rise = y[2] - y[1], outer = y[0] + y[3], slope = y[3] - y[0];
+        f4 out = (((f4 (near4[3]) * rise + f4 (far4[3]) * slope) * z + f4 (near4[2]) * sum + f4 (far4[2]) * outer) * z + f4 (near4[1]) * rise + f4 (far4[1]) * slope) * z
+               + f4 (near4[0]) * sum + f4 (far4[0]) * outer;
+        if (swap != nullptr) out *= leaving ? f4 (1.0f) - swap->at ((float) (k + i)) : swap->at ((float) (k + i));
+        (f4::load (L + i) + out * left.at ((float) (k + i))).store (L + i);
+        (f4::load (R + i) + out * right.at ((float) (k + i))).store (R + i);
+    }
+}
+
+void Engine::silence (Lane& lane, int from, int to) const
+{
+    for (auto* x : { lane.L, lane.R, lane.directL, lane.directR, lane.amp, lane.wet, lane.feedback }) std::fill (x + from, x + to, 0.0f);
+    for (auto* x : { lane.g, lane.damping, lane.drive, lane.dry }) std::fill (x + from, x + to, 1.0f);
+}
+
+/** Las señales de una voz durante n muestras. */
+void Engine::fill (Voice& v, Lane& lane, int n, const float* p)
+{
+    const int total = n * over;
+    for (int done = 0; done < n;)
+    {
+        const int at = done * over;
+        if (v.clock == 0)
+        {
+            if (v.ending) { v.on = false; --active; }
+            if (! v.on)
+            {
+                silence (lane, at, up4 (total));
+                return;
+            }
+            control (v, p, done);
+        }
+        const int m = std::min (n - done, period - v.clock), count = m * over, k = v.clock * over;
+        for (auto* x : { lane.L, lane.R, lane.directL, lane.directR }) std::fill (x + at, x + at + up4 (count), 0.0f);
+
+        uint32_t phases[period * maxOver + 4];
+        const auto run = [&phases, count] (uint32_t& phase, uint32_t& inc, int32_t turn)
+        {
+            for (int i = 0; i < count; ++i) { phases[i] = phase; phase += inc; inc += (uint32_t) turn; }
+            for (int i = count; i < up4 (count); ++i) phases[i] = phase;
+        };
+        for (int o = 0; o < numOscs; ++o)
+        {
+            auto& w = v.oscs[(size_t) o];
+            run (w.phase, w.inc, w.turn);
+            if (w.left.start == 0 && w.left.target == 0 && w.right.start == 0 && w.right.target == 0) continue;
+            const bool toFilter = choice (p[osc (o, oscRoute)]) == throughFilter;
+            float *l = (toFilter ? lane.L : lane.directL) + at, *r = (toFilter ? lane.R : lane.directR) + at;
+            if (w.table != nullptr) readTable (*w.table, w.level, phases, w.position, w.left, w.right, w.old != nullptr ? &w.swap : nullptr, false, l, r, count, k);
+            if (w.old != nullptr)   readTable (*w.old, w.level, phases, w.oldPosition, w.left, w.right, &w.swap, true, l, r, count, k);
+        }
+
+        run (v.subPhase, v.subInc, v.subTurn);
+        if (v.sub.start != 0 || v.sub.target != 0)
+        {
+            const bool toFilter = choice (p[subRoute]) == throughFilter;
+            float *l = (toFilter ? lane.L : lane.directL) + at, *r = (toFilter ? lane.R : lane.directR) + at;
+            for (int i = 0; i < count; ++i)
+            {
+                // Seno por su serie, doblado hacia el primer cuarto (error por debajo de −140 dB)
+                float x = (float) (int32_t) phases[i] * (1.0f / 2147483648.0f);
+                x = x > 0.5f ? 1.0f - x : (x < -0.5f ? -1.0f - x : x);
+                const float x2 = x * x;
+                const float y = x * (3.14159265f + x2 * (-5.16771278f + x2 * (2.55016404f + x2 * (-0.59926453f + x2 * (0.08214589f - x2 * 0.00737043f)))));
+                const float s = y * (v.sub.start + v.sub.step * (float) (k + i));
+                l[i] += s;
+                r[i] += s;
+            }
+        }
+
+        for (int i = 0; i < count; i += 4)
+        {
+            const auto t = (float) (k + i);
+            v.g.at (t).store (lane.g + at + i);
+            v.feedback.at (t).store (lane.feedback + at + i);
+            v.damping.at (t).store (lane.damping + at + i);
+            v.drive.at (t).store (lane.drive + at + i);
+            v.wet.at (t).store (lane.wet + at + i);
+            v.dry.at (t).store (lane.dry + at + i);
+            v.amp.at (t).store (lane.amp + at + i);
+        }
+        v.clock = (v.clock + m) & (period - 1);
+        done += m;
+    }
+}
+
+//==============================================================================
+namespace
+{
+    f4 pair (const float (&a)[2], const float (&b)[2])          { return { a[0], a[1], b[0], b[1] }; }
+    void split (f4 x, float (&a)[2], float (&b)[2])             { float v[4]; x.store (v); a[0] = v[0]; a[1] = v[1]; b[0] = v[2]; b[1] = v[3]; }
+
+    /** El Drive: satura la entrada con la media de la curva entre dos muestras seguidas, que quita casi todo el aliasing sin coste. Para x/√(1+⅔x²)
+        esa media sale exacta y sin divisiones entre cero: (x₁+x₀) / (√(1+⅔x₁²) + √(1+⅔x₀²)). A 0 dB no toca nada; desde 6 dB, todo pasa por ella. */
+    struct Push
+    {
+        f4 last, root;
+        explicit Push (f4 x) : last (x), root (sqrt (f4 (1.0f) + f4 (2.0f / 3.0f) * x * x)) {}
+        f4 operator() (f4 x, f4 drive)
+        {
+            const f4 one (1.0f), in = x * drive * f4 (headroom), next = sqrt (one + f4 (2.0f / 3.0f) * in * in);
+            const f4 pushed = (in + last) / (next + root);
+            last = in;
+            root = next;
+            return in + min (one, drive - one) * (pushed - in);
+        }
+    };
+}
+
+/** Ladder de cuatro etapas, cada una con su saturación y la realimentación sin retardo (por eso autooscila afinado). Dos voces a la vez.
+    Cada etapa satura según su salida anterior: con eso queda un sistema lineal en cada muestra, que se resuelve de una vez. */
+void Engine::ladder (Voice::Filter& a, Voice::Filter& b, Lane& la, Lane& lb, const float* taps, int count)
+{
+    f4 s1 = pair (a.s[0], b.s[0]), s2 = pair (a.s[1], b.s[1]), s3 = pair (a.s[2], b.s[2]), s4 = pair (a.s[3], b.s[3]);
+    f4 y0 = pair (a.y[0], b.y[0]), y1 = pair (a.y[1], b.y[1]), y2 = pair (a.y[2], b.y[2]), y3 = pair (a.y[3], b.y[3]), y4 = pair (a.y[4], b.y[4]);
+    Push push (pair (a.x, b.x));
+    const f4 one (1.0f), c (2.0f / 3.0f), t0 (taps[0] / headroom), t1 (taps[1] / headroom), t2 (taps[2] / headroom), t3 (taps[3] / headroom), t4 (taps[4] / headroom);
+
+    for (int i = 0; i < count; i += 4)
+    {
+        f4 x[4] = { f4::load (la.L + i), f4::load (la.R + i), f4::load (lb.L + i), f4::load (lb.R + i) }, out[4];
+        turn4 (x[0], x[1], x[2], x[3]);
+        for (int j = 0; j < 4; ++j)
+        {
+            if (i + j >= count) { out[j] = f4 (0.0f); continue; }
+            const int at = i + j;
+            const f4 g (la.g[at], la.g[at], lb.g[at], lb.g[at]), d (la.drive[at], la.drive[at], lb.drive[at], lb.drive[at]);
+            const f4 k (la.feedback[at], la.feedback[at], lb.feedback[at], lb.feedback[at]);
+            // Al subir la resonancia un ladder pierde graves: se le devuelve la mitad
+            const f4 in = push (x[j], d) * (one + f4 (0.5f) * k);
+            const f4 r0 = sqrt (one + c * y0 * y0), r1 = sqrt (one + c * y1 * y1), r2 = sqrt (one + c * y2 * y2), r3 = sqrt (one + c * y3 * y3), r4 = sqrt (one + c * y4 * y4);
+            const f4 p1 = one / (r1 + g), p2 = one / (r2 + g), p3 = one / (r3 + g), p4 = one / (r4 + g);
+            const f4 rest = p4 * (s4 + g * p3 * (s3 + g * p2 * (s2 + g * p1 * s1))), gain = (g * p1) * (g * p2) * (g * p3) * (g * p4), kr = k * r4;
+            const f4 z0 = (in - kr * rest) / (r0 + kr * gain);
+            const f4 z1 = p1 * (s1 + g * z0), z2 = p2 * (s2 + g * z1), z3 = p3 * (s3 + g * z2), z4 = p4 * (s4 + g * z3), g2 = g + g;
+            s1 += g2 * (z0 - z1);
+            s2 += g2 * (z1 - z2);
+            s3 += g2 * (z2 - z3);
+            s4 += g2 * (z3 - z4);
+            y0 = r0 * z0; y1 = r1 * z1; y2 = r2 * z2; y3 = r3 * z3; y4 = r4 * z4;
+            out[j] = t0 * y0 + t1 * y1 + t2 * y2 + t3 * y3 + t4 * y4;
+        }
+        turn4 (out[0], out[1], out[2], out[3]);
+        out[0].store (la.outL + i);
+        out[1].store (la.outR + i);
+        out[2].store (lb.outL + i);
+        out[3].store (lb.outR + i);
+    }
+
+    split (s1, a.s[0], b.s[0]); split (s2, a.s[1], b.s[1]); split (s3, a.s[2], b.s[2]); split (s4, a.s[3], b.s[3]);
+    split (push.last, a.x, b.x);
+    split (y0, a.y[0], b.y[0]); split (y1, a.y[1], b.y[1]); split (y2, a.y[2], b.y[2]); split (y3, a.y[3], b.y[3]); split (y4, a.y[4], b.y[4]);
+}
+
+/** Filtro de variables de estado (el de Auto Filter), limpio: solo satura la entrada, y solo si se le da Drive. */
+void Engine::svf (Voice::Filter& a, Voice::Filter& b, Lane& la, Lane& lb, int which, int count)
+{
+    f4 s1 = pair (a.s[0], b.s[0]), s2 = pair (a.s[1], b.s[1]), s3 = pair (a.s[2], b.s[2]), s4 = pair (a.s[3], b.s[3]);
+    Push push (pair (a.x, b.x));
+    const f4 one (1.0f), two (2.0f);
+    const bool twice = which == svfLow24 || which == svfHigh24, low = which == svfLow12 || which == svfLow24, high = which == svfHigh12 || which == svfHigh24;
+
+    for (int i = 0; i < count; i += 4)
+    {
+        f4 x[4] = { f4::load (la.L + i), f4::load (la.R + i), f4::load (lb.L + i), f4::load (lb.R + i) }, out[4];
+        turn4 (x[0], x[1], x[2], x[3]);
+        for (int j = 0; j < 4; ++j)
+        {
+            if (i + j >= count) { out[j] = f4 (0.0f); continue; }
+            const int at = i + j;
+            const f4 g (la.g[at], la.g[at], lb.g[at], lb.g[at]), d (la.drive[at], la.drive[at], lb.drive[at], lb.drive[at]);
+            const f4 k (la.damping[at], la.damping[at], lb.damping[at], lb.damping[at]);
+            f4 v = push (x[j], d) * f4 (1.0f / headroom);
+
+            const auto section = [&] (f4 in, f4 damping, f4& m1, f4& m2)
+            {
+                const f4 a1 = one / (one + g * (g + damping)), a2 = g * a1, a3 = g * a2, v3 = in - m2;
+                const f4 band = a1 * m1 + a2 * v3, bottom = m2 + a2 * m1 + a3 * v3;
+                m1 = two * band - m1;
+                m2 = two * bottom - m2;
+                return std::pair<f4, f4> { band, bottom };
+            };
+            if (twice)
+            {
+                // Dos secciones: con la resonancia a cero, un Butterworth de cuarto orden
+                const auto [b1, l1] = section (v, f4 (1.84776f), s3, s4);
+                v = low ? l1 : v - f4 (1.84776f) * b1 - l1;
+                const f4 k2 = max (f4 (0.04f), k * f4 (0.5412f));
+                const auto [b2, l2] = section (v, k2, s1, s2);
+                out[j] = low ? l2 : v - k2 * b2 - l2;
+            }
+            else
+            {
+                const auto [band, bottom] = section (v, k, s1, s2);
+                out[j] = low ? bottom : high ? v - k * band - bottom : which == svfNotch ? v - k * band : band * sqrt (f4 (1.41421356f) * k);
+            }
+        }
+        turn4 (out[0], out[1], out[2], out[3]);
+        out[0].store (la.outL + i);
+        out[1].store (la.outR + i);
+        out[2].store (lb.outL + i);
+        out[3].store (lb.outR + i);
+    }
+    split (push.last, a.x, b.x);
+    split (s1, a.s[0], b.s[0]); split (s2, a.s[1], b.s[1]); split (s3, a.s[2], b.s[2]); split (s4, a.s[3], b.s[3]);
+}
+
+void Engine::runFilter (int which, int slot, Voice& a, Voice& b, Lane& la, Lane& lb, int count)
+{
+    if (isLadder (which)) ladder (a.filters[slot], b.filters[slot], la, lb, ladderTaps (which), count);
+    else                  svf (a.filters[slot], b.filters[slot], la, lb, which, count);
+}
+
+float Engine::filterGain (int which, float hz, float cutoffHz, float res, float mix)
+{
+    using C = std::complex<float>;
+    const C s (0.0f, hz / std::max (1.0f, cutoffHz));
+    C h;
+    if (isLadder (which))
+    {
+        const float k = ladderFeedback (res);
+        const float* taps = ladderTaps (which);
+        const C p = 1.0f / (1.0f + s);
+        const C u = (1.0f + 0.5f * k) / (1.0f + k * p * p * p * p);
+        h = u * (taps[0] + p * (taps[1] + p * (taps[2] + p * (taps[3] + p * taps[4]))));
+    }
+    else
+    {
+        const float k = svfDamping (res);
+        const auto top = [&s] (float damping) { return 1.0f / (s * s + damping * s + 1.0f); };
+        const float k2 = std::max (0.04f, k * 0.5412f);
+        switch (which)
+        {
+            case svfLow24:  h = top (1.84776f) * top (k2); break;
+            case svfBand12: h = s * top (k) * std::sqrt (1.41421356f * k); break;
+            case svfHigh12: h = s * s * top (k); break;
+            case svfHigh24: h = s * s * top (1.84776f) * s * s * top (k2); break;
+            case svfNotch:  h = (s * s + 1.0f) * top (k); break;
+            default:        h = top (k); break;
+        }
+    }
+    h = h * mix + (1.0f - mix);
+    return 20.0f * std::log10 (std::abs (h) + 1.0e-6f);
+}
+
+//==============================================================================
+void Engine::renderSegment (float* L, float* R, int n, const float* p)
+{
+    const int count = n * over;
+    std::fill (busL.begin(), busL.begin() + up4 (count), 0.0f);
+    std::fill (busR.begin(), busR.begin() + up4 (count), 0.0f);
+
+    Voice* on[numVoices + numDying];
+    int num = 0;
+    for (auto& v : voices) if (v.on) on[num++] = &v;
+
+    const float fadeStep = 1.0f / (float) (0.010 * rate * over);
+    for (int i = 0; i < num; i += 2)
+    {
+        Voice& a = *on[i];
+        Voice& b = i + 1 < num ? *on[i + 1] : nobody;
+        auto &la = lanes[0], &lb = lanes[1];
+        fill (a, la, n, p);
+        if (i + 1 < num) fill (b, lb, n, p);
+        else silence (lb, 0, up4 (count));
+
+        if (modelFade < 1)
+        {
+            // Cambio de filtro: suenan los dos y se cruzan
+            float held[2][2][Lane::size];
+            runFilter (oldModel, 1, a, b, la, lb, count);
+            for (int v = 0; v < 2; ++v)
+            {
+                std::copy_n (lanes[(size_t) v].outL, count, held[v][0]);
+                std::copy_n (lanes[(size_t) v].outR, count, held[v][1]);
+            }
+            runFilter (model, 0, a, b, la, lb, count);
+            for (int v = 0; v < 2; ++v)
+                for (int j = 0; j < count; ++j)
+                {
+                    const float t = smooth (std::min (1.0f, modelFade + fadeStep * (float) j));
+                    auto& lane = lanes[(size_t) v];
+                    lane.outL[j] = held[v][0][j] + t * (lane.outL[j] - held[v][0][j]);
+                    lane.outR[j] = held[v][1][j] + t * (lane.outR[j] - held[v][1][j]);
+                }
+        }
+        else runFilter (model, 0, a, b, la, lb, count);
+
+        for (int v = 0; v < (i + 1 < num ? 2 : 1); ++v)
+        {
+            const auto& lane = lanes[(size_t) v];
+            for (int j = 0; j < count; j += 4)
+            {
+                const f4 wet = f4::load (lane.wet + j), dry = f4::load (lane.dry + j), amp = f4::load (lane.amp + j);
+                (f4::load (busL.data() + j) + amp * (wet * f4::load (lane.outL + j) + dry * f4::load (lane.L + j) + f4::load (lane.directL + j))).store (busL.data() + j);
+                (f4::load (busR.data() + j) + amp * (wet * f4::load (lane.outR + j) + dry * f4::load (lane.R + j) + f4::load (lane.directR + j))).store (busR.data() + j);
+            }
+        }
+    }
+    if (modelFade < 1) modelFade = std::min (1.0f, modelFade + fadeStep * (float) count);
+
+    // ── Bajar a la frecuencia de la tarjeta, quitar la continua y el volumen
+    auto* lead = newest();
+    const float target = dbToGain (lead != nullptr ? valueOf (toVolume, p[volume], *lead) : p[volume]);
+    if (outGain < 0) outGain = target;
+    const float step = (target - outGain) / (float) n;
+    const auto dc = (float) (2.0 * pi * 5.0 / rate);
+    for (int i = 0; i < n; ++i)
+    {
+        float out[2];
+        if (over == 4)
+        {
+            const float w[4][2] = { { busL[(size_t) i * 4], busR[(size_t) i * 4] }, { busL[(size_t) i * 4 + 1], busR[(size_t) i * 4 + 1] },
+                                    { busL[(size_t) i * 4 + 2], busR[(size_t) i * 4 + 2] }, { busL[(size_t) i * 4 + 3], busR[(size_t) i * 4 + 3] } };
+            float half[2][2];
+            first.run (w[0], w[1], half[0]);
+            first.run (w[2], w[3], half[1]);
+            down.run (half[0], half[1], out);
+        }
+        else
+        {
+            const float older[] = { busL[(size_t) i * 2], busR[(size_t) i * 2] }, newer[] = { busL[(size_t) i * 2 + 1], busR[(size_t) i * 2 + 1] };
+            down.run (older, newer, out);
+        }
+        outGain += step;
+        const auto finish = [this, dc] (float x, float& low)
+        {
+            low += dc * (x - low);
+            x = (x - low) * outGain;
+            // Hasta −1 dBFS sale tal cual; por encima se redondea y no pasa de 0
+            constexpr float knee = 0.891f;
+            const float m = std::abs (x);
+            return m <= knee ? x : std::copysign (knee + (1.0f - knee) * fast::tanh ((m - knee) / (1.0f - knee)), x);
+        };
+        L[i] += finish (out[0], dcL);
+        R[i] += finish (out[1], dcR);
+    }
+    outGain = target;
+
+    for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, 0.0f) * n;
+}
+
+void Engine::render (float* L, float* R, int n, const float* p, const Clock& clock)
+{
+    begin (p, clock);
+    for (int done = 0; done < n;)
+    {
+        const int m = std::min (n - done, segment);
+        if (active > 0) tail = (int) (0.25 * rate);
+        if (active > 0 || tail > 0)
+        {
+            renderSegment (L + done, R + done, m, p);
+            if (active == 0) tail -= m;
+        }
+        else
+        {
+            for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, 0.0f) * m;
+            outGain = -1;
+        }
+        done += m;
+    }
+}
+
+void Engine::publish (Display& d) const
+{
+    const Voice* v = nullptr;
+    uint32_t sounding[4] {};
+    int count = 0;
+    for (auto& x : voices)
+        if (x.on && ! x.dying)
+        {
+            ++count;
+            if (x.held) sounding[(x.note >> 5) & 3] |= 1u << (x.note & 31);
+            if (v == nullptr || x.order > v->order) v = &x;
+        }
+    d.voices.store (count, std::memory_order_relaxed);
+    for (int i = 0; i < 4; ++i) d.keys[i].store (sounding[i], std::memory_order_relaxed);
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const double phase = v != nullptr ? v->lfos[(size_t) l].phase : freeLfos[(size_t) l].phase;
+        d.lfoPhase[l].store ((float) (phase - std::floor (phase)), std::memory_order_relaxed);
+    }
+    for (int e = 0; e < numEnvs; ++e)
+    {
+        d.envStage[e].store (v != nullptr ? v->envs[(size_t) e].stage : -1, std::memory_order_relaxed);
+        d.envLevel[e].store (v != nullptr ? v->envs[(size_t) e].level : 0.0f, std::memory_order_relaxed);
+        d.envTime[e].store (v != nullptr ? v->envs[(size_t) e].time : 0.0f, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < numDests; ++i) d.offset[i].store (v != nullptr && touched[(size_t) i] ? v->offset[(size_t) i] : 0.0f, std::memory_order_relaxed);
+    if (v != nullptr)
+    {
+        for (int o = 0; o < numOscs; ++o)
+            if (auto& w = v->oscs[(size_t) o]; w.table != nullptr)
+                d.position[o].store (w.position.target / (float) std::max (1, w.table->frames - 1), std::memory_order_relaxed);
+        d.cutoff.store (std::atan (v->g.target) * (float) (rate * over) / pi, std::memory_order_relaxed);
+    }
+    d.bend.store (channels[1].bend, std::memory_order_relaxed);
+    d.wheel.store (channels[1].wheel, std::memory_order_relaxed);
+    d.notes.store (notes, std::memory_order_relaxed);
+    d.frame.fetch_add (1, std::memory_order_release);
+}
+}

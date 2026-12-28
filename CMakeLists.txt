@@ -337,13 +337,17 @@ endif()
 option(VALLEY_BUILD_ORIGIN_TESTS "Compilar las pruebas sueltas de ORIGIN" ON)
 
 if (VALLEY_BUILD_ORIGIN_TESTS)
-    foreach (test forge slices)
+    foreach (test forge slices motor)
         add_executable(Origin_${test}_test Tests/Origin/${test}_test.cpp)
 
         if (MSVC)
             target_compile_options(Origin_${test}_test PRIVATE /utf-8)
         endif()
     endforeach()
+
+    # El motor de ORIGIN 2, sin JUCE ni Tracktion
+    target_sources(Origin_motor_test PRIVATE Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginParams.cpp Source/Engine/Origin2/OriginTables.cpp)
+    target_include_directories(Origin_motor_test PRIVATE libs/tracktion_engine/modules/3rd_party/choc)
 endif()
 
 # Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)

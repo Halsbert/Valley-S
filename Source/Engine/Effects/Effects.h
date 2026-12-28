@@ -11,7 +11,8 @@
 */
 namespace valley::fx
 {
-    enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio, semitones, times, amount, count, tenths };
+    enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio, semitones, times, amount, count, tenths,
+                      steps, cents, pan, bipolar, pitch };       // steps: semitonos enteros; pitch: una nota MIDI que se escribe en Hz
 
     struct ParamSpec
     {
@@ -43,6 +44,8 @@ namespace valley::fx
 
         /** Texto del valor de un parámetro con su unidad. */
         static juce::String format (const ParamSpec&, float value);
+        /** Lo contrario: lo que alguien ha escrito a mano, con o sin unidad («1.2k», «-6 dB», «30 L», «A3», «Square»). Lo que no se entiende da `fallback`. */
+        static float parse (const ParamSpec&, const juce::String& text, float fallback);
 
         // te::Plugin
         int getNumOutputChannelsGivenInputs (int) override  { return 2; }

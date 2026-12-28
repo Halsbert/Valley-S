@@ -1095,7 +1095,7 @@ namespace
 }
 
 //==============================================================================
-static bool isStepped (Unit u)     { return u == Unit::choice || u == Unit::toggle || u == Unit::bits || u == Unit::count; }
+static bool isStepped (Unit u)     { return u == Unit::choice || u == Unit::toggle || u == Unit::bits || u == Unit::count || u == Unit::steps; }
 
 Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
     : te::Plugin (info), specs (std::move (s))
@@ -1118,7 +1118,7 @@ Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
         auto spec = sp;
         auto* param = addParam (sp.id, sp.name, range,
                                 [spec] (float v)              { return format (spec, v); },
-                                [] (const juce::String& t)    { return t.getFloatValue(); });
+                                [spec] (const juce::String& t) { return parse (spec, t, spec.def); });
         param->attachToCurrentValue (*cv);
         params.push_back (param);
         values.push_back (std::move (cv));
@@ -1217,9 +1217,69 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::tenths:   return juce::String (v, 1) + " %";
         case Unit::toggle:   return v >= 0.5f ? txt ("Yes") : txt ("No");
         case Unit::choice:   return s.choices[juce::jlimit (0, s.choices.size() - 1, juce::roundToInt (v))];
+        case Unit::steps:    return (juce::roundToInt (v) > 0 ? "+" : "") + juce::String (juce::roundToInt (v)) + " st";
+        case Unit::cents:    return (v > 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " ct";
+        case Unit::pan:      return std::abs (v) < 0.5f ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v))) + (v < 0 ? " L" : " R");
+        case Unit::bipolar:  return (v >= 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, std::abs (v - std::round (v)) < 0.05f ? 0 : 1) + " %";
+        case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : juce::String (hz, hz < 100.0f ? 1 : 0) + " Hz"; }
         case Unit::plain:
         default:             return juce::String (v, 2);
     }
+}
+
+float Effect::parse (const ParamSpec& s, const juce::String& typed, float fallback)
+{
+    const auto text = typed.trim().replaceCharacter (',', '.').replaceCharacter ((juce::juce_wchar) 0x2212, '-');
+    if (text.isEmpty()) return fallback;
+
+    if (s.unit == Unit::choice)
+    {
+        for (int i = 0; i < s.choices.size(); ++i)
+            if (s.choices[i].equalsIgnoreCase (text)) return (float) i;
+        for (int i = 0; i < s.choices.size(); ++i)
+            if (s.choices[i].startsWithIgnoreCase (text)) return (float) i;
+    }
+    if (s.unit == Unit::toggle)
+    {
+        if (text.equalsIgnoreCase ("on") || text.startsWithIgnoreCase ("y"))  return 1.0f;
+        if (text.equalsIgnoreCase ("off") || text.startsWithIgnoreCase ("n")) return 0.0f;
+    }
+    if (s.unit == Unit::pan && text.equalsIgnoreCase ("c")) return 0.0f;
+    if (text.startsWithIgnoreCase ("-inf") || text.startsWithIgnoreCase ("off")) return s.min;
+
+    // El número y, detrás, su unidad
+    const auto body = s.unit == Unit::ratio && text.startsWith ("1:") ? text.substring (2) : text;
+    const auto number = body.initialSectionContainingOnly ("+-.0123456789");
+    const auto unit = body.substring (number.length()).trim().toLowerCase();
+    if (number.containsAnyOf ("0123456789"))
+    {
+        float v = number.trimCharactersAtStart ("+").getFloatValue();
+        if (s.unit == Unit::hz || s.unit == Unit::pitch)    { if (unit.startsWith ("k")) v *= 1000.0f; }
+        if (s.unit == Unit::ms)                             { if (unit.startsWith ("s")) v *= 1000.0f; }
+        if (s.unit == Unit::pan)                            { if (unit.startsWith ("l")) v = -std::abs (v); }
+        if (s.unit == Unit::steps || s.unit == Unit::semitones) { if (unit.startsWith ("oct")) v *= 12.0f; }
+        if (s.unit == Unit::pitch)                          v = v > 0.0f ? 69.0f + 12.0f * std::log2 (v / 440.0f) : s.min;
+        if (s.unit == Unit::choice)                         return fallback;        // un número suelto no elige nada
+        return std::isfinite (v) ? juce::jlimit (s.min, s.max, v) : fallback;
+    }
+
+    // Una nota («A3», «F#2»): su frecuencia
+    if (s.unit == Unit::hz || s.unit == Unit::pitch)
+    {
+        static const juce::String letters ("c d ef g a b");
+        if (int step = letters.indexOfChar (juce::CharacterFunctions::toLowerCase (text[0])); step >= 0 && text[0] != ' ')
+        {
+            int at = 1;
+            if (text[at] == '#') { ++step; ++at; } else if (text[at] == 'b') { --step; ++at; }
+            const auto octave = text.substring (at);
+            if (octave.isNotEmpty() && octave.containsOnly ("-0123456789"))
+            {
+                const auto note = (float) (step + 12 * (octave.getIntValue() + 1));      // C4 = 60, como en el resto de Valley
+                return juce::jlimit (s.min, s.max, s.unit == Unit::pitch ? note : 440.0f * std::exp2 ((note - 69.0f) / 12.0f));
+            }
+        }
+    }
+    return fallback;
 }
 
 void Effect::initialise (const te::PluginInitialisationInfo& info)

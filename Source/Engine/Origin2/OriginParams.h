@@ -1,0 +1,129 @@
+#pragma once
+
+#include <array>
+#include <cmath>
+#include <string>
+#include <vector>
+
+/*
+    Los parámetros de ORIGIN 2. Lo que se guarda en los proyectos es el id de cada uno, así que:
+      - un id no cambia nunca y no se reutiliza;
+      - las opciones (modelos, orígenes, destinos…) se guardan por su número: solo se añade al final.
+    El orden de los índices sí puede cambiar: por eso en el código no hay números, solo nombres.
+*/
+namespace valley::origin2
+{
+    inline constexpr int numOscs = 3, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16;
+
+    /** Cómo se escribe un valor. */
+    enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count };
+
+    struct Param
+    {
+        std::string id, name;
+        float min = 0, max = 1, def = 0;
+        Shown shown = Shown::percent;
+        float centre = 0;                   // si no es 0, lo que queda a mitad del mando
+        std::vector<std::string> choices;
+    };
+
+    enum { oscOn, oscEngine, oscPosition, oscSemi, oscFine, oscLevel, oscPan, oscPhase, oscRandom, oscRoute, oscParams };
+    enum { envAttack, envDecay, envSustain, envRelease, envAttackCurve, envDecayCurve, envReleaseCurve, envParams };
+    enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoParams };
+    enum { routeOn, routeSource, routeDest, routeAmount, routeParams };
+
+    enum Index
+    {
+        volume, velocity, mode, polyphony, glide, bendRange, transpose, masterTune,
+        macro0,
+        osc0 = macro0 + numMacros,
+        subOn = osc0 + numOscs * oscParams, subLevel, subOctave, subRoute,
+        filterOn, filterModel, filterCutoff, filterRes, filterDrive, filterKey, filterEnv, filterMix,
+        env0,
+        lfo0 = env0 + numEnvs * envParams,
+        route0 = lfo0 + numLfos * lfoParams,
+        numParams = route0 + numRoutes * routeParams
+    };
+    constexpr int osc (int o, int p)        { return osc0 + o * oscParams + p; }
+    constexpr int env (int e, int p)        { return env0 + e * envParams + p; }
+    constexpr int lfo (int l, int p)        { return lfo0 + l * lfoParams + p; }
+    constexpr int route (int r, int p)      { return route0 + r * routeParams + p; }
+
+    enum Mode { poly, mono, legato };
+    enum Route { throughFilter, direct };
+    enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch, numFilterModels };
+    enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, numLfoShapes };
+    enum LfoTrigger { perNote, freeRunning };
+
+    /** El corte se guarda en semitonos (nota MIDI) y se escribe en Hz: así un barrido suena parejo de punta a punta. */
+    inline constexpr float lowestCutoff = 15.486820f, highestCutoff = 135.076233f;      // 20 Hz y 20 kHz
+    inline float pitchToHz (float note)     { return 440.0f * std::exp2 ((note - 69.0f) / 12.0f); }
+    inline float hzToPitch (float hz)       { return 69.0f + 12.0f * std::log2 (hz / 440.0f); }
+
+    /** Negras de cada valor del LFO sincronizado. */
+    inline constexpr double beatLengths[] = { 32, 16, 8, 4, 6, 3, 2, 8.0 / 3.0, 1.5, 1, 4.0 / 3.0, 0.75, 0.5, 2.0 / 3.0, 0.375, 0.25, 1.0 / 3.0, 0.125, 1.0 / 6.0, 0.0625 };
+    inline constexpr const char* beatNames[] = { "8 Bars", "4 Bars", "2 Bars", "1 Bar", "1 Bar D", "1/2 D", "1/2", "1/1 T", "1/4 D", "1/4", "1/2 T", "1/8 D", "1/8", "1/4 T", "1/16 D", "1/16", "1/8 T", "1/32", "1/16 T", "1/64" };
+    inline constexpr int numBeats = 20;
+
+    // ── Matriz ────────────────────────────────────────────────────────────────────────────────────────────────────
+    enum Source
+    {
+        noSource, fromLfo, fromEnv = fromLfo + numLfos, fromMacro = fromEnv + numEnvs, fromVelocity = fromMacro + numMacros,
+        fromNote, fromWheel, fromPressure, fromSlide, fromBend, fromRandom, numSources
+    };
+    /** Los que van de −1 a 1 (los LFO, según su polaridad). */
+    constexpr bool goesBothWays (int s)     { return s == fromNote || s == fromBend || s == fromRandom; }
+
+    enum Dest
+    {
+        noDest, toPitch, toPosition, toSemi = toPosition + numOscs, toFine = toSemi + numOscs, toLevel = toFine + numOscs, toPan = toLevel + numOscs,
+        toSub = toPan + numOscs, toCutoff, toRes, toDrive, toFilterEnv, toFilterMix,
+        toEnv,                                                  // Attack, Decay, Sustain y Release de cada una
+        toLfoRate = toEnv + numEnvs * 4, toVolume = toLfoRate + numLfos,
+        numDests
+    };
+
+    /** El parámetro que mueve cada destino (−1: Pitch, que no es un mando). El reparto se hace en el recorrido del mando. */
+    inline int destParam (int d)
+    {
+        if (d >= toPosition && d < toSemi)      return osc (d - toPosition, oscPosition);
+        if (d >= toSemi && d < toFine)          return osc (d - toSemi, oscSemi);
+        if (d >= toFine && d < toLevel)         return osc (d - toFine, oscFine);
+        if (d >= toLevel && d < toPan)          return osc (d - toLevel, oscLevel);
+        if (d >= toPan && d < toSub)            return osc (d - toPan, oscPan);
+        if (d >= toEnv && d < toLfoRate)        return env ((d - toEnv) / 4, (d - toEnv) % 4);
+        if (d >= toLfoRate && d < toVolume)     return lfo (d - toLfoRate, lfoHz);
+        switch (d)
+        {
+            case toSub: return subLevel;
+            case toCutoff: return filterCutoff;
+            case toRes: return filterRes;
+            case toDrive: return filterDrive;
+            case toFilterEnv: return filterEnv;
+            case toFilterMix: return filterMix;
+            case toVolume: return volume;
+            default: return -1;
+        }
+    }
+    inline constexpr float pitchSpan = 96.0f;                   // Pitch al 100 %: de −48 a 48 semitonos
+
+    /** El recorrido de un mando: de su valor a 0–1 y vuelta, como los de Valley (juce::NormalisableRange con su centro). */
+    struct Range
+    {
+        float low = 0, high = 1, skew = 1;
+        static Range of (const Param& p)
+        {
+            Range r { p.min, p.max, 1.0f };
+            if (p.centre > p.min && p.centre < p.max) r.skew = std::log (0.5f) / std::log ((p.centre - p.min) / (p.max - p.min));
+            return r;
+        }
+        float to (float v) const            { const float t = (v - low) / (high - low); return skew == 1.0f ? t : std::pow (t < 0 ? 0 : t, skew); }
+        float from (float t) const          { t = t < 0 ? 0 : (t > 1 ? 1 : t); return low + (high - low) * (skew == 1.0f ? t : std::exp (std::log (t + 1.0e-30f) / skew)); }
+    };
+
+    const std::vector<Param>& params();
+    const std::vector<std::string>& sourceNames();
+    const std::vector<std::string>& destNames();
+    /** −1 si no existe. */
+    int indexOf (const std::string& id);
+}

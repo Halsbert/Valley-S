@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\compilar.log"
-          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test --parallel 2>&1 | Tee-Object -FilePath $log
+          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test Origin_motor_test --parallel 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           # Los errores, como aviso en la página de la compilación (se leen sin abrir el registro)
           if ($code -ne 0) {
@@ -186,6 +186,10 @@ jobs:
           # El coste (cpu) solo se apunta en el registro: no hace fallar la prueba
           python Tests/Origin/medir.py $exe.FullName "$env:RUNNER_TEMP\origin" inventario afinacion continua presets proyectos deshacer azar cpu --rapido
           if ($LASTEXITCODE -ne 0) { Write-Error "ORIGIN ya no suena o no responde como la referencia (Tests/Origin/README.md)"; exit 1 }
+          # ORIGIN 2: el motor suelto, con todos los límites
+          $motor = Get-ChildItem build -Recurse -Filter "Origin_motor_test.exe" | Select-Object -First 1
+          python Tests/Origin/medir_motor.py $motor.FullName "$env:RUNNER_TEMP\motor"
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de ORIGIN 2 no llega a lo pedido (docs/ORIGIN_2.md)"; exit 1 }
 
       - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
         shell: pwsh

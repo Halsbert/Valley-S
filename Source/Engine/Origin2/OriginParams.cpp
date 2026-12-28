@@ -1,0 +1,140 @@
+#include "OriginParams.h"
+
+namespace valley::origin2
+{
+    static std::vector<Param> makeParams()
+    {
+        std::vector<Param> list ((size_t) numParams);
+        const auto put = [&list] (int i, std::string id, std::string name, float min, float max, float def, Shown shown, float centre = 0.0f, std::vector<std::string> choices = {})
+        {
+            list[(size_t) i] = { std::move (id), std::move (name), min, max, def, shown, centre, std::move (choices) };
+        };
+        const auto pick = [&put] (int i, std::string id, std::string name, std::vector<std::string> choices, int def)
+        {
+            const auto last = (float) choices.size() - 1.0f;
+            put (i, std::move (id), std::move (name), 0, last, (float) def, Shown::choice, 0, std::move (choices));
+        };
+
+        put (volume, "volume", "Volume", -60, 12, -6, Shown::dB, -12);
+        put (velocity, "velocity", "Velocity", 0, 100, 60, Shown::percent);
+        pick (mode, "voiceMode", "Voice Mode", { "Poly", "Mono", "Legato" }, poly);
+        put (polyphony, "polyphony", "Voices", 1, 16, 16, Shown::count);
+        put (glide, "glide", "Glide", 0, 5000, 0, Shown::ms, 200);
+        put (bendRange, "bendRange", "Bend Range", 0, 48, 2, Shown::steps);
+        put (transpose, "transpose", "Transpose", -48, 48, 0, Shown::steps);
+        put (masterTune, "masterTune", "Master Tune", -100, 100, 0, Shown::cents);
+
+        for (int m = 0; m < numMacros; ++m)
+            put (macro0 + m, "macro" + std::to_string (m + 1), "Macro " + std::to_string (m + 1), 0, 100, 0, Shown::percent);
+
+        for (int o = 0; o < numOscs; ++o)
+        {
+            const std::string letter (1, (char) ('A' + o)), id = "osc" + letter, name = letter + " ";
+            put (osc (o, oscOn), id + "On", name + "On", 0, 1, o == 0 ? 1.0f : 0.0f, Shown::toggle);
+            pick (osc (o, oscEngine), id + "Engine", name + "Engine", { "Wavetable" }, 0);
+            put (osc (o, oscPosition), id + "Pos", name + "Position", 0, 100, 0, Shown::percent);
+            put (osc (o, oscSemi), id + "Semi", name + "Tune", -48, 48, 0, Shown::steps);
+            put (osc (o, oscFine), id + "Fine", name + "Fine", -100, 100, 0, Shown::cents);
+            put (osc (o, oscLevel), id + "Level", name + "Level", -60, 6, 0, Shown::dB, -12);
+            put (osc (o, oscPan), id + "Pan", name + "Pan", -100, 100, 0, Shown::pan);
+            put (osc (o, oscPhase), id + "Phase", name + "Phase", 0, 360, 0, Shown::degrees);
+            put (osc (o, oscRandom), id + "Rand", name + "Phase Random", 0, 100, 0, Shown::percent);
+            pick (osc (o, oscRoute), id + "Route", name + "Route", { "Filter", "Direct" }, throughFilter);
+        }
+
+        put (subOn, "subOn", "Sub On", 0, 1, 0, Shown::toggle);
+        put (subLevel, "subLevel", "Sub Level", -60, 6, -6, Shown::dB, -12);
+        pick (subOctave, "subOctave", "Sub Octave", { "-2 Oct", "-1 Oct", "0 Oct" }, 1);
+        pick (subRoute, "subRoute", "Sub Route", { "Filter", "Direct" }, direct);
+
+        put (filterOn, "filterOn", "Filter On", 0, 1, 1, Shown::toggle);
+        pick (filterModel, "filterModel", "Filter Model", { "Ladder Lowpass 24", "Ladder Lowpass 12", "Ladder Bandpass 12", "Ladder Highpass 24",
+                                                            "SVF Lowpass 12", "SVF Lowpass 24", "SVF Bandpass 12", "SVF Highpass 12", "SVF Highpass 24", "SVF Notch 12" }, ladderLow24);
+        put (filterCutoff, "filterCutoff", "Filter Cutoff", lowestCutoff, highestCutoff, highestCutoff, Shown::pitch);
+        put (filterRes, "filterRes", "Filter Resonance", 0, 100, 0, Shown::percent);
+        put (filterDrive, "filterDrive", "Filter Drive", 0, 36, 0, Shown::dB);
+        put (filterKey, "filterKey", "Filter Key Track", -100, 100, 0, Shown::bipolar);
+        put (filterEnv, "filterEnv", "Filter Env Amount", -96, 96, 0, Shown::semitones);
+        put (filterMix, "filterMix", "Filter Mix", 0, 100, 100, Shown::percent);
+
+        for (int e = 0; e < numEnvs; ++e)
+        {
+            const auto n = std::to_string (e + 1), id = "env" + n, name = "ENV " + n + " ";
+            put (env (e, envAttack), id + "Attack", name + "Attack", 0, 20000, e == 0 ? 1.0f : 0.0f, Shown::ms, 250);
+            put (env (e, envDecay), id + "Decay", name + "Decay", 1, 20000, e == 0 ? 400.0f : 300.0f, Shown::ms, 400);
+            put (env (e, envSustain), id + "Sustain", name + "Sustain", 0, 100, e == 0 ? 100.0f : 0.0f, Shown::percent);
+            put (env (e, envRelease), id + "Release", name + "Release", 1, 20000, e == 0 ? 60.0f : 200.0f, Shown::ms, 400);
+            put (env (e, envAttackCurve), id + "CurveA", name + "Attack Curve", -100, 100, 0, Shown::bipolar);
+            put (env (e, envDecayCurve), id + "CurveD", name + "Decay Curve", -100, 100, 50, Shown::bipolar);
+            put (env (e, envReleaseCurve), id + "CurveR", name + "Release Curve", -100, 100, 50, Shown::bipolar);
+        }
+
+        std::vector<std::string> beats (beatNames, beatNames + numBeats);
+        for (int l = 0; l < numLfos; ++l)
+        {
+            const auto n = std::to_string (l + 1), id = "lfo" + n, name = "LFO " + n + " ";
+            pick (lfo (l, lfoShape), id + "Shape", name + "Shape", { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H", "Random" }, sine);
+            put (lfo (l, lfoSync), id + "Sync", name + "Sync", 0, 1, 1, Shown::toggle);
+            put (lfo (l, lfoHz), id + "Hz", name + "Rate", 0.01f, 40, 1, Shown::hz, 2);
+            pick (lfo (l, lfoBeats), id + "Beats", name + "Division", beats, 9);
+            put (lfo (l, lfoPhase), id + "Phase", name + "Phase", 0, 360, 0, Shown::degrees);
+            pick (lfo (l, lfoTrigger), id + "Trigger", name + "Trigger", { "Note", "Free" }, perNote);
+            pick (lfo (l, lfoPolarity), id + "Polarity", name + "Polarity", { "Bipolar", "Unipolar" }, 0);
+        }
+
+        for (int r = 0; r < numRoutes; ++r)
+        {
+            const auto n = std::to_string (r + 1), id = "mod" + n, name = "Mod " + n + " ";
+            put (route (r, routeOn), id + "On", name + "On", 0, 1, 1, Shown::toggle);
+            pick (route (r, routeSource), id + "Source", name + "Source", sourceNames(), noSource);
+            pick (route (r, routeDest), id + "Dest", name + "Destination", destNames(), noDest);
+            put (route (r, routeAmount), id + "Amount", name + "Amount", -100, 100, 0, Shown::bipolar);
+        }
+        return list;
+    }
+
+    const std::vector<Param>& params()
+    {
+        static const auto list = makeParams();
+        return list;
+    }
+
+    const std::vector<std::string>& sourceNames()
+    {
+        static const auto list = []
+        {
+            std::vector<std::string> n { "Off" };
+            for (int i = 1; i <= numLfos; ++i)   n.push_back ("LFO " + std::to_string (i));
+            for (int i = 1; i <= numEnvs; ++i)   n.push_back ("ENV " + std::to_string (i));
+            for (int i = 1; i <= numMacros; ++i) n.push_back ("Macro " + std::to_string (i));
+            for (auto* t : { "Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random" }) n.push_back (t);
+            return n;
+        }();
+        return list;
+    }
+
+    const std::vector<std::string>& destNames()
+    {
+        static const auto list = []
+        {
+            std::vector<std::string> n { "Off", "Pitch" };
+            for (auto* what : { "Position", "Tune", "Fine", "Level", "Pan" })
+                for (int o = 0; o < numOscs; ++o) n.push_back (std::string (1, (char) ('A' + o)) + " " + what);
+            for (auto* t : { "Sub Level", "Cutoff", "Resonance", "Drive", "Filter Env", "Filter Mix" }) n.push_back (t);
+            for (int e = 1; e <= numEnvs; ++e)
+                for (auto* t : { "Attack", "Decay", "Sustain", "Release" }) n.push_back ("ENV " + std::to_string (e) + " " + t);
+            for (int l = 1; l <= numLfos; ++l) n.push_back ("LFO " + std::to_string (l) + " Rate");
+            n.push_back ("Volume");
+            return n;
+        }();
+        return list;
+    }
+
+    int indexOf (const std::string& id)
+    {
+        const auto& list = params();
+        for (size_t i = 0; i < list.size(); ++i)
+            if (list[i].id == id) return (int) i;
+        return -1;
+    }
+}
