@@ -897,7 +897,7 @@ void PresetBar::write (const juce::File& file, const juce::String& title, bool r
 //==============================================================================
 Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     : audio (a), synth (s), keep (&s), shared (a, s), listener (s),
-      presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to come back"),
+      presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to go back to your sound; changes made in between are dropped (Undo brings them back)"),
       saveButton ("Save", "Save this sound as a preset"), undoButton ("Undo", "Undo", Icon::undo), redoButton ("Redo", "Redo", Icon::redo),
       mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
       output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)

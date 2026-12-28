@@ -231,6 +231,7 @@ namespace valley::origin2
         alignas (16) std::array<float, segment * maxOver + 8> busL {}, busR {};
         HalfBand down;
         ShortHalfBand first;
-        float dcL = 0, dcR = 0, outGain = 1;
+        float dcL = 0, dcR = 0, outGain = 1, peak = 0;
+        int peakHold = 0;
     };
 }

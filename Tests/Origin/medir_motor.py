@@ -229,6 +229,17 @@ def level(p):
     for name in ("init", "hq", "init16"):
         x = wav(name)
         print(f"  {name}: {lufs(x[SR // 5:int(2.1 * SR)], SR):.1f} LUFS, pico {db(np.abs(x).max()):.1f} dBFS")
+    # Demasiado alto: el techo baja el volumen, no deforma la onda. Cuatro notas en seno a +12 dB, y lo que no es de las notas
+    jobs = [dict(name=f"techo{n}", seconds=1.6, set=dict(BARE, tableA=0, oscAPos=0, volume=12), midi=[on(0.05, n + i) for i in range(0, 48, 12)]) for n in (28, 40, 52)]
+    _, hot = p.run("techo", jobs)
+    for n in (28, 40, 52):
+        x = hot(f"techo{n}")[int(0.5 * SR):int(0.5 * SR) + 32768, 0]
+        m, at = spectrum(x) ** 2, np.arange(16385) * SR / 32768
+        own = np.zeros(len(m), dtype=bool)
+        for i in range(0, 48, 12): own |= np.abs(at - hz(n + i)) < 12
+        dirt = float(db(np.sqrt(m[~own & (at > 20)].sum() / m[own].sum())))
+        top = np.abs(hot(f"techo{n}")).max()
+        print(f"  techo, desde la nota {n}: pico {db(top):.1f} dBFS, distorsión {dirt:.0f} dB" + check(top <= 1.0 and dirt < -40, f"el techo deforma la onda: {dirt:.0f} dB desde la nota {n}"))
     # Las tablas dibujadas y las hechas por armónicos coinciden donde son la misma onda: la cuadrada
     jobs = [dict(name="pwm", seconds=1, set=dict(BARE, tableA=1, oscAPos=0), midi=[on(0, 48)]), dict(name="basic", seconds=1, set=dict(BARE, tableA=0, oscAPos=75), midi=[on(0, 48)])]
     _, square = p.run("formas", jobs)

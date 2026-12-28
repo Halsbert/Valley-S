@@ -104,10 +104,10 @@ std::unique_ptr<Table> Table::fromSpectra (std::string id, std::string name, std
 
             if (l == 0)
             {
-                // Mismo volumen en todos los ciclos (eficaz de −9 dB); los muy picudos, algo menos
+                // Mismo volumen en todos los ciclos (eficaz de −9 dB); los muy picudos, algo menos: que uno solo a 0 dB no llegue al techo de la salida
                 double peak = 1.0e-9, power = 1.0e-12;
                 for (auto& c : x) { peak = std::max (peak, std::abs (c.real())); power += c.real() * c.real(); }
-                gain = (float) std::min (1.6 / peak, 0.3548 / std::sqrt (power / n));
+                gain = (float) std::min (0.95 / peak, 0.3548 / std::sqrt (power / n));
             }
 
             float* out = t->data.data() + t->start[(size_t) l] + (size_t) f * (size_t) (n + guard);

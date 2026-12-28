@@ -179,7 +179,8 @@ void Engine::reset()
     lastPitch = 60;
     down.reset();
     first.reset();
-    dcL = dcR = 0;
+    dcL = dcR = peak = 0;
+    peakHold = 0;
     outGain = -1;                               // el primer volumen entra sin rampa
     modelFade = 1;
     fresh = true;
@@ -1006,7 +1007,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
     const float target = dbToGain (lead != nullptr ? valueOf (toVolume, loud, *lead, base) : loud);
     if (outGain < 0) outGain = target;
     const float step = (target - outGain) / (float) n;
-    const auto dc = (float) (2.0 * pi * 5.0 / rate);
+    const auto dc = (float) (2.0 * pi * 5.0 / rate), release = (float) std::exp (-1.0 / (0.2 * rate));
     for (int i = 0; i < n; ++i)
     {
         float out[2];
@@ -1025,17 +1026,18 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
             down.run (older, newer, out);
         }
         outGain += step;
-        const auto finish = [this, dc] (float x, float& low)
-        {
-            low += dc * (x - low);
-            x = (x - low) * outGain;
-            // Hasta −1 dBFS sale tal cual; por encima se redondea y no pasa de 0
-            constexpr float knee = 0.891f;
-            const float m = std::abs (x);
-            return m <= knee ? x : std::copysign (knee + (1.0f - knee) * fast::tanh ((m - knee) / (1.0f - knee)), x);
-        };
-        L[i] += finish (out[0], dcL);
-        R[i] += finish (out[1], dcR);
+        dcL += dc * (out[0] - dcL);
+        dcR += dc * (out[1] - dcR);
+        const float l = (out[0] - dcL) * outGain, r = (out[1] - dcR) * outGain, m = std::max (std::abs (l), std::abs (r));
+        // Hasta −1 dBFS sale tal cual. Por encima baja el volumen entero, sin deformar la onda, y no pasa de 0: recuerda el pico 25 ms y lo suelta en 200.
+        // Un pico casi igual cuenta como el mismo: los de una nota tenida no caen siempre en la misma muestra
+        if (m >= 0.98f * peak)  { peak = std::max (peak, m); peakHold = (int) (0.025 * rate); }
+        else if (peakHold > 0)  --peakHold;
+        else                    peak = std::max (peak * release, m);
+        constexpr float knee = 0.891f;
+        const float safe = peak <= knee ? 1.0f : (knee + (1.0f - knee) * fast::tanh ((peak - knee) / (1.0f - knee))) / peak;
+        L[i] += l * safe;
+        R[i] += r * safe;
     }
     outGain = target;
 

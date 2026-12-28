@@ -97,7 +97,7 @@ if __name__ == "__main__":
             loud, peak = lufs(y[int(0.05 * SR):int(2.6 * SR)], SR), float(db(np.abs(y).max()))
             if turn == 2: print(f"  {x['name']:14s} {loud:6.1f} LUFS · pico {peak:6.1f} dBFS · volumen {x['params'].get('volume', -6):+.1f} dB")
             elif x["name"] != "Init":
-                goal = -17 if x["category"] == "Bass" else -16
+                goal = {"Bass": -17, "Pluck": -20}.get(x["category"], -16)       # un pluck suena más seguido que en esta frase
                 x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -1.5 - peak), -40, 6)), 1)
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Resources", "Origin", "Origin2Presets.json")
     with open(out, "w", encoding="utf8", newline="\n") as f:
