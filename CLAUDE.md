@@ -1,7 +1,7 @@
 # Valley S. — notas para Claude Code
 
 Valley S. es el DAW de Alberto (Halsbert). Combina lo que más le gusta de Logic Pro X y de Ableton Live (ver `docs/`).
-Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (el PC de Alberto: i7-12700H, 20 hilos).
+Está hecho con JUCE 9 (9.0.5, la que trae Tracktion) y Tracktion Engine. La plataforma principal es Windows (el PC de Alberto: i7-12700H, 20 hilos).
 
 ## Cómo hablar con Alberto
 - En español, breve y al grano. Sin introducciones ni resúmenes de relleno.
@@ -19,6 +19,8 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - **Claude:** motor, efectos por dentro, rendimiento, CI y pruebas. Trabaja en `main`.
 - Claude une las ramas de ChatGPT a `main` solo si compilan y la autoprueba da `== TODO BIEN ==`.
 - Si una tarea necesita cambios de la otra zona, se pide por escrito, no se hace por encima.
+- **ORIGIN 2** es de Claude entero, también la ventana (encargo de Alberto del 28-12-2026): que ChatGPT no toque sus archivos mientras dure.
+- Skills propias en `.claude/skills/`: `dsp-tiempo-real`, `interfaz-sinte` y `pruebas-sonoras`. Úsalas al tocar un motor, una ventana o el sonido.
 
 ## Compilar y probar
 - Tracktion va fijado a una versión concreta, con parches propios que se aplican en `cmake/PatchTracktion.cmake`. Antes de tocarlos, lee `docs/TRACKTION.md`.
@@ -30,6 +32,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - `--profile-render <pistas> <segundos>` mide la velocidad de exportar.
 - **Kickopotamus** (Bombo como instrumento): `VALLEY_SELFTEST_SOLO=kick` hace solo sus pruebas; `--demo-kick --virtual` lo abre sonando con su ventana. El motor se compara con el JavaScript de Bombo (`Tests/Kick/README.md`). Detalles en `docs/PARA_COLABORAR.md`.
 - **Grillo** (caja de ritmos y sampler): `VALLEY_SELFTEST_SOLO=grillo` y `--demo-grillo --virtual`. El motor se compara con el JavaScript original (`Tests/Grillo/README.md`): si lo tocas, vuelve a pasar la comparación.
+- **ORIGIN:** `python Tests/Origin/medir.py "<exe>" <carpeta> --rapido` tiene que acabar en `== ORIGIN COMO LA REFERENCIA ==` (parámetros, presets, proyectos antiguos, deshacer…). `--demo-origin --virtual` lo abre sonando. Todo, en `Tests/Origin/README.md`.
 - La CI de GitHub (`.github/workflows/build.yml`) compila en Windows y pasa autoprueba, estrés y rendimiento en `main` y en `propuesta/**`. El exe sale en Actions → ValleyS-Windows.
 - Commits en español, explicando el porqué.
 
@@ -65,10 +68,13 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Manejar la ventana:** el máster se elige como una pista (`AudioEngine::selectMaster`); la última pista sigue siendo la que se toca y se graba (`getSelectedTrack`), así que lo que borre o cambie «la pista elegida» debe mirar antes `isMasterSelected`. El teclado del ordenador (botón o M) suena también desde las ventanas de los instrumentos (`Source/UI/ComputerKeyboard.h`, y `webpage::keysScript` en las páginas). `VALLEY_SELFTEST_SOLO=manejar`.
 - **Caras de los efectos** (`Source/UI/Faces/`): cada efecto nativo, con su propio dibujo, letra y mandos. Hechas todas (26, más el instrumento Granite; Estuario es de ChatGPT). Las de panel liso comparten `Panel.h`. Aspecto realista y sobrio: ocupan también la cabecera, los materiales se calculan píxel a píxel (`Pixels.h`) y las piezas de `Resources/Faces` salen de `Tests/Faces` (`README.md`). Una cara cubre todos los parámetros, se mueve con `faces::Link` (así el gesto se deshace: Tracktion no lo apunta) y se registra en `faces::create`. Las hace Claude: que ChatGPT no las toque a la vez. `VALLEY_SELFTEST_SOLO=caras` (con `VALLEY_PERFIL` deja capturas con sonido).
 - **Granite:** instrumento granular con los parámetros de Granulator III y motor y panel propios (`Source/Engine/Granite/`, `Source/UI/Faces/GraniteFace.cpp`): 112 parámetros, muestra de hasta 60 s y captura de otra pista o de sí mismo. El efecto Granite y Granite Keys ya no se ofrecen, pero se siguen abriendo. `VALLEY_SELFTEST_SOLO=granite`. Faltan por confirmar varios recorridos. Detalles en `docs/GRANITE.md`.
+- **ORIGIN 2 (hito 1 de 7, en la rama `propuesta/origin-2`):** encargo de Alberto para rehacer su sintetizador. Hecho: diagnóstico medido, herramientas elegidas, referencia del motor y ocho proyectos antiguos de prueba (`Tests/Origin/`). El sonido no ha cambiado. Mapa, medidas, decisiones y plan por fases en `docs/ORIGIN_2.md`.
+- **Deshacer en los efectos e instrumentos nativos:** al deshacer, `Effect::valueTreePropertyChanged` devuelve también lo que suena (antes solo lo guardado). Las caras ya lo hacían con `faces::Link`.
 - **Warp:** Tones propio con Grain Size, y en cada modo los mandos de Live. Faltan por confirmar con Live varios rangos (lista en `docs/PARA_COLABORAR.md`, §5).
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
 
 Pendiente, por prioridad:
+0. **ORIGIN 2, fase 1** (sección vertical: OSC A, filtro, ENV, LFO, asignar arrastrando, teclado y guardado). Espera el visto bueno de Alberto. Criterios en `docs/ORIGIN_2.md`, §7.
 1. Que Alberto repita la prueba de rendimiento a 128 con WASAPI o ASIO.
 2. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
 3. Búfer automático: pequeño al grabar y grande al mezclar.
@@ -81,3 +87,4 @@ Pendiente, por prioridad:
 10. Granite: que Alberto lo pruebe con su teclado y diga qué recorridos no coinciden con Granulator III.
 11. Automatizar todos los parámetros de los instrumentos (acordado; por fases). Hecho: Grillo. Falta: Kickopotamus y Suricaja (cada golpe coge los valores de su comienzo; volumen y panorama, continuos) y Percuspín (igual, por pad). Reutilizar `ParameterCatalogue`: el menú ya sale solo.
 12. Percuspín: que Alberto lo escuche y lo pruebe en Valley con su teclado (también ALEATORIO y CAOS); después, la fase 4 (guía).
+13. Volumen y panorama de las pistas: al deshacer vuelve lo guardado, pero no lo que suena (medido). Son parámetros de Tracktion (`VolumeAndPanPlugin`), fuera de `fx::Effect`: haría falta un parche o escuchar su estado.

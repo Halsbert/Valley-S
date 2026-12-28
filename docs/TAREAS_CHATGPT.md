@@ -1,3 +1,6 @@
+> **Desde el 28-12-2026, ORIGIN lo lleva Claude entero** (rama `propuesta/origin-2`, plan en `docs/ORIGIN_2.md`). Mientras dure, no toques `Source/UI/Origin*.inc`,
+> `Source/Engine/Effects/Origin*` ni la parte de ORIGIN de `Source/UI/DeviceRack.cpp`. Si ves algo que cambiar ahí, apúntalo en «Peticiones para Claude».
+
 # Tareas para ChatGPT (noche del 20 de diciembre de 2026)
 
 Todo es parte visual: interfaz, colores, iconos, textos y disposición. El motor no se toca.

@@ -1,0 +1,317 @@
+# ORIGIN 2: diagnóstico, herramientas y plan
+
+ORIGIN es el sintetizador nativo de Valley S. (`Source/Engine/Effects/Origin*.inc`, identificador `valleyOrigin`). Este documento es el
+primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramientas se usan y cuáles no; y el plan por fases.
+
+| | |
+|---|---|
+| Rama | `propuesta/origin-2` |
+| Commit de partida | `a928dec` (main, 28-12-2026) |
+| Hecho en esta fase | Banco de medida (`Tests/Origin`), referencia del motor, ocho proyectos antiguos de prueba, ORIGIN en la prueba de estrés y arreglos de la ventana y de deshacer. **El sonido no cambia:** los 31 presets salen idénticos, bit a bit |
+| Siguiente tarea | Fase 1: OSC A, filtro, ENV, LFO, asignar arrastrando, teclado y guardado, de principio a fin (§7). Espera el visto bueno de Alberto |
+
+Todo se ha medido en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa. **No está medido en el PC de
+Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
+
+---
+
+## 1. En pocas palabras
+
+**Lo que ya está bien y se conserva**
+- Afinación: error máximo de 0,001 cents, de C1 a C8 y a 44,1, 48 y 96 kHz.
+- Repetible: el mismo proyecto da siempre el mismo audio, bit a bit, con cualquier tamaño de bloque.
+- Estable: 240 ajustes al azar sin NaN ni notas mudas, y 3 pruebas de estrés de 60 s apretando ORIGIN sin un fallo.
+- Hilo de audio limpio: ni memoria, ni cerrojos, ni archivos (RealtimeSanitizer, 0 avisos; AddressSanitizer y UBSan, 0).
+- Los motores Additive y Spectral, Legato, soltar notas, A/B guardado en el proyecto y afinación propia de cada nota.
+
+**Lo que más limita, por orden de cuánto se oye**
+1. **El filtro no abre.** El mando llega a 16 kHz, pero a 48 kHz el filtro se queda en 6 kHz (12 kHz a 96 kHz). El modelo Cascade corta
+   a la mitad de lo que dice y no pasa de 3,4 kHz.
+2. **Aliasing en agudos.** Con tablas de onda propias, entre −29 y −12 dB; con FM, hasta −15 dB; con Sync, hasta −18 dB.
+   El modo «4x» de la saturación no mejora al «2x».
+3. **Clics** al robar una voz, en Mono, al cambiar de motor, de filtro o de preset y al mover el tiempo del Delay.
+4. **Los acordes se ensucian.** La saturación de salida es común a todas las voces: tres senos puros ya dan −32 dB de intermodulación.
+5. **Granos de juguete:** siempre dos, sin Density, Spray, Freeze ni semilla, y el nivel ondula 2,6 dB.
+6. **El LFO no sigue al proyecto:** empieza de cero en cada nota, sin modo libre ni enganche al transporte.
+7. **Una muestra perdida no avisa:** suena en su lugar un sonido interno.
+8. **La ventana:** 21 páginas, sin curva del filtro, sin teclado y sin escribir valores.
+
+---
+
+## 2. Mapa del motor actual
+
+```mermaid
+flowchart TB
+  MIDI --> V["16 voces fijas"] --> C
+  subgraph voz["Por voz"]
+    direction TB
+    C["OSC C"] -->|"«FM»: es fase"| A["OSC A"]
+    B["OSC B"] --> MIX["Suma"]
+    A --> MIX
+    C --> MIX
+    MIX --> RX["Reactor: 8 operadores a 2x"]
+    RX --> AN["Analog, realimentación y ruido"]
+    AN --> MT["Matter: 12 resonancias"]
+    MT --> FA["Filter A: SVF o Cascade"]
+    FA --> FB["Filter B: una resonancia (Vocal)"]
+    FB --> DR["Warmth: tanh a 1x, 2x o 4x"]
+  end
+  DR --> SUM["Suma de voces y ancho"]
+  SUM --> SP["Space: dos ecos fijos"]
+  SP --> FX["Color, Time y Phase: 7 efectos"]
+  FX --> BD["Body: 3 bandas"]
+  V --> SUB["Sub: un seno por voz"] --> BD
+  BD --> OUT["tanh de salida, común a todo"]
+```
+
+### Recorrido de una nota
+Cada mensaje MIDI parte el bloque en su muestra exacta y `startVoice` pone la voz a cero (salvo en Legato). Los parámetros llegan suavizados
+(`Effect::value`: rampa de 30 ms al mover un mando; con automatización, cada 32 muestras; los selectores cambian en seco) y se leen una vez por trozo.
+En la cuarta columna, los dBFS son el clic medido; «rampa» es lo que dice el código.
+
+| Bloque (dónde) | En qué trabaja | Cada cuánto se calcula | Si cambia con la nota puesta | Límite medido |
+|---|---|---|---|---|
+| Reparto de voces (`Origin.inc`, `event`) | 16 voces, la más floja se roba | Por nota | Corte en seco: −33 dBFS de clic | Con ataque lento roba la nota **más nueva** |
+| Envolvente de volumen | Ataque lineal en ms; caída exponencial (queda un 1,8 % al llegar a Decay); Release hasta −60 dB | Por muestra | Sin clic: −60 dBFS o menos | Sin curvas ni Hold |
+| Afinación | Semitonos + cents por nota (`keyTune`) + bend + Glide | Por muestra | Glide exponencial | 0,001 cents |
+| LFO principal | Seno, en tiempos | Por muestra | — | Empieza de cero en cada nota |
+| Matriz (`OriginMod.inc`) | 12 rutas; suma por destino limitada a ±1 | Cada 16 muestras, suavizada | Suavizada | Sin Curve, Via ni Bypass |
+| Osciladores (`wave`) | 8 motores × hasta 16 voces de unison | Por muestra | Cambiar de motor: −26 dBFS; de unison: −39 | Aliasing (§3) |
+| «FM C to A» | Es **modulación de fase**, hasta ±0,6 ciclos | Por muestra | Rampa de 30 ms | −15 dB de aliasing en G7 |
+| Reactor (`OriginReactor*.inc`) | 8 operadores, 64 enlaces con signo, PM o FM | Dos veces por muestra, con un filtro muy simple | Rampa de 30 ms; la mezcla, de 5 | −28 dB en G7 |
+| Realimentación | Salida de la saturación de la muestra anterior, hasta 0,85 | Por muestra | Rampa de 30 ms | Mete continua: −10,6 dB |
+| Matter | 12 modos (cuerda, placa, membrana, aleación) | Coeficientes cada 32 muestras | Rampa de 30 ms | Ninguno encontrado |
+| Filter A, «SVF» | Chamberlin; corte en Hz | Por muestra | Response: −24 dBFS; Model: −26 | Tope en 0,12 × frecuencia de muestreo |
+| Filter A, «Cascade» y «Soft» | 4 o 2 polos con la realimentación una muestra tarde | Por muestra | — | Corta a 0,46 × lo que dice; no autooscila |
+| Filter B | Una resonancia de banda que se suma con Vocal | Por muestra | Rampa de 30 ms; Routing B, en seco | Tope en 0,115 × frecuencia de muestreo |
+| Warmth (`previousDrive` → `driven`) | Media de `tanh` en 1, 2 o 4 puntos interpolados en recta. De fábrica, 1 | Por muestra | Rampa de 30 ms; cambiar la calidad, −91 dBFS | 4x suena como 2x, y pierde 4,5 dB a 15 kHz (3,2 a 2x) |
+| Continua | Solo se resta la del reposo (`biasDC`) | — | — | Con señal queda hasta −10,6 dB |
+| Space | Dos ecos fijos, de 183 y 241 ms, con realimentación | Por muestra | Rampa de 30 ms | No es una reverb |
+| Efectos (`OriginColour.inc`) | Tape, Ring, Bits, Chorus, Delay, Comb y Phaser | Por muestra | Delay Beats: −22 dBFS; Order: −48 | Sin EQ, compresor ni reverb |
+| Body (`OriginBody.inc`) | Tres bandas de un polo, Drive y Fold a 2x | Por muestra | Rampa de 30 ms; Listen y Mix, cruzados | Sin continua |
+| Salida | `tanh` por canal, con el Sub dentro | Por muestra | — | Intermodulación (§3) |
+
+### Lo que se guarda en el proyecto
+- **652 parámetros** con identificador fijo. La lista completa (número, id, recorrido, valor inicial y opciones) está en
+  `Tests/Origin/parametros.tsv` y se comprueba en cada compilación: solo se puede añadir al final.
+- `originFile` (**ruta absoluta** de la muestra: el audio no viaja con el proyecto), `originSoundName`, `originSideB` y `originAlternate` (el otro lado de A/B).
+- `valleyGraniteKeys` es ORIGIN con otros valores de fábrica. Ya no se ofrece, pero se abre.
+- Las opciones se guardan por su número: tampoco se pueden reordenar. Las de la matriz son estas:
+
+| | |
+|---|---|
+| Origen (0–31) | Off, LFO 1–8, ENV 1–4, Macro 1–8, Velocity, Note, Pressure, CC74, Mod Wheel, Follower, Random, Amp ENV, Org X, Org Y, Org Z |
+| Destino (0–31) | Cutoff, Resonance, Vocal, FM, Shape A–C, Level A–C, Pan, Pitch, Drive, Filter B, Warp A–C, LFO 1–8 Cycle, Matter, Contact, Hardness, FM Index, Reactor, Drive (Reactor), Fold |
+
+- El código usa los números a pelo: 75 accesos del tipo `a[325]` en el motor, 385 `set (24, …)` en los presets (escritos dentro de
+  `DeviceRack.cpp`) y 50 en la ventana.
+
+---
+
+## 3. Medidas
+
+Se repiten con `Tests/Origin/medir.py` (ver `Tests/Origin/README.md`). El suelo de la medida está en −131 dB.
+
+### Aliasing: lo que no es armónico de la nota, respecto a lo que sí (dB)
+
+| | C3 | C5 | C6 | C7 | G7 |
+|---|---|---|---|---|---|
+| Wavetable (sierra propia) | −29 | −21 | −17 | −14 | −12 |
+| FM C→A al máximo | −131 | −53 | −32 | −22 | −15 |
+| Sync | −34 | −28 | −25 | −21 | −18 |
+| Mirror | −38 | −32 | −29 | −26 | −24 |
+| Reactor | −129 | −83 | −48 | −34 | −28 |
+| Asym | −72 | −53 | −44 | −35 | −29 |
+| Saw | −46 | −40 | −36 | −34 | −30 |
+| Pulse | −48 | −42 | −38 | −38 | −30 |
+| Saw + Warmth al máximo, 1x | −38 | −32 | −30 | −27 | −25 |
+| Saw + Warmth al máximo, 2x | −48 | −42 | −39 | −37 | −34 |
+| Saw + Warmth al máximo, 4x | −49 | −43 | −40 | −38 | −35 |
+| Fold | −131 | −131 | −130 | −88 | −38 |
+| Spectral | −97 | −96 | −78 | −76 | −74 |
+| Additive | −114 | −118 | −120 | −89 | −80 |
+
+### Filter A: corte real según lo que dice el mando
+
+| Mando | 1 kHz | 4 kHz | 8 kHz | 16 kHz |
+|---|---|---|---|---|
+| Pico con resonancia, 44,1 kHz | 1,02 | 3,92 | 5,35 | 5,35 |
+| Pico con resonancia, 48 kHz | 1,01 | 4,02 | 6,05 | 6,05 |
+| Pico con resonancia, 96 kHz | 1,02 | 3,95 | 8,18 | 12,1 |
+| Cascade, −3 dB, 48 kHz | 0,48 | 1,85 | 2,77 | 3,36 |
+
+Un proyecto con el corte por encima de 5 kHz suena distinto a 44,1, 48 y 96 kHz. Los presets de fábrica no llegan: miden igual en las tres.
+
+### Clics (pico por encima de 9 kHz, dBFS)
+Graves: mover Delay Beats −22, cambiar Response −24, Mono con notas ligadas −24, cambiar de preset −26, de motor −26, de modelo de filtro −26,
+arpegio −30, robar voz −33, Mono repetida −34, unison −39, orden de efectos −48.
+Limpios: Legato −89, repetir nota en Poly −83, soltar −63, calidad de saturación −91.
+
+### Otras
+- **Acordes:** la `tanh` de salida deja −32 dB de intermodulación con 3 senos y −25 dB con 8. Una nota sola, −131.
+- **Sub:** su tercer armónico está a −42 dB de fábrica y a −36 dB al 100 %.
+- **Continua:** −17 dB con Asymmetry al máximo; −10,6 dB sumando Feedback. El preset Core sale con −0,088.
+- **Velocity:** el volumen sigue siempre a la fuerza al 100 %; el mando «Velocity» solo mueve el corte.
+- **Mismo golpe repetido:** idéntico en Sine; −33 dB de diferencia en Nerve, −42 en Stratum y −1 en Copper (el ruido y el azar siguen corriendo).
+- **Presets:** de −27,0 LUFS (Caldera) a −11,4 (Tide) con la misma frase: casi 16 dB de diferencia de nivel entre ellos.
+- **Spread** desafina cada nota una cantidad al azar que no vuelve a su sitio (hasta ±25 cents; −11 en la nota medida). Drift sí se queda centrado.
+- **Memoria:** 7,4 MB por instancia. Cargar un preset, 3 ms.
+
+### CPU (un núcleo = 100 %)
+El servidor hace otras cosas a la vez y los tiempos bailan: se da la más tranquila de tres pasadas.
+
+| Qué | Media | p99 |
+|---|---|---|
+| En reposo | 0,25 | 0,41 |
+| 1, 4, 8 y 16 voces (tres osciladores) | 1,9 · 6,3 · 12,2 · 24,3 | 2,7 · 7,4 · 13,7 · 26,3 |
+| 8 voces, los tres en Additive | 28,4 | 30,6 |
+| 8 voces, los tres en Wavetable, con tabla propia | 14 (mediana) | — |
+| 8 voces, los tres en Grains | 21,3 | 23,8 |
+| 8 voces, unison de 7 y de 16 | 21,0 · 32,1 | 22,8 · 34,3 |
+| 8 voces con Reactor | 25,8 | 28,3 |
+| 8 voces, Grains con unison de 16 en los tres | **192** | 201 |
+| Todo encendido, 16 voces | 78 | 83 |
+| 8 voces a 96 kHz | 23,9 | 27,9 |
+
+No hay tope de granos ni de unison: la combinación en negrita no cabe en tiempo real.
+En la CI de Windows (EPYC 9V45, 2 núcleos, bloque de 128), 8 instancias con la ventana gastan entre el 47 y el 55 % de carga, con el peor
+bloque al 76 % y ninguno tarde. **La prueba `--origin-test` no falla si hay bloques tarde:** aquí, con dos núcleos ocupados,
+8 instancias dieron 910 de 1889 tarde y acabó en `ORIGIN_OK`.
+
+---
+
+## 4. La ventana y el flujo de trabajo
+
+| Encargo (páginas 3 y 4) | Hoy |
+|---|---|
+| Synth como superficie principal | Página Main, más otras 20 (varias, en «More Modules») |
+| Undo y Redo visibles | No. **Y deshacer no devolvía el sonido (arreglado, ver abajo)** |
+| Teclado, ruedas y actividad MIDI | No. El teclado del ordenador sí suena con la ventana delante |
+| Un solo medidor de salida | No hay ninguno |
+| Curva del filtro y espectro | No: una cruz de Cutoff y Resonance |
+| ENV y LFO editables a la vez | Se ven en Main; el LFO y las otras envolventes se editan en otras páginas |
+| Arrastrar un LFO a Cutoff, con destinos iluminados y arco | Sí, en Main (12 destinos) y en Reactor (4). El arco se ve, pero no se arrastra |
+| Silenciar, invertir, quitar o automatizar con el clic derecho | No: el clic derecho solo ofrece «Default Value» |
+| Shift para ajuste fino | Solo al arrastrar un enlace del Reactor |
+| Doble clic al valor inicial | Sí |
+| Escribir valores | No (solo la cantidad de la ruta elegida) |
+| Navegar con el teclado, foco visible | No |
+| Recordar tamaño y posición | No: siempre se abre centrada |
+| Init, favoritos, anterior y siguiente, presets del usuario | No. Hay búsqueda, etiquetas, A/B y guardar en archivo |
+| Variaciones con semilla recuperable y bloqueos | «Randomize» sin semilla ni bloqueos |
+| Recuperar una muestra perdida | No |
+| Dibujar solo lo que cambia | No: repinta la página 30 veces por segundo (30 ms cada vez, sin tarjeta gráfica) |
+
+### Arreglado en esta fase
+- **Deshacer:** al pulsar Ctrl+Z volvía el valor guardado, pero no el que sonaba: el proyecto decía una cosa y se oía otra. Pasaba con los mandos,
+  los presets, A/B, Randomize y las curvas dibujadas. El arreglo está en la clase base (`Effect::valueTreePropertyChanged`), así que sirve también para los
+  demás efectos nativos. **Sigue pasando en el volumen y el panorama de las pistas**, que son de Tracktion y quedan fuera de este encargo.
+- **Textos ilegibles:** desde la paleta oscura, los nombres y valores de los mandos quedaron gris claro sobre marfil (contraste 1,5:1). Ahora van en grafito.
+- **«Release» ponía «Output»:** un error de traducción de Claude del 28-12-2026.
+
+---
+
+## 5. Herramientas
+
+Regla adoptada: **nada de código GPL dentro de Valley S.** JUCE y Tracktion permiten la vía libre o la comercial, y el repositorio aún no ha elegido.
+Con código GPL solo quedaría la primera. Se puede usar para comparar, en una carpeta aparte, que es lo que se ha hecho.
+
+Las pruebas se han hecho fuera del repositorio. «Coste» es por muestra y voz en este servidor.
+
+| Candidato y versión | Licencia | Mantenimiento y sistemas | Dependencias | Prueba y coste | Decisión |
+|---|---|---|---|---|---|
+| [hiir](https://github.com/unevens/hiir) `4589fed` | WTFPL | 2021, estable. Windows, Mac y Linux | Ninguna | Probado: 2x en 26 ns y 4x en 50 (con la `tanh` rápida de Valley) | **Se adopta el método** (medias bandas IIR), escrito dentro de Valley |
+| [choc](https://github.com/Tracktion/choc) `80dac82` | ISC | Dic. 2026. Todos | Ninguna | Ya viene con Tracktion | **Se adopta** para las colas sin cerrojos entre ventana y audio |
+| JUCE 9.0.5 (`Oversampling`, `LadderFilter`) | AGPLv3 o comercial | Oct. 2026. Todos | Ya está | Probado: IIR 2x igual que hiir, 36 ns; FIR, 49 muestras de retardo; el ladder pierde el corte por encima de 8 kHz | Solo como referencia |
+| `Svf`, `fast::tanh` y granos de Granite | Propias | En uso | — | `Svf`: exacto hasta 16 kHz, 10 ns | **Se reutilizan** |
+| [sst-filters](https://github.com/surge-synthesizer/sst-filters) `83ca02c` | **GPLv3** | Dic. 2026. Todos | sst-basic-blocks `8c81845` (GPLv3) y simde `587e10c` | Probado: suena bien; RK 308 ns por cada 4 voces y autooscila entre 39 y 67 cents bajo | Se descarta por licencia y coste. Sirve para comparar |
+| [chowdsp_utils](https://github.com/Chowdhury-DSP/chowdsp_utils) `e97b826` | Por módulo: DSP **GPLv3**, utilidades BSD-3 | Dic. 2025. Todos | JUCE | Leído, sin probar | Se descarta: lo útil es GPL y lo demás ya está |
+| [foleys_gui_magic](https://github.com/ffAudio/foleys_gui_magic) `d53d998` | BSD-3 | Ago. 2026. Todos | JUCE | Leído: exige `AudioProcessor`, y ORIGIN es un plugin de Tracktion | Se descarta |
+| [pluginval](https://github.com/Tracktion/pluginval) `0b11c66` | GPLv3 (programa aparte) | Dic. 2026. Todos | — | No aplicable: ORIGIN no existe como VST3 | Se adopta el día que haya VST3 |
+| [krate-audio](https://github.com/rolandzwaga/krate-audio) `4a499cb` | MIT | Dic. 2026. Todos | — | Probado: BLEP −63…−42 dB; ladder afinado, 118 ns | Referencia, e ideas para las pruebas |
+| [DaisySP](https://github.com/electro-smith/DaisySP) `2c72eaf` | MIT | Sept. 2026. Placas y PC | — | Probado su ladder: 145 ns, 21 cents bajo | Se descarta |
+| [ADAA](https://github.com/jatinchowdhury18/ADAA) `f61b46f` | BSD-3 | 2021 | — | Probado el método: −30 dB y −5 dB a 15 kHz | Se descarta: con 2x es mejor |
+| [Signalsmith dsp](https://github.com/Signalsmith-Audio/dsp) `ca390d2`, [eurorack](https://github.com/pichenettes/eurorack) `f4cfa76` | MIT (eurorack: MIT o GPLv3 según la placa) | 2026 | — | Leídos, sin probar | No hacen falta por ahora |
+| [rtcheck](https://github.com/Tracktion/rtcheck) `1439c05` | GPLv3 | Dic. 2026. Mac y Linux | — | Sin probar | Se usa **RealtimeSanitizer de Clang 20**, que ya funciona aquí |
+| AddressSanitizer, UBSan, numpy y scipy | Libres | — | — | En uso | **Se adoptan** |
+| Figma | De pago o cuenta | — | Cuenta de Alberto | Sin probar: el conector existe, pero no está puesto | No hace falta: el prototipo se hace en JUCE, con capturas reales |
+
+Ninguna pide permisos ni acceso a cuentas, salvo Figma. No se ha pagado ni instalado nada en el ordenador de Alberto.
+
+### Skills
+El catálogo de Claude no tiene ninguna de audio (búsquedas: JUCE, DSP, audio en tiempo real, sintetizador), y ninguno de sus plugins es de audio. En GitHub hay
+tres colecciones útiles; se han leído las partes de DSP, números, artefactos, pruebas y accesibilidad, y sus scripts se han mirado sin ejecutarlos: [sonic-skills](https://github.com/kunitoki/sonic-skills) `8b6dcfe` (dominio público),
+[accessible-audio-plugin](https://github.com/fdrv161/accessible-audio-plugin) `5cfd5ec` (MIT) y las de krate-audio. Están pensadas para plugins sueltos, no para un
+instrumento dentro de Tracktion, así que se han escrito tres propias con lo útil: `.claude/skills/dsp-tiempo-real`, `interfaz-sinte` y `pruebas-sonoras`.
+
+Bloqueado: la búsqueda de código de GitHub (403 fuera de este repositorio) y dos repositorios que no se dejaron clonar
+(`lesliecharlesmusic/plugin-workflow` y `wj4616/epiphany-analysis`). En su lugar, búsqueda web y los repositorios de arriba.
+
+---
+
+## 6. Decisiones para el motor nuevo
+
+Resultados del laboratorio, a 48 kHz. En dB, lo que no es armónico:
+
+| Saturación, Drive al máximo | C7 | C8 | A 15 kHz | Coste |
+|---|---|---|---|---|
+| La de ORIGIN, 1x | −45 | −22 | 0 | 20 ns |
+| La de ORIGIN, 4x | −53 | −30 | −4,5 dB | 65 ns |
+| Media banda IIR, 2x | −106 | −56 | 0 | 48 ns (26 con `fast::tanh`) |
+| Media banda IIR, 4x | −129 | −118 | 0 | 95 ns (50) |
+| Media banda IIR, 8x | −129 | −118 | 0 | 169 ns |
+
+| Sierra | C2 | C5 | G7 | Coste |
+|---|---|---|---|---|
+| polyBLEP (la de ORIGIN) | −49 | −40 | −30 | 1,5 ns |
+| polyBLEP a 2x | −70 | −61 | −54 | 6,8 ns |
+| Tabla por octavas, interpolación cúbica | −78 | −121 | −131 | 8,3 ns |
+
+| Ladder | Pico a 1 y a 16 kHz | Autooscila | Coste |
+|---|---|---|---|
+| El de ORIGIN (Cascade) | 0,89 · 5,2 kHz | No | 60 ns |
+| Prototipo propio, retardo cero | 0,97 · 15,8 kHz | Sí, afinado (0 cents) | 51 ns |
+
+1. **Los proyectos antiguos no cambian.** El motor actual se queda como «Classic», tal cual. Una instancia nueva usa el motor 2; un proyecto guardado
+   se abre en Classic y se puede convertir a mano, comparando antes. Los parámetros nuevos van al final de la lista, con ids nuevos.
+2. **Motor en C++ puro, sin JUCE** (como el de Granite): se compila y se mide solo, en segundos, y se pasa por los sanitizadores.
+3. **Tablas por octavas con interpolación cúbica** para todas las formas, incluidas las del usuario. Se preparan en segundo plano y se comparten entre instancias.
+4. **Todo lo que distorsiona, a 2x por voz** con medias bandas IIR; 4x para calidad alta y para exportar. 8x no aporta. El Sub directo pasa por el mismo retardo.
+5. **Filtros:** el `Svf` de Valley y un ladder propio de retardo cero, con el nombre del modelo real.
+6. **Voces:** 16, más 4 para apagar en 5 ms las robadas. Se roba primero la que se está soltando y luego la más antigua. Tope de granos y de unison por instancia.
+7. **Salida limpia:** suma lineal, con un tope suave solo por encima de −1 dBFS, y sin continua (paso alto a 5 Hz por voz).
+8. **Granos con el motor de Granite,** que ya tiene ventanas, límite de granos y muestras por niveles.
+9. **Presets como datos** (un archivo con ids, no números dentro del código).
+10. **La ventana, con las piezas de las caras de los efectos** (`Source/UI/Faces/`): satinado marfil, pantallas grafito y ámbar solo en lo que se edita. Cada zona se
+    repinta cuando cambia lo suyo.
+
+---
+
+## 7. Plan por fases
+
+Cada fase acaba subida a `propuesta/origin-2`, con la CI en verde, capturas y audio para escuchar. **Ninguna empieza sin el visto bueno de Alberto.** El tiempo es
+el de Claude trabajando y es una estimación.
+
+| Fase | Qué se podrá hacer al acabar | Se da por buena si | Esfuerzo | Tiempo |
+|---|---|---|---|---|
+| **1. Sección vertical** | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
+| **2. Fuentes** | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
+| **3. Filtros y saturación** | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~2 h |
+| **4. Modulación y efectos** | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos de Valley (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
+| **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
+| **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
+
+**Lo que hace falta de Alberto**
+- Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
+- Escuchar al final de cada fase: el sonido lo decide él.
+- Mientras dure, que ChatGPT no toque los archivos de ORIGIN (`Source/UI/Origin*.inc`, `Source/Engine/Effects/Origin*`).
+
+---
+
+## 8. Lo que no está comprobado
+
+- **CPU en el PC de Alberto** y con su tarjeta. Los porcentajes de arriba son de un servidor; en su PC deberían ser menores, pero hay que medirlo.
+- **El sonido, de oído.** Claude no oye: mide. Tampoco se ha comparado con Serum 2, Vital, Diva ni los demás de la página 8.
+- El teclado MIDI, el pedal, la rueda y la presión con un controlador de verdad. En el código están el MPE por canal y CC74, pero no la presión por nota.
+- La ventana en Windows a 125, 150 y 200 %: las capturas son de Linux.
+- Mac: no se compila.

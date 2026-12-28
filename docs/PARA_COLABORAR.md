@@ -1,6 +1,6 @@
 # Valley S. · Guía para colaborar
 
-Valley S. es un DAW para producir música que junta lo que más le gusta a Alberto (Halsbert) de Logic Pro y de Ableton Live. Está escrito en C++20 sobre **JUCE 8** y **Tracktion Engine**. La interfaz está en castellano y el objetivo, por ahora, es Windows (Mac más adelante).
+Valley S. es un DAW para producir música que junta lo que más le gusta a Alberto (Halsbert) de Logic Pro y de Ableton Live. Está escrito en C++20 sobre **JUCE 9** y **Tracktion Engine**. La interfaz está en inglés y el objetivo, por ahora, es Windows (Mac más adelante).
 
 Este documento es para quien quiera revisar o proponer mejoras, sobre todo en el **motor de audio**.
 
