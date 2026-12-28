@@ -1030,7 +1030,7 @@ juce::File AudioEngine::createUntitledFile() const
 {
     auto dir = engine.getTemporaryFileManager().getTempDirectory();
     dir.createDirectory();
-    return dir.getNonexistentChildFile ("Sin titulo", projectExtension, false);
+    return dir.getNonexistentChildFile ("Untitled", projectExtension, false);
 }
 
 juce::String AudioEngine::getProjectName() const
@@ -2644,7 +2644,7 @@ void AudioEngine::toggleRecord()
 
     for (auto* d : engine.getDeviceManager().getWaveInputDevices())
     {
-        const auto mask = folder.getChildFile ("%track%_Toma_%take%").getFullPathName();
+        const auto mask = folder.getChildFile ("%track%_Take_%take%").getFullPathName();
 
         if (d->getFilenameMask() != mask)
             d->setFilenameMask (mask);
@@ -2654,7 +2654,7 @@ void AudioEngine::toggleRecord()
     for (auto* track : getTracks())
     {
         auto& d = track->getWaveInputDevice();
-        const auto mask = folder.getChildFile ("%track%_Toma_%take%").getFullPathName();
+        const auto mask = folder.getChildFile ("%track%_Take_%take%").getFullPathName();
 
         if (d.isEnabled() && d.getFilenameMask() != mask)
             d.setFilenameMask (mask);
@@ -3270,7 +3270,7 @@ void AudioEngine::checkCrashedPlugins()
 
                 const auto name = ext->getName();
                 crashedPlugins.add (name + (trackName.isNotEmpty() ? " (" + trackName + ")" : juce::String()));
-                std::cout << "Plug-in disabled after a crash: " << name << " en " << trackName
+                std::cout << "Plug-in disabled after a crash: " << name << " in " << trackName
                           << fmt (" (code 0x%08X)", (unsigned int) ext->getCrashCode()) << std::endl;
 
                 if (onPluginCrashed)

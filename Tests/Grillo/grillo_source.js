@@ -59,4 +59,19 @@ function load(htmlPath, fixed) {
   return G;
 }
 
-module.exports = { load, engineSource, helperSource, seededMath, FIXES };
+/** Los nombres que se ven, en inglés: están en la copia de las tablas que usa la interfaz (el AudioWorklet se
+    queda como en el original, en español, porque el motor va por índices). Solo se cambian los textos. */
+function useLabels(G, htmlPath) {
+  const html = fs.readFileSync(htmlPath, 'utf8'), a = html.indexOf("<script>'use strict';"), b = html.indexOf('</script>', a);
+  if (a < 0 || b < 0) throw new Error('No encuentro las tablas de la interfaz en el HTML');
+  const L = new Function(html.slice(a + 8, b) + '\nreturn { SND_P, MST_P, MOD_T, FX_T, FTYPES, FGROUPS, PUNCH };')();
+  const same = (x, y, what) => { if (x !== y) throw new Error('Las tablas de la interfaz y del motor no coinciden: ' + what); };
+  const params = (to, from, what) => { same(to.length, from.length, what); to.forEach((p, i) => { same(p.id, from[i].id, what); same((p.opts || []).length, (from[i].opts || []).length, what + ' ' + p.id); p.label = from[i].label; p.opts = from[i].opts; }); };
+  params(G.SND_P, L.SND_P, 'SND_P'); params(G.MST_P, L.MST_P, 'MST_P');
+  for (const t of ['MOD_T', 'FX_T']) { same(Object.keys(G[t]).join(), Object.keys(L[t]).join(), t); for (const k in G[t]) { G[t][k].name = L[t][k].name; params(G[t][k].p, L[t][k].p, t + ' ' + k); } }
+  same(G.FTYPES.length, L.FTYPES.length, 'FTYPES'); G.FTYPES.forEach((f, i) => { for (const k of ['n', 'c', 'r', 'v']) f[k] = L.FTYPES[i][k]; });
+  same(G.PUNCH.length, L.PUNCH.length, 'PUNCH'); G.PUNCH.splice(0, G.PUNCH.length, ...L.PUNCH);
+  same(G.FGROUPS.length, L.FGROUPS.length, 'FGROUPS'); G.FGROUPS.splice(0, G.FGROUPS.length, ...L.FGROUPS);
+}
+
+module.exports = { load, useLabels, engineSource, helperSource, seededMath, FIXES };

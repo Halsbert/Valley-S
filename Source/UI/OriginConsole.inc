@@ -115,7 +115,7 @@ void layoutConsole()
 }
 void paintConsole(juce::Graphics& g)
 {
-    const char* names[]={"OSC A","OSC B","OSC C","AMPLITUDE","FILTRO A","MAIN LFO","MACROS     /     ENGINES     /     OUTPUT"};
+    const char* names[]={"OSC A","OSC B","OSC C","AMPLITUDE","FILTER A","MAIN LFO","MACROS     /     ENGINES     /     OUTPUT"};
     auto& meter=engine.displayState();
     const auto pos=(meter.scopePos.load(std::memory_order_acquire)+3u)>>2;
     for(int i=0;i<7;++i)

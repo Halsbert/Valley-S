@@ -85,7 +85,7 @@ Todo cambio en Engine debería venir con su comprobación en `SelfTest.cpp`.
 1. **Ramas:** nadie sube directamente a `main` salvo quien integra (Claude o Alberto). Las propuestas van en una rama `propuesta/<tema>` o en un pull request.
 2. **Un tema por cambio**, pequeño y con su prueba.
 3. **CI verde** (`TODO BIEN`) antes de unir nada a `main`.
-4. Comentarios y textos de la interfaz **en castellano**.
+4. Comentarios y documentación **en castellano**. Los textos de la interfaz, **solo en inglés** y con los términos de la industria del audio (Threshold, Cutoff, Decay, Choke, Dry/Wet…); los identificadores internos no se traducen (la lista está en `CLAUDE.md`).
 5. Estilo: el del código existente (llaves en línea nueva, 4 espacios, `juce::` explícito).
 6. Las propuestas que lleguen por texto (sin código) son igual de bienvenidas: Claude las implementa y prueba.
 7. Los minutos de CI son limitados: agrupar cambios mejor que muchos push pequeños.
@@ -158,7 +158,7 @@ Preguntas abiertas para revisar:
 - **Prueba de estrés:** `"Valley S.exe" --stress 90 --virtual [--seed N]`. Unos 40 cambios al azar (pistas, efectos, automatización, clips, tempo, deshacer, grabar, rebotar, congelar, guardar y abrir…) mientras suena con la tarjeta virtual. Un vigilante corta si la interfaz se cuelga 20 s o el audio 6 s, y vuelca las pilas de todos los hilos. En CI (Windows) con la ventana abierta: 3.783 cambios en 90 s, peor bloque 166 %.
 - **Tarjeta virtual** (`Source/Engine/VirtualDevice.*`): cronometra cada bloque (carga, cortes, valores no válidos). `--benchmark-gui informe.txt --virtual` hace lo mismo que Ayuda → Prueba de rendimiento.
 - **Autoajuste:** la prueba de rendimiento compara las estrategias de hilos y se queda con la mejor si gana más de un 5 % (`setEngineTuning`).
-- **Informes de fallo** (Windows): «Valley S - fallo.txt» en el escritorio, con la pila con nombres de función (el .pdb va junto al .exe).
+- **Informes de fallo** (Windows): «Valley S - crash.txt» en el escritorio, con la pila con nombres de función (el .pdb va junto al .exe).
 - **Autoprueba de calidad** (medida, no a oído): compensación de latencia de Limiter/Saturator/Overdrive, conversión 44,1 → 48 kHz (−130 dB), aliasing del Saturator (−86 dB), LUFS y pico real con señales de la EBU, normalizar a −14 LUFS, fundido automatizado sin escalones (−78 dB; por bloques serían −54), mando a golpe sin clic, congelar = directo.
 - Errores arreglados: medidores del máster que apuntaban a memoria liberada al rehacer la reproducción (cuelgue de la prueba de rendimiento); paneles con pistas borradas al deshacer; el cerrojo global de `CRASH_TRACER`; los efectos que rehacían el tempo desde el hilo de audio (bloques de 1 s y cuelgues).
 

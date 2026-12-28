@@ -336,7 +336,7 @@ public:
                     return juce::Point<float> (s.getX() + 12.0f + t * (s.getWidth() - 24.0f), middle + (1.0f - 2.0f * ms) * reach * depth / 6.0f);
                 }), (c == 1 ? right : left).withAlpha (0.95f - 0.22f * (float) n), 1.5f, 4.0f);
         const auto ms = [] (float x) { return juce::String (x, x < 10.0f && std::abs (x - std::round (x)) > 0.05f ? 1 : 0); };
-        write (g, depth < 0.05f ? ms (base) + " ms" : ms (base) + " a " + ms (base + depth) + " ms", { s.getRight() - 12.0f, s.getBottom() - 8.0f }, look.words (11.5f), juce::Colour (0x99ebe4d2), juce::Justification::right);
+        write (g, depth < 0.05f ? ms (base) + " ms" : ms (base) + " to " + ms (base + depth) + " ms", { s.getRight() - 12.0f, s.getBottom() - 8.0f }, look.words (11.5f), juce::Colour (0x99ebe4d2), juce::Justification::right);
     }
 
 private:

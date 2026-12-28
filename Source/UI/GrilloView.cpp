@@ -857,7 +857,7 @@ namespace
                     if (safe == nullptr || r == 0)
                         return;
 
-                    safe->plugin.beginChange (r == 1 ? "silenciar" : "solo");
+                    safe->plugin.beginChange (r == 1 ? "mute" : "solo");
                     if (r == 1)  safe->plugin.setMuted (safe->index, ! safe->plugin.isMuted (safe->index));
                     else         safe->plugin.setSolo (safe->index, ! safe->plugin.isSolo (safe->index));
                 });
@@ -955,7 +955,7 @@ namespace
             chain.setTooltip (txt ("Play the pattern chain in order. Disable to loop the selected pattern."));
             chain.onClick = [this]
             {
-                plugin.beginChange ("cadena");
+                plugin.beginChange ("chain");
                 plugin.setChainOn (! plugin.isChainOn());
             };
 

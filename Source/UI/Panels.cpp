@@ -1265,7 +1265,7 @@ void BrowserPanel::rebuildItems()
             kick.xmlType = kick::Kickopotamus::xmlTypeName;
             kick.key = "synth:kickopotamus";
 
-            if (matches (kick.name + " bombo kick"))
+            if (matches (kick.name + " kick bass drum hard techno"))
                 items.add (kick);
 
             Item caja;
@@ -1275,7 +1275,7 @@ void BrowserPanel::rebuildItems()
             caja.xmlType = kick::Suricaja::xmlTypeName;
             caja.key = "synth:suricaja";
 
-            if (matches (caja.name + txt (" caja snare clap palmada")))
+            if (matches (caja.name + txt (" snare clap rim drums")))
                 items.add (caja);
 
             Item percuItem;

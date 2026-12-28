@@ -57,7 +57,7 @@ namespace
             cut.onClick = [this]
             {
                 if (auto* um = plugin.getUndoManager())
-                    um->beginNewTransaction (txt ("Suricaja Slice"));
+                    um->beginNewTransaction (txt ("Suricaja Choke"));
 
                 plugin.setCutNotes (! plugin.cutsNotes());
             };
@@ -266,7 +266,7 @@ namespace
         te::Plugin::Ptr keep;
         const bool caja;
         juce::Path idle[5], hit[5], lines;
-        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "KEYBOARD" }, cut { "CUT" }, open { "OPEN KICKOPOTAMUS" };
+        Key prev { txt ("◄") }, next { txt ("►") }, name { {} }, keys { "KEYBOARD" }, cut { "CHOKE" }, open { "OPEN KICKOPOTAMUS" };
         float hitVel = 1.0f;
         juce::Rectangle<int> lcdArea;
         juce::Rectangle<float> waveArea;
@@ -284,9 +284,9 @@ namespace
             const double len = plugin.getLengthBeats();
             subline = "NOTE " + noteName (plugin.getKey())
                     + fmt (" · %.0f BPM · ", plugin.getBpm())
-                    + (len == 0 ? txt ("SUSTAIN") : len == 2 ? txt ("2 BEATS") : txt ("1 BEAT"))
+                    + (len == 0 ? txt ("TAIL") : len == 2 ? txt ("2 BEATS") : txt ("1 BEAT"))
                     + (plugin.followsNotes() ? txt (" · KEYBOARD") : juce::String())
-                    + (plugin.cutsNotes() ? txt (" · SLICE") : juce::String());
+                    + (plugin.cutsNotes() ? txt (" · CHOKE") : juce::String());
             name.setButtonText (plugin.getKickName() + txt ("  ▾"));
             keys.setToggleState (plugin.followsNotes(), juce::dontSendNotification);
             cut.setToggleState (plugin.cutsNotes(), juce::dontSendNotification);

@@ -61,7 +61,7 @@ juce::File getTestToneFile()
 
 juce::File Benchmark::getLogFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("Valley S - prueba.log");
+    return juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("Valley S - benchmark.log");
 }
 
 void Benchmark::log (const juce::String& line)
@@ -82,7 +82,7 @@ Benchmark::~Benchmark()
 void Benchmark::start (const Options& o)
 {
     getLogFile().replaceWithText ({});
-    log ("Inicio of la prueba" + juce::String (driver != nullptr ? " (tarjeta virtual)" : ""));
+    log ("Test started" + juce::String (driver != nullptr ? " (virtual device)" : ""));
     options = o;
     results.clear();
     stage = 0;
@@ -99,7 +99,7 @@ void Benchmark::cancel()
     if (! isTimerRunning())
         return;
 
-    log ("Cancelada");
+    log ("Canceled");
     cancelled = true;
 }
 
@@ -124,7 +124,7 @@ void Benchmark::buildProject (int tracks)
 
         if (i % 2 == 0)
         {
-            if (auto clip = t->insertMIDIClip ("prueba", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (bars * 4.0))), nullptr))
+            if (auto clip = t->insertMIDIClip ("test", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (bars * 4.0))), nullptr))
                 for (int beat = 0; beat < (int) bars * 4; beat += 2)
                     for (int n : { 48, 55, 60, 64 })
                         clip->getSequence().addNote (n + (i % 5), te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (1.5), 90, 0, nullptr);
@@ -505,7 +505,7 @@ juce::String Benchmark::makeReport() const
     else
         s << "Audio: no device\n";
 
-    s << txt ("Each track: EQ Eight + Compressor + Saturator (+ Delay on every fourth track); mitad sinte with acordes, mitad audio.\n\n");
+    s << txt ("Each track: EQ Eight + Compressor + Saturator (+ Delay on every fourth track). Half synth chords, half audio.\n\n");
     const bool withOffline = std::any_of (results.begin(), results.end(), [] (const Result& r) { return r.offlineRealtimeFactor > 0.0; });
     s << txt ("Tracks | Average load | Worst block | Dropouts | Blocks >98 % | Cores used | Memory")
       << (withOffline ? " | Offline render" : "") << "\n";

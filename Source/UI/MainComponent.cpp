@@ -177,7 +177,7 @@ MainComponent::MainComponent (AudioEngine& a)
 
             safe->unfrozenNoticeOpen = true;
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Unfrozen Track"),
-                txt ("«") + trackName + txt ("» was unfrozen after editing. Your changes are now playing live.\n\n"
+                txt ("“") + trackName + txt ("” was unfrozen after editing. Your changes are now playing live.\n\n"
                                              "Right-click the track and select Freeze Track when done."),
                 {}, nullptr, juce::ModalCallbackFunction::create ([safe] (int) { if (safe != nullptr) safe->unfrozenNoticeOpen = false; }));
         });
@@ -883,7 +883,7 @@ void MainComponent::menuItemSelected (int id, int menu)
                                               .withIconType (juce::MessageBoxIconType::NoIcon)
                                               .withTitle ("Valley S")
                                               .withMessage (txt ("A digital audio workstation for music production and sound design.\n\n")
-                                                            + txt ("Motor: Tracktion Engine y JUCE.\nFuentes: Inter y JetBrains Mono (licencia OFL)."))
+                                                            + txt ("Engine: Tracktion Engine and JUCE.\nFonts: Inter and JetBrains Mono (OFL license)."))
                                               .withButton ("OK", 0), nullptr);
             break;
 

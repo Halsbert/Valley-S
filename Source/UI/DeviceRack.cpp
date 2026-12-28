@@ -1586,7 +1586,7 @@ struct DeviceRack::Box  : public juce::Component
                                   : juce::String (p.getAutomatableParameters().size()) + txt (" parameters. Open the plug-in and move a control. ")
                                     + txt ("It becomes the last touched automation target.")
                                     + (external->getLatencySeconds() > 0.0
-                                         ? juce::String::formatted ("\nLatencia %.1f ms (compensada)", external->getLatencySeconds() * 1000.0)
+                                         ? juce::String::formatted ("\nLatency %.1f ms (compensated)", external->getLatencySeconds() * 1000.0)
                                          : juce::String()),
                           juce::dontSendNotification);
             info.setFont (juce::FontOptions (12.0f));

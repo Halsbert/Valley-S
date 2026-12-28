@@ -325,7 +325,7 @@ private:
             for (auto& v:voices)
                 if (v.channel==ch)
                 {
-                    if (m.isAllSoundOff()) v={};
+                    if (m.isAllSoundOff()) v=Voice();
                     else if (m.isAllNotesOff()) v.released=true;
                     else if (m.isNoteOff() && v.note==m.getNoteNumber() && !v.released && !v.sustained)
                     {

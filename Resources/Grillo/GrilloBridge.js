@@ -89,15 +89,15 @@
     if (initial) return;
     this.commit();
     if (P.sounds.some((s) => s.zones.length) && Math.abs(own.bpm - host.bpm) > 0.01) {
-      const bpm = (b) => String(Math.round(b * 100) / 100).replace('.', ',');
-      ask('Este proyecto de Grillo se hizo a ' + bpm(own.bpm) + ' BPM y Valley va a ' + bpm(host.bpm) + '.',
-        { yes: 'PONER VALLEY A ' + bpm(own.bpm), no: 'DEJARLO', ok: () => { App.P.bpm = own.bpm; App.touchG(); App.commit(); } });
+      const bpm = (b) => String(Math.round(b * 100) / 100);
+      ask('This Grillo project was made at ' + bpm(own.bpm) + ' BPM and Valley is at ' + bpm(host.bpm) + '.',
+        { yes: 'SET VALLEY TO ' + bpm(own.bpm), no: 'LEAVE AS IS', ok: () => { App.P.bpm = own.bpm; App.touchG(); App.commit(); } });
     }
   };
 
   const deleteSample = App.deleteSample;
   App.deleteSample = async function (id) {
-    if (id.startsWith('fabrica-')) { this.msg('LAS DE FÁBRICA NO SE BORRAN'); return false; }
+    if (id.startsWith('fabrica-')) { this.msg('FACTORY SAMPLES CANNOT BE DELETED'); return false; }
     return deleteSample.call(this, id);
   };
 
@@ -168,8 +168,8 @@
       } else if (live && ['sel', 'on', 'off', 'punch', 'recarm', 'srec', 'monitor'].includes(m.t)) send(m.t, m);
     },
     async enableMic() {
-      if (!V.inputs.length) { App.msg('VALLEY NO TIENE ENTRADA'); return false; }
-      if (!this.mic) { this.mic = true; input(); App.msg('ENTRADA ACTIVA'); UI.refreshHeader(); }
+      if (!V.inputs.length) { App.msg('VALLEY HAS NO INPUT'); return false; }
+      if (!this.mic) { this.mic = true; input(); App.msg('INPUT ACTIVE'); UI.refreshHeader(); }
       return true;
     },
     disableMic() { if (!this.mic) return; this.mic = null; input(); UI.refreshHeader(); },
@@ -211,7 +211,7 @@
     learn(ref) {
       this.learnRef = this.learnRef ? null : ref;
       if (this.learnRef) send('learn', { s: ref.s, id: ref.id }); else send('unlearn');
-      App.msg(this.learnRef ? 'MUEVE UN CONTROL MIDI' : 'APRENDIZAJE CANCELADO');
+      App.msg(this.learnRef ? 'MOVE A MIDI CONTROL' : 'MIDI LEARN CANCELED');
     },
   });
 
@@ -245,7 +245,7 @@
     recarm: (m) => { UI.recArm = m.on; UI.refreshTransport(); },
     sr: (m) => { AU.sr = m.sr; },
     inputs: (m) => { V.inputs = m.list; if (AU.mic) input(); },
-    noinput: () => { AU.mic = null; UI.refreshHeader(); App.recStop(); App.msg('VALLEY NO TIENE ENTRADA'); },
+    noinput: () => { AU.mic = null; UI.refreshHeader(); App.recStop(); App.msg('VALLEY HAS NO INPUT'); },
     msg: (m) => App.msg(m.msg),
     learned: () => { MIDI.learnRef = null; },
     // El motor ya los tiene; de aquí van al proyecto
@@ -344,7 +344,7 @@ body.vc .sright { display: none; }
 body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: end; height: var(--pads, 236px); z-index: 3; } body.vc.paso #pads { visibility: hidden; }
 `));
 
-  const showTempo = () => { const b = $('.vsync b'); if (b) b.textContent = App.P.bpm.toFixed(1).replace(/\.0$/, '').replace('.', ',') + ' BPM'; };
+  const showTempo = () => { const b = $('.vsync b'); if (b) b.textContent = App.P.bpm.toFixed(1).replace(/\.0$/, '') + ' BPM'; };
   const setTab = (tab) => {
     document.body.dataset.tab = tab;
     $$('.vtabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === tab));
@@ -364,8 +364,8 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
   UI.buildHeader = function () {
     const hdr = buildHeader.call(this);
     hdr.querySelector('.brand').after(
-      h('div', { class: 'vtabs' }, [['mod', 'MODULACIÓN Y EFECTOS'], ['auto', 'AUTOMATION']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => setTab(k) }, t))),
-      hdr.querySelector('.transport'), h('span', { class: 'vsync', title: 'Reproducir, tempo y posición son los de Valley' }, 'SIGUE A VALLEY · ', h('b')));
+      h('div', { class: 'vtabs' }, [['mod', 'MODULATION AND EFFECTS'], ['auto', 'AUTOMATION']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => setTab(k) }, t))),
+      hdr.querySelector('.transport'), h('span', { class: 'vsync', title: 'Transport, tempo and position follow Valley' }, 'FOLLOWING VALLEY · ', h('b')));
     return hdr;
   };
 
@@ -424,7 +424,7 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     const ref = k.o.ref, menu = this.menu;
     if (!ref || /\.trig$/.test(ref.id)) { knobMenu.call(this, e, k); return; }
     this.menu = function (ev, items) {
-      const at = items.findIndex((x) => x.t === 'Automate on this step');
+      const at = items.findIndex((x) => x.t === 'Automate in This Pattern');
       items.splice(at < 0 ? items.length : at, 0, { t: 'Automate in Valley', f: () => { App.commit(); send('automate', { s: ref.s, id: ref.id }); App.msg('SHOWN ON VALLEY TRACK'); } });
       return menu.call(this, ev, items);
     };
@@ -433,10 +433,10 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
 
   /* ── 9. Archivo, ajustes y ayuda ── */
   UI.fileMenu = function (e) {
-    this.menu(e, [{ h: 'PROYECTO DE GRILLO' },
-      { t: 'Nuevo proyecto vacío', f: () => IO.newEmpty() }, { t: 'Nuevo desde la demo', f: () => IO.newDemo() },
-      { t: 'Abrir .grillo…', f: () => IO.open() }, { t: 'Guardar como .grillo…', f: () => IO.save() }, { t: 'Exportar MIDI…', f: () => IO.exportMidi() },
-      { h: 'SAMPLES' }, { t: 'Importar audios a la biblioteca…', f: () => LIB.importDialog() }]);
+    this.menu(e, [{ h: 'GRILLO PROJECT' },
+      { t: 'New Empty Project', f: () => IO.newEmpty() }, { t: 'New from Demo', f: () => IO.newDemo() },
+      { t: 'Open .grillo…', f: () => IO.open() }, { t: 'Save As .grillo…', f: () => IO.save() }, { t: 'Export MIDI…', f: () => IO.exportMidi() },
+      { h: 'SAMPLES' }, { t: 'Import Audio to Library…', f: () => LIB.importDialog() }]);
   };
   UI.settings = function () {
     const S = App.set, save = () => localStorage.setItem('grillo.set', JSON.stringify(S));
@@ -447,33 +447,33 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     this.modal('SETTINGS', h('div', { class: 'settings' },
       h('div', { class: 'scol' },
         h('h4', null, 'APPEARANCE'),
-        row('Theme', seg([['grafito', 'GRAPHITE'], ['verde', 'VERDE PCB'], ['hueso', 'BONE']], () => S.theme, (v) => { S.theme = v; this.applyTheme(); this.refreshPads(); this.refreshKeys(); })),
-        row('Distribución', seg([['compacta', 'COMPACTA'], ['original', 'ORIGINAL']], () => (compact() ? 'compacta' : 'original'), (v) => { S.layout = v; this.fit(); this.renderAll(); }), 'La compacta cabe entera en la ventana. La original necesita una pantalla grande.'),
-        h('h4', null, 'ENTRADA DE AUDIO'),
-        row('Input', names.length ? inSel : h('p', { class: 'note' }, 'Valley no tiene ninguna entrada abierta. Se elige en sus ajustes de audio.')),
+        row('Theme', seg([['grafito', 'GRAPHITE'], ['verde', 'PCB GREEN'], ['hueso', 'BONE']], () => S.theme, (v) => { S.theme = v; this.applyTheme(); this.refreshPads(); this.refreshKeys(); })),
+        row('Layout', seg([['compacta', 'COMPACT'], ['original', 'ORIGINAL']], () => (compact() ? 'compacta' : 'original'), (v) => { S.layout = v; this.fit(); this.renderAll(); }), 'Compact fits the window. Original needs a large display.'),
+        h('h4', null, 'AUDIO INPUT'),
+        row('Input', names.length ? inSel : h('p', { class: 'note' }, 'Valley has no open input. Choose one in its Audio Settings.')),
         row('Input Gain', seg([[-6, '-6 dB'], [0, '0 dB'], [6, '+6'], [12, '+12'], [18, '+18']], () => S.inGain || 0, (v) => { S.inGain = v; AU.restartMic(); })),
-        row('Escuchar la entrada', seg([[false, 'NO'], [true, 'YES']], () => !!S.monitor, (v) => { S.monitor = v; send('monitor', { on: v }); }), 'Con altavoces puede acoplarse: mejor con auriculares.')),
+        row('Monitor input', seg([[false, 'NO'], [true, 'YES']], () => !!S.monitor, (v) => { S.monitor = v; send('monitor', { on: v }); }), 'Speakers may cause feedback; headphones recommended.')),
       h('div', { class: 'scol' },
-        h('h4', null, 'GRABACIÓN DE MUESTRAS'),
-        row('Source', seg([[0, 'MICRO / ENTRADA'], [1, 'REMUESTREO (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
-        row('Canales', seg([[false, 'STEREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'En mono, si solo entra señal por un lado se usa ese lado; si no, se mezclan los dos.'),
-        row('Empezar al detectar sonido', seg([[0, 'NO'], [-50, '-50 dB'], [-40, '-40'], [-30, '-30'], [-20, '-20']], () => S.recThr, (v) => { S.recThr = v; })),
-        row('Recortar silencios', seg([[true, 'YES'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
-        row('Normalizar volumen', seg([[true, 'YES'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
-        row('Trocear al cargar (modo troceado)', seg([[true, 'YES'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
+        h('h4', null, 'SAMPLE RECORDING'),
+        row('Source', seg([[0, 'MIC / INPUT'], [1, 'REMUESTREO (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
+        row('Channels', seg([[false, 'STEREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'In mono, if only one channel has signal, that channel is used; otherwise both are summed.'),
+        row('Start on input signal', seg([[0, 'NO'], [-50, '-50 dB'], [-40, '-40'], [-30, '-30'], [-20, '-20']], () => S.recThr, (v) => { S.recThr = v; })),
+        row('Trim silence', seg([[true, 'YES'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
+        row('Normalize level', seg([[true, 'YES'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
+        row('Slice on load (sliced mode)', seg([[true, 'YES'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
         h('h4', null, 'DATA'),
-        h('p', { class: 'note sm' }, 'El proyecto de Grillo va dentro del de Valley, con las muestras que usa. La biblioteca está en Documentos, en la carpeta de Valley.'))), { cls: 'wide' });
+        h('p', { class: 'note sm' }, 'The Grillo project is saved inside the Valley project with the samples it uses. The library is in the Valley folder in Documents.'))), { cls: 'wide' });
   };
   const help = UI.help;
   UI.help = function () {
     help.call(this);
-    const text = { Espacio: 'Reproducir / parar Valley', M: 'Metrónomo de Valley', 'Ctrl+Z / Ctrl+Y': 'Deshacer / rehacer en Valley', 'Ctrl+S / Ctrl+O': 'Guardar el proyecto de Valley' };
+    const text = { Espacio: 'Play / stop Valley', M: 'Valley metronome', 'Ctrl+Z / Ctrl+Y': 'Undo / redo in Valley', 'Ctrl+S / Ctrl+O': 'Save the Valley project' };
     for (const d of $$('.help .kbd div')) { const k = d.firstChild; if (text[k.textContent]) d.lastChild.textContent = text[k.textContent]; if (k.textContent === 'Ctrl+S / Ctrl+O') k.textContent = 'Ctrl+S'; }
-    $('.help .hcol').prepend(h('div', { class: 'hsec' }, h('h4', null, 'EN VALLEY'), [
-      'Grillo suena por su pista y va con Valley: al darle a reproducir, los patrones siguen su tempo, su posición y su bucle. Las notas MIDI de la pista tocan el sonido elegido.',
+    $('.help .hcol').prepend(h('div', { class: 'hsec' }, h('h4', null, 'IN VALLEY'), [
+      'Grillo plays through its track in sync with Valley: patterns follow Valley\'s tempo, position and loop. MIDI notes on the track play the selected sound.',
       'Right-click a control and choose Automate in Valley, or select it from the track menu. With automation enabled, changes are recorded during playback.',
-      'En AUTOMATIZACIÓN, los carriles son del patrón y se repiten con él. Si un mando tiene los dos, manda el del patrón.',
-      'Clic derecho en un mando → Aprender MIDI CC: lo mueve el control que toques en Valley.',
+      'AUTOMATION lanes belong to the pattern and repeat with it. If a control has both, the pattern lane takes priority.',
+      'Right-click a control → MIDI Learn, then move a MIDI control in Valley.',
     ].map((t) => h('p', null, t))));
   };
 

@@ -292,6 +292,7 @@ teclado; después, la fase 4.
 
 - **Fase 1:** la página está en `Resources/Caja/Suricaja.html`, con 500 presets (10 estilos × 50) que salen de
   `node Tests/Caja/build_presets.js Resources/Caja/Suricaja.html --hilos 10`.
+  **Ojo:** la semilla sale del nombre del arquetipo y los nombres pasaron al inglés el 28-12-2026: volver a construirlos da otros sonidos. Los presets que van en la página son los de antes, sin tocar.
 - **Fase 2:** el motor en C++ es el de Kickopotamus más lo que añade Suricaja: las cuatro capas en
   `Source/Engine/Caja/CajaEngines.cpp`, y el ECO y el TOQUE en `Source/Engine/Kick/`. Los 500 presets, con
   niveles, variantes, 44,1 y 96 kHz, transpuestos y en bucle, salen iguales que en la página: el peor caso, a

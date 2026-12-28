@@ -34,6 +34,9 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
 - Commits en español, explicando el porqué.
 
 ## Normas del código
+- **La interfaz va solo en inglés** (decidido por Alberto el 28-12-2026; sin selector de idioma), con los términos del sector: Threshold, Cutoff, Decay, Tail, Choke, Dry/Wet, Key Track… Nada de traducciones literales. Comentarios, documentación, commits y pruebas siguen en castellano.
+  - No se traducen los identificadores internos, para que se abran los proyectos ya guardados: ids de parámetros, familias de Percuspín (`CERRADO`…, se ven con `familyLabel`), categorías de Grillo (`BOMBO`…, con `sampleCategory`), rutas de las páginas, extensiones (`.bombo`, `.caja`, `.percu`), opciones de línea de comandos y carpetas (`Proyectos`, `Grabaciones`…).
+  - En `Grillo.html`, `WORKLET_SRC` es el motor original y se queda en español. Los nombres de `GrilloTables.cpp` salen de la interfaz de la página con `make_tables.js`: se cambian en la página y se vuelve a generar.
 - Los textos con acentos van con `txt ("…")`. `juce::String (const char*)` solo admite ASCII.
 - Para formatear con acentos, usa `fmt (…)` (está en `Source/Common.h`). `juce::String::formatted` estropea los acentos.
 - **En el hilo de audio:** nada de memoria nueva, nada de cerrojos ni ficheros.
@@ -46,7 +49,7 @@ Está hecho con JUCE 8 y Tracktion Engine. La plataforma principal es Windows (e
   - Si un efecto tiene latencia, la declara en `latencyInSamples()` y debe ser un número entero de muestras.
   - Nunca recibe más muestras de las que preparó.
 
-## Estado (27 de diciembre de 2026)
+## Estado (28 de diciembre de 2026)
 Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **Resistencia:** prueba de estrés y protección contra plugins que fallan (SEH en Windows). Informes de fallo con la pila de llamadas y el .pdb al lado del exe.
 - **Calidad:** compensación de latencia exacta, conversión de frecuencia sincBest al exportar y sobremuestreo sin aliasing. Exportación con LUFS, pico real, normalización y dither. Parámetros sin escalones. El principio de los renders sale exacto.

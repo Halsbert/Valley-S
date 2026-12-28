@@ -1560,7 +1560,7 @@ void TrackArea::paint (juce::Graphics& g)
     {
         const int hiddenCount = audio.getHiddenTracks().size(), shownCount = tracks.size() - hiddenCount;
         g.drawText (juce::String (shownCount) + (shownCount == 1 ? txt (" track") : txt (" tracks"))
-                      + (hiddenCount > 0 ? txt ("  ·  ") + juce::String (hiddenCount) + (hiddenCount == 1 ? txt (" oculta") : txt (" ocultas")) : juce::String()),
+                      + (hiddenCount > 0 ? txt ("  ·  ") + juce::String (hiddenCount) + (hiddenCount == 1 ? txt (" hidden") : txt (" hidden")) : juce::String()),
                     12, overviewHeight, headerWidth - 24, rulerHeight - overviewHeight, juce::Justification::centredLeft);
     }
 
@@ -3352,7 +3352,7 @@ void TrackArea::showClipMenu (te::Clip& clip)
     m.addItem (11, txt ("Split at Playhead\tCtrl+T"), ! hasTakes);
     m.addItem (7, timeSelection.isRange() ? txt ("Join Selection\tCtrl+J") : txt ("Join Clips\tCtrl+J"), canJoin());
     m.addSeparator();
-    m.addItem (8, clip.isMuted() ? txt ("Enable Clip\t0") : txt ("Desactivar el clip\t0"));
+    m.addItem (8, clip.isMuted() ? txt ("Enable Clip\t0") : txt ("Disable Clip\t0"));
     addFadeMenuItems (m, clip);
     m.addItem (10, txt ("Rename"), true, false, Icons::create ("pencil", Colours::text));
 

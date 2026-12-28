@@ -7,7 +7,7 @@ Todo es parte visual: interfaz, colores, iconos, textos y disposición. El motor
 - No toques `Source/Engine/`, `cmake/`, `Tests/` ni `.github/`. Si algo necesita un cambio del motor, apúntalo en la sección «Peticiones para Claude» de este archivo.
 - Cada cambio tiene que compilar. Al subir a la rama, GitHub Actions compila y pasa la autoprueba: tiene que terminar en verde.
 - Mantén la estética «naturaleza-digital» que ya está en `main` (colores de `Source/Common.h`, tipografías de `Fonts::`).
-- Textos en español. Los textos con acentos van con `txt ("…")`. No uses `juce::String::formatted` con acentos: usa `fmt (…)`.
+- Textos de la interfaz en inglés, con los términos de la industria del audio (desde el 28-12-2026; antes, en español). Los identificadores internos no se traducen (la lista está en `CLAUDE.md`). Los textos con acentos van con `txt ("…")`. No uses `juce::String::formatted` con acentos: usa `fmt (…)`.
 - Haz commits pequeños, uno por tarea, con el mensaje en español.
 
 ## Tareas (en este orden)

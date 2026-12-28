@@ -189,7 +189,7 @@ void paintSlices(juce::Graphics& g)
         auto box=waveBox(output);
         const auto& peaks=output?resultPeaks:rawPeaks;
         g.setColour(pearl);
-        g.drawText(output?txt("RESULT    /    ")+juce::String(edit.count)+txt(" fragmentos"):
+        g.drawText(output?txt("RESULT    /    ")+juce::String(edit.count)+txt(" slices"):
             txt("SOURCE    /    ")+juce::String(edit.left*100,1)+" %   —   "+juce::String(edit.right*100,1)+" %",
             int(box.getX()),int(box.getY()-31),int(box.getWidth()),22,juce::Justification::centredLeft);
         g.setColour(pearl.withAlpha(.06f));g.fillRoundedRectangle(box,5);

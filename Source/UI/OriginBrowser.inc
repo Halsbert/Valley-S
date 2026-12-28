@@ -94,7 +94,7 @@ void paintBrowser(juce::Graphics& g)
     g.setColour(graphite);
     g.setFont(juce::FontOptions(15.f,juce::Font::bold));
     auto header=plot.reduced(6,0).withTrimmedTop(42).removeFromTop(40);
-    g.drawText(txt("FACTORY BANK    /    ")+juce::String(resultCount)+" de "+juce::String(entries.size()),
+    g.drawText(txt("FACTORY BANK    /    ")+juce::String(resultCount)+" of "+juce::String(entries.size()),
                header,juce::Justification::centredLeft);
     g.drawText(onB()?txt("Load into B"):txt("Load into A"),header,juce::Justification::centredRight);
     if(!resultCount)g.drawText(txt("No matches. Change filters or click Clear."),plot,juce::Justification::centred);

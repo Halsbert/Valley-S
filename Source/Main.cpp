@@ -114,7 +114,7 @@ namespace valley
                 s << txt ("\nBenchmark (last steps):\n") << logFile.loadFileAsString().getLastCharacters (3000) << "\n";
 
             juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
-                .getChildFile ("Valley S - fallo.txt").replaceWithText (s);
+                .getChildFile ("Valley S - crash.txt").replaceWithText (s);
 
             // También en la salida: en las pruebas automáticas (GitHub) queda en el registro
             std::cerr << s.toRawUTF8() << std::endl;
@@ -221,7 +221,7 @@ namespace valley
                 b.buildTestProject (tracks);
                 const double t0 = juce::Time::getMillisecondCounterHiRes();
                 const double factor = b.measureOfflineRender (seconds);
-                std::cout << "Render of " << tracks << " pistas, " << seconds << " s: " << factor << "x real time ("
+                std::cout << "Render of " << tracks << " tracks, " << seconds << " s: " << factor << "x real time ("
                           << (juce::Time::getMillisecondCounterHiRes() - t0) << " ms)" << std::endl;
                 quit();
                 return;
@@ -353,7 +353,7 @@ namespace valley
 
                             if (k != nullptr && started && ! calc)
                             {
-                                const auto line = "Suricaja: 20 golpes listos en " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
+                                const auto line = "Suricaja: 20 hits ready in " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
                                                 + " ms, " + juce::String (k->getMemoryUsage() / 1048576.0, 1) + " MB";
                                 std::cout << line << std::endl;
                                 juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("suricaja-demo.txt").replaceWithText (line);
@@ -418,7 +418,7 @@ namespace valley
 
                             if (k != nullptr && started && ! calc)
                             {
-                                const auto line = "Percuspin: 160 golpes listos en " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
+                                const auto line = "Percuspin: 160 hits ready in " + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0))
                                                 + " ms, " + juce::String (k->getMemoryUsage() / 1048576.0, 1) + " MB";
                                 std::cout << line << std::endl;
                                 juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("percuspin-demo.txt").replaceWithText (line);
@@ -492,7 +492,7 @@ namespace valley
                         if (args.contains ("proxy"))
                             c->setUsesProxy (true);   // como un clip copiado o grabado
 
-                        std::cout << "clip " << c->getName() << " bpm " << ClipHelpers::getClipBpm (*c) << " modo " << args[1] << std::endl;
+                        std::cout << "clip " << c->getName() << " bpm " << ClipHelpers::getClipBpm (*c) << " mode " << args[1] << std::endl;
                     }
 
                 juce::Timer::callAfterDelay (1500, [this]
@@ -503,8 +503,8 @@ namespace valley
                     juce::Timer::callAfterDelay (5000, [this]
                     {
                         auto& d = valley::stretch::debugCounters();
-                        std::cout << "bloques " << d.blocks.load() << " reinicios " << d.resets.load() << " failed reads " << d.failedReads.load()
-                                  << " pico " << d.peak.load() << " worst block " << d.worstMs.load() << " ms" << std::endl;
+                        std::cout << "blocks " << d.blocks.load() << " resets " << d.resets.load() << " failed reads " << d.failedReads.load()
+                                  << " peak " << d.peak.load() << " worst block " << d.worstMs.load() << " ms" << std::endl;
                         audio->getTransport().stop (false, false);
                         quit();
                     });

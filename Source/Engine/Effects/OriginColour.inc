@@ -127,7 +127,7 @@ void startVoice(Voice& v,Held key,bool overlap)
     const double previous=v.pitch;
     if(mode!=2 || !overlap)
     {
-        v={};
+        v=Voice();
         auto& m=v.motion;
         m.seed=++serial*2654435761u;
         m.voiceRandom=m.nextRandom();

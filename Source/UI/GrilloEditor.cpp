@@ -487,7 +487,7 @@ namespace
             static juce::File folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
             const auto name = juce::File::createLegalFileName (u.name);
 
-            chooser = std::make_unique<juce::FileChooser> ("Guardar", folder.getChildFile (name), "*" + name.fromLastOccurrenceOf (".", true, false));
+            chooser = std::make_unique<juce::FileChooser> ("Save", folder.getChildFile (name), "*" + name.fromLastOccurrenceOf (".", true, false));
             chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                                   [this, data = u.data.getMemoryBlock()] (const juce::FileChooser& fc)
                                   {

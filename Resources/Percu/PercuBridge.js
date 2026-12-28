@@ -124,7 +124,7 @@
     transport0();
     /* el BPM lo marca el proyecto: se ve, pero no se cambia aquí */
     document.querySelectorAll('#transport .num').forEach((el) => {
-      if (el.firstChild && el.firstChild.textContent === 'BPM') { const c = el.cloneNode(true); c.title = 'Tempo del proyecto de Valley S.'; c.style.cursor = 'default'; el.replaceWith(c); }
+      if (el.firstChild && el.firstChild.textContent === 'BPM') { const c = el.cloneNode(true); c.title = 'Valley S project tempo'; c.style.cursor = 'default'; el.replaceWith(c); }
     });
   };
   App.setBpm = () => {};

@@ -191,7 +191,7 @@ void editForge(juce::Point<float> pt,bool begin)
     previousInk=value;
     if(forgeDrag==3)
         forgeStatus(txt("Harmonic ")+juce::String(index+1)+txt("    ·    Amplitude ")+juce::String(frame.amplitude[index],3)
-                    +txt("    ·    Phase ")+juce::String(frame.phase[index]*360./ForgeBank::tau,1)+txt(" grados"));
+                    +txt("    ·    Phase ")+juce::String(frame.phase[index]*360./ForgeBank::tau,1)+txt(" degrees"));
     else forgeStatus(txt("Cycle edited. Click Create WAV to apply the wavetable."));
     refreshForge();
 }

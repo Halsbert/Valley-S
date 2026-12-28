@@ -456,7 +456,7 @@ private:
         if (const auto id = plugin.getSidechainSourceID(); id.isValid())
             for (auto* t : audio.getTracks())
                 if (t->itemID == id) return t->getName();
-        return "ninguna";
+        return "None";
     }
 
     void sourceMenu()

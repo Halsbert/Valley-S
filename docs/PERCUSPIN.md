@@ -299,6 +299,8 @@ antes de nada: sale a 0,80.
 - Exportar el sonido, sus capas, el kit (ZIP con un WAV por pad), 2 compases del bucle y el archivo `.percu`. También
   abre las `.caja` de Suricaja en el pad elegido.
 
+**Ojo al regenerar los presets:** la semilla sale del nombre del arquetipo y los nombres pasaron al inglés el 28-12-2026: volver a construirlos da otros sonidos. Los que van en la página son los de antes, sin tocar.
+
 **Regenerar los presets:** `node Tests/Percu/build_presets.js Resources/Percu/Percuspin.html --hilos 10 --informe
 informe.tsv`. Tarda unos 3 min en el PC de Alberto.
 

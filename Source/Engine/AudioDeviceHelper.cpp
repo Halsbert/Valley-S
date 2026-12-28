@@ -121,7 +121,7 @@ AudioDeviceReport findWorkingAudioSetup (juce::AudioDeviceManager& adm)
                         auto attempts = report.attempts;
                         report = describeCurrentDevice (adm);
                         report.attempts = attempts;
-                        report.attempts.add (label + txt (" -> funciona"));
+                        report.attempts.add (label + txt (" -> OK"));
                         return report;
                     }
 

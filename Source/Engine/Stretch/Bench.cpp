@@ -83,9 +83,9 @@ void runBench()
                 }
 
                 const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
-                std::cout << "modo " << mode << " vel " << speed << " tono " << pitch
-                          << ": " << juce::String (ms / (total / sr * 1000.0) * 100.0, 1) << " % de tiempo real, peor bloque "
-                          << juce::String (worst, 2) << " ms (de " << juce::String (block / sr * 1000.0, 2) << " ms)" << std::endl;
+                std::cout << "mode " << mode << " speed " << speed << " pitch " << pitch
+                          << ": " << juce::String (ms / (total / sr * 1000.0) * 100.0, 1) << " % of real time, worst block "
+                          << juce::String (worst, 2) << " ms (of " << juce::String (block / sr * 1000.0, 2) << " ms)" << std::endl;
             }
 }
 }

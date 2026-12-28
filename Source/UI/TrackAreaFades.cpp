@@ -283,7 +283,7 @@ void TrackArea::showFadeMenu (const FadeHandle& h)
     m.addSectionHeader (h.side == Side::in ? txt ("Fade In") : txt ("Fade Out"));
     addCurveItems (m, 1, fades::getCurve (*c, h.side));
     m.addSeparator();
-    m.addItem (10, fades::getPartner (*c, h.side) != nullptr ? txt ("Remove Crossfade\tDel") : txt ("Quitar el fundido\tDel"));
+    m.addItem (10, fades::getPartner (*c, h.side) != nullptr ? txt ("Remove Crossfade\tDel") : txt ("Remove Fade\tDel"));
 
     juce::Component::SafePointer<TrackArea> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options(), [safe, h] (int r)

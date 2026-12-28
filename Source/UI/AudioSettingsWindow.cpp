@@ -22,7 +22,7 @@ AudioSettingsPanel::AudioSettingsPanel (AudioEngine& a)
     {
         auto report = audio.repairAudio();
 
-        log.setText (txt ("Intentos:\n") + report.attempts.joinIntoString ("\n"));
+        log.setText (txt ("Attempts:\n") + report.attempts.joinIntoString ("\n"));
         log.moveCaretToEnd();
         updateStatus();
     };

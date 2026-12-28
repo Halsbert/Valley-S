@@ -63,7 +63,7 @@ static void expand (std::vector<ParamSpec>& s)
     s.push_back(p("resolution","Bits",3,16,10,Unit::bits));
     s.push_back(p("phaser","Phaser",0,100,0,Unit::percent));
     s.push_back(p("motionRate","FX Freq",.05f,10,.4f,Unit::hz,1));
-    s.push_back(choice("order","Order",{"Color > Tiempo > Fase","Tiempo > Fase > Color","Fase > Color > Tiempo","Color > Fase > Tiempo","Tiempo > Color > Fase","Fase > Tiempo > Color"},0));
+    s.push_back(choice("order","Order",{"Color > Time > Phase","Time > Phase > Color","Phase > Color > Time","Color > Phase > Time","Time > Color > Phase","Phase > Time > Color"},0));
     s.push_back(p("fxWet","FX Mix",0,100,100,Unit::percent));
     for(int i=0;i<128;++i)
         add(p("curveNode","Node",-100,100,float(100*std::sin(twoPi*(i%16)/16)),Unit::percent),i);

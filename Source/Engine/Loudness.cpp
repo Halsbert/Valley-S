@@ -52,7 +52,7 @@ juce::String LoudnessInfo::describe() const
         return {};
 
     auto num = [] (double v) { return juce::String (v, 1).replaceCharacter ('.', ','); };
-    return (integratedLufs <= -69.9 ? txt ("silencio") : num (integratedLufs) + " LUFS")
+    return (integratedLufs <= -69.9 ? txt ("silence") : num (integratedLufs) + " LUFS")
            + txt (" · true peak ") + num (truePeakDb) + " dBTP";
 }
 

@@ -100,14 +100,14 @@
     top0();
     const nm = document.querySelector('.brand .nm'), sub = document.querySelector('.brand .sub');
     if (nm) nm.textContent = 'KICKOPOTAMUS';
-    if (sub) sub.textContent = 'CONSTRUCTOR DE KICKS · VALLEY S.';
+    if (sub) sub.textContent = 'KICK DRUM DESIGNER · VALLEY S.';
   };
   const transport0 = UI.transport.bind(UI);
   UI.transport = function () {
     transport0();
     /* el BPM lo marca el proyecto: se ve, pero no se cambia aquí */
     document.querySelectorAll('#transport .num').forEach((el) => {
-      if (el.firstChild && el.firstChild.textContent === 'BPM') { const c = el.cloneNode(true); c.title = 'Tempo del proyecto de Valley S.'; c.style.cursor = 'default'; el.replaceWith(c); }
+      if (el.firstChild && el.firstChild.textContent === 'BPM') { const c = el.cloneNode(true); c.title = 'Valley S project tempo'; c.style.cursor = 'default'; el.replaceWith(c); }
     });
   };
   const fileName0 = App.fileName.bind(App);

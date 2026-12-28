@@ -40,7 +40,7 @@ namespace
         {
             conditional();
             skip();
-            if (pos < src.size()) fail ("sobra «" + std::string (src.substr (pos, 8)) + "»");
+            if (pos < src.size()) fail ("unexpected «" + std::string (src.substr (pos, 8)) + "»");
         }
 
     private:
@@ -51,8 +51,8 @@ namespace
 
         [[noreturn]] static void fail (const std::string& why)  { throw std::runtime_error (why); }
 
-        void emit (Op op, double value = 0, int arg = 0)         { out.push_back ({ op, value, arg }); if (out.size() > 4096) fail ("expresión demasiado larga"); }
-        void push()                                              { if (++depth > Script::maxStack) fail ("expresión demasiado complicada"); }
+        void emit (Op op, double value = 0, int arg = 0)         { out.push_back ({ op, value, arg }); if (out.size() > 4096) fail ("expression too long"); }
+        void push()                                              { if (++depth > Script::maxStack) fail ("expression too complex"); }
         void drop()                                              { --depth; }
 
         void skip()                                              { while (pos < src.size() && std::isspace ((unsigned char) src[pos])) ++pos; }
@@ -75,7 +75,7 @@ namespace
             return true;
         }
 
-        struct Nest { Parser& p; explicit Nest (Parser& q) : p (q) { if (++p.nesting > 100) fail ("demasiados paréntesis"); } ~Nest() { --p.nesting; } };
+        struct Nest { Parser& p; explicit Nest (Parser& q) : p (q) { if (++p.nesting > 100) fail ("too many parentheses"); } ~Nest() { --p.nesting; } };
 
         void conditional()
         {
@@ -86,7 +86,7 @@ namespace
             const auto test = out.size();
             emit (Op::jumpIfFalse); drop();
             conditional(); drop();
-            if (! take (":")) fail ("falta «:»");
+            if (! take (":")) fail ("missing «:»");
             const auto end = out.size();
             emit (Op::jump);
             out[test].arg = (int) out.size();
@@ -176,7 +176,7 @@ namespace
             const Op op = take ("-") ? Op::neg : take ("+") ? Op::plus : take ("!") ? Op::logicalNot : take ("~") ? Op::bitNot : Op::number;
             if (op == Op::number) return power();
 
-            if (unary()) fail ("pon paréntesis antes de «**»");
+            if (unary()) fail ("add parentheses before «**»");
             emit (op);
             return false;
         }
@@ -201,13 +201,13 @@ namespace
         void primary()
         {
             skip();
-            if (pos >= src.size()) fail ("la expresión está incompleta");
+            if (pos >= src.size()) fail ("incomplete expression");
             const char ch = src[pos];
 
             if (ch == '(')
             {
                 ++pos; conditional();
-                if (! take (")")) fail ("falta «)»");
+                if (! take (")")) fail ("missing «)»");
                 return;
             }
 
@@ -216,18 +216,18 @@ namespace
                 const std::string text (src.substr (pos, 64));
                 char* end = nullptr;
                 const double x = std::strtod (text.c_str(), &end);
-                if (end == text.c_str()) fail ("número mal escrito");
+                if (end == text.c_str()) fail ("invalid number");
                 pos += (size_t) (end - text.c_str());
-                if (pos < src.size() && (std::isalpha ((unsigned char) src[pos]) || src[pos] == '_')) fail ("número mal escrito");
+                if (pos < src.size() && (std::isalpha ((unsigned char) src[pos]) || src[pos] == '_')) fail ("invalid number");
                 emit (Op::number, x); push();
                 return;
             }
 
-            if (! std::isalpha ((unsigned char) ch) && ch != '_') fail (std::string ("no entiendo «") + ch + "»");
+            if (! std::isalpha ((unsigned char) ch) && ch != '_') fail (std::string ("unexpected «") + ch + "»");
 
             auto name = identifier();
             const bool viaMath = name == "Math";
-            if (viaMath) { if (! take (".")) fail ("falta la función de Math"); name = identifier(); }
+            if (viaMath) { if (! take (".")) fail ("missing Math function"); name = identifier(); }
 
             if (! viaMath)
                 for (int i = 0; i < 8; ++i)
@@ -250,12 +250,12 @@ namespace
                     if (! plain) break;
                 }
 
-                if (! take ("(")) fail ("falta «(» después de " + name);
+                if (! take ("(")) fail ("missing «(» after " + name);
                 call (f, name);
                 return;
             }
 
-            fail ("no conozco «" + name + "»");
+            fail ("unknown name «" + name + "»");
         }
 
         void call (const Function& f, const std::string& name)
@@ -265,7 +265,7 @@ namespace
             if (! take (")"))
             {
                 do { conditional(); ++n; } while (take (","));
-                if (! take (")")) fail ("falta «)» después de " + name);
+                if (! take (")")) fail ("missing «)» after " + name);
             }
 
             if (f.args < 0)
@@ -275,7 +275,7 @@ namespace
                 return;
             }
 
-            if (n < f.args) fail ("a " + name + " le faltan datos");
+            if (n < f.args) fail ("a " + name + " is missing arguments");
             for (int i = f.args; i < n; ++i) { emit (Op::pop); drop(); }   // JavaScript no hace caso de los que sobran
             emit (f.op);
             for (int i = 1; i < f.args; ++i) drop();

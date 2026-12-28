@@ -831,7 +831,7 @@ te::AudioTrack* AudioEngine::duplicateTrack (te::AudioTrack& src, bool withConte
     }
 
     t->state.removeProperty (hiddenID, &edit->getUndoManager());
-    t->setName (src.getName() + txt (" copia"));
+    t->setName (src.getName() + txt (" copy"));
 
     for (auto* p : t->pluginList.getPlugins())
         watchPluginParameters (*p);

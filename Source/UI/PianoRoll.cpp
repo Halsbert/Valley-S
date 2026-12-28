@@ -2076,7 +2076,7 @@ void PianoRoll::setHelpForNote (te::MidiNote& n, juce::Point<int> pos)
     helpText = txt ("Note: ") + juce::MidiMessage::getMidiNoteName (n.getNoteNumber(), true, true, 4)
              + txt ("\nPosition: ") + formatPosition (getContentStart() + n.getStartBeat().inBeats())
              + txt ("\nDuration: ") + formatLength (n.getLengthBeats().inBeats())
-             + txt ("\nVelocidad: ") + juce::String (n.getVelocity());
+             + txt ("\nVelocity: ") + juce::String (n.getVelocity());
     helpPos = pos;
 }
 

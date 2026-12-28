@@ -228,7 +228,7 @@ int duplicateComp (te::Clip& c, int i)
 
     auto cs = comps (c);
     auto copy = src.createCopy();
-    copy.setProperty ("name", getCompName (c, i) + txt (" (copia)"), nullptr);
+    copy.setProperty ("name", getCompName (c, i) + txt (" (copy)"), nullptr);
     cs.addChild (copy, cs.indexOf (src) + 1, um (c));
     const int index = i + 1;
     cs.setProperty ("active", index, um (c));

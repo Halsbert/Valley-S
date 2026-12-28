@@ -22,14 +22,14 @@ namespace
         { "rev", "REVERSE", "", 0.0, 1.0, 0.0, Curve::toggle, 0.0, 1.0, opts0, 2 },
         { "loop", "LOOP", "", 0.0, 1.0, 0.0, Curve::toggle, 0.0, 1.0, opts0, 2 },
         { "engine", "ENGINE", "", 0.0, 7.0, 0.0, Curve::options, 0.0, 1.0, opts1, 8 },
-        { "st_speed", "VELOCITY", "×", 0.0, 4.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "st_speed", "SPEED", "×", 0.0, 4.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "st_size", "GRAIN", "ms", 10.0, 300.0, 70.0, Curve::exp, 2.302585092994046, 3.4011973816621555, nullptr, 0 },
         { "gr_pos", "POSITION", "%", 0.0, 1.0, 0.2, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "gr_size", "SIZE", "ms", 5.0, 600.0, 90.0, Curve::exp, 1.6094379124341003, 4.787491742782046, nullptr, 0 },
         { "gr_dens", "DENSITY", "/s", 1.0, 150.0, 25.0, Curve::exp, 0.0, 5.0106352940962555, nullptr, 0 },
         { "gr_spray", "SCATTER", "%", 0.0, 1.0, 0.08, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "gr_pitch", "RANDOM PITCH", "st", 0.0, 24.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "gr_scan", "FORWARD", "×", -2.0, 2.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "gr_scan", "SCAN", "×", -2.0, 2.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "gr_width", "STEREO", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "wt_pos", "POSITION", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "wt_bend", "FOLD", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
@@ -42,12 +42,12 @@ namespace
         { "ad_tilt", "BRIGHTNESS", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "ad_odd", "EVEN·ODD", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "ad_str", "STRETCH", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "ph_decay", "TIME", "%", 0.0, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "ph_damp", "OFF", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "ph_decay", "DECAY", "%", 0.0, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "ph_damp", "DAMPING", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "ph_exc", "EXCITE", "%", 0.0, 1.0, 0.7, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "ph_dry", "DRY", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "vc_car", "CARRIER", "", 0.0, 2.0, 0.0, Curve::options, 0.0, 1.0, opts2, 3 },
-        { "vc_speed", "VELOCITY", "×", 0.0, 2.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "vc_speed", "SPEED", "×", 0.0, 2.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "vc_form", "FORMANT", "st", -12.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "vc_q", "CLARITY", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "vc_dry", "DRY", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
@@ -60,10 +60,10 @@ namespace
         { "res", "RES", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "drive", "DRIVE", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "fenv", "ENV", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "ktrk", "KEYBOARD", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "ktrk", "KEY TRACK", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "fvar", "VAR", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "fpan", "STEREO", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "fmix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "fmix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "flvl", "LEVEL", "dB", -24.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "fa", "ATTACK", "s", 0.0005, 10.0, 0.002, Curve::exp, -7.600902459542082, 9.903487552536127, nullptr, 0 },
         { "fd", "DECAY", "s", 0.001, 10.0, 0.25, Curve::exp, -6.907755278982137, 9.210340371976184, nullptr, 0 },
@@ -75,14 +75,14 @@ namespace
         { "ar", "RELEASE", "s", 0.001, 10.0, 0.04, Curve::exp, -6.907755278982137, 9.210340371976184, nullptr, 0 },
         { "vol", "VOLUME", "dB", -60.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pan", "PAN", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "vsens", "DYNAMICS", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "vsens", "VEL SENS", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "poly", "VOICES", "", 0.0, 1.0, 1.0, Curve::options, 0.0, 1.0, opts4, 2 },
         { "arp_on", "ARP", "", 0.0, 1.0, 0.0, Curve::toggle, 0.0, 1.0, opts0, 2 },
         { "arp_mode", "MODE", "", 0.0, 4.0, 0.0, Curve::options, 0.0, 1.0, opts5, 5 },
         { "arp_chord", "CHORD", "", 0.0, 7.0, 0.0, Curve::options, 0.0, 1.0, opts6, 8 },
-        { "arp_rate", "RHYTHM", "", 0.0, 5.0, 2.0, Curve::options, 0.0, 1.0, opts7, 6 },
+        { "arp_rate", "RATE", "", 0.0, 5.0, 2.0, Curve::options, 0.0, 1.0, opts7, 6 },
         { "arp_oct", "OCTAVES", "", 1.0, 4.0, 1.0, Curve::integer, 0.0, 1.0, nullptr, 0 },
-        { "arp_gate", "LENGTH", "%", 0.05, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "arp_gate", "GATE", "%", 0.05, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param mstList[] =
@@ -97,7 +97,7 @@ namespace
     const Param mod_lfo[] =
     {
         { "shape", "SHAPE", "", 0.0, 8.0, 0.0, Curve::options, 0.0, 1.0, opts8, 9 },
-        { "rate", "VELOCITY", "Hz", 0.02, 40.0, 1.0, Curve::exp, -3.912023005428146, 7.600902459542082, nullptr, 0 },
+        { "rate", "RATE", "Hz", 0.02, 40.0, 1.0, Curve::exp, -3.912023005428146, 7.600902459542082, nullptr, 0 },
         { "sync", "BAR", "", 0.0, 14.0, 0.0, Curve::options, 0.0, 1.0, opts9, 15 },
         { "amt", "AMOUNT", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "phase", "PHASE", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
@@ -126,7 +126,7 @@ namespace
     const char* const opts12[] = { "STEP", "1/32", "1/16", "1/8", "1/4", "1/2", "1 BAR" };
     const Param mod_step[] =
     {
-        { "rate", "RHYTHM", "", 0.0, 6.0, 0.0, Curve::options, 0.0, 1.0, opts12, 7 },
+        { "rate", "RATE", "", 0.0, 6.0, 0.0, Curve::options, 0.0, 1.0, opts12, 7 },
         { "steps", "STEPS", "", 1.0, 16.0, 8.0, Curve::integer, 0.0, 1.0, nullptr, 0 },
         { "glide", "SMOOTH", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "amt", "AMOUNT", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
@@ -172,14 +172,14 @@ namespace
         { "amt", "AMOUNT", "%", 0.0, 1.0, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "tone", "PITCH", "%", 0.0, 1.0, 0.7, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "out", "OUTPUT", "dB", -24.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_crush[] =
     {
         { "bits", "BITS", "", 1.0, 16.0, 8.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "rate", "SAMPLE RATE", "Hz", 100.0, 48000.0, 11025.0, Curve::exp, 4.605170185988092, 6.173786103901937, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_filter[] =
@@ -190,23 +190,23 @@ namespace
         { "drive", "DRIVE", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "var", "VAR", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pan", "STEREO", "", -1.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "lvl", "LEVEL", "dB", -24.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_chorus[] =
     {
-        { "rate", "VELOCITY", "Hz", 0.05, 8.0, 0.5, Curve::exp, -2.995732273553991, 5.075173815233827, nullptr, 0 },
+        { "rate", "RATE", "Hz", 0.05, 8.0, 0.5, Curve::exp, -2.995732273553991, 5.075173815233827, nullptr, 0 },
         { "depth", "DEPTH", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_phaser[] =
     {
-        { "rate", "VELOCITY", "Hz", 0.02, 8.0, 0.3, Curve::exp, -3.912023005428146, 5.991464547107982, nullptr, 0 },
+        { "rate", "RATE", "Hz", 0.02, 8.0, 0.3, Curve::exp, -3.912023005428146, 5.991464547107982, nullptr, 0 },
         { "depth", "DEPTH", "%", 0.0, 1.0, 0.7, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "fb", "FEEDBACK", "%", 0.0, 0.95, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const char* const opts15[] = { "FREE", "1/32", "1/16", "1/16T", "1/16·", "1/8", "1/8T", "1/8·", "1/4", "1/4T", "1/4·", "1/2", "1 BAR" };
@@ -217,7 +217,7 @@ namespace
         { "fb", "FEEDBACK", "%", 0.0, 0.98, 0.45, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "tone", "PITCH", "%", 0.0, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pp", "PING-PONG", "", 0.0, 1.0, 1.0, Curve::toggle, 0.0, 1.0, opts0, 2 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_reverb[] =
@@ -226,7 +226,7 @@ namespace
         { "damp", "OFF", "%", 0.0, 1.0, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pre", "PREDELAY", "ms", 0.0, 200.0, 10.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "width", "WIDTH", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_comp[] =
@@ -252,12 +252,12 @@ namespace
     const Param fx_repeat[] =
     {
         { "every", "EVERY", "", 0.0, 3.0, 1.0, Curve::options, 0.0, 1.0, opts16, 4 },
-        { "chance", "RANDOM", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "chance", "CHANCE", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "gate", "LENGTH", "", 0.0, 5.0, 2.0, Curve::options, 0.0, 1.0, opts17, 6 },
         { "grid", "GRID", "", 0.0, 6.0, 2.0, Curve::options, 0.0, 1.0, opts18, 7 },
-        { "vary", "RANDOMIZE", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "vary", "VARIATION", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pitch", "PITCH DOWN", "st", 0.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const char* const opts19[] = { "STRING", "BEAM", "MARIMBA", "MEMBRANE", "PLATE", "BELL" };
@@ -266,10 +266,10 @@ namespace
         { "type", "TYPE", "", 0.0, 5.0, 0.0, Curve::options, 0.0, 1.0, opts19, 6 },
         { "note", "NOTE", "nota", 24.0, 96.0, 48.0, Curve::integer, 0.0, 1.0, nullptr, 0 },
         { "fine", "TUNE", "ct", -100.0, 100.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "decay", "LENGTH", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "decay", "DECAY", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "bright", "BRIGHTNESS", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "spread", "STEREO", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const char* const opts20[] = { "PITCH", "FREQUENCY", "RING MOD" };
@@ -281,7 +281,7 @@ namespace
         { "freq", "FREQ", "Hz", -1000.0, 1000.0, 40.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "win", "WINDOW", "ms", 10.0, 200.0, 60.0, Curve::exp, 2.302585092994046, 2.995732273553991, nullptr, 0 },
         { "fb", "FEEDBACK", "%", 0.0, 0.95, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_grain[] =
@@ -292,7 +292,7 @@ namespace
         { "spray", "SCATTER", "ms", 0.0, 500.0, 40.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "rate", "GRAINS", "/s", 2.0, 150.0, 20.0, Curve::exp, 0.6931471805599453, 4.31748811353631, nullptr, 0 },
         { "fb", "FEEDBACK", "%", 0.0, 0.95, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_ott[] =
@@ -328,7 +328,7 @@ namespace
         { "tone", "COLOR", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "duck", "DUCKING", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "noise", "NOISE", "%", 0.0, 1.0, 0.1, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_freeze[] =
@@ -338,7 +338,7 @@ namespace
         { "spray", "SCATTER", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pitch", "PITCH", "st", -12.0, 12.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "width", "STEREO", "%", 0.0, 1.0, 0.6, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_width[] =
@@ -355,15 +355,15 @@ namespace
         { "noise", "NOISE", "%", 0.0, 1.0, 0.15, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "wow", "OSCILLATE", "%", 0.0, 1.0, 0.2, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "wear", "WEAR", "%", 0.0, 1.0, 0.3, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "radio", "RADIUS", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "radio", "RADIO", "%", 0.0, 1.0, 0.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
+        { "mix", "MIX", "%", 0.0, 1.0, 1.0, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const char* const opts22[] = { "SINE", "TRIANGLE", "SQUARE", "SAW" };
     const Param fx_pan[] =
     {
         { "sync", "BAR", "", 0.0, 14.0, 7.0, Curve::options, 0.0, 1.0, opts9, 15 },
-        { "rate", "VELOCITY", "Hz", 0.05, 30.0, 2.0, Curve::exp, -2.995732273553991, 6.396929655216146, nullptr, 0 },
+        { "rate", "RATE", "Hz", 0.05, 30.0, 2.0, Curve::exp, -2.995732273553991, 6.396929655216146, nullptr, 0 },
         { "shape", "SHAPE", "", 0.0, 3.0, 0.0, Curve::options, 0.0, 1.0, opts22, 4 },
         { "amt", "AMOUNT", "%", 0.0, 1.0, 0.7, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "phase", "L/R PHASE", "%", 0.0, 1.0, 0.5, Curve::lin, 0.0, 1.0, nullptr, 0 }
@@ -377,7 +377,7 @@ namespace
         { "pitch", "INTERVAL", "", 0.0, 4.0, 0.0, Curve::options, 0.0, 1.0, opts23, 5 },
         { "damp", "OFF", "%", 0.0, 1.0, 0.4, Curve::lin, 0.0, 1.0, nullptr, 0 },
         { "pre", "PREDELAY", "ms", 0.0, 200.0, 20.0, Curve::lin, 0.0, 1.0, nullptr, 0 },
-        { "mix", "DRY/WET", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
+        { "mix", "MIX", "%", 0.0, 1.0, 0.35, Curve::lin, 0.0, 1.0, nullptr, 0 }
     };
 
     const Param fx_trans[] =
@@ -401,7 +401,7 @@ const ModType modTypes[numModTypes] =
     { "rand", "RANDOM", true, { mod_rand, 2 } },
     { "step", "STEPS", false, { mod_step, 4 } },
     { "follow", "FOLLOWER", false, { mod_follow, 5 } },
-    { "vel", "DYNAMICS", true, { mod_vel, 1 } },
+    { "vel", "VELOCITY", true, { mod_vel, 1 } },
     { "key", "NOTE", true, { mod_key, 1 } },
     { "macro", "MACRO", false, { mod_macro, 2 } },
     { "script", "SCRIPT", false, { mod_script, 3 } }
@@ -535,7 +535,7 @@ const FilterType filterTypes[numFilterTypes] =
 
 const char* const punchNames[numPunch] =
 {
-    "LOOP 1/4", "LOOP 1/8", "LOOP 1/16", "LOOP 1/32", "UNISON", "OCTAVE ↑", "OCTAVE ↓", "STUTTER", "STUTTER 3", "SCRATCH", "BRAKE", "REVERSE", "STEP BASS", "STEP ALTO", "BITS", "ECHO", "LOW UNISON", "FAST SCRATCH", "QUANTIZE 6/8", "RETRIGGER", "FREEZE", "REPEAT ↓", "TREMOLO", "GATE", "VINYL", "RADIUS", "SHIMMER", "GRAINS", "SHIFT", "ROBOT", "CRUSH", "TAPE"
+    "LOOP 1/4", "LOOP 1/8", "LOOP 1/16", "LOOP 1/32", "UNISON", "OCTAVE ↑", "OCTAVE ↓", "STUTTER", "STUTTER 3", "SCRATCH", "BRAKE", "REVERSE", "LOW PASS", "HIGH PASS", "BITS", "ECHO", "LOW UNISON", "FAST SCRATCH", "QUANTIZE 6/8", "RETRIGGER", "FREEZE", "REPEAT ↓", "TREMOLO", "GATE", "VINYL", "RADIO", "SHIMMER", "GRAINS", "SHIFT", "ROBOT", "CRUSH", "TAPE"
 };
 
 const int punchBanks[2][16] = { { 1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 18, 19, 20, 12, 11 }, { 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 } };

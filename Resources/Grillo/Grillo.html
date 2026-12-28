@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -491,7 +491,7 @@ body.scroll { overflow: auto; }
     <h1>GRILLO</h1>
     <p class="sub">SECUENCIADOR · GRABADOR · S-16</p>
     <button id="pwBtn" class="key"><span class="led"></span>POWER</button>
-    <p class="note">Ábrelo en Chrome o Edge. El micrófono solo se pide la primera vez que grabes. Todo se guarda en este navegador.</p>
+    <p class="note">Open it in Chrome or Edge. Microphone access is requested only when you first record. Everything is saved in this browser.</p>
   </div>
 </div>
 <script>'use strict';
@@ -533,12 +533,12 @@ function pDen(p, n) {
 const ENGINES = ['SAMPLER', 'STRETCH', 'GRANULAR', 'WAVETABLE', 'FM', 'ADDITIVE', 'PHYSICAL', 'VOCODER'];
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2];
 const SPEED_L = ['¼×', '½×', '¾×', '1×', '1½×', '2×'];
-const CONDS = ['ALWAYS', '1:2', '2:2', '1:3', '2:3', '3:3', '1:4', '2:4', '3:4', '4:4', '1ª VEZ', 'NO 1ª'];
-const DLY_SYNC = ['FREE', '1/32', '1/16', '1/16T', '1/16·', '1/8', '1/8T', '1/8·', '1/4', '1/4T', '1/4·', '1/2', '1 COMPÁS'];
+const CONDS = ['ALWAYS', '1:2', '2:2', '1:3', '2:3', '3:3', '1:4', '2:4', '3:4', '4:4', '1ST TIME', 'NOT 1ST'];
+const DLY_SYNC = ['FREE', '1/32', '1/16', '1/16T', '1/16·', '1/8', '1/8T', '1/8·', '1/4', '1/4T', '1/4·', '1/2', '1 BAR'];
 const DLY_B = [0, 0.125, 0.25, 1 / 6, 0.375, 0.5, 1 / 3, 0.75, 1, 2 / 3, 1.5, 2, 4];
 const LFO_SHAPES = ['SINE', 'TRIANGLE', 'SAW UP', 'SAW DOWN', 'SQUARE', 'RANDOM', 'SOFT', 'SHAPE', 'POINTS'];
 const LFO_TRIG = ['FREE', 'NOTE', 'ONE SHOT'];
-const LFO_SYNC = ['FREE', '8 COMP', '4 COMP', '2 COMP', '1 COMP', '1/2', '1/4', '1/8', '1/16', '1/32', '1/4T', '1/8T', '1/16T', '1/4·', '1/8·'];
+const LFO_SYNC = ['FREE', '8 BARS', '4 BARS', '2 BARS', '1 BAR', '1/2', '1/4', '1/8', '1/16', '1/32', '1/4T', '1/8T', '1/16T', '1/4·', '1/8·'];
 const LFO_B = [0, 32, 16, 8, 4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75];
 const ARP_B = [1, 0.5, 0.25, 0.125, 1 / 3, 1 / 6];
 const STEP_B = [0, 0.125, 0.25, 0.5, 1, 2, 4];
@@ -547,12 +547,12 @@ const CHORDS = [[0], [0, 12], [0, 7], [0, 4, 7], [0, 3, 7], [0, 4, 7, 11], [0, 3
 const PUNCH = ['LOOP 1/4', 'LOOP 1/8', 'LOOP 1/16', 'LOOP 1/32', 'UNISON', 'OCTAVE ↑', 'OCTAVE ↓', 'STUTTER',
   'STUTTER 3', 'SCRATCH', 'BRAKE', 'REVERSE', 'LOW PASS', 'HIGH PASS', 'BITS', 'ECHO',
   'LOW UNISON', 'FAST SCRATCH', 'QUANTIZE 6/8', 'RETRIGGER', 'FREEZE', 'REPEAT ↓', 'TREMOLO', 'GATE',
-  'VINYL', 'RADIUS', 'SHIMMER', 'GRAINS', 'SHIFT', 'ROBOT', 'CRUSH', 'TAPE'];
+  'VINYL', 'RADIO', 'SHIMMER', 'GRAINS', 'SHIFT', 'ROBOT', 'CRUSH', 'TAPE'];
 const PUNCH_BANKS = [[1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 18, 19, 20, 12, 11], [13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]];
-const PUNCH_DESC = ['Repite el último pulso', 'Repite la última corchea', 'Repite la última semicorchea', 'Repite la última fusa', 'Engorda con dos copias desafinadas', 'Una octava arriba', 'Una octava abajo', 'Corta en semicorcheas',
-  'Corta en tresillos', 'Raya el disco', 'Frena como un plato', 'Reverse', 'Cierra un paso bajo', 'Abre un paso alto', 'Baja los bits', 'Eco a tres pulsos',
-  'Unísono con una octava grave debajo', 'Raya rápido', 'Reparte cada pulso en tres: suena en 6/8', 'El patrón vuelve al paso 1 en cada pulso', 'Congela lo que suena', 'Repite la última semicorchea y cae de tono', 'Volumen a semicorcheas', 'Puerta rítmica',
-  'Disco viejo: crujido y oscilación', 'Radio de transistores', 'Cola brillante una octava arriba', 'Granos una octava arriba', 'Desplaza las frecuencias hacia abajo', 'Voz de robot (anillo)', 'Comprime todo en tres bandas', 'Cinta que se estira'];
+const PUNCH_DESC = ['Repeats the last beat', 'Repeats the last 1/8 note', 'Repeats the last 1/16 note', 'Repeats the last 1/32 note', 'Thickens with two detuned copies', 'One octave up', 'One octave down', 'Chops into 1/16 notes',
+  'Chops into triplets', 'Record scratch', 'Turntable brake', 'Reverse', 'Closes a low-pass filter', 'Opens a high-pass filter', 'Reduces bit depth', 'Dotted echo',
+  'Unison with a sub octave', 'Fast scratch', 'Splits each beat in three for a 6/8 feel', 'Restarts the pattern from step 1 on every beat', 'Freezes the current sound', 'Repeats the last 1/16 note with falling pitch', '1/16-note volume modulation', 'Rhythmic gate',
+  'Old record: crackle and wow', 'Transistor radio', 'Bright tail one octave up', 'Grains one octave up', 'Shifts frequencies down', 'Robot voice (ring mod)', 'Three-band compression on everything', 'Stretching tape'];
 const FOLLOW_SRC = ['THIS', 'INPUT', 'MASTER'];
 for (let i = 1; i <= 16; i++) FOLLOW_SRC.push('S' + String(i).padStart(2, '0'));
 
@@ -565,108 +565,108 @@ const FTYPES = (() => {
   const F = (g, n, a, k, v, d, c, r) => L.push({ g, n, a, k: k || {}, v: v || 'FAT', d: d || '', c: c || 'CUTOFF', r: r || 'RES' });
   const GR = 'FAT', MO = 'MORPH', AM = 'DAMPING', RE = 'FEEDBACK';
   // BÁSICOS
-  F(0, 'LP 12', 'svf', { m: 'lp' }, GR, 'Paso bajo de 12 dB/oct: deja pasar los graves.');
-  F(0, 'HP 12', 'svf', { m: 'hp' }, GR, 'Paso alto de 12 dB/oct: deja pasar los agudos.');
-  F(0, 'BP 12', 'svf', { m: 'bp' }, GR, 'Paso banda: deja pasar una franja alrededor del corte.');
-  F(0, 'NOTCH 12', 'svf', { m: 'nt' }, GR, 'Elimina una franja estrecha alrededor del corte.');
-  F(0, 'LP 6', 'op', { m: 'lp' }, GR, 'Paso bajo suave de 6 dB/oct, sin resonancia.');
-  F(0, 'LP 18', 'svf', { m: 'lp', op: 1 }, GR, 'Paso bajo de 18 dB/oct.');
-  F(0, 'LP 24', 'svf', { m: 'lp', o: 2 }, GR, 'Paso bajo de 24 dB/oct: corte muy marcado.');
-  F(0, 'HP 6', 'op', { m: 'hp' }, GR, 'Paso alto suave de 6 dB/oct, sin resonancia.');
-  F(0, 'HP 18', 'svf', { m: 'hp', op: 1 }, GR, 'Paso alto de 18 dB/oct.');
-  F(0, 'HP 24', 'svf', { m: 'hp', o: 2 }, GR, 'Paso alto de 24 dB/oct.');
-  F(0, 'BP 24', 'svf', { m: 'bp', o: 2 }, GR, 'Paso banda estrecho de 24 dB/oct.');
-  F(0, 'PEAK 12', 'svf', { m: 'pk' }, GR, 'Realza una franja; la resonancia la estrecha y la sube.');
-  F(0, 'PEAK 24', 'svf', { m: 'pk', o: 2 }, GR, 'Doble realce, más intenso.');
-  F(0, 'NOTCH 24', 'svf', { m: 'nt', o: 2 }, GR, 'Hueco más ancho y profundo.');
+  F(0, 'LP 12', 'svf', { m: 'lp' }, GR, '12 dB/oct low-pass: lets the lows through.');
+  F(0, 'HP 12', 'svf', { m: 'hp' }, GR, '12 dB/oct high-pass: lets the highs through.');
+  F(0, 'BP 12', 'svf', { m: 'bp' }, GR, 'Band-pass: passes a band around the cutoff.');
+  F(0, 'NOTCH 12', 'svf', { m: 'nt' }, GR, 'Removes a narrow band around the cutoff.');
+  F(0, 'LP 6', 'op', { m: 'lp' }, GR, 'Gentle 6 dB/oct low-pass, no resonance.');
+  F(0, 'LP 18', 'svf', { m: 'lp', op: 1 }, GR, '18 dB/oct low-pass.');
+  F(0, 'LP 24', 'svf', { m: 'lp', o: 2 }, GR, '24 dB/oct low-pass: steep slope.');
+  F(0, 'HP 6', 'op', { m: 'hp' }, GR, 'Gentle 6 dB/oct high-pass, no resonance.');
+  F(0, 'HP 18', 'svf', { m: 'hp', op: 1 }, GR, '18 dB/oct high-pass.');
+  F(0, 'HP 24', 'svf', { m: 'hp', o: 2 }, GR, '24 dB/oct high-pass.');
+  F(0, 'BP 24', 'svf', { m: 'bp', o: 2 }, GR, 'Narrow 24 dB/oct band-pass.');
+  F(0, 'PEAK 12', 'svf', { m: 'pk' }, GR, 'Boosts a band; resonance narrows and raises it.');
+  F(0, 'PEAK 24', 'svf', { m: 'pk', o: 2 }, GR, 'Double boost, more intense.');
+  F(0, 'NOTCH 24', 'svf', { m: 'nt', o: 2 }, GR, 'Wider, deeper notch.');
   // ESCALERA
-  F(1, 'ESCALERA 6', 'lad', { v: 0, tap: 1 }, GR, 'Escalera de transistores, salida de 1 polo.');
-  F(1, 'ESCALERA 12', 'lad', { v: 0, tap: 2 }, GR, 'Escalera de transistores, salida de 2 polos.');
-  F(1, 'ESCALERA 18', 'lad', { v: 0, tap: 3 }, GR, 'Escalera de transistores, salida de 3 polos.');
-  F(1, 'ESCALERA 24', 'lad', { v: 0, tap: 4 }, GR, 'El paso bajo clásico de 24 dB que auto-oscila.');
-  F(1, 'CLEAN LADDER', 'lad', { v: 1, tap: 4 }, 'MAKEUP', 'Escalera lineal y precisa; VAR recupera los graves que quita la resonancia.');
-  F(1, 'DIRTY LADDER', 'lad', { v: 2, tap: 4 }, GR, 'Escalera saturada en cada etapa: áspera y gorda.');
-  F(1, 'ACID LADDER', 'lad', { v: 4, tap: 4 }, GR, 'Escalera de diodos: chillona y gomosa.');
-  F(1, 'EMS LADDER', 'lad', { v: 3, tap: 4 }, 'LOWS', 'La resonancia no se come los graves; VAR decide cuántos.');
+  F(1, 'LADDER 6', 'lad', { v: 0, tap: 1 }, GR, 'Transistor ladder, 1-pole output.');
+  F(1, 'LADDER 12', 'lad', { v: 0, tap: 2 }, GR, 'Transistor ladder, 2-pole output.');
+  F(1, 'LADDER 18', 'lad', { v: 0, tap: 3 }, GR, 'Transistor ladder, 3-pole output.');
+  F(1, 'LADDER 24', 'lad', { v: 0, tap: 4 }, GR, 'The classic self-oscillating 24 dB low-pass.');
+  F(1, 'CLEAN LADDER', 'lad', { v: 1, tap: 4 }, 'MAKEUP', 'Clean, linear ladder; VAR restores the lows lost to resonance.');
+  F(1, 'DIRTY LADDER', 'lad', { v: 2, tap: 4 }, GR, 'Ladder with saturation at every stage: gritty and fat.');
+  F(1, 'ACID LADDER', 'lad', { v: 4, tap: 4 }, GR, 'Diode ladder: squelchy and rubbery.');
+  F(1, 'EMS LADDER', 'lad', { v: 3, tap: 4 }, 'LOWS', 'Resonance keeps the low end; VAR sets how much.');
   // MORFOS (VAR pasa de un modo al siguiente)
-  F(2, 'LP/HP 6', 'op', { mx: ['lp', 'hp'] }, MO, 'De paso bajo a paso alto, 6 dB.');
-  F(2, 'LP/HP 12', 'svf', { mx: ['lp', 'hp'] }, MO, 'De paso bajo a paso alto.');
-  F(2, 'LP/BP', 'svf', { mx: ['lp', 'bp'] }, MO, 'De paso bajo a paso banda.');
-  F(2, 'LP/PEAK', 'svf', { mx: ['lp', 'pk'] }, MO, 'De paso bajo a realce.');
-  F(2, 'LP/NOTCH', 'svf', { mx: ['lp', 'nt'] }, MO, 'De paso bajo a notch.');
-  F(2, 'HP/BP', 'svf', { mx: ['hp', 'bp'] }, MO, 'De paso alto a paso banda.');
-  F(2, 'HP/PEAK', 'svf', { mx: ['hp', 'pk'] }, MO, 'De paso alto a realce.');
-  F(2, 'HP/NOTCH', 'svf', { mx: ['hp', 'nt'] }, MO, 'De paso alto a notch.');
-  F(2, 'BP/PEAK', 'svf', { mx: ['bp', 'pk'] }, MO, 'De paso banda a realce.');
-  F(2, 'PEAK/PEAK', 'dpk', {}, MO, 'Dos realces: VAR aleja el segundo hasta 4 octavas.');
-  F(2, 'PEAK/NOTCH', 'svf', { mx: ['pk', 'nt'] }, MO, 'De realce a hueco.');
-  F(2, 'NOTCH/NOTCH', 'dpk', { nt: 1 }, MO, 'Dos huecos: VAR aleja el segundo.');
-  F(2, 'LP·BP·HP 12', 'svf', { mx: ['lp', 'bp', 'hp'] }, MO, 'Paso bajo → banda → paso alto.');
-  F(2, 'LP·BP·HP 24', 'svf', { mx: ['lp', 'bp', 'hp'], o: 2 }, MO, 'Paso bajo → banda → paso alto, 24 dB.');
-  F(2, 'LP·PEAK·HP 12', 'svf', { mx: ['lp', 'pk', 'hp'] }, MO, 'Paso bajo → realce → paso alto.');
-  F(2, 'LP·PEAK·HP 24', 'svf', { mx: ['lp', 'pk', 'hp'], o: 2 }, MO, 'Paso bajo → realce → paso alto, 24 dB.');
-  F(2, 'LP·NOTCH·HP 12', 'svf', { mx: ['lp', 'nt', 'hp'] }, MO, 'Paso bajo → notch → paso alto.');
-  F(2, 'LP·NOTCH·HP 24', 'svf', { mx: ['lp', 'nt', 'hp'], o: 2 }, MO, 'Paso bajo → notch → paso alto, 24 dB.');
-  F(2, 'BD·PICO·NOTCH 12', 'svf', { mx: ['bp', 'pk', 'nt'] }, MO, 'Banda → realce → notch.');
-  F(2, 'BD·PICO·NOTCH 24', 'svf', { mx: ['bp', 'pk', 'nt'], o: 2 }, MO, 'Banda → realce → notch, 24 dB.');
+  F(2, 'LP/HP 6', 'op', { mx: ['lp', 'hp'] }, MO, 'Low-pass to high-pass, 6 dB.');
+  F(2, 'LP/HP 12', 'svf', { mx: ['lp', 'hp'] }, MO, 'Low-pass to high-pass.');
+  F(2, 'LP/BP', 'svf', { mx: ['lp', 'bp'] }, MO, 'Low-pass to band-pass.');
+  F(2, 'LP/PEAK', 'svf', { mx: ['lp', 'pk'] }, MO, 'Low-pass to peak.');
+  F(2, 'LP/NOTCH', 'svf', { mx: ['lp', 'nt'] }, MO, 'Low-pass to notch.');
+  F(2, 'HP/BP', 'svf', { mx: ['hp', 'bp'] }, MO, 'High-pass to band-pass.');
+  F(2, 'HP/PEAK', 'svf', { mx: ['hp', 'pk'] }, MO, 'High-pass to peak.');
+  F(2, 'HP/NOTCH', 'svf', { mx: ['hp', 'nt'] }, MO, 'High-pass to notch.');
+  F(2, 'BP/PEAK', 'svf', { mx: ['bp', 'pk'] }, MO, 'Band-pass to peak.');
+  F(2, 'PEAK/PEAK', 'dpk', {}, MO, 'Two peaks: VAR moves the second up to 4 octaves away.');
+  F(2, 'PEAK/NOTCH', 'svf', { mx: ['pk', 'nt'] }, MO, 'Peak to notch.');
+  F(2, 'NOTCH/NOTCH', 'dpk', { nt: 1 }, MO, 'Two notches: VAR moves the second away.');
+  F(2, 'LP·BP·HP 12', 'svf', { mx: ['lp', 'bp', 'hp'] }, MO, 'Low-pass → band-pass → high-pass.');
+  F(2, 'LP·BP·HP 24', 'svf', { mx: ['lp', 'bp', 'hp'], o: 2 }, MO, 'Low-pass → band-pass → high-pass, 24 dB.');
+  F(2, 'LP·PEAK·HP 12', 'svf', { mx: ['lp', 'pk', 'hp'] }, MO, 'Low-pass → peak → high-pass.');
+  F(2, 'LP·PEAK·HP 24', 'svf', { mx: ['lp', 'pk', 'hp'], o: 2 }, MO, 'Low-pass → peak → high-pass, 24 dB.');
+  F(2, 'LP·NOTCH·HP 12', 'svf', { mx: ['lp', 'nt', 'hp'] }, MO, 'Low-pass → notch → high-pass.');
+  F(2, 'LP·NOTCH·HP 24', 'svf', { mx: ['lp', 'nt', 'hp'], o: 2 }, MO, 'Low-pass → notch → high-pass, 24 dB.');
+  F(2, 'BP·PEAK·NOTCH 12', 'svf', { mx: ['bp', 'pk', 'nt'] }, MO, 'Band-pass → peak → notch.');
+  F(2, 'BP·PEAK·NOTCH 24', 'svf', { mx: ['bp', 'pk', 'nt'], o: 2 }, MO, 'Band-pass → peak → notch, 24 dB.');
   // PEINES (el corte es la nota del peine)
-  F(3, 'COMB +', 'comb', { s: 1 }, AM, 'Peine resonante: suena afinado en la nota del corte.', 'PITCH', RE);
-  F(3, 'COMB -', 'comb', { s: -1 }, AM, 'Peine con realimentación invertida: una octava abajo, más hueco.', 'PITCH', RE);
-  F(3, 'COMB BP +', 'comb', { s: 1, lf: 'bp' }, 'BAND', 'Peine que solo resuena en la franja que marca VAR.', 'PITCH', RE);
-  F(3, 'COMB BP -', 'comb', { s: -1, lf: 'bp' }, 'BAND', 'Peine invertido limitado a una franja.', 'PITCH', RE);
-  F(3, 'COMB LP +', 'comb', { s: 1, lf: 'lp' }, 'BRIGHTNESS', 'Peine con paso bajo dentro: cuerda oscura o brillante.', 'PITCH', RE);
-  F(3, 'COMB LP -', 'comb', { s: -1, lf: 'lp' }, 'BRIGHTNESS', 'Peine invertido con paso bajo dentro.', 'PITCH', RE);
-  F(3, 'FLANGER +', 'comb', { s: 1, ff: 1 }, AM, 'Peine mezclado con la señal: huecos de flanger.', 'PITCH', RE);
-  F(3, 'FLANGER -', 'comb', { s: -1, ff: 1 }, AM, 'Flanger con fase invertida.', 'PITCH', RE);
-  F(3, 'FLANGER BANDA +', 'comb', { s: 1, ff: 1, lf: 'bp' }, 'BAND', 'Flanger limitado a una franja.', 'PITCH', RE);
-  F(3, 'FLANGER BANDA -', 'comb', { s: -1, ff: 1, lf: 'bp' }, 'BAND', 'Flanger invertido limitado a una franja.', 'PITCH', RE);
-  F(3, 'FLANGER PB +', 'comb', { s: 1, ff: 1, lf: 'lp' }, 'BRIGHTNESS', 'Flanger con paso bajo en la realimentación.', 'PITCH', RE);
-  F(3, 'FLANGER PB -', 'comb', { s: -1, ff: 1, lf: 'lp' }, 'BRIGHTNESS', 'Flanger invertido con paso bajo.', 'PITCH', RE);
+  F(3, 'COMB +', 'comb', { s: 1 }, AM, 'Resonant comb, tuned to the cutoff note.', 'PITCH', RE);
+  F(3, 'COMB -', 'comb', { s: -1 }, AM, 'Comb with inverted feedback: an octave lower and hollower.', 'PITCH', RE);
+  F(3, 'COMB BP +', 'comb', { s: 1, lf: 'bp' }, 'BAND', 'Comb that resonates only in the band set by VAR.', 'PITCH', RE);
+  F(3, 'COMB BP -', 'comb', { s: -1, lf: 'bp' }, 'BAND', 'Band-limited inverted comb.', 'PITCH', RE);
+  F(3, 'COMB LP +', 'comb', { s: 1, lf: 'lp' }, 'BRIGHTNESS', 'Comb with a low-pass in the loop: dark or bright string.', 'PITCH', RE);
+  F(3, 'COMB LP -', 'comb', { s: -1, lf: 'lp' }, 'BRIGHTNESS', 'Inverted comb with a low-pass in the loop.', 'PITCH', RE);
+  F(3, 'FLANGER +', 'comb', { s: 1, ff: 1 }, AM, 'Comb mixed with the dry signal: flanger notches.', 'PITCH', RE);
+  F(3, 'FLANGER -', 'comb', { s: -1, ff: 1 }, AM, 'Flanger with inverted phase.', 'PITCH', RE);
+  F(3, 'FLANGER BP +', 'comb', { s: 1, ff: 1, lf: 'bp' }, 'BAND', 'Band-limited flanger.', 'PITCH', RE);
+  F(3, 'FLANGER BP -', 'comb', { s: -1, ff: 1, lf: 'bp' }, 'BAND', 'Band-limited inverted flanger.', 'PITCH', RE);
+  F(3, 'FLANGER LP +', 'comb', { s: 1, ff: 1, lf: 'lp' }, 'BRIGHTNESS', 'Flanger with a low-pass in the feedback.', 'PITCH', RE);
+  F(3, 'FLANGER LP -', 'comb', { s: -1, ff: 1, lf: 'lp' }, 'BRIGHTNESS', 'Inverted flanger with a low-pass.', 'PITCH', RE);
   // PHASER (VAR reparte las etapas alrededor del corte)
-  F(4, 'PHASER 12 +', 'ph', { n: 4, s: 1 }, 'SPREAD', 'Dos huecos que barren el espectro.', 0, RE);
-  F(4, 'PHASER 12 -', 'ph', { n: 4, s: -1 }, 'SPREAD', 'Dos huecos, fase invertida.', 0, RE);
-  F(4, 'PHASER 24 +', 'ph', { n: 8, s: 1 }, 'SPREAD', 'Cuatro huecos.', 0, RE);
-  F(4, 'PHASER 24 -', 'ph', { n: 8, s: -1 }, 'SPREAD', 'Cuatro huecos, fase invertida.', 0, RE);
-  F(4, 'PHASER 36 +', 'ph', { n: 12, s: 1 }, 'SPREAD', 'Seis huecos.', 0, RE);
-  F(4, 'PHASER 36 -', 'ph', { n: 12, s: -1 }, 'SPREAD', 'Seis huecos, fase invertida.', 0, RE);
-  F(4, 'PHASER 48 +', 'ph', { n: 16, s: 1 }, 'SPREAD', 'Ocho huecos: el más intenso.', 0, RE);
-  F(4, 'PHASER 48 -', 'ph', { n: 16, s: -1 }, 'SPREAD', 'Ocho huecos, fase invertida.', 0, RE);
-  F(4, 'PHASER 48 PB', 'ph', { n: 16, s: 1, f: 'lp' }, 'SPREAD', 'Phaser de ocho huecos con paso bajo.', 0, RE);
-  F(4, 'PHASER 48 PA', 'ph', { n: 16, s: 1, f: 'hp' }, 'SPREAD', 'Phaser de ocho huecos con paso alto.', 0, RE);
+  F(4, 'PHASER 12 +', 'ph', { n: 4, s: 1 }, 'SPREAD', 'Two notches sweeping the spectrum.', 0, RE);
+  F(4, 'PHASER 12 -', 'ph', { n: 4, s: -1 }, 'SPREAD', 'Two notches, inverted phase.', 0, RE);
+  F(4, 'PHASER 24 +', 'ph', { n: 8, s: 1 }, 'SPREAD', 'Four notches.', 0, RE);
+  F(4, 'PHASER 24 -', 'ph', { n: 8, s: -1 }, 'SPREAD', 'Four notches, inverted phase.', 0, RE);
+  F(4, 'PHASER 36 +', 'ph', { n: 12, s: 1 }, 'SPREAD', 'Six notches.', 0, RE);
+  F(4, 'PHASER 36 -', 'ph', { n: 12, s: -1 }, 'SPREAD', 'Six notches, inverted phase.', 0, RE);
+  F(4, 'PHASER 48 +', 'ph', { n: 16, s: 1 }, 'SPREAD', 'Eight notches: the most intense.', 0, RE);
+  F(4, 'PHASER 48 -', 'ph', { n: 16, s: -1 }, 'SPREAD', 'Eight notches, inverted phase.', 0, RE);
+  F(4, 'PHASER 48 LP', 'ph', { n: 16, s: 1, f: 'lp' }, 'SPREAD', 'Eight-notch phaser with a low-pass.', 0, RE);
+  F(4, 'PHASER 48 HP', 'ph', { n: 16, s: 1, f: 'hp' }, 'SPREAD', 'Eight-notch phaser with a high-pass.', 0, RE);
   // ESPECIALES
-  F(5, 'EQ GRAVES 6', 'eq', { m: 'ls', o: 1 }, 'GAIN', 'Estantería de graves suave: VAR sube o baja ±24 dB.', 0, 'Q');
-  F(5, 'EQ GRAVES 12', 'eq', { m: 'ls', o: 2 }, 'GAIN', 'Estantería de graves marcada.', 0, 'Q');
-  F(5, 'EQ BANDA 12', 'eq', { m: 'pk', o: 2 }, 'GAIN', 'Ecualizador de campana: VAR sube o baja la franja.', 0, 'Q');
-  F(5, 'EQ AGUDOS 6', 'eq', { m: 'hs', o: 1 }, 'GAIN', 'Estantería de agudos suave.', 0, 'Q');
-  F(5, 'EQ AGUDOS 12', 'eq', { m: 'hs', o: 2 }, 'GAIN', 'Estantería de agudos marcada.', 0, 'Q');
-  F(5, 'RING MOD', 'ring', { x: 1 }, 'SHAPE', 'Modulador en anillo: multiplica por un oscilador (de seno a cuadrada).', 'FREQ', 'SMOOTH');
-  F(5, 'RING ×2', 'ring', { x: 2 }, 'RATIO', 'Dos osciladores multiplicados: campanas metálicas.', 'FREQ', 'SMOOTH');
-  F(5, 'SAMPLE RATE', 'sh', { d: 0 }, 'SMOOTH', 'Muestrea y retiene: baja la frecuencia de muestreo.', 'FREQ');
-  F(5, 'DOWNSAMPLE', 'sh', { d: 1 }, 'SMOOTH', 'Solo el residuo del muestreo: chisporroteo.', 'FREQ');
-  F(5, 'COMBS', 'combs', {}, AM, 'Cuatro peines en paralelo afinados como un acorde.', 'PITCH', RE);
-  F(5, 'ALL PASS', 'apf', {}, 'STAGES', 'Cadena de pasatodos con retardo: difumina y metaliza.', 0, 'DIFFUSION');
-  F(5, 'REVERB', 'rev', {}, AM, 'Pequeña reverb dentro del filtro: el corte afina la sala.', 'PITCH', 'DECAY');
-  F(5, 'FRENCH LP', 'fr', {}, 'RES 2', 'Paso bajo de dos etapas con saturación entre ellas.');
-  F(5, 'GERMAN LP', 'lad', { v: 5, tap: 4 }, GR, 'Escalera muy saturada, cálida y agresiva.');
-  F(5, 'BASS BOOST', 'svf', { m: 'ab' }, 'AMOUNT', 'Suma graves resonantes bajo el corte.');
-  F(5, 'FORMANT I', 'form', { set: 0 }, 'OFFSET', 'Vocales A-E-I-O-U de voz grave: el corte elige la vocal.', 'VOCAL', 'CLARITY');
-  F(5, 'FORMANT II', 'form', { set: 1 }, 'OFFSET', 'Vocales de voz aguda.', 'VOCAL', 'CLARITY');
-  F(5, 'FORMANT III', 'form', { set: 2, alt: 1 }, 'VOCAL', 'VAR elige la vocal y el corte desplaza los formantes.', 'OFFSET', 'CLARITY');
-  F(5, 'BAND STOP', 'brej', {}, 'WIDTH', 'Quita una franja ancha entre un paso bajo y un paso alto.');
-  F(5, 'COMB DIST 1 LP', 'comb', { s: 1, dist: 1, post: 'lp' }, 'FILTER', 'Peine saturado y filtrado con paso bajo.', 'PITCH', RE);
-  F(5, 'COMB DIST 1 BP', 'comb', { s: 1, dist: 1, post: 'bp' }, 'FILTER', 'Peine saturado y filtrado con paso banda.', 'PITCH', RE);
-  F(5, 'COMB DIST 2 LP', 'comb', { s: 1, dist: 2, post: 'lp' }, 'FILTER', 'Peine plegado (más armónicos) con paso bajo.', 'PITCH', RE);
-  F(5, 'COMB DIST 2 BP', 'comb', { s: 1, dist: 2, post: 'bp' }, 'FILTER', 'Peine plegado con paso banda.', 'PITCH', RE);
-  F(5, 'SCREAM LP', 'scr', { m: 'lp' }, 'SCREAM', 'Paso bajo realimentado a través de saturación: chilla.');
-  F(5, 'SCREAM BP', 'scr', { m: 'bp' }, 'SCREAM', 'Paso banda que grita.');
+  F(5, 'EQ LOW 6', 'eq', { m: 'ls', o: 1 }, 'GAIN', 'Gentle low shelf: VAR boosts or cuts by ±24 dB.', 0, 'Q');
+  F(5, 'EQ LOW 12', 'eq', { m: 'ls', o: 2 }, 'GAIN', 'Steep low shelf.', 0, 'Q');
+  F(5, 'EQ BP 12', 'eq', { m: 'pk', o: 2 }, 'GAIN', 'Bell EQ: VAR boosts or cuts the band.', 0, 'Q');
+  F(5, 'EQ HIGH 6', 'eq', { m: 'hs', o: 1 }, 'GAIN', 'Gentle high shelf.', 0, 'Q');
+  F(5, 'EQ HIGH 12', 'eq', { m: 'hs', o: 2 }, 'GAIN', 'Steep high shelf.', 0, 'Q');
+  F(5, 'RING MOD', 'ring', { x: 1 }, 'SHAPE', 'Ring modulator: multiplies by an oscillator (sine to square).', 'FREQ', 'SMOOTH');
+  F(5, 'RING ×2', 'ring', { x: 2 }, 'RATIO', 'Two multiplied oscillators: metallic bells.', 'FREQ', 'SMOOTH');
+  F(5, 'SAMPLE RATE', 'sh', { d: 0 }, 'SMOOTH', 'Sample and hold: lowers the sample rate.', 'FREQ');
+  F(5, 'DOWNSAMPLE', 'sh', { d: 1 }, 'SMOOTH', 'Sample-rate residue only: fizz and sparks.', 'FREQ');
+  F(5, 'COMBS', 'combs', {}, AM, 'Four parallel combs tuned like a chord.', 'PITCH', RE);
+  F(5, 'ALL PASS', 'apf', {}, 'STAGES', 'Delayed all-pass chain: smears and adds a metallic edge.', 0, 'DIFFUSION');
+  F(5, 'REVERB', 'rev', {}, AM, 'Small reverb inside the filter: cutoff tunes the room.', 'PITCH', 'DECAY');
+  F(5, 'FRENCH LP', 'fr', {}, 'RES 2', 'Two-stage low-pass with saturation in between.');
+  F(5, 'GERMAN LP', 'lad', { v: 5, tap: 4 }, GR, 'Heavily saturated ladder, warm and aggressive.');
+  F(5, 'BASS BOOST', 'svf', { m: 'ab' }, 'AMOUNT', 'Adds resonant lows below the cutoff.');
+  F(5, 'FORMANT I', 'form', { set: 0 }, 'OFFSET', 'A-E-I-O-U vowels in a low voice: cutoff picks the vowel.', 'VOCAL', 'CLARITY');
+  F(5, 'FORMANT II', 'form', { set: 1 }, 'OFFSET', 'Vowels in a high voice.', 'VOCAL', 'CLARITY');
+  F(5, 'FORMANT III', 'form', { set: 2, alt: 1 }, 'VOCAL', 'VAR picks the vowel and cutoff shifts the formants.', 'OFFSET', 'CLARITY');
+  F(5, 'BAND STOP', 'brej', {}, 'WIDTH', 'Removes a wide band between a low-pass and a high-pass.');
+  F(5, 'COMB DIST 1 LP', 'comb', { s: 1, dist: 1, post: 'lp' }, 'FILTER', 'Saturated comb with a low-pass.', 'PITCH', RE);
+  F(5, 'COMB DIST 1 BP', 'comb', { s: 1, dist: 1, post: 'bp' }, 'FILTER', 'Saturated comb with a band-pass.', 'PITCH', RE);
+  F(5, 'COMB DIST 2 LP', 'comb', { s: 1, dist: 2, post: 'lp' }, 'FILTER', 'Wavefolded comb (more harmonics) with a low-pass.', 'PITCH', RE);
+  F(5, 'COMB DIST 2 BP', 'comb', { s: 1, dist: 2, post: 'bp' }, 'FILTER', 'Wavefolded comb with a band-pass.', 'PITCH', RE);
+  F(5, 'SCREAM LP', 'scr', { m: 'lp' }, 'SCREAM', 'Low-pass with saturated feedback: it screams.');
+  F(5, 'SCREAM BP', 'scr', { m: 'bp' }, 'SCREAM', 'Screaming band-pass.');
   // MODERNOS
-  F(6, 'WASP', 'wsp', {}, MO, 'Filtro de inversores digitales: sucio; VAR va de paso bajo a notch y paso alto.');
-  F(6, 'DJ MIXER', 'dj', {}, 'SLOPE', 'Un solo mando: a la izquierda paso bajo, al centro nada, a la derecha paso alto.', 'POSITION');
-  F(6, 'DIFFUSER', 'dif', {}, 'STAGES', 'Muchos pasatodos en el corte: el sonido se estira como un láser.', 0, 'CLARITY');
-  F(6, 'DUAL COMB', 'comb2', {}, 'RATIO', 'Dos peines en serie; VAR cambia el intervalo entre ellos.', 'PITCH', RE);
-  F(6, 'MM EXPANDER', 'lad', { v: 6, tap: 4 }, 'MODE', 'Cuatro polos con 15 modos que VAR recorre (paso bajo, alto, banda, notch, fase…).');
-  F(6, 'BAND EXPANDER', 'lad', { v: 7, tap: 4 }, 'SLOPE', 'Paso banda de cuatro polos, de 12 a 24 dB.');
-  F(6, 'POLE-ZERO', 'svf', { m: 'pz' }, 'ZERO', 'Un polo resonante y un cero que VAR mueve: de paso bajo con hueco a paso alto con hueco.');
+  F(6, 'WASP', 'wsp', {}, MO, 'Dirty CMOS inverter filter; VAR goes from low-pass to notch to high-pass.');
+  F(6, 'DJ MIXER', 'dj', {}, 'SLOPE', 'One-knob DJ filter: low-pass to the left, off in the center, high-pass to the right.', 'POSITION');
+  F(6, 'DIFFUSER', 'dif', {}, 'STAGES', 'Stacked all-pass filters at the cutoff: laser-like smearing.', 0, 'CLARITY');
+  F(6, 'DUAL COMB', 'comb2', {}, 'RATIO', 'Two combs in series; VAR sets the interval between them.', 'PITCH', RE);
+  F(6, 'MM EXPANDER', 'lad', { v: 6, tap: 4 }, 'MODE', 'Four poles with 15 modes scanned by VAR (low-pass, high-pass, band-pass, notch, phase…).');
+  F(6, 'BAND EXPANDER', 'lad', { v: 7, tap: 4 }, 'SLOPE', 'Four-pole band-pass, 12 to 24 dB.');
+  F(6, 'POLE-ZERO', 'svf', { m: 'pz' }, 'ZERO', 'A resonant pole and a zero moved by VAR: from notched low-pass to notched high-pass.');
   return L;
 })();
 const FT_NAMES = FTYPES.map((t) => t.n);
@@ -681,14 +681,14 @@ const SND_P = [
   mkP('rev', 'REVERSE', 0, 1, 0, 'bool', ['NO', 'YES']),
   mkP('loop', 'LOOP', 0, 1, 0, 'bool', ['NO', 'YES']),
   mkP('engine', 'ENGINE', 0, 7, 0, 'enum', ENGINES),
-  mkP('st_speed', 'VELOCITY', 0, 4, 1, 'lin', '×'),
+  mkP('st_speed', 'SPEED', 0, 4, 1, 'lin', '×'),
   mkP('st_size', 'GRAIN', 10, 300, 70, 'exp', 'ms'),
   mkP('gr_pos', 'POSITION', 0, 1, 0.2, 'lin', '%'),
   mkP('gr_size', 'SIZE', 5, 600, 90, 'exp', 'ms'),
   mkP('gr_dens', 'DENSITY', 1, 150, 25, 'exp', '/s'),
   mkP('gr_spray', 'SCATTER', 0, 1, 0.08, 'lin', '%'),
   mkP('gr_pitch', 'RANDOM PITCH', 0, 24, 0, 'lin', 'st'),
-  mkP('gr_scan', 'FORWARD', -2, 2, 0, 'lin', '×'),
+  mkP('gr_scan', 'SCAN', -2, 2, 0, 'lin', '×'),
   mkP('gr_width', 'STEREO', 0, 1, 0.5, 'lin', '%'),
   mkP('wt_pos', 'POSITION', 0, 1, 0, 'lin', '%'),
   mkP('wt_bend', 'FOLD', -1, 1, 0, 'lin', ''),
@@ -701,12 +701,12 @@ const SND_P = [
   mkP('ad_tilt', 'BRIGHTNESS', -1, 1, 0, 'lin', ''),
   mkP('ad_odd', 'EVEN·ODD', -1, 1, 0, 'lin', ''),
   mkP('ad_str', 'STRETCH', 0, 1, 0, 'lin', '%'),
-  mkP('ph_decay', 'TIME', 0, 1, 0.6, 'lin', '%'),
-  mkP('ph_damp', 'OFF', 0, 1, 0.35, 'lin', '%'),
+  mkP('ph_decay', 'DECAY', 0, 1, 0.6, 'lin', '%'),
+  mkP('ph_damp', 'DAMPING', 0, 1, 0.35, 'lin', '%'),
   mkP('ph_exc', 'EXCITE', 0, 1, 0.7, 'lin', '%'),
   mkP('ph_dry', 'DRY', 0, 1, 0, 'lin', '%'),
-  mkP('vc_car', 'CARRIER', 0, 2, 0, 'enum', ['SAW', 'BEAT', 'NOISE']),
-  mkP('vc_speed', 'VELOCITY', 0, 2, 1, 'lin', '×'),
+  mkP('vc_car', 'CARRIER', 0, 2, 0, 'enum', ['SAW', 'PULSE', 'NOISE']),
+  mkP('vc_speed', 'SPEED', 0, 2, 1, 'lin', '×'),
   mkP('vc_form', 'FORMANT', -12, 12, 0, 'lin', 'st'),
   mkP('vc_q', 'CLARITY', 0, 1, 0.5, 'lin', '%'),
   mkP('vc_dry', 'DRY', 0, 1, 0, 'lin', '%'),
@@ -719,7 +719,7 @@ const SND_P = [
   mkP('res', 'RES', 0, 1, 0, 'lin', '%'),
   mkP('drive', 'DRIVE', 0, 1, 0, 'lin', '%'),
   mkP('fenv', 'ENV', -1, 1, 0, 'lin', ''),
-  mkP('ktrk', 'KEYBOARD', 0, 1, 0, 'lin', '%'),
+  mkP('ktrk', 'KEY TRACK', 0, 1, 0, 'lin', '%'),
   mkP('fvar', 'VAR', 0, 1, 0, 'lin', '%'),
   mkP('fpan', 'STEREO', -1, 1, 0, 'lin', ''),
   mkP('fmix', 'MIX', 0, 1, 1, 'lin', '%'),
@@ -734,14 +734,14 @@ const SND_P = [
   mkP('ar', 'RELEASE', 0.001, 10, 0.04, 'exp', 's'),
   mkP('vol', 'VOLUME', -60, 12, 0, 'lin', 'dB'),
   mkP('pan', 'PAN', -1, 1, 0, 'lin', ''),
-  mkP('vsens', 'DYNAMICS', 0, 1, 0.5, 'lin', '%'),
+  mkP('vsens', 'VEL SENS', 0, 1, 0.5, 'lin', '%'),
   mkP('poly', 'VOICES', 0, 1, 1, 'enum', ['MONO', 'POLY']),
   mkP('arp_on', 'ARP', 0, 1, 0, 'bool', ['NO', 'YES']),
   mkP('arp_mode', 'MODE', 0, 4, 0, 'enum', ['UP', 'DOWN', 'UP·DOWN', 'RANDOM', 'CHORD']),
   mkP('arp_chord', 'CHORD', 0, 7, 0, 'enum', ['NOTE', 'OCTAVE', 'FIFTH', 'MAJOR', 'MINOR', 'MAJOR 7', 'MINOR 7', 'SUS 4']),
-  mkP('arp_rate', 'RHYTHM', 0, 5, 2, 'enum', ['1/4', '1/8', '1/16', '1/32', '1/8T', '1/16T']),
+  mkP('arp_rate', 'RATE', 0, 5, 2, 'enum', ['1/4', '1/8', '1/16', '1/32', '1/8T', '1/16T']),
   mkP('arp_oct', 'OCTAVES', 1, 4, 1, 'int', ''),
-  mkP('arp_gate', 'DURATION', 0.05, 1, 0.6, 'lin', '%'),
+  mkP('arp_gate', 'GATE', 0.05, 1, 0.6, 'lin', '%'),
 ];
 const SI = {}; SND_P.forEach((p, i) => (SI[p.id] = i));
 const MST_P = [mkP('vol', 'VOLUME', -60, 12, 0, 'lin', 'dB')];
@@ -750,7 +750,7 @@ const MST_P = [mkP('vol', 'VOLUME', -60, 12, 0, 'lin', 'dB')];
 const MOD_T = {
   lfo: { name: 'LFO', voice: false, p: [
     mkP('shape', 'SHAPE', 0, LFO_SHAPES.length - 1, 0, 'enum', LFO_SHAPES),
-    mkP('rate', 'VELOCITY', 0.02, 40, 1, 'exp', 'Hz'),
+    mkP('rate', 'RATE', 0.02, 40, 1, 'exp', 'Hz'),
     mkP('sync', 'BAR', 0, 14, 0, 'enum', LFO_SYNC),
     mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%'),
     mkP('phase', 'PHASE', 0, 1, 0, 'lin', '%'),
@@ -769,7 +769,7 @@ const MOD_T = {
     mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%'),
     mkP('uni', 'POLARITY', 0, 1, 0, 'enum', ['± BIPOLAR', '+ UNIPOLAR'])] },
   step: { name: 'STEPS', voice: false, p: [
-    mkP('rate', 'RHYTHM', 0, 6, 0, 'enum', ['STEP', '1/32', '1/16', '1/8', '1/4', '1/2', '1 COMP']),
+    mkP('rate', 'RATE', 0, 6, 0, 'enum', ['STEP', '1/32', '1/16', '1/8', '1/4', '1/2', '1 BAR']),
     mkP('steps', 'STEPS', 1, 16, 8, 'int', ''),
     mkP('glide', 'SMOOTH', 0, 1, 0, 'lin', '%'),
     mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%')] },
@@ -779,7 +779,7 @@ const MOD_T = {
     mkP('rel', 'RELEASE', 0.01, 3, 0.25, 'exp', 's'),
     mkP('gain', 'GAIN', 0, 8, 2, 'lin', '×'),
     mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%')] },
-  vel: { name: 'DYNAMICS', voice: true, p: [mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%')] },
+  vel: { name: 'VELOCITY', voice: true, p: [mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%')] },
   key: { name: 'NOTE', voice: true, p: [mkP('amt', 'AMOUNT', 0, 1, 1, 'lin', '%')] },
   macro: { name: 'MACRO', voice: false, p: [
     mkP('val', 'VALUE', 0, 1, 0, 'lin', '%'),
@@ -812,11 +812,11 @@ const FX_T = {
     mkP('mix', 'MIX', 0, 1, 1, 'lin', '%'),
     mkP('lvl', 'LEVEL', -24, 12, 0, 'lin', 'dB')] },
   chorus: { name: 'CHORUS', p: [
-    mkP('rate', 'VELOCITY', 0.05, 8, 0.5, 'exp', 'Hz'),
+    mkP('rate', 'RATE', 0.05, 8, 0.5, 'exp', 'Hz'),
     mkP('depth', 'DEPTH', 0, 1, 0.5, 'lin', '%'),
     mkP('mix', 'MIX', 0, 1, 0.5, 'lin', '%')] },
   phaser: { name: 'PHASER', p: [
-    mkP('rate', 'VELOCITY', 0.02, 8, 0.3, 'exp', 'Hz'),
+    mkP('rate', 'RATE', 0.02, 8, 0.3, 'exp', 'Hz'),
     mkP('depth', 'DEPTH', 0, 1, 0.7, 'lin', '%'),
     mkP('fb', 'FEEDBACK', 0, 0.95, 0.5, 'lin', '%'),
     mkP('mix', 'MIX', 0, 1, 0.5, 'lin', '%')] },
@@ -1194,7 +1194,7 @@ const FMODE = { lp: 0, bp: 1, hp: 2, nt: 3, pk: 4, ab: 5, pz: 6 };
 /* modos del expansor: coeficientes de [entrada, 1 polo, 2, 3, 4 polos] */
 const XPM = [[0, 0, 0, 0, 1], [0, 0, 0, 1, 0], [0, 0, 1, 0, 0], [0, 1, 0, 0, 0], [1, -1, 0, 0, 0], [1, -2, 1, 0, 0], [1, -3, 3, -1, 0],
   [0, 0, 4, -8, 4], [0, 2, -2, 0, 0], [1, -2, 2, 0, 0], [1, -3, 6, -4, 0], [0, 1, -2, 1, 0], [0, 1, -3, 3, -1], [0, 1, -2, 2, 0], [0, 1, -3, 6, -4]];
-const XPN = ['LP 24', 'LP 18', 'LP 12', 'LP 6', 'HP 6', 'HP 12', 'HP 18', 'BP 24', 'BP 12', 'NOTCH', 'PHASE', 'HP 12+LP', 'HP 18+LP', 'NOTCH+PB', 'FASE+PB'];
+const XPN = ['LP 24', 'LP 18', 'LP 12', 'LP 6', 'HP 6', 'HP 12', 'HP 18', 'BP 24', 'BP 12', 'NOTCH', 'PHASE', 'HP 12+LP', 'HP 18+LP', 'NOTCH+LP', 'PHASE+LP'];
 const FORMANTS = [
   [[730, 1090, 2440], [530, 1840, 2480], [270, 2290, 3010], [570, 840, 2410], [300, 870, 2240]],
   [[850, 1220, 2810], [610, 2330, 2990], [310, 2790, 3310], [590, 920, 2710], [370, 950, 2670]],
@@ -1757,18 +1757,18 @@ function filterWave(ti, fc, res, vr, cn, drv, sr, cols) {
 const KEY_SRC = ['THIS']; for (let i = 1; i <= 16; i++) KEY_SRC.push('S' + String(i).padStart(2, '0'));
 Object.assign(FX_T, {
   repeat: { name: 'REPEATER', p: [
-    mkP('every', 'EVERY', 0, 3, 1, 'enum', ['1/4', '1/2', '1 COMP', '2 COMP']),
-    mkP('chance', 'RANDOM', 0, 1, 0.5, 'lin', '%'),
-    mkP('gate', 'DURATION', 0, 5, 2, 'enum', ['1/16', '1/8', '1/4', '1/2', '1 COMP', '2 COMP']),
+    mkP('every', 'EVERY', 0, 3, 1, 'enum', ['1/4', '1/2', '1 BAR', '2 BARS']),
+    mkP('chance', 'CHANCE', 0, 1, 0.5, 'lin', '%'),
+    mkP('gate', 'LENGTH', 0, 5, 2, 'enum', ['1/16', '1/8', '1/4', '1/2', '1 BAR', '2 BARS']),
     mkP('grid', 'GRID', 0, 6, 2, 'enum', ['1/4', '1/8', '1/16', '1/32', '1/64', '1/8T', '1/16T']),
-    mkP('vary', 'RANDOMIZE', 0, 1, 0, 'lin', '%'),
+    mkP('vary', 'VARIATION', 0, 1, 0, 'lin', '%'),
     mkP('pitch', 'PITCH DOWN', 0, 12, 0, 'lin', 'st'),
     mkP('mix', 'MIX', 0, 1, 1, 'lin', '%')] },
   body: { name: 'BODY', p: [
     mkP('type', 'TYPE', 0, 5, 0, 'enum', ['STRING', 'BEAM', 'MARIMBA', 'MEMBRANE', 'PLATE', 'BELL']),
     mkP('note', 'NOTE', 24, 96, 48, 'int', 'nota'),
     mkP('fine', 'TUNE', -100, 100, 0, 'lin', 'ct'),
-    mkP('decay', 'DURATION', 0, 1, 0.5, 'lin', '%'),
+    mkP('decay', 'DECAY', 0, 1, 0.5, 'lin', '%'),
     mkP('bright', 'BRIGHTNESS', 0, 1, 0.5, 'lin', '%'),
     mkP('spread', 'STEREO', 0, 1, 0.3, 'lin', '%'),
     mkP('mix', 'MIX', 0, 1, 0.4, 'lin', '%')] },
@@ -1831,11 +1831,11 @@ Object.assign(FX_T, {
     mkP('noise', 'NOISE', 0, 1, 0.15, 'lin', '%'),
     mkP('wow', 'OSCILLATE', 0, 1, 0.2, 'lin', '%'),
     mkP('wear', 'WEAR', 0, 1, 0.3, 'lin', '%'),
-    mkP('radio', 'RADIUS', 0, 1, 0, 'lin', '%'),
+    mkP('radio', 'RADIO', 0, 1, 0, 'lin', '%'),
     mkP('mix', 'MIX', 0, 1, 1, 'lin', '%')] },
   pan: { name: 'AUTO PAN', p: [
     mkP('sync', 'BAR', 0, 14, 7, 'enum', LFO_SYNC),
-    mkP('rate', 'VELOCITY', 0.05, 30, 2, 'exp', 'Hz'),
+    mkP('rate', 'RATE', 0.05, 30, 2, 'exp', 'Hz'),
     mkP('shape', 'SHAPE', 0, 3, 0, 'enum', ['SINE', 'TRIANGLE', 'SQUARE', 'SAW']),
     mkP('amt', 'AMOUNT', 0, 1, 0.7, 'lin', '%'),
     mkP('phase', 'L/R PHASE', 0, 1, 0.5, 'lin', '%')] },
@@ -1862,15 +1862,15 @@ const FX_GROUPS = [
   ['UTILITY', ['width']],
 ];
 const FX_DESC = {
-  drive: 'Saturación suave, dura, plegado o válvula.', crush: 'Menos bits y menos muestreo: sonido de máquina vieja.', filter: 'Los 96 tipos del filtro del sonido.',
-  chorus: 'Duplica la señal con pequeños retrasos que ondulan.', phaser: 'Barrido de huecos de fase.', delay: 'Repeticiones a tempo o libres, con ping-pong.',
-  reverb: 'Sala o espacio.', comp: 'Igualar el volumen y dar pegada.', eq: 'Graves, medios y agudos.',
-  repeat: 'Repite trozos a tempo por sí solo, con azar: cortes, redobles y caídas de tono.', body: 'La señal golpea un cuerpo afinado: cuerda, viga, marimba, membrana, placa o campana.',
-  shift: 'Cambia el tono, desplaza todas las frecuencias o modula en anillo.', grain: 'Retardo hecho de granos, con cambio de tono y dispersión.',
-  ott: 'Compresión en tres bandas hacia arriba y hacia abajo: todo suena más denso.', gate: 'Corta lo que queda por debajo del umbral; LLAVE la abre con otra pista.',
-  echo: 'Eco de cinta: oscila, se satura, se ensucia y se aparta cuando suena la señal.', freeze: 'Congela el sonido y lo sostiene como una nube.',
-  width: 'Abre o cierra el estéreo y deja los graves en mono.', vinyl: 'Crujido, ruido, oscilación y desgaste; RADIO lo estrecha como un transistor.',
-  pan: 'Trémolo o paneo automático, libre o a tempo.', shimmer: 'Reverb cuya cola sube de tono: brillo etéreo.', trans: 'Más o menos ataque y más o menos cola en cada golpe.',
+  drive: 'Soft or hard clipping, wavefolding or tube saturation.', crush: 'Lower bit depth and sample rate for a vintage sampler sound.', filter: 'The same 96 filter types as the sound filter.',
+  chorus: 'Doubles the signal with short modulated delays.', phaser: 'Sweeping phase notches.', delay: 'Tempo-synced or free repeats with ping-pong.',
+  reverb: 'Room or ambience.', comp: 'Evens out levels and adds punch.', eq: 'Lows, mids and highs.',
+  repeat: 'Randomly repeats tempo-synced slices: stutters, rolls and pitch drops.', body: 'The signal excites a tuned body: string, beam, marimba, membrane, plate or bell.',
+  shift: 'Pitch shifting, frequency shifting or ring modulation.', grain: 'Granular delay with pitch shifting and scatter.',
+  ott: 'Three-band upward and downward compression for a denser sound.', gate: 'Cuts anything below the threshold; KEY opens it from another track.',
+  echo: 'Tape echo with wow, saturation, dirt and ducking.', freeze: 'Freezes the sound and sustains it as a cloud.',
+  width: 'Widens or narrows the stereo image and keeps the bass mono.', vinyl: 'Crackle, noise, wow and wear; RADIO narrows it like a transistor radio.',
+  pan: 'Tremolo or auto-pan, free or tempo-synced.', shimmer: 'Reverb with a rising pitched tail for ethereal shimmer.', trans: 'Boosts or cuts the attack and sustain of every hit.',
 };
 
 /* lectura interpolada de un búfer circular de tamaño potencia de 2 */
@@ -3451,7 +3451,7 @@ class Engine {
   heal(cs, i) {
     for (const f of cs.fx) f.inst = new FX_CLS[f.type](this.sr);
     if (i >= 0) for (const v of this.voices) if (v.active && v.si === i) v.active = false;
-    if (!this.healed) { this.healed = true; this.outbox.push({ t: 'err', msg: (i >= 0 ? 'SOUND ' + (i + 1) : 'MASTER') + ' REINICIADO' }); }
+    if (!this.healed) { this.healed = true; this.outbox.push({ t: 'err', msg: (i >= 0 ? 'SOUND ' + (i + 1) : 'MASTER') + ' RETRIGGER' }); }
   }
   procMaster(n) {
     const cs = this.mst, pat = this.pats[this.cur];
@@ -3901,7 +3901,7 @@ const AN = (() => {
     const r = sd < 0.09 ? snap : best;
     return Math.round(r * 10) / 10;
   }
-  const NOTE = ['DO', 'C#', 'RE', 'D#', 'MI', 'FA', 'F#', 'SOL', 'G#', 'LA', 'A#', 'SI'];
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   function keyOf(x, sr) {
     const { y, sr: ds } = decimate(x, sr); const win = 2048;
     if (y.length < win * 2) return null;
@@ -4227,7 +4227,7 @@ const FACTORY = (() => {
     const fx = (s, type, p) => { const f = newFx(type, s.nid++); Object.assign(f.p, p); s.fx.push(f); return f; };
     set(0, 'BASS', 'bajo', 'mel', { cut: 1400, res: 0.3, fenv: 0.22, fd: 0.16, ad: 0.45, as: 0.5, ar: 0.09, vol: -4, poly: 0 });
     set(1, 'BELL', 'campana', 'mel', { vol: -9, ar: 0.6 }, (s) => fx(s, 'delay', { sync: 7, fb: 0.38, mix: 0.28 }));
-    set(2, 'CORO GRANOS', 'coro', 'mel', { engine: 2, gr_pos: 0.35, gr_size: 150, gr_dens: 30, gr_spray: 0.14, gr_width: 0.85, aa: 0.25, ar: 1.2, vol: -12 }, (s) => {
+    set(2, 'GRAIN CHOIR', 'coro', 'mel', { engine: 2, gr_pos: 0.35, gr_size: 150, gr_dens: 30, gr_spray: 0.14, gr_width: 0.85, aa: 0.25, ar: 1.2, vol: -12 }, (s) => {
       mod(s, 'lfo', { shape: 0, rate: 0.15 }, [{ to: 'gr_pos', d: 0.22 }]);
       fx(s, 'reverb', { size: 0.82, mix: 0.36 });
     });
@@ -4241,7 +4241,7 @@ const FACTORY = (() => {
     // The editor and AudioWorklet share preset indices, not translated display names.
     const acidLadder = 20, formantII = 80, bounce = 10, staircase = 8;
     const copyShape = index => LFO_PRE[index][1].map(point => point.slice());
-    set(6, 'ÁCIDO', 'coro', 'mel', { engine: 3, wt_pos: 0.05, osc_lvl: 1, osc_wave: 0.5, flt_type: acidLadder, cut: 420, res: 0.74, fenv: 0.4, fa: 0.001, fd: 0.17, fs: 0, fr: 0.1, drive: 0.22, aa: 0.002, ad: 0.25, as: 0.7, ar: 0.06, vol: -12, poly: 0 }, (s) => {
+    set(6, 'ACID', 'coro', 'mel', { engine: 3, wt_pos: 0.05, osc_lvl: 1, osc_wave: 0.5, flt_type: acidLadder, cut: 420, res: 0.74, fenv: 0.4, fa: 0.001, fd: 0.17, fs: 0, fr: 0.1, drive: 0.22, aa: 0.002, ad: 0.25, as: 0.7, ar: 0.06, vol: -12, poly: 0 }, (s) => {
       mod(s, 'lfo', { shape: 8, sync: 3, amt: 1 }, [{ to: 'cut', d: 0.12 }], { shp: copyShape(bounce), grid: 8 });
       fx(s, 'delay', { sync: 6, fb: 0.35, mix: 0.18 });
     });
@@ -4330,7 +4330,7 @@ function fmtV(P, v) {
     case 'Hz': return v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + 'k' : v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0) + 'Hz';
     case 's': return v < 1 ? Math.round(v * 1000) + 'ms' : v.toFixed(2) + 's';
     case 'ms': return v.toFixed(v < 10 ? 1 : 0) + 'ms';
-    case 'P': return v.toFixed(v < 1 ? 2 : 1) + 'P';
+    case 'P': return v.toFixed(v < 1 ? 2 : 1) + ' stp';
     case 'dB': return (v > 0 ? '+' : '') + v.toFixed(1) + 'dB';
     case 'st': return (v > 0 ? '+' : '') + (Math.abs(v - Math.round(v)) < 0.01 ? Math.round(v) : v.toFixed(2)) + 'st';
     case 'ct': return (v > 0 ? '+' : '') + Math.round(v) + 'ct';
@@ -4457,7 +4457,7 @@ function fltFmt(T, key) {
 function refName(ref, short) {
   const d = pref(ref); if (!d) return '?';
   const lab = pLabel(d);
-  if (d.kind === 's') return d.kind === 's' && ['cut', 'res', 'fvar', 'fpan', 'fmix', 'flvl', 'drive'].includes(d.key) && !short ? 'FILTRO·' + lab : lab;
+  if (d.kind === 's') return d.kind === 's' && ['cut', 'res', 'fvar', 'fpan', 'fmix', 'flvl', 'drive'].includes(d.key) && !short ? 'FILTER·' + lab : lab;
   const snd = holderOf(ref.s);
   const n = d.kind === 'f' ? fxName(snd, d.o) : modName(snd, d.o);
   return short ? lab : n + '·' + lab;
@@ -4505,8 +4505,8 @@ const App = {
     if (first) setTimeout(() => LV.message('PRESS SPACE TO PLAY'), 400);
   },
   async factoryProject() {
-    LV.message('PREPARANDO SONIDOS…');
-    const pn = document.querySelector('#power .note'); if (pn) pn.textContent = 'Preparando los sonidos de fábrica… (solo la primera vez)';
+    LV.message('PREPARING SOUNDS…');
+    const pn = document.querySelector('#power .note'); if (pn) pn.textContent = 'Preparing factory sounds… (first time only)';
     await new Promise((r) => setTimeout(r, 30));
     const ids = {}, an = {};
     const exist = new Map(this.lib.filter((m) => m.src === 'FACTORY').map((m) => [m.name, m]));
@@ -4599,7 +4599,7 @@ const App = {
   },
   async deleteSample(id) {
     const used = this.P.sounds.some((s) => s.zones.some((z) => z.sid === id));
-    if (used) { this.msg('EN USO: NO SE BORRA'); return false; }
+    if (used) { this.msg('IN USE: CANNOT DELETE'); return false; }
     this.lib = this.lib.filter((x) => x.id !== id); this.samples.delete(id);
     AU.send({ t: 'unsample', id }); await DB.del('meta', id); await DB.del('data', id); return true;
   },
@@ -4620,7 +4620,7 @@ const App = {
         if (/\.grillo$/i.test(f.name)) { await IO.openFile(f); return; }
         continue;
       }
-      LV.message('ANALIZANDO…'); await new Promise((r) => setTimeout(r, 20));
+      LV.message('ANALYZING…'); await new Promise((r) => setTimeout(r, 20));
       try {
         const buf = await AU.ctx.decodeAudioData(await f.arrayBuffer());
         const L = buf.getChannelData(0).slice(), R = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : L;
@@ -4655,7 +4655,7 @@ const App = {
     if (this.set.norm) AN.normalize(L, R === L ? null : R);
     const n = this.lib.filter((m) => m.src === 'MIC' || m.src === 'RESAMPLE').length + 1;
     const d = new Date(), name = (this.set.recSrc ? 'RESAMPLE ' : 'MIC ') + pad2(n) + ' ' + pad2(d.getHours()) + pad2(d.getMinutes());
-    LV.message('ANALIZANDO…'); await new Promise((res) => setTimeout(res, 20));
+    LV.message('ANALYZING…'); await new Promise((res) => setTimeout(res, 20));
     const sm = await this.addSample(name, AU.sr, L, R, this.set.recSrc ? 'RESAMPLE' : 'MIC');
     await this.assign(r.si, sm.id);
     this.msg('RECORDED ' + (L.length / AU.sr).toFixed(1) + 'S');
@@ -4761,7 +4761,7 @@ const App = {
   /* ── moduladores ── */
   addMod(type) {
     const s = this.snd(), m = newMod(type, s.nid++); s.mods.push(m); this.armed = { s: this.sel, id: m.id };
-    this.touchS(this.sel); this.commit(); UI.renderEditor(); this.msg(MOD_T[type].name + ' AÑADIDO');
+    this.touchS(this.sel); this.commit(); UI.renderEditor(); this.msg(MOD_T[type].name + ' ADDED');
   },
   delMod(id) {
     const s = this.snd(); s.mods = s.mods.filter((m) => m.id !== id);
@@ -4874,7 +4874,7 @@ const LV = {
   },
   titleRow() {
     const s = this.scr, A = App;
-    if (A.sel < 0) { s.text('MS MASTER', 10, 33, 2, 'o', { ghost: true, cells: 17 }); s.text('EFECTOS·PUNCH', 430 - s.tw('EFECTOS·PUNCH', 1.2), 37, 1.2); return; }
+    if (A.sel < 0) { s.text('MS MASTER', 10, 33, 2, 'o', { ghost: true, cells: 17 }); s.text('PUNCH-IN FX', 430 - s.tw('PUNCH-IN FX', 1.2), 37, 1.2); return; }
     const snd = A.P.sounds[A.sel];
     s.text(pad2(A.sel + 1) + ' ' + (snd.name || 'SOUND ' + pad2(A.sel + 1)).slice(0, 14), 10, 33, 2, 'o', { ghost: true, cells: 17 });
     const e = ENGINES[Math.round(snd.p.engine)], md = snd.mode === 'chop' ? 'SLICED' : 'MELODIC';
@@ -4919,18 +4919,18 @@ const LV = {
     const s = this.scr, A = App, snd = A.P.sounds[A.sel], sm = this.sample(), eng = Math.round(snd.p.engine);
     if (!sm && !(eng >= 3 && eng <= 6)) {
       s.icon('mic', 30, 84, 46, Math.floor(now / 600) % 2 === 0);
-      s.text('NO SAMPLE', 98, 82, 2); s.text('PULSA ● PARA GRABAR', 98, 108, 1.3); s.text('OR DROP AUDIO', 98, 122, 1.3); s.text('HERE OR ON A PAD', 98, 136, 1.3);
+      s.text('NO SAMPLE', 98, 82, 2); s.text('PRESS ● TO RECORD', 98, 108, 1.3); s.text('OR DROP AUDIO', 98, 122, 1.3); s.text('HERE OR ON A PAD', 98, 136, 1.3);
       return;
     }
     if (eng <= 2) {
       this.wave(12, 64, 104, 18, 4, 6.9, sm, { region: true, slices: true });
       const an = sm.an, dur = sm.L.length / sm.sr, z = snd.zones[0];
       let info = dur.toFixed(2) + 'S';
-      if (snd.mode === 'mel') info += ' RAÍZ ' + AN.noteName(z.root);
+      if (snd.mode === 'mel') info += ' ROOT ' + AN.noteName(z.root);
       if (an.bpm) info += ' ' + an.bpm + 'BPM';
       if (an.key) info += ' ' + an.key.name;
-      if (snd.mode === 'chop') info += ' ' + snd.slices.length + ' CORTES';
-      if (snd.zones.length > 1) info += ' ' + snd.zones.length + ' CAPAS';
+      if (snd.mode === 'chop') info += ' ' + snd.slices.length + ' SLICES';
+      if (snd.zones.length > 1) info += ' ' + snd.zones.length + ' LAYERS';
       s.text(info.slice(0, 64), 12, 199, 1, 'o');
       return;
     }
@@ -5021,7 +5021,7 @@ const LV = {
     const c = this.fltCalc(this.fcache || (this.fcache = {}), fp, cols);
     if (c.td) {
       s.plot(x0, y0, cols, rows, pw, ph, (t) => 0.5 + 0.47 * c.v[Math.round(t * (cols - 1))]);
-      s.text('ONDA: SENO DE 110 HZ FILTRADO', x0, y0 + rows * ph + 3, 1, 'd');
+      s.text('WAVEFORM: FILTERED 110 HZ SINE', x0, y0 + rows * ph + 3, 1, 'd');
     } else {
       const v = c.v, f = (t) => clamp((v[Math.round(t * (cols - 1))] + 30) / 48, 0, 1);
       s.plot(x0, y0, cols, rows, pw, ph, f, { fill: true, layer: () => 'd' });
@@ -5050,7 +5050,7 @@ const LV = {
     s.plot(x0, y0, cols, rows, pw, ph, (t) => { const x = f(one ? Math.min(t, 0.99999) + p.phase : t + p.phase) * env(t) * p.amt; return uni ? (x + 1) / 2 : 0.5 + x * 0.48; });
     const lp = st && st.sel === ref.s && st.mp ? st.mp[idx] : -1;
     if (lp >= 0) { const u = (((lp - p.phase) % 1) + 1) % 1, x = x0 + u * (cols - 1) * pw; s.rect(x - 0.7, y0 - 3, 1.4, rows * ph + 4, 'o'); }
-    const info = (p.sync > 0 ? LFO_SYNC[Math.round(p.sync)] : fmtV(MOD_T.lfo.p[1], p.rate)) + (p.delay > 0.0015 ? ' · RETARDO ' + fmtV(MOD_T.lfo.p[8], p.delay) : '') + (p.rise > 0.0015 ? ' · SUBIDA ' + fmtV(MOD_T.lfo.p[7], p.rise) : '') + (p.smooth > 0.001 ? ' · SUAVE ' + Math.round(p.smooth * 100) + '%' : '');
+    const info = (p.sync > 0 ? LFO_SYNC[Math.round(p.sync)] : fmtV(MOD_T.lfo.p[1], p.rate)) + (p.delay > 0.0015 ? ' · DELAY ' + fmtV(MOD_T.lfo.p[8], p.delay) : '') + (p.rise > 0.0015 ? ' · RISE ' + fmtV(MOD_T.lfo.p[7], p.rise) : '') + (p.smooth > 0.001 ? ' · SMOOTH ' + Math.round(p.smooth * 100) + '%' : '');
     s.text(info, x0, y0 + rows * ph + 4, 1, 'd');
     void now;
   },
@@ -5118,7 +5118,7 @@ const LV = {
     const s = this.scr, r = App.rec, blink = Math.floor(now / 330) % 2 === 0, st = App.st;
     s.icon('rec', 14, 62, 16, blink);
     s.text(r.wait ? 'WAITING FOR SIGNAL' : 'RECORDING', 38, 63, 2);
-    s.text(r.exp ? 'EXPORTING MASTER' : App.set.recSrc ? 'RESAMPLING MASTER' : 'MICRO / ENTRADA', 38, 82, 1.1, 'd');
+    s.text(r.exp ? 'EXPORTING MASTER' : App.set.recSrc ? 'RESAMPLING MASTER' : 'MIC / INPUT', 38, 82, 1.1, 'd');
     const secs = r.len / AU.sr, mm = Math.floor(secs / 60), ss = (secs % 60).toFixed(1).padStart(4, '0');
     s.digits(pad2(mm) + ':' + ss, 270, 60, 30, 'o');
     const cols = 104, rows = 12, half = 6, N = Math.round(AU.sr * 3), amp = new Float32Array(cols);
@@ -5132,7 +5132,7 @@ const LV = {
     s.grid(12, 102, cols, rows, 4, 5.4, (c, rr) => { const n = Math.round(Math.min(1, amp[c] * 1.6) * half); const on = rr < half ? half - 1 - rr < n : rr - half < n; return on ? 'o' : 'g'; });
     const lv = Math.round(Math.min(1, Math.sqrt((st && st.inp) || 0)) * 40);
     for (let i = 0; i < 40; i++) s.rect(12 + i * 10.4, 176, 8, 8, i < lv ? 'o' : 'g');
-    s.text('SUELTA ● O PULSA DE NUEVO PARA PARAR', 12, 191, 1, 'd');
+    s.text('RELEASE ● OR PRESS AGAIN TO STOP', 12, 191, 1, 'd');
   },
   vMaster(now) {
     const s = this.scr, st = App.st, act = st ? st.punch : 0, bk = UI.fxBank || 0, B = PUNCH_BANKS[bk], clr = App.punchHeld === -1;
@@ -5144,8 +5144,8 @@ const LV = {
     }
     s.text('BANK', 12, 182, 1, 'd'); s.text('A', 50, 180, 1.6, bk === 0 ? 'o' : 'g'); s.text('B', 62, 180, 1.6, bk === 1 ? 'o' : 'g');
     s.text('CLEAR', 90, 182, 1, clr && Math.floor(now / 150) % 2 === 0 ? 'o' : clr ? 'd' : 'g');
-    if (act && !B.includes(act)) s.text('ACTIVO: ' + PUNCH[act - 1], 150, 182, 1, 'o');
-    s.text('MANTÉN FX + TECLA · MAYÚS + Z / X CAMBIA DE BANCO', 12, 194, 1, 'd');
+    if (act && !B.includes(act)) s.text('ACTIVE: ' + PUNCH[act - 1], 150, 182, 1, 'o');
+    s.text('HOLD FX + KEY · SHIFT + Z / X SWITCHES BANK', 12, 194, 1, 'd');
   },
   vMsg() {
     const s = this.scr, t = LCDK.norm(this.msgS);
@@ -5277,14 +5277,14 @@ Object.assign(LV, {
         const c = this.cached(key, () => this.runFx('crush', v, (i) => 0.85 * Math.sin((TAU * i) / (N / 2)), N * 2).L.slice(N));
         s.plot(X, Y, C, R, PW, PH, (u) => 0.5 + 0.45 * Math.sin(TAU * u * 2) * 0.94, { dots: true, ghost: false, layer: () => 'd' });
         s.plot(X, Y, C, R, PW, PH, (u) => 0.5 + 0.46 * c[Math.floor(u * (c.length - 1))]);
-        this.foot(Math.round(v[0]) + ' BITS · ' + fmtV(FX_T.crush.p[1], v[1]) + ' DE MUESTREO · VISTA ' + ((N * 1000) / sr).toFixed(1) + ' MS');
+        this.foot(Math.round(v[0]) + ' BITS · ' + fmtV(FX_T.crush.p[1], v[1]) + ' SAMPLE RATE · VIEW ' + ((N * 1000) / sr).toFixed(1) + ' MS');
         break;
       }
       case 'chorus': {
         const base = 12, dep = v[1] * 6;
         s.plot(X, Y, C, R, PW, PH, (u) => 0.5 + 0.45 * v[1] * Math.sin(TAU * (u * 2 + t * v[0])));
         s.plot(X, Y, C, R, PW, PH, (u) => 0.5 + 0.45 * v[1] * Math.sin(TAU * (u * 2 + t * v[0] + 0.25)), { dots: true, ghost: false, layer: () => 'd' });
-        this.foot('DELAY ' + base + '-' + (base + dep).toFixed(0) + ' MS · L LLENO, R PUNTEADO · ' + v[0].toFixed(2) + ' HZ');
+        this.foot('DELAY ' + base + '-' + (base + dep).toFixed(0) + ' MS · L SOLID, R DOTTED · ' + v[0].toFixed(2) + ' HZ');
         break;
       }
       case 'phaser': {
@@ -5312,7 +5312,7 @@ Object.assign(LV, {
           const g = Math.pow(v[2], k - 1) * Math.min(1, v[5] * 2), hgt = Math.max(1.5, g * (R * PH / 2 - 4)), x = X + (tk / win) * (C - 1) * PW;
           const up = !pp || k % 2 === 1; s.rect(x - 2, up ? mid - hgt : mid + 2, 5, hgt, g > 0.25 ? 'o' : 'd'); if (!pp) s.rect(x - 2, mid + 2, 5, hgt, g > 0.25 ? 'o' : 'd');
         }
-        this.foot((v[0] > 0 ? DLY_SYNC[Math.round(v[0])] : Math.round(v[1]) + ' MS') + (pp ? ' · PING-PONG ARRIBA L, ABAJO R' : '') + ' · VISTA ' + win.toFixed(1) + ' S');
+        this.foot((v[0] > 0 ? DLY_SYNC[Math.round(v[0])] : Math.round(v[1]) + ' MS') + (pp ? ' · PING-PONG L TOP, R BOTTOM' : '') + ' · VIEW ' + win.toFixed(1) + ' S');
         break;
       }
       case 'reverb': {
@@ -5322,7 +5322,7 @@ Object.assign(LV, {
           const tc = (c / (C - 1)) * win, e = tc < pre ? 0 : Math.exp((-6.9 * (tc - pre)) / T60), hgt = Math.round(e * R * (0.55 + 0.45 * rn()) * (1 - v[1] * 0.25 * rn()));
           for (let r = 0; r < R; r++) s.rect(X + c * PW, Y + (R - 1 - r) * PH, PW * 0.78, PH * 0.72, r < hgt ? (r > hgt - 3 ? 'o' : 'd') : 'g');
         }
-        this.foot('SUSTAIN ' + T60.toFixed(1) + ' S · PREDELAY ' + Math.round(v[2]) + ' MS · VISTA ' + win.toFixed(1) + ' S');
+        this.foot('TAIL ' + T60.toFixed(1) + ' S · PREDELAY ' + Math.round(v[2]) + ' MS · VIEW ' + win.toFixed(1) + ' S');
         break;
       }
       case 'comp': {
@@ -5354,7 +5354,7 @@ Object.assign(LV, {
         const c = this.cached(key, () => this.spectrum(this.runFx('body', v.map((x, j) => (j === 6 ? 1 : x)), (i) => (i === 0 ? 0.5 : 0), 8192).L, C, sr));
         let mx = -200; for (const x of c) mx = Math.max(mx, x);
         this.fillPlot(X, Y, C, R, (u) => clamp((c[Math.round(u * (C - 1))] - mx + 48) / 48, 0, 1)); this.fAxis(X, Y + R * PH + 1, (C - 1) * PW);
-        this.foot(['STRING', 'BEAM', 'MARIMBA', 'MEMBRANE', 'PLATE', 'BELL'][Math.round(v[0])] + ' EN ' + AN.noteName(Math.round(v[1])) + ' · ' + mtof(v[1] + v[2] / 100).toFixed(1) + ' HZ · RESONANCIAS');
+        this.foot(['STRING', 'BEAM', 'MARIMBA', 'MEMBRANE', 'PLATE', 'BELL'][Math.round(v[0])] + ' IN ' + AN.noteName(Math.round(v[1])) + ' · ' + mtof(v[1] + v[2] / 100).toFixed(1) + ' HZ · RESONANCES');
         break;
       }
       case 'shift': this.vShift(v, key, sr); break;
@@ -5376,7 +5376,7 @@ Object.assign(LV, {
         s.plot(X, Y, C, R, PW, PH, (u) => yo(c.env[Math.round(u * (C - 1))]), { dots: true, ghost: false, layer: () => 'd' });
         s.plot(X, Y, C, R, PW, PH, (u) => yo(c.out[Math.round(u * (C - 1))]));
         const ty = Y + (1 - yo(dbg(v[0]))) * (R - 1) * PH; for (let x = X; x < X + C * PW; x += 7) s.rect(x, ty, 3, 1, 'o');
-        this.foot('THRESHOLD ' + v[0].toFixed(0) + ' DB (RAYAS) · ' + (v[5] > 0 ? 'KEY ' + KEY_SRC[Math.round(v[5])] : 'INTERNAL INPUT') + ' · 0.7 S');
+        this.foot('THRESHOLD ' + v[0].toFixed(0) + ' DB (DASHED) · ' + (v[5] > 0 ? 'KEY ' + KEY_SRC[Math.round(v[5])] : 'INTERNAL INPUT') + ' · 0.7 S');
         break;
       }
       case 'echo': this.vEcho(v, t, bpm); break;
@@ -5388,7 +5388,7 @@ Object.assign(LV, {
         const gl = (u) => 1 - amt * (1 - panShape(sh, ph + u * 2)), gr = (u) => 1 - amt * (1 - panShape(sh, ph + u * 2 + v[4]));
         s.plot(X, Y, C, 10, PW, PH, (u) => gl(u)); s.plot(X, Y + 12 * PH, C, 10, PW, PH, (u) => gr(u));
         s.text('L', X + C * PW + 2, Y + 2, 1, 'o'); s.text('R', X + C * PW + 2, Y + 14 * PH, 1, 'o');
-        this.foot(v[4] < 0.05 ? 'TRÉMOLO (L Y R A LA VEZ)' : v[4] > 0.45 && v[4] < 0.55 ? 'PANEO (L Y R OPUESTOS)' : 'L/R PHASE ' + Math.round(v[4] * 360) + ' GRADOS');
+        this.foot(v[4] < 0.05 ? 'TREMOLO (L AND R IN PHASE)' : v[4] > 0.45 && v[4] < 0.55 ? 'PAN (L AND R OPPOSITE)' : 'L/R PHASE ' + Math.round(v[4] * 360) + ' DEGREES');
         break;
       }
       case 'shimmer': this.vShimmer(v, t); break;
@@ -5397,7 +5397,7 @@ Object.assign(LV, {
         const n = Math.round(sr * 0.45), x = this.sigBuf('trans', n, sig), c = this.cached(key, () => { const o = this.runFx('trans', v, (i) => x[i], n); const a = new Float32Array(C), b = new Float32Array(C); for (let k = 0; k < C; k++) { for (let i = Math.floor((k * n) / C); i < Math.floor(((k + 1) * n) / C); i++) { a[k] = Math.max(a[k], Math.abs(x[i])); b[k] = Math.max(b[k], Math.abs(o.L[i])); } } return { a, b }; });
         s.plot(X, Y, C, R, PW, PH, (u) => clamp(c.a[Math.round(u * (C - 1))] / 1.2, 0, 1), { dots: true, ghost: false, layer: () => 'd' });
         s.plot(X, Y, C, R, PW, PH, (u) => clamp(c.b[Math.round(u * (C - 1))] / 1.2, 0, 1));
-        this.foot('GOLPE ORIGINAL PUNTEADO · PROCESADO LLENO · 0.45 S');
+        this.foot('DRY HIT DOTTED · PROCESSED SOLID · 0.45 S');
         break;
       }
       default: { const n = App.getN(ref); for (let i = 0; i < 24; i++) { const a = -2.36 + (i / 23) * 4.72; s.rect(220 + Math.sin(a) * 52 - 2.5, 140 - Math.cos(a) * 52 - 2.5, 5, 5, i / 23 <= n ? 'o' : 'g'); } }
@@ -5416,7 +5416,7 @@ Object.assign(LV, {
         s.rect(X + (b + p) * cw + 1, Y + 2 + (R * PH - 14 - hgt), Math.max(1, w - 2), hgt, k % 2 ? 'd' : 'o');
       }
     }
-    this.foot('2 COMPASES · AZAR ' + Math.round(v[1] * 100) + '% · REJILLA ' + FX_T.repeat.p[3].opts[Math.round(v[3])] + (v[5] > 0 ? ' · CAE ' + v[5].toFixed(1) + ' ST' : ''));
+    this.foot('2 BARS · CHANCE ' + Math.round(v[1] * 100) + '% · GRID ' + FX_T.repeat.p[3].opts[Math.round(v[3])] + (v[5] > 0 ? ' · FALLS ' + v[5].toFixed(1) + ' ST' : ''));
   },
   vShift(v, key, sr) {
     const s = this.scr, { X, Y, C, R, PW, PH } = FXV, mode = Math.round(v[0]);
@@ -5427,7 +5427,7 @@ Object.assign(LV, {
     s.plot(X, Y, C, R, PW, PH, (u) => clamp((c.a[Math.round(u * (C - 1))] - mx + 42) / 42, 0, 1), { dots: true, ghost: false, layer: () => 'd' });
     this.fillPlot(X, Y, C, R, (u) => clamp((c.b[Math.round(u * (C - 1))] - mx + 42) / 42, 0, 1));
     this.fAxis(X, Y + R * PH + 1, (C - 1) * PW);
-    this.foot('ENTRADA PUNTEADA (LA 220) · SALIDA LLENA · ' + (mode === 0 ? (v[1] > 0 ? '+' : '') + (v[1] + v[2] / 100).toFixed(2) + ' ST' : mode === 1 ? (v[3] > 0 ? '+' : '') + Math.round(v[3]) + ' HZ A TODO' : 'RING MOD ' + Math.abs(Math.round(v[3])) + ' HZ'));
+    this.foot('INPUT DOTTED (A 220) · OUTPUT SOLID · ' + (mode === 0 ? (v[1] > 0 ? '+' : '') + (v[1] + v[2] / 100).toFixed(2) + ' ST' : mode === 1 ? (v[3] > 0 ? '+' : '') + Math.round(v[3]) + ' HZ ON ALL PARTIALS' : 'RING MOD ' + Math.abs(Math.round(v[3])) + ' HZ'));
   },
   vGrain(v, t, bpm) {
     const s = this.scr, { X, Y, C, R, PW, PH } = FXV, W = (C - 1) * PW, H = (R - 1) * PH;
@@ -5453,7 +5453,7 @@ Object.assign(LV, {
       const lab = (p > 0 ? '+' : '') + Math.round(p), lx = clamp(tx(t0) - s.tw(lab, 0.85) / 2, X + 6, X + W - s.tw(lab, 0.85));
       s.text(lab, lx, y0 + 5, 0.85, 'd');
     }
-    this.foot('ECHO EVERY ' + Math.round(D * 1000) + ' MS · GRANOS DE ' + Math.round(gl * 1000) + ' MS · ' + (st > 0 ? '+' : '') + Math.round(st) + ' ST POR VUELTA');
+    this.foot('ECHO EVERY ' + Math.round(D * 1000) + ' MS · GRAINS OF ' + Math.round(gl * 1000) + ' MS · ' + (st > 0 ? '+' : '') + Math.round(st) + ' ST PER REPEAT');
   },
   vEcho(v, t, bpm) {
     const s = this.scr, { X, Y, R, PW, PH } = FXV;
@@ -5472,7 +5472,7 @@ Object.assign(LV, {
       const g = Math.min(1, Math.pow(Math.min(1, v[2]), k - 1)), hgt = Math.max(1.5, Math.min(44, g * 44 * (1 - v[4] * 0.35))), x = x0 + (tk / win) * W;
       s.rect(x - 2, mid - hgt, 4, hgt * 2, g > 0.3 ? 'o' : 'd');
     }
-    this.foot('REPEAT EVERY ' + Math.round(D * 1000) + ' MS · OSCILAR ' + Math.round(v[3] * 100) + '% · SATURAR ' + Math.round(v[4] * 100) + '%');
+    this.foot('REPEAT EVERY ' + Math.round(D * 1000) + ' MS · WOW ' + Math.round(v[3] * 100) + '% · SATURATION ' + Math.round(v[4] * 100) + '%');
   },
   vFreeze(v, t) {
     const s = this.scr, { X, Y, C, R, PW, PH } = FXV, on = v[0] > 0.5; let seed = 9; const rn = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -5481,8 +5481,8 @@ Object.assign(LV, {
       for (let r = 0; r < R; r++) s.rect(X + c * PW, Y + (R - 1 - r) * PH, PW * 0.78, PH * 0.72, r < hgt ? (on ? 'o' : 'd') : 'g');
     }
     if (on) { const cx = X + C * PW - 40, cy = Y + 30; for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; for (let q = 4; q < 22; q += 3) s.rect(cx + Math.cos(a) * q - 1.3, cy + Math.sin(a) * q - 1.3, 2.6, 2.6, 'o'); } }
-    s.text(on ? 'FROZEN' : 'PON CONGELAR EN SÍ (O BLOQUÉALO EN UN PASO)', X, Y - 2, 1.1, on ? 'o' : 'd');
-    this.foot('GRAIN ' + Math.round(v[1]) + ' MS · DISPERSAR ' + Math.round(v[2] * 100) + '% · TONO ' + (v[3] > 0 ? '+' : '') + v[3].toFixed(1) + ' ST');
+    s.text(on ? 'FROZEN' : 'SET FREEZE TO YES (OR PARAMETER-LOCK IT ON A STEP)', X, Y - 2, 1.1, on ? 'o' : 'd');
+    this.foot('GRAIN ' + Math.round(v[1]) + ' MS · SCATTER ' + Math.round(v[2] * 100) + '% · PITCH ' + (v[3] > 0 ? '+' : '') + v[3].toFixed(1) + ' ST');
   },
   vWidth(v, t) {
     const s = this.scr, { X, Y, R, PH } = FXV, cx = X + 208 + v[2] * 60, cy = Y + R * PH - 4, rad = 96, spread = Math.min(1, v[0] / 2) * 80 * (Math.PI / 180) + 0.02;
@@ -5491,7 +5491,7 @@ Object.assign(LV, {
     let seed = 3 + Math.floor(t * 12); const rn = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let k = 0; k < 140; k++) { const a = -Math.PI / 2 + (rn() * 2 - 1) * spread, r = rad * Math.sqrt(rn()); s.rect(cx + Math.cos(a) * r - 1.2, cy + Math.sin(a) * r - 1.2, 2.4, 2.4, r > rad * 0.6 ? 'o' : 'd'); }
     s.text('L', X + 100, cy - 8, 1.3, 'd'); s.text('R', X + 310, cy - 8, 1.3, 'd'); s.text('M', X + 204, Y - 2, 1, 'd');
-    this.foot('WIDTH ' + Math.round(v[0] * 100) + '% · GRAVES EN MONO ' + (v[1] > 21 ? 'BASS ' + Math.round(v[1]) + ' HZ' : 'NO') + (Math.abs(v[2]) > 0.01 ? ' · BALANCE ' + (v[2] > 0 ? 'R' : 'L') : ''));
+    this.foot('WIDTH ' + Math.round(v[0] * 100) + '% · MONO BASS ' + (v[1] > 21 ? 'BASS ' + Math.round(v[1]) + ' HZ' : 'NO') + (Math.abs(v[2]) > 0.01 ? ' · BALANCE ' + (v[2] > 0 ? 'R' : 'L') : ''));
   },
   vVinyl(v, t) {
     const s = this.scr, { X, Y, R, PH } = FXV, cx = X + 70, cy = Y + 52, rad = 50, rot = t * 0.55 * TAU + v[2] * 0.25 * Math.sin(t * 3.3);
@@ -5506,7 +5506,7 @@ Object.assign(LV, {
     s.plot(x0, Y, 66, R, 4, PH, resp, { fill: true, layer: () => 'd' }); s.plot(x0, Y, 66, R, 4, PH, resp, { dots: true, ghost: false });
     const ny = Y + (1 - clamp((20 * Math.log10(v[1] * 0.03 + 1e-6) + 40) / 44, 0, 1)) * (R - 1) * PH; for (let x = x0; x < x0 + W; x += 6) s.rect(x, ny, 3, 1, 'o');
     this.fAxis(x0, Y + R * PH + 1, 65 * 4);
-    this.foot(v[4] > 0.5 ? 'RADIO: BANDA ESTRECHA' : 'CRACKLE ' + Math.round(v[0] * 100) + '% · RUIDO (RAYAS) · OSCILAR ' + Math.round(v[2] * 100) + '%');
+    this.foot(v[4] > 0.5 ? 'RADIO: NARROW BAND' : 'CRACKLE ' + Math.round(v[0] * 100) + '% · NOISE (DASHED) · WOW ' + Math.round(v[2] * 100) + '%');
   },
   vShimmer(v, t) {
     const s = this.scr, { X, Y, C, R, PW, PH } = FXV, T60 = 0.8 + v[0] * 7, win = Math.min(8, T60 * 1.1), iv = SHIM_P[Math.round(v[2])], layers = 1 + Math.round(v[1] * 3);
@@ -5527,7 +5527,7 @@ Object.assign(LV, {
       }
     }
     s.text(FX_T.shimmer.p[2].opts[Math.round(v[2])], X + C * PW - 22, Y + 2, 1, 'o');
-    this.foot('TAIL PITCH RISE ' + FX_T.shimmer.p[2].opts[Math.round(v[2])] + ' ST EN CADA VUELTA · ' + win.toFixed(1) + ' S');
+    this.foot('TAIL PITCH RISE ' + FX_T.shimmer.p[2].opts[Math.round(v[2])] + ' ST PER REPEAT · ' + win.toFixed(1) + ' S');
   },
   /* ── muestra: inicio, longitud, reverso, bucle → la onda con su región ── */
   vSmp(now, ref, d) {
@@ -5535,13 +5535,13 @@ Object.assign(LV, {
     s.text('SAMPLE', 12, 58, 1.5); s.text(sm.name.slice(0, 28), 12, 72, 1, 'd');
     s.text(lab, 428 - s.tw(lab, 1), 58, 1, 'd'); s.text(val, 428 - s.tw(val, 1.7), 68, 1.7);
     this.wave(12, 92, 104, 14, 4, 6.6, sm, { region: true, slices: true });
-    const snd = App.P.sounds[App.sel]; this.foot((snd.p.rev > 0.5 ? 'AL REVÉS · ' : '') + (snd.p.loop > 0.5 ? 'EN BUCLE · ' : '') + (sm.L.length / sm.sr).toFixed(2) + ' S');
+    const snd = App.P.sounds[App.sel]; this.foot((snd.p.rev > 0.5 ? 'REVERSED · ' : '') + (snd.p.loop > 0.5 ? 'LOOPED · ' : '') + (sm.L.length / sm.sr).toFixed(2) + ' S');
     void now;
   },
   /* ── tono: el teclado con la nota original y la que suena ── */
   vTune(now, ref, d) {
     const s = this.scr, snd = App.P.sounds[App.sel], z = snd.zones[0], root = z ? z.root : 60, sh = snd.p.tune + snd.p.fine / 100, lab = pLabel(d), val = fmtV(d.P, pDen(d.P, App.getN(ref)));
-    s.text('TUNING', 12, 58, 1.5); s.text('ROOT ' + AN.noteName(root) + ' → SUENA ' + AN.noteName(Math.round(root + sh)) + (Math.abs(snd.p.fine) > 0.5 ? (snd.p.fine > 0 ? ' +' : ' ') + Math.round(snd.p.fine) + ' CT' : ''), 12, 72, 1, 'd');
+    s.text('TUNING', 12, 58, 1.5); s.text('ROOT ' + AN.noteName(root) + ' → PLAYS ' + AN.noteName(Math.round(root + sh)) + (Math.abs(snd.p.fine) > 0.5 ? (snd.p.fine > 0 ? ' +' : ' ') + Math.round(snd.p.fine) + ' CT' : ''), 12, 72, 1, 'd');
     s.text(lab, 428 - s.tw(lab, 1), 58, 1, 'd'); s.text(val, 428 - s.tw(val, 1.7), 68, 1.7);
     const lo = Math.floor((Math.min(root, root + sh) - 2) / 12) * 12, n = 48, wk = [0, 2, 4, 5, 7, 9, 11], x0 = 12, y0 = 92, ww = 416 / 28;
     let wi = 0; const pos = {}, snd2 = Math.round(root + sh);
@@ -5551,7 +5551,7 @@ Object.assign(LV, {
       if (k === root && k !== snd2) box(x + 1, y0, ww - 2, 70); if (((k % 12) + 12) % 12 === 0) s.text(AN.noteName(k), x + 2, y0 + 58, 0.75, 'd'); wi++;
     }
     for (let k = lo; k < lo + n; k++) { const pc = ((k % 12) + 12) % 12; if (wk.includes(pc) || pos[k - 1] == null) continue; const x = pos[k - 1] + ww * 0.62; s.rect(x, y0, ww * 0.72, 42, k === snd2 ? 'o' : 'd'); if (k === root && k !== snd2) box(x - 1.5, y0 - 1.5, ww * 0.72 + 3, 45); }
-    this.foot('RECUADRO: NOTA ORIGINAL · LLENA: LA QUE SUENA');
+    this.foot('OUTLINE: ORIGINAL NOTE · SOLID: PLAYING NOTE');
     void now;
   },
   /* ── envolvente y pasos a todo lo ancho ── */
@@ -5563,7 +5563,7 @@ Object.assign(LV, {
     if (m.type === 'env') {
       s.plot(X, Y, C, R, PW, PH, this.adsr(Math.log1p(p.a * 20), Math.log1p(p.d * 20), p.s, Math.log1p(p.r * 20)), { fill: true, layer: () => 'd' });
       s.plot(X, Y, C, R, PW, PH, this.adsr(Math.log1p(p.a * 20), Math.log1p(p.d * 20), p.s, Math.log1p(p.r * 20)), { dots: true, ghost: false });
-      this.foot('ATTACK ' + fmtV(MOD_T.env.p[0], p.a) + ' · CAÍDA ' + fmtV(MOD_T.env.p[1], p.d) + ' · SOSTÉN ' + Math.round(p.s * 100) + '% · LIBERAR ' + fmtV(MOD_T.env.p[3], p.r));
+      this.foot('ATTACK ' + fmtV(MOD_T.env.p[0], p.a) + ' · DECAY ' + fmtV(MOD_T.env.p[1], p.d) + ' · SUSTAIN ' + Math.round(p.s * 100) + '% · RELEASE ' + fmtV(MOD_T.env.p[3], p.r));
     } else {
       const N = Math.round(p.steps), cur = st && st.sel === ref.s && st.mi ? st.mi[idx] : -1, bw = (C * PW) / 16;
       for (let k = 0; k < 16; k++) {
@@ -5571,14 +5571,14 @@ Object.assign(LV, {
         for (let r = 0; r < R; r++) s.rect(X + k * bw + 1, Y + (R - 1 - r) * PH, bw - 4, PH * 0.72, k < N ? (r < n ? (k === cur ? 'o' : 'd') : 'g') : null);
         if (k === cur) s.rect(X + k * bw + 1, Y + R * PH + 1, bw - 4, 2, 'o');
       }
-      this.foot(N + ' PASOS · ' + MOD_T.step.p[0].opts[Math.round(p.rate)] + (p.glide > 0.01 ? ' · SUAVIZAR ' + Math.round(p.glide * 100) + '%' : '') + ' · DIBUJA EN LA TARJETA');
+      this.foot(N + ' STEPS · ' + MOD_T.step.p[0].opts[Math.round(p.rate)] + (p.glide > 0.01 ? ' · SMOOTH ' + Math.round(p.glide * 100) + '%' : '') + ' · DRAW ON THE CARD');
     }
     void now;
   },
   /* ── punch-in en directo: nombre grande y el pulso ── */
   vPunch(now, id) {
     const s = this.scr, st = App.st, bk = PUNCH_BANKS.findIndex((B) => B.includes(id)), k = bk >= 0 ? PUNCH_BANKS[bk].indexOf(id) : -1, name = PUNCH[id - 1];
-    s.text('PUNCH-IN', 12, 58, 1.1, 'd'); s.text((bk >= 0 ? 'BANK ' + 'AB'[bk] + ' · TECLA ' + KEYS.chars[k].toUpperCase() : ''), 428 - s.tw('BANCO A · TECLA A', 1.1), 58, 1.1, 'd');
+    s.text('PUNCH-IN', 12, 58, 1.1, 'd'); s.text((bk >= 0 ? 'BANK ' + 'AB'[bk] + ' · KEY ' + KEYS.chars[k].toUpperCase() : ''), 428 - s.tw('BANK A · KEY A', 1.1), 58, 1.1, 'd');
     const sc = name.length > 12 ? 2.2 : 3, w = s.tw(name, sc); s.text(name, Math.max(12, 220 - w / 2), 78, sc);
     const pos = st && st.pl ? st.pos : now / 1000 / ((60 / App.P.bpm) / 4), lv = st ? Math.min(1, Math.sqrt(Math.max(st.mL || 0, st.mR || 0))) : 0;
     for (let i = 0; i < 16; i++) { const on = Math.floor(pos) % 16 === i; s.rect(12 + i * 26, 140, 22, 10, on ? 'o' : i % 4 ? 'g' : 'd'); }
@@ -5597,8 +5597,8 @@ Object.assign(LV, {
     const bip = !['follow', 'macro', 'vel'].includes(m.type) || (m.type === 'rand' && m.p.uni < 0.5);
     const { X, Y, C, R, PW, PH } = FXV;
     s.plot(X, Y, C, R, PW, PH, (u) => { const v = H.b[(H.i + 1 + Math.round(u * (C - 1))) % 104]; return bip ? 0.5 + v * 0.48 : v; });
-    const tip = { rand: 'RANDOM VALUE PER NOTE', follow: 'FOLLOW LEVEL OF ' + FOLLOW_SRC[Math.round(m.p.src)], macro: 'UN MANDO QUE MUEVE VARIOS A LA VEZ', script: 'FÓRMULA: ' + (m.expr || '').toUpperCase(), vel: 'NOTE VELOCITY', key: 'NOTE PITCH', step: 'STEPS', env: 'ENVELOPE' }[m.type] || '';
-    this.foot(('SALIDA EN VIVO · ' + tip).slice(0, 68));
+    const tip = { rand: 'RANDOM VALUE PER NOTE', follow: 'FOLLOW LEVEL OF ' + FOLLOW_SRC[Math.round(m.p.src)], macro: 'ONE KNOB CONTROLLING SEVERAL PARAMETERS', script: 'FORMULA: ' + (m.expr || '').toUpperCase(), vel: 'NOTE VELOCITY', key: 'NOTE PITCH', step: 'STEPS', env: 'ENVELOPE' }[m.type] || '';
+    this.foot(('LIVE OUTPUT · ' + tip).slice(0, 68));
   },
 });
 
@@ -5616,9 +5616,9 @@ function arcD(r, n0, n1, c) {
 }
 const ENG_P = [[], ['st_speed', 'st_size'], ['gr_pos', 'gr_size', 'gr_dens', 'gr_spray', 'gr_pitch', 'gr_scan', 'gr_width'], ['wt_pos', 'wt_bend'],
   ['fm_pos', 'fm_ratio', 'fm_index', 'fm_fb'], ['ad_pos', 'ad_parts', 'ad_tilt', 'ad_odd', 'ad_str'], ['ph_decay', 'ph_damp', 'ph_exc', 'ph_dry'], ['vc_car', 'vc_speed', 'vc_form', 'vc_q', 'vc_dry']];
-const ENG_D = ['Reproduce el audio tal cual: el tono cambia la velocidad.', 'Tono y velocidad independientes (granos sincronizados).', 'Nube de granos tomados del audio.',
-  'El audio convertido en tabla de ondas.', 'Tabla del audio modulada en frecuencia por un seno.', 'Resíntesis del audio con 32 armónicos.',
-  'El audio golpea una cuerda virtual que resuena.', 'Tu voz sigue las notas sin cambiar de velocidad.'];
+const ENG_D = ['Plays the audio as is: pitch changes the speed.', 'Independent pitch and speed (synchronized grains).', 'A cloud of grains taken from the audio.',
+  'The audio turned into a wavetable.', 'Audio wavetable frequency-modulated by a sine.', 'Resynthesis of the audio with 32 harmonics.',
+  'The audio excites a resonant virtual string.', 'Your voice follows the notes without changing speed.'];
 
 const UI = {
   kn: [], recArm: false, built: false, modCanv: [], laneSel: null, drag: null,
@@ -5640,7 +5640,7 @@ const UI = {
 
   /* ── componentes ── */
   knob(o) {
-    const el = h('div', { class: 'kn' + (o.small ? ' sm' : '') + (o.big ? ' big' : ''), title: (o.title || o.label) + ' · doble clic: por defecto · clic derecho: opciones' });
+    const el = h('div', { class: 'kn' + (o.small ? ' sm' : '') + (o.big ? ' big' : ''), title: (o.title || o.label) + ' · double-click: default · right-click: options' });
     const s = sv('svg', { viewBox: '0 0 48 48' });
     const trk = sv('path', { class: 'trk', d: arcD(18, 0, 1) }), val = sv('path', { class: 'val' }), mods = sv('g', { class: 'mods' });
     const sh = sv('circle', { class: 'sh', cx: 24.6, cy: 25.6, r: 13.2 }), cap = sv('circle', { class: 'cap', cx: 24, cy: 24, r: 13 }), ind = sv('line', { class: 'ind', x1: 24, y1: 24, x2: 24, y2: 13 });
@@ -5719,12 +5719,12 @@ const UI = {
   pk(s, id, opt) {
     const ref = { s, id }, d = pref(ref); if (!d) return h('div');
     if (d.P.opts) return this.pc(s, id, opt);
-    const SHORT = { 'VELOCITY': 'VEL', 'AMOUNT': 'AMT', 'DURATION': 'DUR', 'GAIN': 'GAIN', 'PING-PONG': 'P-PONG', 'PREDELAY': 'PRE-DEL', 'FREE MS': 'MS', 'DETUNE': 'DETUNE' };
+    const SHORT = { 'VELOCITY': 'VEL', 'AMOUNT': 'AMT', 'GAIN': 'GAIN', 'PING-PONG': 'P-PONG', 'PREDELAY': 'PRE-DEL', 'FREE MS': 'MS', 'DETUNE': 'DETUNE' };
     const label = opt && opt.small && SHORT[d.P.label] ? SHORT[d.P.label] : d.P.label;
     return this.knob(Object.assign({ label, title: refName(ref), P: d.P, ref, get: () => App.getN(ref), set: (n) => App.setN(ref, n), def: pNorm(d.P, d.P.def) }, opt || {})).el;
   },
   chip(o) {
-    const el = h('div', { class: 'chip' + (o.wide ? ' wide' : ''), title: o.label + ' · clic: siguiente · clic derecho: lista' });
+    const el = h('div', { class: 'chip' + (o.wide ? ' wide' : ''), title: o.label + ' · click: next · right-click: list' });
     const v = h('div', { class: 'chv' }), lab = h('label', null, o.label);
     el.append(v, lab);
     const k = { el, o, n: -2, isChip: true };
@@ -5809,13 +5809,13 @@ const UI = {
     it.push({ t: 'Enter value…', f: () => { const v = prompt(o.label + ' (' + o.P.min + ' … ' + o.P.max + ')', pDen(o.P, o.get()).toFixed(3)); if (v != null && v !== '' && !isNaN(+v)) { o.set(pNorm(o.P, +v)); k.upd(); App.commit(); } } });
     if (ref) {
       it.push('-');
-      it.push({ t: 'Automate on this step', f: () => this.addLane(ref) });
+      it.push({ t: 'Automate in This Pattern', f: () => this.addLane(ref) });
       if (App.isLocked(ref)) it.push({ t: 'Remove parameter lock', f: () => { delete App.track().steps[App.selStep].k[ref.id]; App.markPat(App.P.cur); App.commit(); k.upd(true); this.refreshStepEdit(); } });
       const snd = holderOf(ref.s);
       for (const m of snd.mods) for (const r of m.routes) if (r.to === ref.id) it.push({ t: 'Remove ' + modName(snd, m), col: modColor(snd, m), f: () => App.unroute(ref.s, m.id, ref.id) });
       if (o.P.modable && snd.mods.length) { it.push({ h: 'MODULATE WITH' }); for (const m of snd.mods) if (!m.routes.some((r) => r.to === ref.id) && !ref.id.startsWith('m' + m.id + '.')) it.push({ t: modName(snd, m), col: modColor(snd, m), f: () => { App.route(ref.s, m.id, ref.id, 0.5); App.commit(); this.renderEditor(); } }); }
       it.push('-');
-      it.push({ t: MIDI.learnRef ? 'Cancelar aprendizaje MIDI' : 'Aprender MIDI CC', f: () => MIDI.learn(ref) });
+      it.push({ t: MIDI.learnRef ? 'Cancel MIDI Learn' : 'MIDI Learn', f: () => MIDI.learn(ref) });
       const mapped = MIDI.mappedCC(ref); if (mapped) it.push({ t: 'Remove ' + mapped, f: () => MIDI.unmap(ref) });
     }
     this.menu(e, it);
@@ -5839,7 +5839,7 @@ const UI = {
     const logo = h('div', { class: 'logo', html: '<svg viewBox="0 0 64 40"><path d="M14 16 Q7 4 1 3 M16 15 Q13 3 7 0" fill="none"/><circle cx="18" cy="20" r="6.5"/><circle cx="16" cy="18.4" r="1.6" class="eye"/><path d="M23 21 Q36 11 50 21 Q36 29 23 21"/><path d="M27 18 Q38 12 49 18" fill="none"/><path d="M40 24 L50 13 L57 30 M25 26 L22 33 M31 27 L31 34" fill="none"/></svg>' });
     const tempo = h('div', { class: 'tempo' }, h('label', null, 'TEMPO'), h('canvas', { id: 'bpmLcd', title: 'Drag vertically to adjust' }), this.key('TAP', { cls: 'sm', title: 'Tap tempo', on: () => this.tap() }));
     const hdr = h('header', { id: 'hdr' },
-      h('div', { class: 'brand' }, logo, h('div', { class: 'bt' }, h('b', null, 'GRILLO'), h('i', { title: 'GRILLO ' + GRILLO_VER }, 'S-16 · SECUENCIADOR GRABADOR'))),
+      h('div', { class: 'brand' }, logo, h('div', { class: 'bt' }, h('b', null, 'GRILLO'), h('i', { title: 'GRILLO ' + GRILLO_VER }, 'S-16 · SAMPLING SEQUENCER'))),
       h('input', { id: 'pname', spellcheck: false, title: 'Project name', onchange: (e) => { App.P.name = e.target.value.toUpperCase(); App.commit(); App.dirty(); } }),
       h('div', { class: 'grp transport' },
         this.key('', { id: 'bPlay', led: true, icon: '<svg viewBox="0 0 12 12"><path d="M3 2 L10 6 L3 10Z"/></svg>', title: 'Play / Stop', on: () => App.toggle() }),
@@ -5872,7 +5872,7 @@ const UI = {
   toggleRecArm() { this.recArm = !this.recArm; AU.send({ t: 'recarm', on: this.recArm }); App.lastLane = null; this.refreshTransport(); App.msg(this.recArm ? 'PATTERN RECORDING' : 'RECORDING OFF'); },
   buildLeft() {
     const fk = h('div', { id: 'fkeys' });
-    const mic = this.key('RECORD', { id: 'bMic', led: true, cls: 'rec', icon: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg>', title: 'Grabar audio en el sonido elegido. Mantén pulsado (o pulsa para empezar y otra vez para parar). Tecla Q.' });
+    const mic = this.key('RECORD', { id: 'bMic', led: true, cls: 'rec', icon: '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg>', title: 'Record audio into the selected sound. Hold, or press once to start and again to stop (Q).' });
     let t0 = 0;
     mic.addEventListener('pointerdown', (e) => { if (e.button) return; if (App.rec.on) { App.recStop(); return; } t0 = performance.now(); App.recStart(true); });
     mic.addEventListener('pointerup', () => { if (App.rec.on && performance.now() - t0 > 450) App.recStop(); });
@@ -5880,7 +5880,7 @@ const UI = {
     fx.addEventListener('pointerdown', () => { this.fxHeld = true; this.refreshKeys(); fx.classList.add('on'); });
     const rel = () => { if (!this.fxHeld) return; this.fxHeld = false; App.punch(0); this.refreshKeys(); fx.classList.remove('on'); };
     addEventListener('pointerup', rel);
-    const clr = this.key('CLEAR', { id: 'bClr', led: true, title: 'Mantén pulsado: quita cualquier efecto punch-in. Con ● grabando, borra los efectos de los pasos por los que pasa (o Mayús + Retroceso)' });
+    const clr = this.key('CLEAR', { id: 'bClr', led: true, title: 'Hold to clear any punch-in effect. While ● is recording, erases effects from the steps it passes (or Shift + Backspace)' });
     clr.addEventListener('pointerdown', (e) => { if (e.button) return; clr.setPointerCapture(e.pointerId); App.punch(-1); clr.classList.add('on'); });
     const clrUp = () => { if (App.punchHeld === -1) App.punch(0); clr.classList.remove('on'); };
     clr.addEventListener('pointerup', clrUp); clr.addEventListener('pointercancel', clrUp);
@@ -5916,8 +5916,8 @@ const UI = {
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault(); const s = App.P.sounds[i];
       this.menu(e, [{ h: pad2(i + 1) + ' · ' + (s.name || '') },
-        { t: s.mute ? 'Quitar silencio' : 'Mute', f: () => { s.mute = !s.mute; App.touchS(i); App.commit(); this.refreshPads(); } },
-        { t: s.solo ? 'Quitar solo' : 'Solo', f: () => { s.solo = !s.solo; App.touchS(i); App.commit(); this.refreshPads(); } },
+        { t: s.mute ? 'Unmute' : 'Mute', f: () => { s.mute = !s.mute; App.touchS(i); App.commit(); this.refreshPads(); } },
+        { t: s.solo ? 'Unsolo' : 'Solo', f: () => { s.solo = !s.solo; App.touchS(i); App.commit(); this.refreshPads(); } },
         '-', { t: 'Load audio…', f: () => { App.select(i); this.pickFiles(); } },
         { t: 'Choose from library', f: () => { App.select(i); LIB.open(); } },
         { t: 'Rename…', f: () => { const n = prompt('Name', s.name); if (n != null) { s.name = n.toUpperCase().slice(0, 16); App.commit(); this.renderAll(); } } },
@@ -6031,8 +6031,8 @@ Object.assign(UI, {
       h('div', { class: 'sid' }, pad2(si + 1)),
       h('input', { class: 'sname', value: s.name || '', spellcheck: false, placeholder: 'NAME', onchange: (e) => { s.name = e.target.value.toUpperCase().slice(0, 16); App.commit(); this.refreshPads(); } }),
       h('div', { class: 'seg' },
-        segBtn('MELODIC', s.mode === 'mel', () => this.setMode('mel'), 'Un sonido repartido por las teclas como un instrumento'),
-        segBtn('SLICED', s.mode === 'chop', () => this.setMode('chop'), 'El audio cortado en trozos, uno por tecla')),
+        segBtn('MELODIC', s.mode === 'mel', () => this.setMode('mel'), 'One sound mapped across the keys like an instrument'),
+        segBtn('SLICED', s.mode === 'chop', () => this.setMode('chop'), 'The audio sliced, one slice per key')),
       h('div', { class: 'seg eng' }, ENGINES.map((n, i) => segBtn(n, i === eng, () => { App.setV({ s: si, id: 'engine' }, i); App.commit(); this.renderEditor(); this.refreshPads(); }, ENG_D[i]))),
       h('div', { class: 'sp' }),
       this.key('LAYERS ' + (s.zones.length > 1 ? s.zones.length : ''), { cls: 'sm', title: 'Multisample by note or velocity', on: () => this.zones() }),
@@ -6052,7 +6052,7 @@ Object.assign(UI, {
     const engKn = ENG_P[eng].map((id) => this.pk(si, id));
     const r1 = h('div', { class: 'row' },
       this.mod('SAMPLE', 'U1', [this.pk(si, 'start'), this.pk(si, 'len'), this.pk(si, 'tune'), this.pk(si, 'fine'), this.pt(si, 'rev'), this.pt(si, 'loop'), smpExtra], 'm-smp'),
-      this.mod('MOTOR · ' + ENGINES[eng], 'U2', [engKn, engKn.length <= 5 ? h('p', { class: 'note side' }, ENG_D[eng]) : null], 'm-eng'),
+      this.mod('ENGINE · ' + ENGINES[eng], 'U2', [engKn, engKn.length <= 5 ? h('p', { class: 'note side' }, ENG_D[eng]) : null], 'm-eng'),
       this.mod('OSCILLATOR', 'U3', [this.pk(si, 'osc_wave'), this.pk(si, 'osc_lvl'), this.pk(si, 'osc_oct'), this.pk(si, 'osc_det')], 'm-osc'));
     r1.children[1].title = ENG_D[eng];
     const two = (a, b) => [h('div', { class: 'krow' }, a), h('div', { class: 'krow' }, b)];
@@ -6099,7 +6099,7 @@ Object.assign(UI, {
       if (later) { clearTimeout(this._fwt); this._fwt = setTimeout(() => App.commit(), 450); } else App.commit();
       LV.focus(ref); if (el.isConnected) k.upd();
     };
-    const nm = h('b'), gr = h('i'), disp = h('div', { class: 'fdisp', title: 'Click to select filter type' + N + ' tipos · rueda o flechas: anterior / siguiente' }, gr, nm);
+    const nm = h('b'), gr = h('i'), disp = h('div', { class: 'fdisp', title: 'Click to select filter type' + N + ' types · scroll or arrows: previous / next' }, gr, nm);
     const el = h('div', { class: 'fsel' + (opt && opt.compact ? ' compact' : '') },
       h('button', { class: 'fa', title: 'Previous type', onclick: () => set(get() - 1) }, '◂'), disp,
       h('button', { class: 'fa', title: 'Next type', onclick: () => set(get() + 1) }, '▸'));
@@ -6155,19 +6155,19 @@ Object.assign(UI, {
   },
   renderMaster(ed) {
     const m = App.P.master;
-    const top = h('div', { class: 'edtop' }, h('div', { class: 'sid ms' }, 'MS'), h('div', { class: 'mtitle' }, 'MASTER'), h('p', { class: 'note' }, 'Todo lo que suena pasa por aquí: efectos generales, moduladores y efectos punch-in.'));
+    const top = h('div', { class: 'edtop' }, h('div', { class: 'sid ms' }, 'MS'), h('div', { class: 'mtitle' }, 'MASTER'), h('p', { class: 'note' }, 'All audio passes through here: master effects, modulators and punch-in effects.'));
     const punch = h('div', { class: 'punchgrid' });
     PUNCH_BANKS[this.fxBank || 0].forEach((id, i) => {
-      const b = h('button', { class: 'key sm pk', title: PUNCH_DESC[id - 1] + ' · mantén pulsado' }, h('span', { class: 'pn' }, KEYS.chars[i].toUpperCase() + ' · ' + pad2(id)), h('span', { class: 'kl' }, PUNCH[id - 1]));
+      const b = h('button', { class: 'key sm pk', title: PUNCH_DESC[id - 1] + ' · hold' }, h('span', { class: 'pn' }, KEYS.chars[i].toUpperCase() + ' · ' + pad2(id)), h('span', { class: 'kl' }, PUNCH[id - 1]));
       b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); App.punch(id); });
       const up = () => App.punch(0); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
       punch.append(b);
     });
-    const clr = h('button', { class: 'key sm pk clr', title: 'Remove effects' }, h('span', { class: 'pn' }, 'MAYÚS+⌫'), h('span', { class: 'kl' }, 'CLEAR'));
+    const clr = h('button', { class: 'key sm pk clr', title: 'Remove effects' }, h('span', { class: 'pn' }, 'SHIFT+⌫'), h('span', { class: 'kl' }, 'CLEAR'));
     clr.addEventListener('pointerdown', (e) => { clr.setPointerCapture(e.pointerId); App.punch(-1); });
     const cu = () => App.punch(0); clr.addEventListener('pointerup', cu); clr.addEventListener('pointercancel', cu);
-    const bank = h('div', { class: 'seg bank' }, ['A', 'B'].map((t, i) => h('button', { class: (this.fxBank || 0) === i ? 'on' : '', title: 'Bank ' + t + (i ? ': filtros, congelar, vinilo, shimmer…' : ': los del PO-33'), onclick: () => this.setFxBank(i) }, 'BANK ' + t)));
-    const pm = this.mod('PUNCH-IN · MANTÉN PARA APLICAR', 'U2', [h('div', { class: 'pwrap' }, punch, h('div', { class: 'pside' }, bank, clr))], 'm-punch grow1');
+    const bank = h('div', { class: 'seg bank' }, ['A', 'B'].map((t, i) => h('button', { class: (this.fxBank || 0) === i ? 'on' : '', title: 'Bank ' + t + (i ? ': filters, freeze, vinyl, shimmer…' : ': PO-33 set'), onclick: () => this.setFxBank(i) }, 'BANK ' + t)));
+    const pm = this.mod('PUNCH-IN · HOLD TO APPLY', 'U2', [h('div', { class: 'pwrap' }, punch, h('div', { class: 'pside' }, bank, clr))], 'm-punch grow1');
     const r1 = h('div', { class: 'row' }, this.mod('OUTPUT', 'U1', [this.pk(-1, 'vol')], 'm-out'), pm);
     void m;
     ed.append(top, r1, h('div', { class: 'row grow' }, this.modsModule(-1, App.P.master)), h('div', { class: 'row' }, this.fxModule(-1, App.P.master)));
@@ -6176,11 +6176,11 @@ Object.assign(UI, {
   modsModule(si, snd) {
     const list = h('div', { class: 'mlist' });
     for (const m of snd.mods) list.append(this.modCard(si, snd, m));
-    if (!snd.mods.length) list.append(h('div', { class: 'hint' }, h('b', null, 'Sin moduladores. '), 'Añade un LFO, una envolvente, pasos, azar… y arrastra su conector ', h('span', { class: 'jk' }), ' hasta cualquier mando, incluidos los de los efectos y los de otros moduladores.'));
+    if (!snd.mods.length) list.append(h('div', { class: 'hint' }, h('b', null, 'No modulators. '), 'Add an LFO, envelope, steps, random… and drag its connector ', h('span', { class: 'jk' }), ' to any control, including effects and other modulators.'));
     const types = Object.keys(MOD_T).filter((t) => si >= 0 || !MOD_T[t].voice);
-    const add = this.key('+ AÑADIR', { cls: 'sm add', on: (e) => this.menu(e, types.map((t) => ({ t: MOD_T[t].name, f: () => App.addMod(t) }))) });
+    const add = this.key('+ ADD', { cls: 'sm add', on: (e) => this.menu(e, types.map((t) => ({ t: MOD_T[t].name, f: () => App.addMod(t) }))) });
     const mm = this.mod('MODULATORS', 'U7', [list], 'm-mods');
-    mm.querySelector('.mh').append(...[h('span', { class: 'hsp' }), App.armed && App.armed.s === si ? h('span', { class: 'armtxt' }, 'ASIGNANDO: mueve mandos para fijar la cantidad · ESC termina') : null, add].filter(Boolean));
+    mm.querySelector('.mh').append(...[h('span', { class: 'hsp' }), App.armed && App.armed.s === si ? h('span', { class: 'armtxt' }, 'ASSIGNING: move controls to set the amount · ESC to finish') : null, add].filter(Boolean));
     return mm;
   },
   modCard(si, snd, m) {
@@ -6201,25 +6201,25 @@ Object.assign(UI, {
       macro: { k: ['val', 'amt'] }, script: { k: ['a', 'b', 'amt'] },
     }[m.type];
     if (m.type === 'script') {
-      const ta = h('input', { class: 'expr', value: m.expr || '', spellcheck: false, title: 'Variables: t (s), b (pulsos), s (paso), ph (fase de compás), n (nota), v (fuerza), A, B. Funciones: sin cos abs min max floor pow tanh rnd() PI. Resultado de -1 a 1.' });
+      const ta = h('input', { class: 'expr', value: m.expr || '', spellcheck: false, title: 'Variables: t (s), b (beats), s (step), ph (bar phase), n (note), v (velocity), A, B. Functions: sin cos abs min max floor pow tanh rnd() PI. Output from -1 to 1.' });
       ta.addEventListener('change', () => { m.expr = ta.value; App.touchS(si); App.commit(); });
       card.append(ta);
     }
     card.append(h('div', { class: 'mctl' }, (L.c || []).map((id) => this.pc(si, 'm' + m.id + '.' + id)), L.k.map((id) => this.pk(si, 'm' + m.id + '.' + id, { small: true }))));
     const rts = h('div', { class: 'rts' });
-    if (!m.routes.length) rts.append(h('span', { class: 'rhint' }, 'arrastra ⊙ a un mando'));
+    if (!m.routes.length) rts.append(h('span', { class: 'rhint' }, 'drag ⊙ to a control'));
     for (const r of m.routes) rts.append(this.routeChip(si, snd, m, r));
     card.append(rts);
     const scr = new LCDK.Screen(cv, wide ? 518 : 234, 36, { lw: 1.2 });
     const c = { scr, si, m, hist: new Float32Array(68), hi: 0, k: '' };
     this.modCanv.push(c);
     if (m.type === 'step' || (m.type === 'lfo' && m.p.shape === 7)) this.drawEdit(cv, c);
-    else if (m.type === 'lfo') { cv.classList.add('open'); cv.title = 'Clic: editor de puntos'; cv.addEventListener('click', () => this.lfoEditor(si, m.id)); }
+    else if (m.type === 'lfo') { cv.classList.add('open'); cv.title = 'Click: point editor'; cv.addEventListener('click', () => this.lfoEditor(si, m.id)); }
     return card;
   },
   routeChip(si, snd, m, r) {
     const b = h('b'), name = refName({ s: si, id: r.to }, true);
-    const el = h('div', { class: 'rt', title: refName({ s: si, id: r.to }) + ' · arrastra ↔ para la cantidad · doble clic: quitar' }, h('span', null, '→ ' + name), b,
+    const el = h('div', { class: 'rt', title: refName({ s: si, id: r.to }) + ' · drag ↔ for amount · double-click: remove' }, h('span', null, '→ ' + name), b,
       h('i', { onclick: (e) => { e.stopPropagation(); App.unroute(si, m.id, r.to); } }, '×'));
     const upd = () => { b.textContent = (r.d > 0 ? '+' : '') + Math.round(r.d * 100) + '%'; };
     upd(); this.rtChips.push(upd);
@@ -6307,8 +6307,8 @@ Object.assign(UI, {
   fxModule(si, snd) {
     const list = h('div', { class: 'flist' });
     snd.fx.forEach((f, i) => list.append(this.fxCard(si, snd, f, i)));
-    if (!snd.fx.length) list.append(h('div', { class: 'hint' }, h('b', null, 'Sin efectos. '), 'Añade saturación, retardo, reverb… en el orden que quieras. Todos sus mandos se pueden modular y automatizar.'));
-    const add = this.key('+ AÑADIR', { cls: 'sm add', on: (e) => this.menu(e, FX_GROUPS.flatMap(([g, list]) => [{ h: g }, ...list.map((t) => ({ t: FX_T[t].name, d: FX_DESC[t], f: () => App.addFx(t) }))])) });
+    if (!snd.fx.length) list.append(h('div', { class: 'hint' }, h('b', null, 'No effects. '), 'Add saturation, delay, reverb… in any order. Every control can be modulated and automated.'));
+    const add = this.key('+ ADD', { cls: 'sm add', on: (e) => this.menu(e, FX_GROUPS.flatMap(([g, list]) => [{ h: g }, ...list.map((t) => ({ t: FX_T[t].name, d: FX_DESC[t], f: () => App.addFx(t) }))])) });
     const mm = this.mod(si < 0 ? 'MASTER EFFECTS' : 'EFFECTS', 'U8', [list], 'm-fx');
     mm.querySelector('.mh').append(h('span', { class: 'hsp' }), add);
     return mm;
@@ -6337,11 +6337,11 @@ Object.assign(UI, {
     const body = h('div', { class: 'zones' });
     const draw = () => {
       body.textContent = '';
-      body.append(h('p', { class: 'note' }, 'Cada capa suena según la nota y la fuerza con que se toca. Gana la primera que encaje; si ninguna encaja, suena la primera.'));
+      body.append(h('p', { class: 'note' }, 'Layers trigger by note and velocity. The first match plays; if none match, the first layer plays.'));
       const tb = h('div', { class: 'ztab' }, h('div', { class: 'zr zh' }, h('span', null, '#'), h('span', null, 'SAMPLE'), h('span', null, 'ROOT'), h('span', null, 'NOTES'), h('span', null, 'VELOCITY'), h('span')));
       s.zones.forEach((z, i) => {
         const sm = App.samples.get(z.sid);
-        tb.append(h('div', { class: 'zr' }, h('span', null, i + 1), h('span', { class: 'zn' }, sm ? sm.name : '¿?'),
+        tb.append(h('div', { class: 'zr' }, h('span', null, i + 1), h('span', { class: 'zn' }, sm ? sm.name : '?'),
           this.stepper({ get: () => z.root, set: (v) => { z.root = clamp(v, 0, 127); App.touchS(si); }, fmt: (v) => AN.noteName(v) }),
           h('span', { class: 'zz' }, this.stepper({ get: () => z.lo, set: (v) => { z.lo = clamp(v, 0, z.hi); App.touchS(si); }, fmt: (v) => AN.noteName(v) }), '–', this.stepper({ get: () => z.hi, set: (v) => { z.hi = clamp(v, z.lo, 127); App.touchS(si); }, fmt: (v) => AN.noteName(v) })),
           h('span', { class: 'zz' }, this.stepper({ get: () => z.vlo, set: (v) => { z.vlo = clamp(v, 0, z.vhi); App.touchS(si); } }), '–', this.stepper({ get: () => z.vhi, set: (v) => { z.vhi = clamp(v, z.vlo, 127); App.touchS(si); } })),
@@ -6351,15 +6351,15 @@ Object.assign(UI, {
             h('button', { class: 'mini', title: 'Remove layer', onclick: () => { s.zones.splice(i, 1); App.touchS(si); App.commit(); draw(); this.renderAll(); } }, '×'))));
       });
       body.append(tb, h('div', { class: 'zf' },
-        this.key('+ CAPA DE LA BIBLIOTECA', { cls: 'sm', on: () => { this.closeModal(); LIB.open({ layer: true }); } }),
-        this.key('+ CAPA DE UN ARCHIVO', { cls: 'sm', on: () => {
+        this.key('+ LAYER FROM LIBRARY', { cls: 'sm', on: () => { this.closeModal(); LIB.open({ layer: true }); } }),
+        this.key('+ LAYER FROM FILE', { cls: 'sm', on: () => {
           const inp = h('input', { type: 'file', accept: 'audio/*' });
           inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const buf = await AU.ctx.decodeAudioData(await f.arrayBuffer()); const L = buf.getChannelData(0).slice(), R = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : L; const sm = await App.addSample(f.name.replace(/\.[^.]+$/, ''), buf.sampleRate, L, R, 'FILE'); await App.assign(si, sm.id, true); draw(); };
           inp.click();
         } })));
     };
     draw();
-    this.modal('CAPAS · ' + (s.name || pad2(si + 1)), body, { cls: 'wide', onClose: () => App.commit() });
+    this.modal('LAYERS · ' + (s.name || pad2(si + 1)), body, { cls: 'wide', onClose: () => App.commit() });
   },
 });
 
@@ -6367,7 +6367,7 @@ Object.assign(UI, {
    GRILLO · secuenciador, editor de pasos, automatización, bucle de
    animación, ajustes, ayuda y teclado
    ══════════════════════════════════════════════════════════════════ */
-const STEP_P = { v: mkP('v', 'VELOCITY', 0, 1, 0.8, 'lin', '%'), l: mkP('l', 'DURATION', 0.1, 16, 1, 'exp', 'P'), p: mkP('p', 'PROB.', 0, 1, 1, 'lin', '%'), u: mkP('u', 'OFFSET', -0.5, 0.5, 0, 'lin', '') };
+const STEP_P = { v: mkP('v', 'VELOCITY', 0, 1, 0.8, 'lin', '%'), l: mkP('l', 'GATE', 0.1, 16, 1, 'exp', 'P'), p: mkP('p', 'PROB.', 0, 1, 1, 'lin', '%'), u: mkP('u', 'OFFSET', -0.5, 0.5, 0, 'lin', '') };
 const PLEN = [0, 4, 8, 12, 16, 24, 32, 48, 64];
 
 Object.assign(UI, {
@@ -6377,7 +6377,7 @@ Object.assign(UI, {
     sq.textContent = ''; this.kn = this.kn.filter((k) => k.el.isConnected);
     const pats = h('div', { class: 'pats' });
     for (let i = 0; i < 16; i++) {
-      const b = h('button', { class: 'pat', 'data-i': i, title: 'Pattern ' + (i + 1) + ' · clic derecho: opciones' }, h('span', { class: 'led' }), pad2(i + 1));
+      const b = h('button', { class: 'pat', 'data-i': i, title: 'Pattern ' + (i + 1) + ' · right-click: options' }, h('span', { class: 'led' }), pad2(i + 1));
       b.addEventListener('click', () => App.setPattern(i));
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); this.patMenu(e, i); });
       pats.append(b);
@@ -6392,8 +6392,8 @@ Object.assign(UI, {
       h('button', { class: 'mini', title: 'Clear chain', onclick: () => { P.chain = [P.cur]; App.touchG(); App.commit(); this.refreshPatterns(); } }, '×'),
       this.key('PLAY CHAIN', { id: 'bChain', led: true, cls: 'sm', title: 'Play chain', on: () => { P.chainMode = !P.chainMode; App.touchG(); App.commit(); this.refreshPatterns(); } }),
       h('span', { class: 'sp' }),
-      this.chip({ label: 'PATTERN LENGTH', opts: PLEN.map((v) => (v ? v + ' P' : 'AUTO')), get: () => Math.max(0, PLEN.indexOf(P.patterns[P.cur].len)), set: (i) => { P.patterns[P.cur].len = PLEN[i]; App.markPat(P.cur); this.refreshSteps(); } }).el,
-      h('button', { class: 'mini wide', onclick: (e) => this.patMenu(e, P.cur) }, 'PATRÓN ▾'));
+      this.chip({ label: 'LENGTH', opts: PLEN.map((v) => (v ? v + ' STEPS' : 'AUTO')), get: () => Math.max(0, PLEN.indexOf(P.patterns[P.cur].len)), set: (i) => { P.patterns[P.cur].len = PLEN[i]; App.markPat(P.cur); this.refreshSteps(); } }).el,
+      h('button', { class: 'mini wide', onclick: (e) => this.patMenu(e, P.cur) }, 'PATTERN ▾'));
     const tb = h('div', { class: 'tbar', id: 'tbar' });
     const keys = h('div', { class: 'keys', id: 'keys' });
     for (let i = 0; i < 16; i++) keys.append(this.buildKey(i));
@@ -6428,14 +6428,14 @@ Object.assign(UI, {
     const tb = $('#tbar'); if (!tb) return; tb.textContent = ''; this.kn = this.kn.filter((k) => k.el.isConnected);
     const P = App.P;
     if (App.sel < 0) {
-      tb.append(h('div', { class: 'tt' }, h('b', null, 'MASTER'), ' · EFECTOS PUNCH-IN EN EL PATRÓN'), this.mapEl(), this.followKey(),
+      tb.append(h('div', { class: 'tt' }, h('b', null, 'MASTER'), ' · PUNCH-IN FX IN PATTERN'), this.mapEl(), this.followKey(),
         h('span', { class: 'sp' }), h('button', { class: 'mini wide', onclick: () => { P.patterns[P.cur].master.fx.fill(0); App.markPat(P.cur); App.commit(); this.refreshSteps(); } }, 'CLEAR FX'));
       return;
     }
     const tr = App.track(), s = App.snd();
     tb.append(...[h('div', { class: 'tt' }, h('b', null, 'TRACK ' + pad2(App.sel + 1)), ' · ' + (s.name || '')),
       this.stepper({ label: 'STEPS', title: 'Lane length', get: () => tr.len, set: (v) => { tr.len = clamp(v, 1, 64); App.markPat(P.cur); this.refreshSteps(); this.refreshPads(); } }),
-      this.chip({ label: 'VELOCITY', opts: SPEED_L, get: () => tr.speed, set: (v) => { tr.speed = v; App.markPat(P.cur); } }).el,
+      this.chip({ label: 'SPEED', opts: SPEED_L, get: () => tr.speed, set: (v) => { tr.speed = v; App.markPat(P.cur); } }).el,
       this.mapEl(), this.followKey(),
       s.mode === 'mel' ? this.stepper({ label: 'OCTAVE', title: 'Keyboard octave', get: () => App.oct, set: (v) => { App.oct = clamp(v, 0, 8); this.refreshKeys(); } }) : null,
       h('span', { class: 'sp' }),
@@ -6549,7 +6549,7 @@ Object.assign(UI, {
   },
   selectStep(k) {
     App.selStep = k; this.refreshSteps(); this.refreshStepEdit(); this.updKnobs(true);
-    if (k >= 0) App.msg('STEP ' + pad2(k + 1) + ': MUEVE MANDOS = BLOQUEO');
+    if (k >= 0) App.msg('STEP ' + pad2(k + 1) + ': MOVE CONTROLS = P-LOCK');
   },
   masterStepMenu(e, k) {
     const fx = App.P.patterns[App.P.cur].master.fx;
@@ -6598,22 +6598,22 @@ Object.assign(UI, {
     const st = A.sel >= 0 && A.selStep >= 0 ? A.stepAt(A.selStep) : null;
     if (A.sel < 0) {
       box.append(h('div', { class: 'sehelp' },
-        h('p', null, 'En el master, cada paso puede disparar un ', h('b', null, 'efecto punch-in'), ': haz clic en un paso y elige el efecto.'),
-        h('p', null, 'También puedes grabarlos: activa ● y mantén FX + una tecla (o Mayús + tecla) mientras suena.'),
-        h('p', null, 'Los carriles de abajo automatizan el volumen, los efectos y los moduladores del master.')));
+        h('p', null, 'On the master, each step can trigger a ', h('b', null, 'punch-in effect'), ': click a step and choose the effect.'),
+        h('p', null, 'You can also record them: enable ● and hold FX + a key (or Shift + key) during playback.'),
+        h('p', null, 'The lanes below automate the master volume, effects and modulators.')));
       return;
     }
     if (!st) {
       box.append(h('div', { class: 'sehelp' },
-        h('p', null, h('b', null, 'Click'), ' en un paso: activar / desactivar (arrastra para pintar varios).'),
-        h('p', null, h('b', null, 'Clic derecho'), ' (o Alt + clic): editar el paso aquí.'),
-        h('p', null, 'Con un paso elegido, ', h('b', null, 'cualquier mando que muevas queda bloqueado'), ' solo en ese paso (p-lock).'),
-        h('p', null, 'Con un paso elegido, pulsa una tecla de la tira para cambiar su nota.')));
+        h('p', null, h('b', null, 'Click'), ' a step: toggle on/off (drag to paint several).'),
+        h('p', null, h('b', null, 'Right-click'), ' (or Alt + click): edit the step here.'),
+        h('p', null, 'With a step selected, ', h('b', null, 'any control you move is locked'), ' to that step only (p-lock).'),
+        h('p', null, 'With a step selected, press a key on the strip to change its note.')));
       return;
     }
     const s = A.snd(), chop = s.mode === 'chop', k = A.selStep;
     const touch = () => { A.markPat(A.P.cur); this.refreshSteps(); };
-    box.append(h('div', { class: 'sek' }, 'STEP ', h('b', null, pad2(k + 1)), ' DE ' + App.track().len));
+    box.append(h('div', { class: 'sek' }, 'STEP ', h('b', null, pad2(k + 1)), ' OF ' + App.track().len));
     const notes = h('div', { class: 'notes' });
     const drawNotes = () => {
       notes.textContent = '';
@@ -6630,7 +6630,7 @@ Object.assign(UI, {
     box.append(h('div', { class: 'ser' }, h('label', null, 'REPEAT'), rat, this.chip({ label: 'CONDITION', opts: CONDS, get: () => st.c || 0, set: (v) => { st.c = v; touch(); } }).el));
     const locks = h('div', { class: 'locks' });
     const ks = Object.keys(st.k || {});
-    if (!ks.length) locks.append(h('p', { class: 'note sm' }, 'Sin bloqueos. Mueve un mando para fijarlo en este paso.'));
+    if (!ks.length) locks.append(h('p', { class: 'note sm' }, 'No parameter locks. Move a control to lock it to this step.'));
     for (const id of ks) {
       const ref = { s: A.sel, id }, d = pref(ref);
       if (!d) { delete st.k[id]; continue; }
@@ -6638,7 +6638,7 @@ Object.assign(UI, {
     }
     box.append(h('div', { class: 'seh2' }, 'LOCKS ', h('b', null, ks.length)), locks,
       h('div', { class: 'ser btns' },
-        h('button', { class: 'mini wide', title: 'Remove all locks', onclick: () => { st.k = {}; touch(); App.commit(); this.refreshStepEdit(); this.updKnobs(true); } }, '× BLOQUEOS'),
+        h('button', { class: 'mini wide', title: 'Remove all locks', onclick: () => { st.k = {}; touch(); App.commit(); this.refreshStepEdit(); this.updKnobs(true); } }, '× LOCKS'),
         h('button', { class: 'mini wide', onclick: () => { App.clip.step = JSON.parse(JSON.stringify(st)); App.msg('STEP COPIED'); } }, 'COPY'),
         h('button', { class: 'mini wide', onclick: () => { if (!App.clip.step) return; A.track().steps[k] = JSON.parse(JSON.stringify(App.clip.step)); touch(); App.commit(); this.refreshStepEdit(); } }, 'PASTE'),
         h('button', { class: 'mini wide', onclick: () => { A.toggleStep(k, false); App.commit(); this.refreshStepEdit(); } }, 'DELETE')));
@@ -6661,7 +6661,7 @@ Object.assign(UI, {
   addLane(ref) {
     const pat = App.P.patterns[App.P.cur], lanes = ref.s < 0 ? pat.master.lanes : pat.tracks[ref.s].lanes;
     if (!lanes[ref.id]) lanes[ref.id] = { len: Math.max(1, Math.round(patLen(pat))), pts: [[0, App.getN(Object.assign({}, ref)), 0]] };
-    this.laneSel = ref.id; App.markPat(App.P.cur); App.commit(); this.refreshLaneList(); App.msg('CARRIL: ' + refName(ref, true));
+    this.laneSel = ref.id; App.markPat(App.P.cur); App.commit(); this.refreshLaneList(); App.msg('LANE: ' + refName(ref, true));
   },
   refreshLanes() { this.refreshLaneList(true); },
   refreshLaneList(soft) {
@@ -6676,14 +6676,14 @@ Object.assign(UI, {
       ll.append(h('div', { class: 'li' + (id === this.laneSel ? ' on' : ''), onclick: () => { this.laneSel = id; this.refreshLaneList(); } }, h('span', null, refName({ s: App.sel, id })),
         h('i', { title: 'Clear lane', onclick: (e) => { e.stopPropagation(); delete lanes[id]; App.markPat(App.P.cur); App.commit(); this.refreshLaneList(); } }, '×')));
     }
-    ll.append(h('button', { class: 'mini wide add', onclick: (e) => this.menu(e, this.laneTargets()) }, '+ CARRIL'));
+    ll.append(h('button', { class: 'mini wide add', onclick: (e) => this.menu(e, this.laneTargets()) }, '+ LANE'));
     lc.textContent = '';
     const ln = this.laneSel ? lanes[this.laneSel] : null;
     if (ln) {
-      lc.append(this.stepper({ label: 'LENGTH', title: 'Lane duration', get: () => ln.len, set: (v) => { const nl = clamp(v, 1, 256); ln.pts = ln.pts.filter((p) => p[0] < nl); ln.len = nl; App.markPat(App.P.cur); }, fmt: (v) => v + ' P' }),
+      lc.append(this.stepper({ label: 'LENGTH', title: 'Lane duration', get: () => ln.len, set: (v) => { const nl = clamp(v, 1, 256); ln.pts = ln.pts.filter((p) => p[0] < nl); ln.len = nl; App.markPat(App.P.cur); }, fmt: (v) => v + ' STP' }),
         h('div', { class: 'seg tool' }, h('button', { class: this.laneTool !== 'pen' ? 'on' : '', onclick: () => { this.laneTool = 'pt'; this.refreshLaneList(); } }, 'POINTS'), h('button', { class: this.laneTool === 'pen' ? 'on' : '', onclick: () => { this.laneTool = 'pen'; this.refreshLaneList(); } }, 'PENCIL')),
-        h('p', { class: 'note sm' }, 'Clic: punto · arrastra · doble clic: borrar · Mayús+arrastrar: curva · Alt+clic: escalón'));
-    } else lc.append(h('p', { class: 'note sm' }, 'Pulsa + CARRIL, o clic derecho en un mando → Automatizar. También puedes grabar movimientos: activa ● y mueve mandos mientras suena.'));
+        h('p', { class: 'note sm' }, 'Click: point · drag: move · double-click: delete · Shift+drag: curve · Alt+click: step'));
+    } else lc.append(h('p', { class: 'note sm' }, 'Click + LANE, or right-click a control → Automate. You can also record moves: enable ● and move controls during playback.'));
   },
   laneEvents(cv) {
     let drag = null;
@@ -6807,45 +6807,45 @@ Object.assign(UI, {
     const S = App.set, save = () => { localStorage.setItem('grillo.set', JSON.stringify(S)); };
     const row = (label, ctl, hint) => h('div', { class: 'srow' }, h('label', null, label), h('div', { class: 'sctl' }, ctl), hint ? h('p', { class: 'note sm' }, hint) : null);
     const seg = (opts, get, set) => { const el = h('div', { class: 'seg' }); const draw = () => { el.textContent = ''; opts.forEach(([v, t]) => el.append(h('button', { class: get() === v ? 'on' : '', onclick: () => { set(v); save(); draw(); } }, t))); }; draw(); return el; };
-    const devSel = h('select', { onchange: async (e) => { S.inDev = e.target.value; save(); await AU.restartMic(); } }, h('option', { value: '' }, 'Predeterminada'));
+    const devSel = h('select', { onchange: async (e) => { S.inDev = e.target.value; save(); await AU.restartMic(); } }, h('option', { value: '' }, 'Default'));
     navigator.mediaDevices && navigator.mediaDevices.enumerateDevices().then((ds) => { for (const d of ds) if (d.kind === 'audioinput') devSel.append(h('option', { value: d.deviceId, selected: d.deviceId === S.inDev }, d.label || 'Input ' + (devSel.options.length))); }).catch(() => {});
     const body = h('div', { class: 'settings' },
       h('div', { class: 'scol' },
         h('h4', null, 'APPEARANCE'),
         row('Theme', seg([['grafito', 'GRAPHITE'], ['verde', 'PCB GREEN'], ['hueso', 'BONE']], () => S.theme, (v) => { S.theme = v; this.applyTheme(); this.refreshPads(); this.refreshKeys(); })),
-        row('Tamaño de la interfaz', seg([[0, 'AUTO'], [0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']], () => +S.scale || 0, (v) => { S.scale = v; this.fit(); })),
+        row('Interface size', seg([[0, 'AUTO'], [0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']], () => +S.scale || 0, (v) => { S.scale = v; this.fit(); })),
         h('h4', null, 'AUDIO INPUT'),
-        row('Dispositivo', devSel, 'Los nombres aparecen tras dar permiso al micro.'),
+        row('Device', devSel, 'Names appear after granting microphone access.'),
         row('Input Gain', seg([[-6, '-6 dB'], [0, '0 dB'], [6, '+6'], [12, '+12'], [18, '+18']], () => S.inGain || 0, (v) => { S.inGain = v; if (AU.micGain) AU.micGain.gain.value = Math.pow(10, v / 20); })),
-        row('Escuchar la entrada', seg([[false, 'NO'], [true, 'YES']], () => !!S.monitor, (v) => { S.monitor = v; AU.send({ t: 'monitor', on: v }); }), 'Con altavoces puede acoplarse: mejor con auriculares.')),
+        row('Monitor input', seg([[false, 'NO'], [true, 'YES']], () => !!S.monitor, (v) => { S.monitor = v; AU.send({ t: 'monitor', on: v }); }), 'Speakers may cause feedback; headphones recommended.')),
       h('div', { class: 'scol' },
         h('h4', null, 'SAMPLE RECORDING'),
-        row('Source', seg([[0, 'MICRO / ENTRADA'], [1, 'REMUESTREO (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
-        row('Canales', seg([[false, 'STEREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'En mono, si solo entra señal por un lado se usa ese lado; si no, se mezclan los dos.'),
-        row('Empezar al detectar sonido', seg([[0, 'NO'], [-50, '-50 dB'], [-40, '-40'], [-30, '-30'], [-20, '-20']], () => S.recThr, (v) => { S.recThr = v; })),
-        row('Recortar silencios', seg([[true, 'YES'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
-        row('Normalizar volumen', seg([[true, 'YES'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
-        row('Trocear al cargar (modo troceado)', seg([[true, 'YES'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
+        row('Source', seg([[0, 'MIC / INPUT'], [1, 'RESAMPLE (MASTER)']], () => S.recSrc, (v) => { S.recSrc = v; })),
+        row('Channels', seg([[false, 'STEREO'], [true, 'MONO']], () => !!S.recMono, (v) => { S.recMono = v; }), 'In mono, if only one channel has signal, that channel is used; otherwise both are summed.'),
+        row('Start on input signal', seg([[0, 'NO'], [-50, '-50 dB'], [-40, '-40'], [-30, '-30'], [-20, '-20']], () => S.recThr, (v) => { S.recThr = v; })),
+        row('Trim silence', seg([[true, 'YES'], [false, 'NO']], () => !!S.trim, (v) => { S.trim = v; })),
+        row('Normalize level', seg([[true, 'YES'], [false, 'NO']], () => !!S.norm, (v) => { S.norm = v; })),
+        row('Slice on load (sliced mode)', seg([[true, 'YES'], [false, 'NO']], () => !!S.slice, (v) => { S.slice = v; })),
         h('h4', null, 'MIDI'),
-        (() => { const pn = h('p', { class: 'note' }, S.midiOn ? MIDI.status() : 'Conecta un teclado o controlador MIDI y actívalo aquí.');
-          return h('div', null, pn, row('Controladores MIDI', seg([[false, 'NO'], [true, 'YES']], () => !!S.midiOn, async (v) => { S.midiOn = v; if (v) { await MIDI.init(); } pn.textContent = v ? MIDI.status() : 'MIDI desactivado.'; }))); })(),
+        (() => { const pn = h('p', { class: 'note' }, S.midiOn ? MIDI.status() : 'Connect a MIDI keyboard or controller and enable it here.');
+          return h('div', null, pn, row('MIDI controllers', seg([[false, 'NO'], [true, 'YES']], () => !!S.midiOn, async (v) => { S.midiOn = v; if (v) { await MIDI.init(); } pn.textContent = v ? MIDI.status() : 'MIDI disabled.'; }))); })(),
         h('h4', null, 'DATA'),
-        h('p', { class: 'note sm' }, 'Todo se guarda solo en este navegador. Usa ARCHIVO → Guardar para llevarte el proyecto con sus muestras.'),
-        this.key('CLEAR ALL AND START OVER', { cls: 'sm danger', on: async () => { if (!confirm('Se borrarán el proyecto y toda la biblioteca de este navegador. ¿Seguro?')) return; for (const m of App.lib) { await DB.del('meta', m.id); await DB.del('data', m.id); } await DB.del('kv', 'project'); location.reload(); } })));
+        h('p', { class: 'note sm' }, 'Everything is saved in this browser only. Use FILE → Save to take the project with its samples.'),
+        this.key('CLEAR ALL AND START OVER', { cls: 'sm danger', on: async () => { if (!confirm('This deletes the project and the entire library from this browser. Are you sure?')) return; for (const m of App.lib) { await DB.del('meta', m.id); await DB.del('data', m.id); } await DB.del('kv', 'project'); location.reload(); } })));
     this.modal('SETTINGS', body, { cls: 'wide' });
   },
   help() {
     const sec = (t, ...p) => h('div', { class: 'hsec' }, h('h4', null, t), ...p.map((x) => h('p', null, x)));
-    const kb = [['Space', 'Play / Stop'], ['A W S E D F T G Y H U J K O L P', 'Tira de teclas (notas o cortes)'], ['Mayús + tecla', 'Efecto punch-in'], ['Mayús + Z / X', 'Banco A / B de punch-in'], ['Mayús + Retroceso', 'CLEAR (quitar / borrar efecto)'], ['Z / X', 'Bajar / subir octava'], ['Q (mantener)', 'Grabar audio'], ['R', 'Grabar en el patrón'], ['M', 'Metronome'], ['← →', 'Sonido anterior / siguiente'], ['↑ ↓', 'Patrón anterior / siguiente'], ['Re Pág / Av Pág', 'Ver los pasos anteriores / siguientes'], ['Supr', 'Borrar el paso elegido'], ['Esc', 'Soltar paso / salir de asignación'], ['B', 'Library'], ['Ctrl+Z / Ctrl+Y', 'Deshacer / rehacer'], ['Ctrl+S / Ctrl+O', 'Guardar / abrir proyecto']];
+    const kb = [['Space', 'Play / Stop'], ['A W S E D F T G Y H U J K O L P', 'Key strip (notes or slices)'], ['Shift + key', 'Punch-in effect'], ['Shift + Z / X', 'Punch-in bank A / B'], ['Shift + Backspace', 'CLEAR (remove / erase effect)'], ['Z / X', 'Octave down / up'], ['Q (hold)', 'Record audio'], ['R', 'Record into pattern'], ['M', 'Metronome'], ['← →', 'Previous / next sound'], ['↑ ↓', 'Previous / next pattern'], ['Page Up / Page Down', 'Show previous / next steps'], ['Del', 'Delete selected step'], ['Esc', 'Deselect step / exit assign mode'], ['B', 'Library'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['Ctrl+S / Ctrl+O', 'Save / open project']];
     const body = h('div', { class: 'help' },
       h('div', { class: 'hcol' },
-        sec('1 · GRABA O CARGA', 'Elige un pad y mantén ● GRABAR (o la tecla Q) para grabar con el micro. También puedes arrastrar audios a la ventana, a un pad o a la pantalla.', 'En MELÓDICO el sonido se reparte por las teclas como un instrumento; en TROCEADO se corta por golpes, un trozo por tecla. En la pantalla puedes mover el inicio/fin o los cortes (doble clic añade, clic derecho quita).'),
-        sec('2 · SECUENCIA', 'Clic en los pasos para activarlos. Clic derecho abre el editor de paso: nota, fuerza, duración, probabilidad, repeticiones y condición.', 'Con un paso elegido, mueve cualquier mando: ese valor queda bloqueado solo en ese paso (p-lock).', 'Cada pista tiene su propia longitud y velocidad (polimetría). Con más de 16 pasos se ven dos filas (32 pasos a la vez); la tira de cuadritos junto a PASOS muestra los 64 y con un clic saltas a esa parte. SEGUIR hace que la vista acompañe a la reproducción. Encadena patrones con la CADENA.'),
-        sec('3 · ESCULPE', 'Cada sonido tiene 8 motores: SAMPLER, STRETCH, GRANULAR, WAVETABLE, FM, ADITIVA, FÍSICA y VOCODER, más oscilador, filtro y envolventes.', 'El FILTRO tiene ' + FTYPES.length + ' tipos en 7 familias (básicos, escalera, morfos, peines, phaser, especiales y modernos). Pulsa la pantallita del tipo para elegir, o usa la rueda y las flechas. VAR cambia de significado según el tipo (grasa, morfo, vocal, dispersión…) y la pantalla te muestra la respuesta real. El mismo filtro existe como efecto.'),
-        sec('4 · MODULA', 'Añade moduladores (LFO, envolvente, pasos, azar, seguidor, macro, script…) y arrastra su conector ⊙ hasta un mando. El anillo de color muestra la cantidad; arrástrala directamente en la etiqueta de la ruta.', 'Pulsa el conector para el modo asignación: al mover un mando fijas cuánto lo modula.', 'EDITAR FORMA abre el editor de puntos del LFO: clic para añadir, arrastra para mover, arrastra los círculos para curvar, doble clic para borrar, Alt+clic para escalón y PINCEL para pintar escalones. DISPARO: LIBRE, NOTA o UNA VEZ (como una envolvente).')),
+        sec('1 · RECORD OR LOAD', 'Select a pad and hold ● RECORD (or Q) to record from the mic. You can also drop audio files onto the window, a pad or the display.', 'MELODIC maps the sound across the keys like an instrument; SLICED cuts it at transients, one slice per key. Move the start/end or slices on the display (double-click adds, right-click removes).'),
+        sec('2 · SEQUENCE', 'Click steps to toggle them. Right-click opens the step editor: note, velocity, length, probability, repeats and condition.', 'With a step selected, move any control to lock its value to that step only (p-lock).', 'Each track has its own length and rate (polymeter). Patterns over 16 steps show two rows (32 steps at a time); the strip next to STEPS shows all 64, and a click jumps to that section. FOLLOW keeps the view on the playhead. Use CHAIN to chain patterns.'),
+        sec('3 · SHAPE THE SOUND', 'Each sound has 8 engines: SAMPLER, STRETCH, GRANULAR, WAVETABLE, FM, ADDITIVE, PHYSICAL and VOCODER, plus oscillator, filter and envelopes.', 'The FILTER has ' + FTYPES.length + ' types in 7 families (basic, ladder, morphs, combs, phaser, special and modern). Click the type display to choose, or use the wheel and arrows. VAR changes function with the type (fat, morph, vowel, spread…) and the display shows the actual response. The same filter is available as an effect.'),
+        sec('4 · MODULATE', 'Add modulators (LFO, envelope, steps, random, follower, macro, script…) and drag the ⊙ connector to a control. The colored ring shows the amount; drag it directly on the route label.', 'Click the connector for assign mode: moving a control sets its modulation amount.', 'EDIT SHAPE opens the LFO point editor: click to add, drag to move, drag the circles to curve, double-click to delete, Alt+click for a step and BRUSH to paint steps. TRIGGER: FREE, NOTE or ONE SHOT (like an envelope).')),
       h('div', { class: 'hcol' },
-        sec('5 · AUTOMATIZA', 'En AUTOMATIZACIÓN crea carriles para cualquier parámetro, de cualquier longitud. O activa ● (grabar en patrón) y mueve mandos mientras suena.'),
-        sec('6 · TOCA EN DIRECTO', 'Mantén FX y pulsa una tecla de la tira (o Mayús + tecla) para los efectos punch-in. Hay 32 en dos bancos: el A son los del PO-33 (bucles, unísono, octavas, stutter, scratch, 6/8, redisparo, reverso, freno) y el B los nuevos (filtros, congelar, vinilo, radio, shimmer, granos, robot, aplastar…). Cambia de banco con Mayús + Z / X o en el master.', 'Con ● activo quedan grabados en el patrón del master. CLEAR (o Mayús + Retroceso) quita el efecto; grabando, borra los efectos de los pasos por los que pasa.'),
+        sec('5 · AUTOMATE', 'In AUTOMATION, create lanes of any length for any parameter. Or enable ● (record into pattern) and move controls during playback.'),
+        sec('6 · PLAY LIVE', 'Hold FX and press a key on the strip (or Shift + key) for punch-in effects. There are 32 in two banks: A has the PO-33 set (loops, unison, octaves, stutter, scratch, 6/8, retrigger, reverse, brake) and B the new ones (filters, freeze, vinyl, radio, shimmer, grains, robot, crush…). Switch banks with Shift + Z / X or on the master.', 'With ● enabled they are recorded into the master pattern. CLEAR (or Shift + Backspace) removes the effect; while recording, it erases effects from the steps it passes.'),
         h('div', { class: 'hsec' }, h('h4', null, 'KEYBOARD SHORTCUTS'), h('div', { class: 'kbd' }, kb.map(([k, d]) => h('div', null, h('kbd', null, k), h('span', null, d)))))));
     this.modal('HELP', body, { cls: 'wide' });
   },
@@ -7023,7 +7023,7 @@ Object.assign(UI, {
     };
     // interfaz
     const tool = h('div', { class: 'seg' });
-    const drawTool = () => { tool.textContent = ''; [['pt', 'POINTS'], ['pen', 'BRUSH']].forEach(([k, t]) => tool.append(h('button', { class: ed.tool === k ? 'on' : '', title: k === 'pen' ? 'Pinta escalones sobre la rejilla' : 'Añade, mueve y curva puntos', onclick: () => { ed.tool = k; drawTool(); } }, t))); };
+    const drawTool = () => { tool.textContent = ''; [['pt', 'POINTS'], ['pen', 'BRUSH']].forEach(([k, t]) => tool.append(h('button', { class: ed.tool === k ? 'on' : '', title: k === 'pen' ? 'Paint steps on the grid' : 'Add, move and curve points', onclick: () => { ed.tool = k; drawTool(); } }, t))); };
     drawTool();
     const snapB = h('button', { class: 'mini wide led' + (ed.snap ? ' on' : ''), title: 'Snap to grid', onclick: () => { ed.snap = !ed.snap; snapB.classList.toggle('on', ed.snap); } }, h('span', { class: 'led' }), 'SNAP');
     const grid = this.stepper({ label: 'GRID', title: 'Grid divisions', get: () => LFO_GRID.indexOf(m.grid), set: (i) => { m.grid = LFO_GRID[clamp(i, 0, LFO_GRID.length - 1)]; App.touchS(si); }, fmt: (i) => LFO_GRID[i] });
@@ -7034,10 +7034,10 @@ Object.assign(UI, {
       h('div', { class: 'lcdframe' }, cv),
       h('div', { class: 'lfobar' }, tool, grid, snapB, h('span', { class: 'vsep' }),
         Object.keys(act).map((k) => h('button', { class: 'mini wide', onclick: act[k] }, k)),
-        h('span', { class: 'sp' }), h('p', { class: 'note sm' }, 'Clic: punto · arrastra · ○ curva · doble clic: borrar · Alt+clic: escalón · Mayús: sin imán')),
+        h('span', { class: 'sp' }), h('p', { class: 'note sm' }, 'Click: point · drag: move · ○ curve · double-click: delete · Alt+click: step · Shift: no snap')),
       h('div', { class: 'lfoctl' }, c('sync'), c('trig'), c('uni'), r('rate'), r('amt'), r('phase'), r('rise'), r('delay'), r('smooth'),
-        h('p', { class: 'note sm' }, 'LIBRE: corre siempre (con COMPÁS va a tempo). NOTA: vuelve a empezar con cada nota. UNA VEZ: recorre la forma una vez y se queda al final, como una envolvente. RETARDO espera y SUBIDA hace entrar el LFO poco a poco.')));
-    this.modal(modName(snd, m) + ' · EDITOR DE FORMA', body, { cls: 'lfomodal', onClose: () => { this.lfoEd = null; App.commit(); this.renderEditor(); } });
+        h('p', { class: 'note sm' }, 'FREE: always running (tempo-synced with BAR). NOTE: restarts on every note. ONE SHOT: plays the shape once and holds the end, like an envelope. DELAY waits and RISE fades the LFO in.')));
+    this.modal(modName(snd, m) + ' · SHAPE EDITOR', body, { cls: 'lfomodal', onClose: () => { this.lfoEd = null; App.commit(); this.renderEditor(); } });
     ed.scr = new LCDK.Screen(cv, W, H, { lw: 1.7 });
     ed.draw = () => {
       const s = ed.scr, P = pts(), f = lfoFn(m), uni = m.p.uni > 0.5, G = m.grid;
@@ -7055,7 +7055,7 @@ Object.assign(UI, {
       if (P) {
         P.forEach((q, i) => { const hv = ed.hover && ed.hover.t === 'p' && ed.hover.i === i, d = hv ? 5.5 : 4.2; s.rect(X(q[0]) - d, Y(q[1]) - d, d * 2, d * 2, 'o'); if ((q[2] || 0) >= 2 && i < P.length - 1) s.rect(X(q[0]) + d + 1, Y(q[1]) - 1, 4, 2, 'o'); });
         for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; if (b[0] - a[0] < 0.02 || (a[2] || 0) >= 2 || a[1] === b[1]) continue; const xm = (a[0] + b[0]) / 2, hv = ed.hover && ed.hover.t === 'c' && ed.hover.i === i; s.circ(X(xm), Y(segVal(a, b, xm)), hv ? 4.6 : 3.4, 'd'); }
-      } else s.text('SHAPE ' + LFO_SHAPES[Math.round(m.p.shape)] + ': AL EDITAR SE CONVIERTE EN PUNTOS', PX + 8, PY + 4, 1.1, 'd');
+      } else s.text('SHAPE ' + LFO_SHAPES[Math.round(m.p.shape)] + ': EDITING CONVERTS IT TO POINTS', PX + 8, PY + 4, 1.1, 'd');
       const st = App.st, idx = snd.mods.indexOf(m), lp = st && st.sel === si && st.mp ? st.mp[idx] : -1;
       if (lp >= 0) { const x = X(lp); s.rect(x - 0.7, PY, 1.4, IH, 'o'); s.circ(x, Y(f(lp)), 5, 'o'); }
       s.end();
@@ -7086,10 +7086,10 @@ const LIB = {
     this.catsEl = h('div', { class: 'cats' });
     const target = App.sel >= 0 ? pad2(App.sel + 1) + ' ' + (App.snd().name || '') : '—';
     const body = h('div', { class: 'lib' },
-      h('div', { class: 'lmapw' }, h('div', { class: 'lcdframe' }, cv), h('p', { class: 'note sm' }, 'Cada punto es una muestra, colocada según su sonido: de oscuro a brillante (horizontal) y de ruido a tono (vertical). Clic: escuchar · doble clic: asignar.')),
+      h('div', { class: 'lmapw' }, h('div', { class: 'lcdframe' }, cv), h('p', { class: 'note sm' }, 'Each dot is a sample placed by sound: dark to bright (horizontal) and noise to tone (vertical). Click: audition · double-click: assign.')),
       h('div', { class: 'lside' }, search, this.catsEl, this.listEl,
-        h('div', { class: 'lfoot' }, h('span', null, (this.opt.layer ? 'ADD LAYER TO ' : 'ASSIGN TO ') + target), h('span', { class: 'sp' }), UI.key('IMPORTAR…', { cls: 'sm', on: () => this.importDialog() }))));
-    UI.modal('BIBLIOTECA · ' + App.lib.length + ' MUESTRAS', body, { cls: 'xl', dock: true, onClose: () => { this.stop(); this.scr = null; this.open_ = false; } });
+        h('div', { class: 'lfoot' }, h('span', null, (this.opt.layer ? 'ADD LAYER TO ' : 'ASSIGN TO ') + target), h('span', { class: 'sp' }), UI.key('IMPORT…', { cls: 'sm', on: () => this.importDialog() }))));
+    UI.modal('LIBRARY · ' + App.lib.length + ' SAMPLES', body, { cls: 'xl', dock: true, onClose: () => { this.stop(); this.scr = null; this.open_ = false; } });
     this.open_ = true;
     this.scr = new LCDK.Screen(cv, 480, 340, { lw: 1.3 });
     this.mapEvents(cv); this.draw();
@@ -7114,13 +7114,13 @@ const LIB = {
   drawList() {
     const el = this.listEl; if (!el) return; el.textContent = '';
     const its = this.items();
-    if (!its.length) el.append(h('p', { class: 'note' }, 'No hay muestras. Graba con ● o importa audios.'));
+    if (!its.length) el.append(h('p', { class: 'note' }, 'No samples. Record with ● or import audio.'));
     for (const m of its) {
       const row = h('div', { class: 'lrow' + (this.sel === m.id ? ' on' : ''), draggable: true, title: 'Drag to a pad' },
         h('button', { class: 'mini', title: 'Audition', onclick: (e) => { e.stopPropagation(); this.play(m.id); } }, '▶'),
         h('span', { class: 'ln' }, m.name), h('span', { class: 'lc' }, sampleCategory(m) || ''), h('span', { class: 'ld' }, (m.dur || 0).toFixed(1) + 'S'),
         h('button', { class: 'mini wide', disabled: App.sel < 0, onclick: async (e) => { e.stopPropagation(); await App.assign(App.sel, m.id, this.opt.layer); UI.closeModal(); } }, this.opt.layer ? 'LAYER' : 'ASSIGN'),
-        h('button', { class: 'mini', title: 'Delete from library', onclick: async (e) => { e.stopPropagation(); if (confirm('¿Borrar ' + m.name + '?')) { if (await App.deleteSample(m.id)) this.draw(); } } }, '×'));
+        h('button', { class: 'mini', title: 'Delete from library', onclick: async (e) => { e.stopPropagation(); if (confirm('Delete ' + m.name + '?')) { if (await App.deleteSample(m.id)) this.draw(); } } }, '×'));
       row.addEventListener('click', () => { this.sel = m.id; this.play(m.id); this.drawList(); this.drawMap(); });
       row.addEventListener('dblclick', async () => { if (App.sel >= 0) { await App.assign(App.sel, m.id, this.opt.layer); UI.closeModal(); } });
       row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('grillo/sample', m.id); e.dataTransfer.effectAllowed = 'copy'; this.dragging = true; setTimeout(() => { if (this.dragging && UI._modal) UI._modal.classList.add('dragging'); }, 0); });
@@ -7148,7 +7148,7 @@ const LIB = {
     }
     const hm = App.lib.find((m) => m.id === (this.hover || this.sel));
     if (hm) s.text((hm.name + ' · ' + (sampleCategory(hm) || '') + ' · ' + (hm.dur || 0).toFixed(1) + 'S').slice(0, 52), 24, 8, 1.3);
-    else s.text('BIBLIOTECA · ' + App.lib.length + ' MUESTRAS', 24, 8, 1.3);
+    else s.text('LIBRARY · ' + App.lib.length + ' SAMPLES', 24, 8, 1.3);
     s.end();
   },
   near(cv, e) {
@@ -7196,9 +7196,9 @@ const MIDI = {
     } catch (e) { this.acc = null; }
   },
   status() {
-    if (!navigator.requestMIDIAccess) return 'Este navegador no tiene MIDI.';
-    if (!this.acc) return 'MIDI no disponible (sin permiso o sin dispositivos).';
-    return this.ins.length ? 'Entradas: ' + this.ins.join(', ') + '. Las notas tocan el sonido elegido. Clic derecho en un mando → Aprender MIDI CC.' : 'No hay controladores MIDI conectados.';
+    if (!navigator.requestMIDIAccess) return 'This browser does not support MIDI.';
+    if (!this.acc) return 'MIDI unavailable (no permission or no devices).';
+    return this.ins.length ? 'Inputs: ' + this.ins.join(', ') + '. Notes play the selected sound. Right-click a control → MIDI Learn.' : 'No MIDI controllers connected.';
   },
   on(e) {
     const [st, d1, d2] = e.data, t = st & 0xf0;
@@ -7212,7 +7212,7 @@ const MIDI = {
       if (a.fx) App.punch(0); else App.noteOff(a.i, a.n);
     } else if (t === 0xb0) {
       const key = (st & 15) + ':' + d1;
-      if (this.learnRef) { App.P.midi[key] = this.learnRef; this.learnRef = null; App.msg('CC ' + d1 + ' ASIGNADO'); App.commit(); return; }
+      if (this.learnRef) { App.P.midi[key] = this.learnRef; this.learnRef = null; App.msg('CC ' + d1 + ' ASSIGNED'); App.commit(); return; }
       const ref = App.P.midi[key];
       if (ref && pref(ref)) { App.setN(ref, d2 / 127, { base: true }); UI.updKnobs(); clearTimeout(this.ct); this.ct = setTimeout(() => App.commit(), 500); }
     }
@@ -7337,7 +7337,7 @@ const MP3 = (() => {
   /* L, R: Float32Array (R = null → mono); sr: 32000, 44100 o 48000; kbps: tasa fija */
   async function encode(L, R, sr, kbps, prog) {
     const NC = R ? 2 : 1, SI = NC === 2 ? 32 : 17;
-    if (!(sr in SRI)) throw new Error('frecuencia no válida para MP3');
+    if (!(sr in SRI)) throw new Error('invalid sample rate for MP3');
     const bri = KBPS.indexOf(kbps), sfb = SFB[sr];
     const cut = Math.min(576, Math.round((Math.min(sr / 2, kbps >= 256 ? 19500 : kbps >= 192 ? 18000 : 16000) / (sr / 2)) * 576));
     const n = L.length, nfr = Math.ceil((n + 1152) / 1152) + 1;
@@ -7445,7 +7445,7 @@ const IO = {
     const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 120000);
   },
-  slug() { return (App.P.name || 'proyecto').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'proyecto'; },
+  slug() { return (App.P.name || 'project').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'; },
   async save() {
     const P = App.P, ids = [...new Set(P.sounds.flatMap((s) => s.zones.map((z) => z.sid)))];
     const meta = [], chunks = []; let off = 0;
@@ -7471,7 +7471,7 @@ const IO = {
       const buf = await f.arrayBuffer(), dv = new DataView(buf);
       if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'GRLO') throw new Error('formato');
       const jl = dv.getUint32(8, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, jl))), base = 12 + jl;
-      LV.message('ABRIENDO…'); await new Promise((r) => setTimeout(r, 20));
+      LV.message('OPENING…'); await new Promise((r) => setTimeout(r, 20));
       for (const s of J.samples) {
         if (App.lib.some((m) => m.id === s.id)) continue;
         const a = new Int16Array(buf.slice(base + s.off, base + s.off + s.n * s.ch * 2)), L = new Float32Array(s.n);
@@ -7483,10 +7483,10 @@ const IO = {
     } catch (e) { console.warn(e); App.msg('INVALID FILE'); }
   },
   async newEmpty() {
-    if (!confirm('¿Empezar un proyecto vacío? La biblioteca de muestras se conserva.')) return;
+    if (!confirm('Start an empty project? The sample library is kept.')) return;
     const P = newProject(); P.sounds.forEach((s, i) => (s.name = 'SOUND ' + pad2(i + 1))); await App.loadProject(P);
   },
-  async newDemo() { if (!confirm('¿Cargar la demo? Se sustituye el proyecto actual (guárdalo antes si lo quieres).')) return; await App.loadProject(await App.factoryProject()); },
+  async newDemo() { if (!confirm('Load the demo? It replaces the current project (save it first if you want to keep it).')) return; await App.loadProject(await App.factoryProject()); },
   /* ── render sin conexión con el mismo motor ── */
   async render(P, secs, tail, prog, srOut) {
     const sr = srOut || AU.sr, E = new Engine(sr);
@@ -7546,7 +7546,7 @@ const IO = {
     return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/zip' });
   },
   /* formatos de salida */
-  FMT: { wav24: ['WAV 24 BITS', 'WAV estéreo 24 bits'], wav16: ['WAV 16 BITS', 'WAV estéreo 16 bits'], mp3: ['MP3', 'MP3 estéreo 320 kbps'] },
+  FMT: { wav24: ['WAV 24 BITS', 'Stereo WAV, 24-bit'], wav16: ['WAV 16 BITS', 'Stereo WAV, 16-bit'], mp3: ['MP3', 'Stereo MP3, 320 kbps'] },
   /* mezcla a mono: si un lado está casi mudo (micro en un solo canal) se usa el otro; si no, la media */
   toMono(L, R) {
     if (!R || R === L) return L;
@@ -7564,19 +7564,19 @@ const IO = {
     const o = { what: 'pat', loops: 1, tail: 2, stems: false, fmt: this.FMT[A.set.expFmt] ? A.set.expFmt : 'wav24', mono: !!A.set.expMono, dest: window.showDirectoryPicker ? A.set.expDest || 'dir' : 'zip' };
     const chain = () => P0.chain.length ? P0.chain : [cur];
     const seg = (opts, k) => { const el = h('div', { class: 'seg' }); const d = () => { el.textContent = ''; opts.forEach(([v, t]) => el.append(h('button', { class: o[k] === v ? 'on' : '', onclick: () => { o[k] = v; if (k === 'fmt' || k === 'mono' || k === 'dest') { A.set.expFmt = o.fmt; A.set.expMono = o.mono; A.set.expDest = o.dest; try { localStorage.setItem('grillo.set', JSON.stringify(A.set)); } catch (e) {} } d(); info(); } }, t))); }; d(); return el; };
-    const destRow = h('div', { class: 'srow' }, h('label', null, 'Guardar en'), seg([['dir', 'A FOLDER'], ['zip', 'A ZIP FILE']], 'dest'));
+    const destRow = h('div', { class: 'srow' }, h('label', null, 'Save to'), seg([['dir', 'A FOLDER'], ['zip', 'A ZIP FILE']], 'dest'));
     const what = h('p', { class: 'note ewhat' }), warn = h('p', { class: 'note ewarn' }), bar = h('div', { class: 'pbar' }, h('i'));
     const pats = () => (o.what === 'pat' ? [cur] : chain());
     const secsOf = () => pats().reduce((a, pi) => a + patLen(P0.patterns[pi]) * sp, 0) * o.loops;
     const info = () => {
       const d = (secsOf() + o.tail).toFixed(1) + ' s';
       what.textContent = o.what === 'pat'
-        ? 'Solo el patrón ' + pad2(cur + 1) + ' (el que tienes elegido). Duración ' + d + '.'
-        : 'Todo lo que suena por el master, con sus efectos: la cadena entera (' + chain().map((pi) => pad2(pi + 1)).join(' › ') + '). Duración ' + d + '.';
-      if (o.stems) what.textContent += ' Con stems: además, un archivo por cada sonido que suena, ' + (o.dest === 'dir' ? 'todos juntos en una carpeta nueva dentro de la que elijas.' : 'todo en un ZIP.');
+        ? 'Pattern only: ' + pad2(cur + 1) + ' (currently selected). Length ' + d + '.'
+        : 'Everything through the master with its effects: the full chain (' + chain().map((pi) => pad2(pi + 1)).join(' › ') + '). Length ' + d + '.';
+      if (o.stems) what.textContent += ' With stems: also one file per active sound, ' + (o.dest === 'dir' ? 'together in a new folder inside the one you choose.' : 'all in one ZIP.');
       destRow.style.display = o.stems && window.showDirectoryPicker ? '' : 'none';
       const empty = [...new Set(pats())].filter((pi) => !this.patHasNotes(P0, pi));
-      warn.textContent = empty.length === new Set(pats()).size ? (o.what === 'pat' ? 'El patrón ' + pad2(cur + 1) + ' no tiene notas: saldría en silencio.' : 'La cadena no tiene notas: saldría en silencio.') : '';
+      warn.textContent = empty.length === new Set(pats()).size ? (o.what === 'pat' ? 'Pattern ' + pad2(cur + 1) + ' has no notes: the export would be silent.' : 'The chain has no notes: the export would be silent.') : '';
       warn.style.display = warn.textContent ? '' : 'none';
     };
     const go = UI.key('EXPORT', { cls: 'sm pri', on: async () => {
@@ -7599,8 +7599,8 @@ const IO = {
         if (!(pk >= 1e-4)) {
           const miss = this.missing.map((id) => (P.sounds.find((x) => x.zones.some((z) => z.sid === id)) || {}).name).filter(Boolean);
           const dg = this.diag || {}, con = P.sounds.map((x, i) => i).filter((i) => P.chain.some((pi) => P.patterns[pi].tracks[i].steps.some((x) => x)));
-          warn.textContent = 'Ha salido en silencio y no se ha guardado nada. ' + (pk !== pk ? 'El cálculo ha dado un error numérico.' : miss.length ? 'No encuentro las muestras de: ' + miss.join(', ') + '.' : 'Revisa que haya notas y que los sonidos no estén silenciados.')
-            + ' [' + GRILLO_VER + ' · ' + dg.sr + ' Hz' + (dg.healed ? ' · reinicio' : '') + ' · ' + con.map((i) => (i + 1) + (P.sounds[i].mute ? 'm' : '') + ':' + (dg.peaks ? dg.peaks[i].toFixed(2) : '?')).join(' ') + ']';
+          warn.textContent = 'The render was silent and nothing was saved. ' + (pk !== pk ? 'The render produced a numerical error.' : miss.length ? 'Missing samples for: ' + miss.join(', ') + '.' : 'Check that there are notes and that no sounds are muted.')
+            + ' [' + GRILLO_VER + ' · ' + dg.sr + ' Hz' + (dg.healed ? ' · restart' : '') + ' · ' + con.map((i) => (i + 1) + (P.sounds[i].mute ? 'm' : '') + ':' + (dg.peaks ? dg.peaks[i].toFixed(2) : '?')).join(' ') + ']';
           warn.style.display = ''; go.disabled = false; bar.firstChild.style.width = '0'; return;
         }
         const m = await this.encodeOut(mix, o.fmt, prog(0, 1 - enc, 1), o.mono), files = [{ name: base + m.ext, data: m.data, type: m.type }];
@@ -7616,20 +7616,20 @@ const IO = {
           const d = new Date(), name = base + '-stems-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
           const sub = await dir.getDirectoryHandle(name, { create: true });
           for (const f of files) { const fh = await sub.getFileHandle(f.name, { create: true }), w = await fh.createWritable(); await w.write(f.data); await w.close(); }
-          App.msg(files.length + ' ARCHIVOS GUARDADOS'); UI.closeModal(); return;
+          App.msg(files.length + ' FILES SAVED'); UI.closeModal(); return;
         } else this.dl(this.zip(files), base + '-stems.zip');
         App.msg('EXPORTED'); UI.closeModal();
-      } catch (e) { console.error(e); warn.textContent = 'Error al exportar: ' + (e && e.message); warn.style.display = ''; go.disabled = false; }
+      } catch (e) { console.error(e); warn.textContent = 'Export error: ' + (e && e.message); warn.style.display = ''; go.disabled = false; }
     } });
     const body = h('div', { class: 'export' },
       h('div', { class: 'srow' }, h('label', null, 'Export Range'), seg([['pat', 'PATTERN ' + pad2(cur + 1)], ['master', 'MASTER']], 'what')),
       what,
-      h('div', { class: 'srow' }, h('label', null, 'Stems'), seg([[false, 'NO'], [true, 'SÍ, UNO POR SONIDO']], 'stems')),
+      h('div', { class: 'srow' }, h('label', null, 'Stems'), seg([[false, 'NO'], [true, 'YES, ONE PER SOUND']], 'stems')),
       destRow,
       h('div', { class: 'srow' }, h('label', null, 'Format'), seg(Object.entries(this.FMT).map(([k, v]) => [k, v[0]]), 'fmt')),
-      h('div', { class: 'srow' }, h('label', null, 'Canales'), seg([[false, 'STEREO'], [true, 'MONO']], 'mono')),
-      h('div', { class: 'srow' }, h('label', null, 'Vueltas'), seg([[1, '1'], [2, '2'], [4, '4'], [8, '8']], 'loops')),
-      h('div', { class: 'srow' }, h('label', null, 'Cola final'), seg([[0, '0 S'], [2, '2 S'], [4, '4 S'], [8, '8 S']], 'tail')),
+      h('div', { class: 'srow' }, h('label', null, 'Channels'), seg([[false, 'STEREO'], [true, 'MONO']], 'mono')),
+      h('div', { class: 'srow' }, h('label', null, 'Loops'), seg([[1, '1'], [2, '2'], [4, '4'], [8, '8']], 'loops')),
+      h('div', { class: 'srow' }, h('label', null, 'Tail'), seg([[0, '0 S'], [2, '2 S'], [4, '4 S'], [8, '8 S']], 'tail')),
       warn, bar, h('div', { class: 'zf' }, h('span', { class: 'ever' }, 'GRILLO ' + GRILLO_VER), go));
     info(); UI.modal('EXPORT AUDIO', body);
   },
@@ -7674,7 +7674,7 @@ const IO = {
     if (pw.classList.contains('booting')) return;
     pw.classList.add('booting');
     try { await App.boot(); pw.remove(); }
-    catch (e) { console.error(e); pw.querySelector('.note').textContent = 'No se pudo arrancar el audio: ' + (e && e.message ? e.message : e); pw.classList.remove('booting'); }
+    catch (e) { console.error(e); pw.querySelector('.note').textContent = 'Could not start audio: ' + (e && e.message ? e.message : e); pw.classList.remove('booting'); }
   };
   btn.addEventListener('click', go);
   addEventListener('keydown', (e) => { if (document.getElementById('power') && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); go(); } });

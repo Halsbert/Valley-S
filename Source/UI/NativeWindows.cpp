@@ -97,7 +97,7 @@ namespace
             case 0xE06D7363u:                        return "unhandled C++ exception";
             case 0xC0000409u:                        return "stack corruption detected";
             case 0xC0000374u:                        return "heap corruption";
-            default:                                 return "fallo";
+            default:                                 return "crash";
         }
     }
 
@@ -290,7 +290,7 @@ namespace valley
             }
 
             char header[160];
-            std::snprintf (header, sizeof (header), "\nHilo %lu%s:\n", (unsigned long) te.th32ThreadID,
+            std::snprintf (header, sizeof (header), "\nThread %lu%s:\n", (unsigned long) te.th32ThreadID,
                            te.th32ThreadID == mainThreadId ? " (main UI)" : "");
             s += header;
 
@@ -318,14 +318,14 @@ namespace valley
         char line[1200];
         const auto* rec = ep->ExceptionRecord;
 
-        std::snprintf (line, sizeof (line), "Fallo 0x%08lX (%s)\n", (unsigned long) rec->ExceptionCode, exceptionName (rec->ExceptionCode));
+        std::snprintf (line, sizeof (line), "Crash 0x%08lX (%s)\n", (unsigned long) rec->ExceptionCode, exceptionName (rec->ExceptionCode));
         s += line;
 
         if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2)
         {
             const auto kind = rec->ExceptionInformation[0];
-            std::snprintf (line, sizeof (line), "  Intento de %s en la dirección 0x%llX\n",
-                           kind == 0 ? "lectura" : kind == 1 ? "escritura" : "execution",
+            std::snprintf (line, sizeof (line), "  Attempted %s at address 0x%llX\n",
+                           kind == 0 ? "read" : kind == 1 ? "write" : "execute",
                            (unsigned long long) rec->ExceptionInformation[1]);
             s += line;
         }

@@ -229,7 +229,7 @@ void runWarpTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
             const auto name = ClipHelpers::getWarpModeName (mode);
             say (found.size() == expected.size() && [&] { for (auto& e : expected) if (! found.contains (e)) return false; return true; }(),
                  "panel de " + name + ": los mandos de Live", found.joinIntoString (", "));
-            say (! visibleTexts (editor).joinIntoString (" ").contains ("Fundido"), "panel de " + name + ": sin mandos de fundido");
+            say (! visibleTexts (editor).joinIntoString (" ").contains ("Fade"), "panel de " + name + ": sin mandos de fundido");
             savePicture (editor, folder.getChildFile ("panel_" + name.replaceCharacter (' ', '_') + ".png"));
         }
 

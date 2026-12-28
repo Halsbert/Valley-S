@@ -276,7 +276,7 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
                txt ("Grillo: con números imposibles y audios de una sola muestra, ni se bloquea ni se sale de la memoria"));
     }
 
-    check (g->getSoundName (0) == "BAJO" && g->getSoundName (8) == "BREAK" && g->getAllSamples().size() == 11 && ! g->isPatternEmpty (0),
+    check (g->getSoundName (0) == "BASS" && g->getSoundName (8) == "BREAK" && g->getAllSamples().size() == 11 && ! g->isPatternEmpty (0),
            fmt ("Grillo: empieza con el proyecto de demostración del original (%d muestras)", g->getAllSamples().size()));
 
     // 1. Exportar en Valley da lo mismo que el motor suelto
@@ -530,7 +530,7 @@ void runGrilloTests (AudioEngine& audio, const juce::File& folder, const SelfTes
         double worst = 0;
 
         for (const auto& c : { Case { "s1.cut", 0.35f, "HAT · Filter · Cutoff" }, { "s1.start", 0.1f, "HAT · Start" }, { "s1.flt_type", 1.0f / 95.0f, "HAT · Filter · Type" },
-                               { "s1.aa", 0.6f, "HAT · Amplitude · Attack" }, { "s1.pan", 0.1f, "HAT · Pan" }, { "s1.f4.mix", 0.9f, "HAT · Delay · Dry/Wet" },
+                               { "s1.aa", 0.6f, "HAT · Amplitude · Attack" }, { "s1.pan", 0.1f, "HAT · Pan" }, { "s1.f4.mix", 0.9f, "HAT · Delay · Mix" },
                                { "s1.f4.active", 0.0f, "HAT · Delay · On" }, { "s1.m3.amt", 1.0f, "HAT · LFO · Amount" }, { "s1.m3.active", 0.0f, "HAT · LFO · On" },
                                { "s1.f5.type", 1.0f, "HAT · Saturation · Type" }, { "s1.mute", 1.0f, "HAT · Mute" }, { "s2.solo", 1.0f, "CAMPANA · Solo" },
                                { "s1.arp_on", 1.0f, "HAT · Arpeggiator · Arp" }, { "master.f1.low", 0.9f, "Master · Equalizer · Lows" }, { "swing", 1.0f, "Swing" } })

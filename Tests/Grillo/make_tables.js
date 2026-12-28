@@ -1,9 +1,10 @@
 // Genera las tablas de parámetros, filtros, moduladores y efectos de C++ a partir de Grillo.html,
 // para no copiarlas a mano. Uso: node Tests/Grillo/make_tables.js Resources/Grillo/Grillo.html Source/Engine/Grillo
 const fs = require('fs'), path = require('path');
-const { load } = require('./grillo_source.js');
+const { load, useLabels } = require('./grillo_source.js');
 const [,, htmlPath, outDir] = process.argv;
 const G = load(htmlPath);
+useLabels(G, htmlPath);
 
 const num = (x) => { const s = String(x); return /[.e]/.test(s) ? s : s + '.0'; };
 const str = (s) => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
