@@ -5,24 +5,41 @@ namespace valley::origin2::ui
 using namespace faces;
 
 juce::Font font (float size, bool bold)                             { return juce::Font (Fonts::ui (size, bold)); }
+juce::Font font (const juce::Graphics& g, float size, bool bold)    { return font (isSmall (g) ? size * 1.1f : size, bold); }
+bool isSmall (const juce::Graphics& g)                              { return const_cast<juce::Graphics&> (g).getInternalContext().getPhysicalPixelScaleFactor() < 0.9f; }
 float widthOf (const juce::Font& f, const juce::String& text)       { return juce::GlyphArrangement::getStringWidth (f, text); }
 
 //==============================================================================
 void metal (juce::Image& image, float scale, juce::Rectangle<float> area)
 {
-    const auto w = area.getWidth(), h = area.getHeight();
-    px::shade (image, scale, area, [w, h] (float x, float y, px::Layer& c, int i, int j)
+    juce::Image::BitmapData d (image, juce::Image::BitmapData::readWrite);
+    const int x1 = juce::jmin (d.width, (int) std::ceil (area.getRight() * scale)), y1 = juce::jmin (d.height, (int) std::ceil (area.getBottom() * scale));
+    // El cepillado casi no cambia a lo ancho: se calcula cada 16 puntos y se une en línea recta
+    constexpr float step = 16.0f;
+    std::vector<float> streak ((size_t) (area.getWidth() / step) + 3);
+    for (int y = 0; y < y1; ++y)
     {
-        // La luz entra por arriba a la izquierda; el cepillado, a lo ancho y casi sin verse
-        const float light = 1.035f - 0.10f * (0.45f * x / w + 0.55f * y / h);
-        const float n = (px::hash (i, j) - 0.5f) * 2.2f + (px::noise (x * 0.010f, y * 2.7f) - 0.5f) * 4.6f + (px::noise (x * 0.045f + 9.0f, y * 5.0f) - 0.5f) * 3.0f;
-        c.over (211.0f * light + n, 203.0f * light + n, 196.0f * light + n, 1.0f);
-    });
+        const float Y = ((float) y + 0.5f) / scale;
+        for (size_t i = 0; i < streak.size(); ++i)
+        {
+            const float X = (float) i * step;
+            streak[i] = (px::noise (X * 0.010f, Y * 2.7f) - 0.5f) * 4.6f + (px::noise (X * 0.045f + 9.0f, Y * 5.0f) - 0.5f) * 3.0f;
+        }
+        auto* p = reinterpret_cast<juce::PixelARGB*> (d.getLinePointer (y));
+        for (int x = 0; x < x1; ++x, ++p)
+        {
+            // La luz entra por arriba a la izquierda
+            const float X = ((float) x + 0.5f) / scale, at = X / step, part = at - std::floor (at);
+            const float light = 1.035f - 0.10f * (0.45f * X / area.getWidth() + 0.55f * Y / area.getHeight());
+            const float n = (px::hash (x, y) - 0.5f) * 2.2f + streak[(size_t) at] + (streak[(size_t) at + 1] - streak[(size_t) at]) * part;
+            p->setARGB (255, px::byte (211.0f * light + n), px::byte (203.0f * light + n), px::byte (196.0f * light + n));
+        }
+    }
 }
 
 void panel (juce::Image& image, float scale, juce::Rectangle<float> r, float corner)
 {
-    px::shade (image, scale, r.expanded (3.0f), [r, corner] (float x, float y, px::Layer& c, int, int)
+    const auto edge = [r, corner] (float x, float y, px::Layer& c, int, int)
     {
         const float d = px::toEdge (x, y, r, corner);
         if (d > 0.0f)
@@ -36,6 +53,20 @@ void panel (juce::Image& image, float scale, juce::Rectangle<float> r, float cor
         c.over (255.0f, 250.0f, 245.0f, 0.20f * (1.0f - t));
         c.over (120.0f, 104.0f, 92.0f, 0.07f * t);
         c.over (255.0f, 253.0f, 250.0f, 0.75f * std::exp (d * 1.5f) * px::smooth (r.getBottom(), r.getY(), y));
+    };
+    // El canto se calcula punto a punto; dentro no hay más que un degradado. Las tiras acaban en píxeles enteros, para que no se vean
+    const auto whole = [scale] (float v) { return std::round (v * scale) / scale; };
+    const auto outer = r.expanded (3.0f);
+    const float left = whole (r.getX() + 8.0f), right = whole (r.getRight() - 8.0f), top = whole (r.getY() + 8.0f), bottom = whole (r.getBottom() - 8.0f);
+    px::shade (image, scale, outer.withBottom (top), edge);
+    px::shade (image, scale, outer.withTop (bottom), edge);
+    px::shade (image, scale, { outer.getX(), top, left - outer.getX(), bottom - top }, edge);
+    px::shade (image, scale, { right, top, outer.getRight() - right, bottom - top }, edge);
+    px::shade (image, scale, { left, top, right - left, bottom - top }, [r] (float, float y, px::Layer& c, int, int)
+    {
+        const float t = (y - r.getY()) / r.getHeight();
+        c.over (255.0f, 250.0f, 245.0f, 0.20f * (1.0f - t));
+        c.over (120.0f, 104.0f, 92.0f, 0.07f * t);
     });
 }
 

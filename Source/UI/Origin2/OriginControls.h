@@ -43,6 +43,7 @@ namespace valley::origin2::ui
         std::array<Wire, numRoutes> wires;
         unsigned version = 1;                   // sube cuando cambian las rutas, el origen elegido o lo que se arrastra
         int source = fromLfo, carried = noSource, carriedOver = noDest;
+        int hovered = noDest;                   // el destino que tiene el ratón encima: sus orígenes se resaltan
         bool sounding = false;
         std::array<float, numDests> offset {};  // cuánto mueve ahora mismo la matriz cada destino
         juce::Component* canvas = nullptr;
@@ -89,8 +90,8 @@ namespace valley::origin2::ui
         void mouseUp (const juce::MouseEvent&) override;
         void mouseDoubleClick (const juce::MouseEvent&) override;
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
-        void mouseEnter (const juce::MouseEvent&) override      { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override       { repaint(); }
+        void mouseEnter (const juce::MouseEvent&) override      { shared.hovered = dest; repaint(); }
+        void mouseExit (const juce::MouseEvent&) override       { if (shared.hovered == dest) shared.hovered = noDest; repaint(); }
         bool keyPressed (const juce::KeyPress&) override;
         void focusGained (FocusChangeType) override             { repaint(); }
         void focusLost (FocusChangeType) override               { repaint(); }
@@ -260,7 +261,7 @@ namespace valley::origin2::ui
         int source;
         juce::String label;
         std::function<void()> onPick;
-        bool carrying = false;
+        bool carrying = false, feeds = false;       // feeds: mueve el mando que tiene el ratón encima
         unsigned seenVersion = 0;
     };
 

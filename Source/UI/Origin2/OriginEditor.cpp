@@ -52,7 +52,7 @@ public:
         });
         if (message.isEmpty()) return;
         g.setColour (tone::text);
-        g.setFont (font (12.0f));
+        g.setFont (font (g, 12.0f));
         g.drawText (message, getLocalBounds().removeFromBottom (18).reduced (8, 0), juce::Justification::centredRight, true);
     }
 
@@ -102,13 +102,13 @@ namespace
     void heading (juce::Graphics& g, const juce::String& text, float x, float y, float size = 15.0f)
     {
         g.setColour (tone::text);
-        g.setFont (font (size, true));
+        g.setFont (font (g, size, true));
         g.drawText (text, juce::Rectangle<float> (x, y, 300.0f, 22.0f), juce::Justification::centredLeft, false);
     }
     void words (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r, juce::Justification j = juce::Justification::centredLeft, float size = 12.5f, juce::Colour colour = tone::text)
     {
         g.setColour (colour);
-        g.setFont (font (size));
+        g.setFont (font (g, size));
         g.drawText (text, r, j, false);
     }
     void syncAll (juce::Component& c)
@@ -238,7 +238,20 @@ void SynthPage::paint (juce::Graphics& g)
 
 void SynthPage::tick (bool heard)
 {
-    for (auto* o : oscs) o->screen.tick();
+    // Lo apagado se ve apagado
+    const auto dim = [this] (int index, std::initializer_list<juce::Component*> parts)
+    {
+        const float alpha = shared.value (index) > 0.5f ? 1.0f : 0.42f;
+        for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha);
+    };
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& p = *oscs[o];
+        dim (osc (o, oscOn), { &p.screen, &p.level, &p.tune, &p.fine, &p.pan, &p.routing });
+        p.screen.tick();
+    }
+    dim (subOn, { &subOctaves, &subRouting, &subKnob });
+    dim (filterOn, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix, &model });
     curve.tick (listener, heard);
 }
 
@@ -453,7 +466,7 @@ void SettingsPage::paint (juce::Graphics& g)
         const auto text = [&t] (const juce::String& s, float x, float y, float w, float h)
         {
             t.setColour (tone::soft);
-            t.setFont (font (12.5f));
+            t.setFont (font (t, 12.5f));
             t.drawFittedText (s, juce::Rectangle<float> (x, y, w, h).toNearestInt(), juce::Justification::topLeft, 8, 1.0f);
         };
         text ("Oscillators, filter and Drive run above the sample rate, so nothing folds back into the sound. 4x matters with a lot of Drive on high notes.", 16.0f, 342.0f, 322.0f, 80.0f);
@@ -536,6 +549,7 @@ LfoPanel::LfoPanel (Shared& s)
     trigger.setTooltip ("Note starts the cycle with every note. Free keeps running and, with Sync, follows the song");
     target.textSize = 12.5f;
     target.onClick = [this] { openTargets(); };
+    depth.words = [this] (float) { return current < 0 ? txt ("—") : fx::Effect::format (depth.spec(), depth.real()); };
     for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &depth, &trigger, &polarity, &target }) addAndMakeVisible (c);
     screen.setBounds (8, 36, 412, 142);
     shape.setBounds (502, 6, 148, 24);
@@ -599,7 +613,12 @@ void LfoPanel::tick()
     const auto text = current < 0 ? juce::String ("None") : juce::String (destNames()[(size_t) shared.wires[(size_t) current].dest]) + (routes.size() > 1 ? "  +" + juce::String ((int) routes.size() - 1) : juce::String());
     if (target.getButtonText() != text) target.setButtonText (text);
     if (current >= 0 && depth.getIndex() != route (current, routeAmount)) depth.setIndex (route (current, routeAmount));
-    depth.setVisible (current >= 0);
+    if (const float alpha = current >= 0 ? 1.0f : 0.5f; depth.getAlpha() != alpha)
+    {
+        depth.setEnabled (current >= 0);
+        depth.setAlpha (alpha);
+        depth.repaint();
+    }
 }
 
 //==============================================================================
@@ -654,7 +673,7 @@ void Keys::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<float> r,
     if (note % 12 == 0)
     {
         g.setColour (tone::text);
-        g.setFont (font (11.5f));
+        g.setFont (font (g, 11.5f));
         g.drawText ("C" + juce::String (note / 12 - 1), r.withTrimmedBottom (5.0f), juce::Justification::centredBottom, false);
     }
 }
@@ -684,7 +703,7 @@ void Wheel::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat();
     const auto foot = r.removeFromBottom (17.0f);
     g.setColour (tone::text);
-    g.setFont (font (12.0f));
+    g.setFont (font (g, 12.0f));
     g.drawText (pitch ? "Pitch" : "Mod", foot, juce::Justification::centred, false);
     const auto well_ = r.withSizeKeepingCentre (26.0f, r.getHeight() - 2.0f);
     g.setColour (juce::Colour (0xff141210));
@@ -1006,12 +1025,12 @@ void Canvas::paint (juce::Graphics& g)
         v.startNewSubPath (22, 14); v.lineTo (28, 14); v.lineTo (35, 29); v.lineTo (42, 14); v.lineTo (48, 14); v.lineTo (37.6f, 36); v.lineTo (32.4f, 36); v.closeSubPath();
         t.setColour (tone::text);
         t.fillPath (v);
-        t.setFont (font (16.5f));
+        t.setFont (font (t, 16.5f));
         t.drawText ("Valley S", juce::Rectangle<float> (60, 12, 80, 26), juce::Justification::centredLeft, false);
         t.setColour (tone::line);
         t.fillRect (138.0f, 15.0f, 1.0f, 20.0f);
         t.setColour (tone::text);
-        t.setFont (font (20.0f).withExtraKerningFactor (0.14f));
+        t.setFont (font (t, 20.0f).withExtraKerningFactor (0.14f));
         t.drawText ("ORIGIN 2", juce::Rectangle<float> (152, 11, 160, 28), juce::Justification::centredLeft, false);
 
         words (t, "Macros", { 1100, 97, 142, 20 }, juce::Justification::centred, 13.5f);
@@ -1037,7 +1056,7 @@ void Canvas::paintOverChildren (juce::Graphics& g)
 {
     if (shared.carried != noSource)
     {
-        const auto f = font (13.0f);
+        const auto f = font (g, 13.0f);
         const float w = widthOf (f, carriedText) + 22.0f;
         const auto r = juce::Rectangle<float> (w, 26.0f).withPosition (carriedAt.toFloat() + juce::Point<float> (14.0f, 14.0f)).constrainedWithin (getLocalBounds().toFloat());
         g.setColour (juce::Colours::black.withAlpha (0.35f));
@@ -1052,7 +1071,7 @@ void Canvas::paintOverChildren (juce::Graphics& g)
     }
     if (message.isNotEmpty())
     {
-        const auto f = font (13.5f);
+        const auto f = font (g, 13.5f);
         const auto r = juce::Rectangle<float> (juce::jmin (1000.0f, widthOf (f, message) + 34.0f), 32.0f).withCentre ({ 550.0f, 560.0f });
         g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.fillRoundedRectangle (r.translated (0, 3), 6.0f);
@@ -1194,17 +1213,20 @@ namespace
                     audio.getSettings().setValue (key (screen->userBounds), size);
         }
 
-        /** Si la pantalla en la que estaba ya no existe, la ventana vuelve a una que se vea. */
+        /** Al abrirse, entera en la pantalla en la que está; si esa pantalla ya no existe, en la principal. */
         void parentHierarchyChanged() override
         {
             juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Editor> (this)]
             {
                 auto* window = safe != nullptr ? safe->getTopLevelComponent() : nullptr;
-                if (window == nullptr || window == safe.getComponent() || ! window->isShowing()) return;
-                const auto here = window->getScreenBounds().toFloat();
-                for (auto& d : juce::Desktop::getInstance().getDisplays().displays)
-                    if (const auto seen = d.userBounds.getIntersection (here); seen.getWidth() > 200 && seen.getHeight() > 120 && here.getY() >= d.userBounds.getY() - 8) return;
-                if (const auto* main = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) window->setCentrePosition (main->userBounds.getCentre().roundToInt());
+                if (window == nullptr || window == safe.getComponent() || ! window->isShowing() || std::exchange (safe->placed, true)) return;
+                auto& displays = juce::Desktop::getInstance().getDisplays();
+                const auto here = window->getScreenBounds();
+                const auto* screen = displays.getDisplayForRect (here);
+                if (screen == nullptr) screen = displays.getPrimaryDisplay();
+                if (screen == nullptr) return;
+                const auto room = screen->userBounds.toNearestInt().withTrimmedTop (32);        // la barra de título va por fuera
+                if (! room.contains (here)) window->setTopLeftPosition (room.contains (here.getCentre()) ? here.constrainedWithin (room).getPosition() : here.withCentre (room.getCentre()).constrainedWithin (room).getPosition());
             });
         }
 
@@ -1219,7 +1241,7 @@ namespace
         te::Plugin::Ptr keep;
         juce::ComponentBoundsConstrainer limits;
         ui::Canvas canvas;
-        bool ready = false;
+        bool ready = false, placed = false;
     };
 }
 

@@ -3,6 +3,7 @@
 #include "Engine/StressTest.h"
 #include "Engine/VirtualDevice.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Origin2/Origin2.h"
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
 #include "UI/MainComponent.h"
@@ -449,20 +450,22 @@ namespace valley
             }
 
             // Para ver ORIGIN funcionando (y hacer capturas): Valley S.exe --demo-origin [número de preset] [--sin-ventana] [--virtual]
-            // Pista con ORIGIN, una frase con notas ligadas, cortas y saltos de octava en bucle, y su ventana abierta
+            // Pista con ORIGIN, una frase con notas ligadas, cortas y saltos de octava en bucle, y su ventana abierta. Con --demo-origin2, lo mismo con ORIGIN 2
             if (commandLine.contains ("--demo-origin"))
             {
                 createAudio (commandLine);
                 window = std::make_unique<MainWindow> (*audio);
-                const auto args = argsAfter (commandLine, "--demo-origin");
+                const bool second = commandLine.contains ("--demo-origin2");
+                const auto args = argsAfter (commandLine, second ? "--demo-origin2" : "--demo-origin");
                 const int preset = args.size() > 0 ? args[0].getIntValue() : 1;
                 const bool open = ! commandLine.contains ("--sin-ventana");
 
-                juce::Timer::callAfterDelay (1500, [this, preset, open]
+                juce::Timer::callAfterDelay (1500, [this, preset, open, second]
                 {
                     audio->setBpm (140.0);
                     auto* t = audio->addInstrumentTrack();
-                    if (t == nullptr || audio->setNativeInstrument (*t, "valleyOrigin") == nullptr)
+                    te::Plugin::Ptr synth (t == nullptr ? nullptr : audio->setNativeInstrument (*t, second ? origin2::Origin2::xmlTypeName : "valleyOrigin"));
+                    if (synth == nullptr)
                         return;
 
                     auto& tempo = audio->getEdit().tempoSequence;
@@ -476,6 +479,14 @@ namespace valley
                     audio->setCycleRange ({ te::BeatPosition(), te::BeatPosition::fromBeats (8.0) });
                     audio->setCycleOn (true);
                     audio->getTransport().play (false);
+                    if (auto* o = dynamic_cast<origin2::Origin2*> (synth.get()))
+                    {
+                        juce::String note;
+                        const auto& all = origin2::Presets::factory();
+                        o->loadPreset (all[(size_t) juce::jlimit (1, (int) all.size(), preset) - 1].patch, note);
+                        if (open) juce::Timer::callAfterDelay (1500, [synth] { synth->showWindowExplicitly(); });
+                        return;
+                    }
                     juce::Timer::callAfterDelay (1500, [this, preset, open]
                     {
                         if (open && window != nullptr && ! openOriginEditor (*window, preset))

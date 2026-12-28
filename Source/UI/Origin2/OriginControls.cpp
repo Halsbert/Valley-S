@@ -314,7 +314,7 @@ void Control::showMenu()
 
 void Control::paintValue (juce::Graphics& g, juce::Rectangle<float> r, float size, juce::Justification side, bool onScreen)
 {
-    const auto f = font (size);
+    const auto f = font (g, size);
     const auto words_ = label();
     if (isActive())
     {
@@ -423,7 +423,7 @@ void Knob::paint (juce::Graphics& g)
 
     // Las marcas: diez partes del recorrido. Con rutas, su sitio es para el aro
     if (routes.empty())
-        for (int i = 0; i <= 10; ++i)
+        for (int i = 0; i <= 10; i += isSmall (g) ? 5 : 1)
         {
             const float a = angleOf ((float) i / 10.0f), near = radius + (ring ? 8.0f : 4.5f), length = i % 5 == 0 ? 4.0f : 2.6f;
             g.setColour (tone::text.withAlpha (i % 5 == 0 ? 0.80f : 0.48f));
@@ -476,7 +476,7 @@ void Knob::paint (juce::Graphics& g)
         faces::dot (g, c.getPointOnCircumference (outer, angleOf (v + shared.offset[(size_t) dest])), 2.6f, tone::light, tone::text, 1.2f);
 
     g.setColour (tone::text);
-    g.setFont (font (12.5f));
+    g.setFont (font (g, 12.5f));
     g.drawText (title ? title() : getName(), nameArea(), juce::Justification::centred, false);
     paintValue (g, valueArea().toFloat(), 12.0f);
     if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
@@ -497,7 +497,7 @@ void Fader::paint (juce::Graphics& g)
         g.drawRoundedRectangle (r.reduced (0.6f), 4.0f, over ? 2.0f : 1.0f);
     }
     auto top = r.removeFromTop (17.0f).reduced (3.0f, 0.0f);
-    g.setFont (font (12.0f));
+    g.setFont (font (g, 12.0f));
     g.setColour (tone::trace);
     g.drawText (getName(), top, juce::Justification::left, false);
     paintValue (g, top, 12.0f, juce::Justification::right, true);
@@ -533,7 +533,7 @@ void Box::paint (juce::Graphics& g)
     if (labelWidth > 0)
     {
         g.setColour (tone::text);
-        g.setFont (font (12.5f));
+        g.setFont (font (g, 12.5f));
         g.drawText (getName(), r.removeFromLeft ((float) labelWidth).withTrimmedRight (6.0f), juce::Justification::left, false);
     }
     well (g, r, isActive(), isHot());
@@ -555,7 +555,7 @@ void Box::paint (juce::Graphics& g)
         }
     }
     g.setColour (isActive() ? tone::amber : tone::text);
-    g.setFont (font (12.5f));
+    g.setFont (font (g, 12.5f));
     g.drawText (label(), r.reduced (3.0f, 0.0f), juce::Justification::centred, false);
     if (showsFocus()) focusRing (g, r);
 }
@@ -575,7 +575,7 @@ void Choice::paint (juce::Graphics& g)
     icon (g, Icon::down, r.removeFromRight (8.0f).withSizeKeepingCentre (8.0f, 8.0f), onScreen ? tone::trace : tone::text);
     r.removeFromRight (4.0f);
     g.setColour (onScreen ? tone::trace : tone::text);
-    g.setFont (font (12.5f));
+    g.setFont (font (g, 12.5f));
     g.drawText (text(), r, onScreen ? juce::Justification::right : juce::Justification::left, true);
     if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
 }
@@ -619,7 +619,7 @@ void Segments::paint (juce::Graphics& g)
         plate (g, r.withTrimmedLeft (i > 0 ? -0.5f : 0.0f), chosen, isMouseOver() && r.contains (getMouseXYRelative().toFloat()));
         g.setColour (tone::text);
         if ((size_t) i < icons.size()) icon (g, icons[(size_t) i], r.withSizeKeepingCentre (juce::jmin (18.0f, w - 6.0f), 13.0f), tone::text, 1.5f);
-        else { g.setFont (font (12.0f, chosen)); g.drawText (labels[i], r, juce::Justification::centred, false); }
+        else { g.setFont (font (g, 12.0f, chosen)); g.drawText (labels[i], r, juce::Justification::centred, false); }
     }
     if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
 }
@@ -646,7 +646,7 @@ void Switch::paint (juce::Graphics& g)
     {
         plate (g, r, on, isHot());
         g.setColour (tone::text);
-        g.setFont (font (12.0f, on));
+        g.setFont (font (g, 12.0f, on));
         g.drawText (label, r, juce::Justification::centred, false);
     }
     else
@@ -688,7 +688,7 @@ void Push::paintButton (juce::Graphics& g, bool over, bool down)
     else
     {
         g.setColour (colour);
-        g.setFont (font (textSize, on));
+        g.setFont (font (g, textSize, on));
         g.drawText (getButtonText(), r, juce::Justification::centred, false);
     }
     if (hasKeyboardFocus (false)) focusRing (g, r);
@@ -702,18 +702,31 @@ Tab::Tab (Shared& s, int from, const juce::String& l, std::function<void()> pick
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
-void Tab::sync()        { if (seenVersion != shared.version) { seenVersion = shared.version; repaint(); } }
+void Tab::sync()
+{
+    bool now = false;
+    for (int r : shared.routesTo (shared.hovered)) now = now || shared.wires[(size_t) r].source == source;
+    if (seenVersion == shared.version && now == feeds) return;
+    seenVersion = shared.version;
+    feeds = now;
+    repaint();
+}
 
 void Tab::paint (juce::Graphics& g)
 {
     const auto r = getLocalBounds().toFloat();
     const bool on = chosen && chosen(), used = ! shared.routesFrom (source).empty();
-    if (on || isMouseOver()) plate (g, r, on, isMouseOver());
+    if (on || isMouseOver() || feeds) plate (g, r, on, isMouseOver() || feeds);
+    if (feeds)
+    {
+        g.setColour (tone::ember);
+        g.drawRoundedRectangle (r.reduced (1.0f), 3.5f, 2.0f);
+    }
     auto area = r.reduced (3.0f, 0.0f);
     // El agarre dice que se puede arrastrar
     icon (g, Icon::grip, area.removeFromLeft (10.0f).withSizeKeepingCentre (12.0f, 12.0f), tone::text.withAlpha (on || isMouseOver() ? 0.9f : 0.5f));
     g.setColour (on || isMouseOver() ? tone::text : tone::soft);
-    g.setFont (font (12.5f, on));
+    g.setFont (font (g, 12.5f, on));
     g.drawText (label, area, juce::Justification::centred, false);
     if (used)
     {

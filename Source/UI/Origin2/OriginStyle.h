@@ -15,6 +15,9 @@ namespace valley::origin2::ui
     }
 
     juce::Font font (float size, bool bold = false);
+    /** Con la ventana pequeña, la letra crece un poco y los adornos se quitan: antes sobra una marca que falta un nombre. */
+    juce::Font font (const juce::Graphics&, float size, bool bold = false);
+    bool isSmall (const juce::Graphics&);
     /** Lo que ocupa un texto en una línea. */
     float widthOf (const juce::Font&, const juce::String&);
 

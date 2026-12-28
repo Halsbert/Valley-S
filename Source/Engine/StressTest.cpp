@@ -6,6 +6,7 @@
 #include "ClipAudio.h"
 #include "Effects/Effects.h"
 #include "Granite/Granite.h"
+#include "Origin2/Origin2.h"
 #include "Kick/Kickopotamus.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
@@ -443,7 +444,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -804,14 +805,15 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (7);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (8);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN", "ORIGIN 2" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
                                                          : which == 2 ? grillo::Grillo::xmlTypeName
                                                          : which == 3 ? kick::Suricaja::xmlTypeName
                                                          : which == 5 ? granite::Granite::xmlTypeName
+                                                         : which == 7 ? origin2::Origin2::xmlTypeName
                                                          : which == 6 ? "valleyOrigin" : percu::Percuspin::xmlTypeName);
     }
     else if (op == "origin")
@@ -855,6 +857,52 @@ void StressTest::step()
         else if (what == 4) synth.importSource (toneFile);
         else if (what == 5) synth.clearOriginSource();
         else                synth.recordOriginTake();
+    }
+    else if (op == "origin2")
+    {
+        juce::Array<origin2::Origin2*> all;
+        for (auto* tr : audio.getTracks())
+            if (auto* o = dynamic_cast<origin2::Origin2*> (AudioEngine::getInstrumentOf (*tr))) all.add (o);
+
+        if (all.isEmpty() || (all.size() < 4 && rnd.nextInt (8) == 0))
+        {
+            if (t == nullptr || AudioEngine::getInstrumentOf (*t) == nullptr) return;
+            note (op + " (poner): " + t->getName());
+            audio.setNativeInstrument (*t, origin2::Origin2::xmlTypeName);
+            return;
+        }
+
+        auto& o = *all[rnd.nextInt (all.size())];
+        const int what = rnd.nextInt (9);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana" }[what]);
+        juce::String text;
+        const auto& presets = origin2::Presets::factory();
+
+        if (what == 0)
+            for (int i = 0; i < 12; ++i) o.getParam (rnd.nextInt (origin2::numParams)).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
+        else if (what == 1)
+        {
+            std::vector<std::pair<int, float>> values;
+            for (int i = 0; i < origin2::numParams; ++i)
+            {
+                const auto& s = o.getSpecs()[(size_t) i];
+                values.push_back ({ i, rnd.nextInt (3) == 0 ? s.min + (s.max - s.min) * rnd.nextFloat() : s.def });
+            }
+            o.setMany (values, "ORIGIN 2");
+        }
+        else if (what == 2) o.loadPreset (presets[(size_t) rnd.nextInt ((int) presets.size())].patch, text);
+        else if (what == 3) o.setTableId (rnd.nextInt (origin2::numOscs), origin2::Factory::id (rnd.nextInt (origin2::Factory::count())));
+        else if (what == 4)
+        {
+            const int r = rnd.nextInt (origin2::numRoutes);
+            o.setMany ({ { origin2::route (r, origin2::routeSource), (float) rnd.nextInt (origin2::numSources) }, { origin2::route (r, origin2::routeDest), (float) rnd.nextInt (origin2::numDests) },
+                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f } }, "ORIGIN 2");
+        }
+        else if (what == 5) o.chooseSlot (! o.isOnB());
+        else if (what == 6) o.setQuality (rnd.nextInt (3));
+        else if (what == 7) o.compare (! o.isComparing());
+        else if (o.windowState->isWindowShowing()) o.windowState->closeWindowExplicitly();
+        else o.showWindowExplicitly();
     }
     else if (op == "grillo" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {

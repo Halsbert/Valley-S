@@ -14,7 +14,7 @@ namespace
     }
     void axisText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Justification j)
     {
-        g.setFont (font (11.5f));
+        g.setFont (font (g, 11.5f));
         g.setColour (tone::text);
         g.drawText (t, r, j, false);
     }
@@ -142,7 +142,7 @@ void TableScreen::paint (juce::Graphics& g)
     if (loading)
     {
         g.setColour (tone::faint);
-        g.setFont (font (12.0f));
+        g.setFont (font (g, 12.0f));
         g.drawText ("Building wavetable...", scene(), juce::Justification::centredBottom, false);
     }
 }
@@ -267,7 +267,7 @@ void FilterScreen::paint (juce::Graphics& g)
     dot (g, handle(), across != nullptr || near ? 7.5f : 6.0f, tone::amber, across != nullptr || near ? tone::light : juce::Colour (0xff4a2410), 1.8f);
 
     // Qué es cada cosa
-    g.setFont (font (11.0f));
+    g.setFont (font (g, 11.0f));
     g.setColour (tone::faint);
     g.drawText (narrow ? juce::String ("Output") : "Output  0 to " + minus + "90 dBFS", r.reduced (8.0f, 5.0f), juce::Justification::topRight, false);
 }
@@ -426,7 +426,7 @@ void EnvScreen::paint (juce::Graphics& g)
     glow (g, p, tone::amber, 2.0f, 4.0f);
 
     // Lo que dura cada parte, debajo de ella
-    g.setFont (font (11.0f));
+    g.setFont (font (g, 11.0f));
     g.setColour (tone::faint);
     const auto name = [&] (float x0, float x1, const char* letter, int index)
     {
@@ -564,7 +564,7 @@ void LfoScreen::paint (juce::Graphics& g)
     const int shape = shared.choice (lfo (which, lfoShape));
     if (shape == sampleHold || shape == smoothRandom)
     {
-        g.setFont (font (11.0f));
+        g.setFont (font (g, 11.0f));
         g.setColour (tone::faint);
         g.drawText (history.empty() ? "Play a note to see the values it draws" : "Last values", r.reduced (8.0f, 5.0f), history.empty() ? juce::Justification::centred : juce::Justification::topLeft, false);
         if (history.size() > 1)
@@ -643,9 +643,9 @@ void OutputMeter::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat();
     const auto text = top <= -60.0f ? minus + juce::String::charToString ((juce::juce_wchar) 0x221e) : juce::String (std::abs (top) < 0.05f ? 0.0f : top, 1).replaceCharacter ('-', (juce::juce_wchar) 0x2212);
     g.setColour (tone::text);
-    g.setFont (font (12.5f));
+    g.setFont (font (g, 12.5f));
     g.drawText (text, r.removeFromTop (16.0f), juce::Justification::centred, false);
-    g.setFont (font (11.5f));
+    g.setFont (font (g, 11.5f));
     auto feet = r.removeFromBottom (15.0f);
     r.removeFromTop (6.0f);
     const float w = 13.0f, x0 = r.getX() + 4.0f;
