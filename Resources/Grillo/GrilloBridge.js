@@ -412,7 +412,7 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     const card = modCard.call(this, si, snd, m);
     if (m.type === 'macro') {
       const c = this.chip({ label: 'VALLEY', opts: ['NO', ...Array.from({ length: 16 }, (_, i) => 'MACRO ' + (i + 1))], get: () => m.host || 0, set: (v) => { m.host = v; App.touchS(si); } }).el;
-      c.title = 'El número con el que esta macro se mueve y se automatiza desde Valley';
+      c.title = 'Macro number for control and automation in Valley';
       card.querySelector('.mctl').append(c);
     }
     return card;
@@ -424,8 +424,8 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     const ref = k.o.ref, menu = this.menu;
     if (!ref || /\.trig$/.test(ref.id)) { knobMenu.call(this, e, k); return; }
     this.menu = function (ev, items) {
-      const at = items.findIndex((x) => x.t === 'Automatizar en este patrón');
-      items.splice(at, 0, { t: 'Automatizar en Valley', f: () => { App.commit(); send('automate', { s: ref.s, id: ref.id }); App.msg('SE VE EN LA PISTA DE VALLEY'); } });
+      const at = items.findIndex((x) => x.t === 'Automate on this step');
+      items.splice(at < 0 ? items.length : at, 0, { t: 'Automate in Valley', f: () => { App.commit(); send('automate', { s: ref.s, id: ref.id }); App.msg('SHOWN ON VALLEY TRACK'); } });
       return menu.call(this, ev, items);
     };
     try { knobMenu.call(this, e, k); } finally { this.menu = menu; }
@@ -471,7 +471,7 @@ body.vc.paso .sright { display: flex; grid-column: 1; grid-row: 2; align-self: e
     for (const d of $$('.help .kbd div')) { const k = d.firstChild; if (text[k.textContent]) d.lastChild.textContent = text[k.textContent]; if (k.textContent === 'Ctrl+S / Ctrl+O') k.textContent = 'Ctrl+S'; }
     $('.help .hcol').prepend(h('div', { class: 'hsec' }, h('h4', null, 'EN VALLEY'), [
       'Grillo suena por su pista y va con Valley: al darle a reproducir, los patrones siguen su tempo, su posición y su bucle. Las notas MIDI de la pista tocan el sonido elegido.',
-      'Todo se puede automatizar en la pista de Valley: clic derecho en un mando → Automatizar en Valley, o elígelo en el menú de la pista. Con el modo automatización encendido y sonando, lo que muevas aquí se graba.',
+      'Right-click a control and choose Automate in Valley, or select it from the track menu. With automation enabled, changes are recorded during playback.',
       'En AUTOMATIZACIÓN, los carriles son del patrón y se repiten con él. Si un mando tiene los dos, manda el del patrón.',
       'Clic derecho en un mando → Aprender MIDI CC: lo mueve el control que toques en Valley.',
     ].map((t) => h('p', null, t))));

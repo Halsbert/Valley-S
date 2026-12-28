@@ -313,7 +313,7 @@ void runUseTests (AudioEngine& audio, const juce::File& folder, const SelfTestCh
         pump (200);
     }
 
-    // En la de Grillo: clic derecho en un mando → Automatizar en Valley, y lo que se mueve va a su mando de la pista
+    // En la de Grillo: clic derecho en un mando → Automate in Valley, y lo que se mueve va a su mando de la pista
     {
         auto* t = audio.addInstrumentTrack();
         auto* g = dynamic_cast<grillo::Grillo*> (audio.setNativeInstrument (*t, grillo::Grillo::xmlTypeName));
@@ -337,14 +337,14 @@ void runUseTests (AudioEngine& audio, const juce::File& folder, const SelfTestCh
             auto* web = find<juce::WebBrowserComponent> (*editor);
             const bool automating = audio.isAutomationMode();
             pump (300);
-            web->evaluateJavascript ("(() => { const k = [...document.querySelectorAll('.kn')].find((x) => x.querySelector('label').textContent === 'CORTE');"
+            web->evaluateJavascript ("(() => { const k = [...document.querySelectorAll('.kn')].find((x) => x.querySelector('label').textContent === 'CUTOFF');"
                                      "k.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 }));"
-                                     "[...document.querySelectorAll('.menu button')].find((x) => x.textContent === 'Automatizar en Valley').click(); })()");
+                                     "[...document.querySelectorAll('.menu button')].find((x) => x.textContent === 'Automate in Valley').click(); })()");
             const bool shown = waitFor ([&] { return g->findParameter ("s1.cut") != nullptr; }, 3000);
             pump (200);
             auto* cut = g->findParameter ("s1.cut");
             say (shown && ! automating && audio.isAutomationMode() && audio.getLastTouchedParameter() == cut && area->getShownParam (*t) == cut,
-                 txt ("Grillo: «Automatizar en Valley» lo enseña en su pista"));
+                 txt ("Grillo: «Automate in Valley» lo enseña en su pista"));
 
             web->evaluateJavascript ("App.P.sounds[0].p.res = 0.62; App.touchS(0); App.commit();");
             const bool followed = waitFor ([&] { auto* p = g->findParameter ("s1.res"); return p != nullptr && std::abs (p->getCurrentValue() - 0.62f) < 1.0e-4f; }, 3000);

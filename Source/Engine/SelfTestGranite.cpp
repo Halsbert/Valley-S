@@ -538,7 +538,7 @@ void runGraniteTests (AudioEngine& audio, const juce::File& folder, const SelfTe
         g->cancelCapture();
         say (g->getCaptureState() == Granite::Capture::idle && g->getSound()->length != 48000, "Cancelar vuelve a la que había");
         g->capture (error);
-        say (g->saveCapture (error) && g->getSampleIds().size() == 1 && g->getSampleName().startsWith ("Captura") && g->getCaptureState() == Granite::Capture::idle, "Guardar la deja en el proyecto");
+        say (g->saveCapture (error) && g->getSampleIds().size() == 1 && g->getSampleName().startsWith ("Capture ") && g->getCaptureState() == Granite::Capture::idle, "Guardar la deja en el proyecto");
         g->setOwnOutput (false);
         g->baseClassDeinitialise();
     }

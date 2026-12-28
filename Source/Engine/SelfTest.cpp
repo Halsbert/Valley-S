@@ -124,11 +124,11 @@ namespace
                     audio->endParameterGesture (*cutoff);
                     check (touched == cutoff && audio->getLastTouchedParameter() == cutoff
                              && AudioEngine::getTrackOf (*cutoff) == track2, "último parámetro tocado");
-                    check (AudioEngine::getParameterDisplayName (*cutoff).endsWith (txt ("Corte del filtro")), "nombre del parámetro");
+                    check (AudioEngine::getParameterDisplayName (*cutoff).endsWith (txt ("Filter Cutoff")), "nombre del parámetro");
                 }
 
                 if (auto* vp = track2->getVolumePlugin())
-                    check (AudioEngine::getParameterDisplayName (*vp->volParam) == txt ("Pista: volumen"), "nombre del volumen de pista");
+                    check (AudioEngine::getParameterDisplayName (*vp->volParam) == txt ("Track Volume"), "nombre del volumen de pista");
 
                 audio->setAutomationMode (false);
                 audio->onParameterTouched = nullptr;
