@@ -216,6 +216,8 @@ void Oscillator::adopt (const OscPlan& plan)
     peakAge = 0;
     calm[0] = calm[1] = calm[2] = 0;
     knowsTurn = false;
+    bendGain = bendWanted = 1;
+    bendAge = 0;
     for (auto& w : uni) w.last[0] = w.last[1] = 0;
     for (auto& g : grains) g.on = false;
     wait = scan = 0;
@@ -242,7 +244,21 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         loud = towards (loud, plan.heard, slew);
     }
     const auto snap = [&] (Ramp& r, float to) { if (jump || fresh) r.jump (to); else r.aim (to, perStep); };       // lo que pertenece al motor nuevo entra ya puesto
-    const float gain = smooth (on), heard = gain * smooth (loud);
+    const bool bending = shape.engine != granular && (shape.warp == bendWarp || shape.warp == asymWarp);
+    if (shape.engine == harmonic) drawPartials (plan, a);
+    if (bending)
+    {
+        // Se mide un ciclo cada cuatro cálculos (1,3 ms) y se llega poco a poco. Con el Fold no hace falta: él ya iguala lo que recibe
+        if (jump || fresh || ++bendAge >= 4)
+        {
+            const float most = std::max (1.0f, 13000.0f / std::max (1.0f, (float) (a.inc / whole) * a.highRate));
+            bendAge = 0;
+            bendWanted = bendTrim (plan, a, clamp (bendSlope (a.warp), 1.0f / most, most));
+            bendWanted += std::min (1.0f, 2.0f * foldDriveOf (a.fold)) * (1.0f - bendWanted);
+        }
+        bendGain = jump || fresh ? bendWanted : bendGain + 0.3f * (bendWanted - bendGain);
+    }
+    const float gain = smooth (on) * bendGain, heard = gain * smooth (loud);
     go (left, heard * a.left);
     go (right, heard * a.right);
     go (given, gain);
@@ -318,6 +334,7 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
     const double own = (double) fastest / whole;
     double turn = own, extra = 0;
     const auto speed = [&] { return (float) ((turn + extra) * a.highRate); };
+    const float room_ = std::min (1.0f, a.highRate / 96000.0f);         // a 44,1 kHz cabe algo menos que a 48; a 96 suena igual que a 48
     bent = false;
     ratioed = shape.modType == syncMod || shape.warp == formantWarp;
     leak = std::exp (-2.0f * pi * 5.0f / a.highRate);
@@ -333,12 +350,10 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         turn = (a.leader > 0 ? a.leader / whole : own) * std::max (ratio.start, ratio.target);
         bent = true;
     }
-    const bool bending = shape.warp == bendWarp || shape.warp == asymWarp;
     const auto slope = [&] { const float most = std::max (1.0f, 13000.0f / std::max (1.0f, speed())); return bending ? clamp (bendSlope (a.warp), 1.0f / most, most) : 1.0f; };      // la fase doblada no pasa de 13 kHz
-    if (shape.engine == harmonic) drawPartials (plan, a);
     // Lo que se dobla cuenta por su armónico que más pesa, y la ventana de Formant lo hace más alto
     // El redondeo de los saltos de Sync es plano hasta 36 kHz: ahí hay que quedarse más abajo
-    const float swell = shape.warp == formantWarp ? 1.633f : 1.0f, tighter = shape.modType == syncMod ? 1.4f : 1.0f, heavy = shape.engine == harmonic && a.fold > 0 ? brightness (plan, a, (float) (turn * a.highRate)) : 1.0f;
+    const float swell = shape.warp == formantWarp ? 1.633f : 1.0f, tighter = shape.modType == syncMod ? 1.4f : shape.modType == freqMod ? 1.25f : 1.0f, heavy = shape.engine == harmonic && a.fold > 0 ? brightness (plan, a, (float) (turn * a.highRate)) : 1.0f;
     const auto creases = [&] { return std::min (foldDriveOf (a.fold), foldReach / std::max (1.0f, speed() * swell * heavy * tighter)); };
     if (shape.modType == phaseMod || shape.modType == freqMod)
     {
@@ -349,7 +364,7 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         // Si detrás hay un Warp o un Fold, que lo hacen aún más empinado, hace falta más
         const float s = slope(), after = d * std::max (s, 1.0f / s) * (plan.circular ? 1.0f : 1.0f + 0.3f * creases());
         // FM ya va integrada: el salto solo deja una esquina, y basta con mucho menos
-        const float slow = shape.modType == phaseMod ? (ratioed ? 1.25f : 1.0f) * roundness * after + 0.5f * std::min (1.0f, 8.0f * after) + (plan.circular ? 1.2f : 0.0f) : 4.0f * d;
+        const float slow = shape.modType == phaseMod ? (ratioed ? 1.25f : 1.0f) * roundness * after + 0.8f * std::min (1.0f, 12.0f * after) + (plan.circular ? 1.2f : 0.0f) : 4.0f * d;
         calmer = slow > 0.05f ? 1.0f - std::exp (-1.0f / slow) : 1.0f;
         // Lo más deprisa que ha movido la fase en los últimos 70–140 ms (más de un ciclo de cualquier nota): mientras la modulación sea la
         // misma, este número no se mueve; si se moviera con cada ciclo, el brillo temblaría. Al empezar, lo que movería un seno
@@ -394,14 +409,14 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
     if (bent && shape.engine == wavetable)
     {
         // Dos versiones vecinas: la primera no pasa de 48 kHz y la segunda llega siempre a 24. En Sync, 36 y 18: el redondeo del salto es plano hasta ahí
-        const float place = clamp (fast::log2 (speed() * (1024.0f / 24000.0f) + 1.0e-9f) + (shape.modType == syncMod ? 0.4f : 0.0f), 0.0f, (float) (Table::numLevels - 1));
+        const float place = clamp (fast::log2 (speed() * (1024.0f / 24000.0f) / room_ + 1.0e-9f) + (shape.modType == syncMod ? 0.4f : 0.0f), 0.0f, (float) (Table::numLevels - 1));
         const float before = jump || fresh || ! wasBent ? place : (float) detail + detailMix.target;
         detail = std::min (Table::numLevels - 2, (int) std::min (before, place));
         detailMix.jump (std::min (1.0f, before - (float) detail));
         go (detailMix, std::min (1.0f, place - (float) detail));
     }
     wasBent = bent;
-    if (shape.engine == harmonic) aimPartials (plan, a, speed() * tighter, jump || fresh);
+    if (shape.engine == harmonic) aimPartials (plan, a, speed() * tighter / room_, jump || fresh);
 }
 
 Leader Oscillator::lead (uint32_t* phases, int count)
@@ -435,6 +450,46 @@ void Oscillator::shapePartials (float* amplitude, int count, float place, float 
         for (int i = 0; i < 4 && h + i < count; ++i) amplitude[h + i] = x[i];
     }
     if (count > 0 && odd < 0) { float x[4]; exp2 (max (f4 (-50.0f), f4 (first) - highest)).store (x); amplitude[0] = x[0]; }      // el primero se queda siempre: es la nota
+}
+
+float Oscillator::bendTrim (const OscPlan& plan, const OscAim& a, float slope) const
+{
+    constexpr int points = 64;
+    if (shape.engine == wavetable && plan.table == nullptr) return 1;
+    const uint32_t middle = bendCentre (shape.warp);
+    const int count = std::min (32, (int) std::ceil (plan.partials));
+    const auto& t = *plan.table;
+    const f4 place (a.place * (float) (shape.engine == wavetable ? t.frames - 1 : 0));
+
+    // El mismo ciclo, con 32 armónicos, tal cual y doblado
+    f4 sum[2] { 0.0f, 0.0f }, square[2] { 0.0f, 0.0f }, top (0.0f);
+    for (int i = 0; i < points; i += 4)
+    {
+        alignas (16) uint32_t phases[2][4];
+        for (int j = 0; j < 4; ++j) phases[0][j] = (uint32_t) (2 * (i + j) + 1) * (0x80000000u / points);
+        setCycles (phases[1], middle, bent4 (cyclesFrom (phases[0], middle), f4 (slope)));
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            f4 y (0.0f);
+            if (shape.engine == wavetable) y = Reader (t, 5).at (phases[pass], place);
+            else
+            {
+                const f4 x = cyclesFrom (phases[pass], 0), p = sinPi (x), q = cosPi (x), s1 = (p + p) * q, c1 = q * q - p * p;
+                f4 c = c1, s = s1;
+                for (int h = 0; h < count; ++h) { y += s * f4 (drawn[(size_t) h]); const f4 n = c * c1 - s * s1; s = c * s1 + s * c1; c = n; }
+            }
+            sum[pass] += y;
+            square[pass] += y * y;
+            if (pass == 1) top = max (top, abs (y));
+        }
+    }
+    const auto total = [] (f4 x) { float v[4]; x.store (v); return v[0] + v[1] + v[2] + v[3]; };
+    float level_[2], tops[4];
+    for (int pass = 0; pass < 2; ++pass) { const float mean = total (sum[pass]) / points; level_[pass] = std::sqrt (std::max (0.0f, total (square[pass]) / points - mean * mean)); }
+    top.store (tops);
+    // Los parciales van a la escala de las tablas: el pico, en la misma medida
+    const float peak = std::max ({ tops[0], tops[1], tops[2], tops[3], 1.0e-9f }) * (shape.engine == harmonic && level_[0] > 1.0e-9f ? tableLevel / level_[0] : 1.0f);
+    return clamp (std::min (level_[0] / std::max (1.0e-9f, level_[1]), 0.95f / peak), 0.5f, 2.5f);
 }
 
 void Oscillator::drawPartials (const OscPlan& plan, const OscAim& a)

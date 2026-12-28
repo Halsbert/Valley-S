@@ -454,7 +454,6 @@ def modulation(p):
                 for engine in (0, 2):
                     cases[f"mezcla|{kind}+{w}+Fold {fold}, {'tabla' if engine == 0 else 'armónico'}|50"] = dict(volume=-18, oscAEngine=engine, oscAModType=KINDS[kind], oscAModFrom=1 if kind != "Sync" else 0, oscAModAmt=50 if kind != "Sync" else 55,
                                                                                                                         oscAWarp=WARPS.get(w, 0), oscAWarpAmt=50, oscAFold=fold, oscBSemi=12)
-    # Un armónico con el parcial destacado muy arriba: en agudos, el Fold ya no tiene sitio (se dice, no se exige)
     names = list(cases)
     jobs = [dict(name=f"{i}_{n}", seconds=1.9, set=dict(base, **cases[c]), midi=[on(0.02, n)]) for i, c in enumerate(names) for n in NOTES]
     _, wav = p.run("modulacion", jobs)
@@ -475,6 +474,25 @@ def modulation(p):
         print(f"  {kind:10s} la peor {dirt:6.1f} dB ({c.split('|', 1)[1]}, nota {n}) · nivel de {min(loud):.1f} a {max(loud):.1f} dB" + check(dirt < -60, f"aliasing de {kind}: {dirt:.1f} dB en {c}, nota {n}"))
         if kind in ("PM", "FM", "AM", "Ring", "Sync", "Fold"): check(max(loud) - min(loud) < 8, f"{kind} cambia el volumen {max(loud) - min(loud):.1f} dB")
     print(f"  PM y FM mueven la nota {cents:.4f} cents como mucho" + check(cents < 0.1, f"PM o FM desafinan {cents:.3f} cents"))
+
+    # Los más justos, a las otras frecuencias de muestreo
+    tight = [c for c in names if c in ("PM|sierra<sierra|15", "PM|sierra<sierra|60", "FM|sierra<sierra|100", "Sync|sierra|83", "Bend|sierra|-100", "Fold|sierra|100", "mezcla|FM+nada+Fold 0, armónico|50", "mezcla|Sync+nada+Fold 60, tabla|50")]
+    jobs = [dict(name=f"{i}_{n}_{sr}", rate=sr, seconds=1.9, set=dict(base, **cases[c]), midi=[on(0.02, n)]) for i, c in enumerate(tight) for n in NOTES for sr in (44100, 96000)]
+    _, wav = p.run("frecuencias", jobs)
+    for sr in (44100, 96000):
+        rows = []
+        for i, c in enumerate(tight):
+            for n in NOTES:
+                x = wav(f"{i}_{n}_{sr}")[int(0.4 * sr):int(0.4 * sr) + 65536, 0]
+                rows.append((aliasing(x, sr, fundamental(x, sr, hz(n)) if n > 40 else hz(n))[0], c, n))
+        print(f"  a {sr}: la peor {max(rows)[0]:.1f} dB ({max(rows)[1]}, nota {max(rows)[2]})" + check(max(rows)[0] < -60, f"aliasing a {sr}: {max(rows)[0]:.1f} dB en {max(rows)[1]}"))
+
+    # Bend y Asym no cambian el volumen a medio recorrido, en ninguna tabla
+    jobs = [dict(name=f"t{t}_{w}_{a}", seconds=1, set=dict(BARE, volume=-12, tableA=t, oscAPos=60, oscAWarp=w, oscAWarpAmt=a), midi=[on(0.02, 48)]) for t in range(TABLES) for w in (1, 2) for a in (-50, 0, 50)]
+    _, wav = p.run("volumen", jobs)
+    loud = {j["name"]: lufs(wav(j["name"])[SR // 4:], SR) for j in jobs}
+    moves = [loud[f"t{t}_{w}_{a}"] - loud[f"t{t}_{w}_0"] for t in range(TABLES) for w in (1, 2) for a in (-50, 50)]
+    print(f"  Bend y Asym al 50 % mueven el volumen de {min(moves):+.1f} a {max(moves):+.1f} dB en las {TABLES} tablas" + check(max(map(abs, moves)) < 3, f"Bend o Asym cambian el volumen {max(moves, key=abs):+.1f} dB"))
 
     # Cadenas al azar: C modula a B, y B, a A
     rng = np.random.default_rng(20261229)

@@ -135,6 +135,8 @@ namespace valley::origin2
         };
 
         void adopt (const OscPlan&);
+        /** Bend y Asym cambian el volumen de la onda: lo que hay que subirla o bajarla para que no se note, sin que ningún pico pase de lo que cabe. */
+        float bendTrim (const OscPlan&, const OscAim&, float slope) const;
         void drawPartials (const OscPlan&, const OscAim&);
         float brightness (const OscPlan&, const OscAim&, float hz) const;
         void aimPartials (const OscPlan&, const OscAim&, float fastest, bool jump);
@@ -175,6 +177,8 @@ namespace valley::origin2
         int peakAge = 0;
         float calm[3] {}, calmer = 1;                           // la señal que modula la fase, redondeada para que ningún salto la mueva más de lo que cabe
         bool knowsTurn = false;
+        float bendGain = 1, bendWanted = 1;                     // lo de bendTrim, sin escalones
+        int bendAge = 0;
 
         // Granular
         std::array<Grain, maxGrains> grains;
