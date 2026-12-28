@@ -145,8 +145,8 @@ namespace valley::origin2
         float shiftPhase (float modulation, float k);
         void edgeWave (double from, const float* away, int count, float step, float masterStep, float k, float (*y)[room]) const;
         void measureEdge (bool after, float end, float shift, float step, float masterStep, float k, bool doubled, Edge&) const;
-        void roundEdge (Edge&, uint32_t master, uint32_t inc, float times, float shift, float turn, float k, bool doubled, float* left, float* right) const;
-        void foldFrom (uint32_t master, uint32_t inc, float times, float shift, float turn, float k, float* left, float* right) const;
+        void roundEdge (Edge&, uint32_t master, uint32_t inc, float own, float shift, float turn, float k, bool doubled, float* left, float* right) const;
+        void foldFrom (uint32_t master, uint32_t inc, float own, float shift, float turn, float k, float* left, float* right) const;
 
         // La tabla
         int level = 0;

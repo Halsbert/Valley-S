@@ -555,7 +555,9 @@ float Engine::common (int source, const float* p) const
 void Engine::planOscillators (const float* p)
 {
     plansPending = false;
-    const bool anySolo = p[subSolo] > 0.5f || p[osc (0, oscSolo)] > 0.5f || p[osc (1, oscSolo)] > 0.5f || p[osc (2, oscSolo)] > 0.5f;
+    // Un Solo en una fuente apagada no cuenta: lo callaría todo sin que se viera por qué
+    bool anySolo = p[subSolo] > 0.5f && p[subOn] > 0.5f;
+    for (int o = 0; o < numOscs; ++o) anySolo = anySolo || (p[osc (o, oscSolo)] > 0.5f && p[osc (o, oscOn)] > 0.5f);
     subHeard = ! anySolo || p[subSolo] > 0.5f;
     subFeeds = false;
     unsigned needs[numOscs] {};
@@ -1285,18 +1287,17 @@ void Engine::render (float* L, float* R, int n, const float* p, const Clock& clo
     for (int done = 0; done < n;)
     {
         const int m = std::min (n - done, segment);
-        if (active > 0) tail = (int) (0.25 * rate);
+        if (active > 0) tail = (int) (0.4 * rate);          // lo que tarda en apagarse el filtro que quita la continua
         if (active > 0 || tail > 0)
         {
             renderSegment (L + done, R + done, m, p);
             if (active == 0) tail -= m;
+            if (tail < (int) (0.35 * rate)) { peak = 0; peakHold = 0; }     // el techo tampoco se acuerda de lo de antes
         }
         else
         {
             for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, freeOffset[(size_t) l]) * m;
             outGain = -1;
-            peak = 0;                           // el techo tampoco se acuerda de lo de antes
-            peakHold = 0;
             fresh = true;                       // en silencio los mandos no van a ningún sitio: la nota que venga empieza donde estén
         }
         done += m;

@@ -784,9 +784,10 @@ void Oscillator::measureEdge (bool after, float end, float shift, float step, fl
     edge.ready[after ? 1 : 0] = true;
 }
 
-/** Si el que manda está a menos de cuatro muestras de dar la vuelta, o la acaba de dar, redondea el salto. Las muestras de un mismo salto comparten sus medidas.
-    times: ciclos por cada uno del que manda. shift y turn: lo que la modulación mueve la fase y lo que eso cambia en una muestra. */
-void Oscillator::roundEdge (Edge& edge, uint32_t master, uint32_t inc, float times, float shift, float turn, float k, bool doubled, float* left_, float* right_) const
+/** Si el que manda está a menos de cuatro muestras de dar la vuelta, o la acaba de dar, redondea el salto. Las muestras de un mismo salto comparten sus medidas,
+    que son siempre las del momento del salto: así no depende de cómo venga partido el bloque.
+    own: el desafinado del unison. shift y turn: lo que la modulación mueve la fase y lo que eso cambia en una muestra. */
+void Oscillator::roundEdge (Edge& edge, uint32_t master, uint32_t inc, float own, float shift, float turn, float k, bool doubled, float* left_, float* right_) const
 {
     const auto away = (int32_t) master;                     // negativo: aún no ha llegado
     const uint32_t size = away < 0 ? 0u - master : master;
@@ -797,8 +798,8 @@ void Oscillator::roundEdge (Edge& edge, uint32_t master, uint32_t inc, float tim
     const float t = (float) ((double) away / inc);
     if (! edge.ready[before ? 1 : 0])
     {
-        const float masterStep = (float) ((double) inc / whole);
-        measureEdge (before, times, shift - turn * t, times * masterStep + turn, masterStep, k, doubled, edge);
+        const float then = k - t, masterStep = (float) ((double) inc / whole), times = own * ratio.one (then);
+        measureEdge (before, times, shift - turn * t, times * masterStep + turn, masterStep, then, doubled, edge);
     }
     for (int c = 0; c < (shape.engine == harmonic ? 2 : 1); ++c)
     {
@@ -810,10 +811,10 @@ void Oscillator::roundEdge (Edge& edge, uint32_t master, uint32_t inc, float tim
 }
 
 /** Recién dado un salto, el Fold necesita saber por dónde iba la onda nueva una muestra antes: la de antes es otra. */
-void Oscillator::foldFrom (uint32_t master, uint32_t inc, float times, float shift, float turn, float k, float* left_, float* right_) const
+void Oscillator::foldFrom (uint32_t master, uint32_t inc, float own, float shift, float turn, float k, float* left_, float* right_) const
 {
     alignas (16) float at[4], y[2][room];
-    const float masterStep = (float) ((double) inc / whole);
+    const float masterStep = (float) ((double) inc / whole), times = own * ratio.one (k);
     std::fill (at, at + 4, (float) ((double) master / inc) - 1.0f);
     edgeWave ((double) (shift - turn * (at[0] + 1.0f)), at, 4, times * masterStep + turn, masterStep, k, y);
     const float drive = std::max (1.0e-3f, foldDrive.one (k));
@@ -949,13 +950,13 @@ void Oscillator::render (const OscPlan& plan, const float* mod, const Leader& le
         }
 
         const uint32_t* const master = leader.phase != nullptr ? leader.phase : led;
-        const auto eachEdge = [&] (auto&& what)         // muestra, avance del que manda, ciclos por cada uno de los suyos, modulación y lo que cambia
+        const auto eachEdge = [&] (auto&& what)         // muestra, avance del que manda, desafinado, modulación y lo que cambia
         {
             uint32_t inc = leader.phase != nullptr ? leader.inc : firstInc;
             const auto turn = (uint32_t) (leader.phase != nullptr ? leader.turn : w.turn);
             const float own = leader.phase != nullptr ? w.tuned : 1.0f;
             for (int i = 0; i < count; ++i, inc += turn)
-                what (i, inc, own * ratio.one ((float) (k + i)), cycles[i], shifted && count > 1 ? cycles[std::max (1, i)] - cycles[std::max (1, i) - 1] : 0.0f);
+                what (i, inc, own, cycles[i], shifted && count > 1 ? cycles[std::max (1, i)] - cycles[std::max (1, i) - 1] : 0.0f);
         };
         if (folding)
         {
@@ -966,7 +967,7 @@ void Oscillator::render (const OscPlan& plan, const float* mod, const Leader& le
                 std::copy_n (pushed[c], four - 1, before[c] + 1);
                 w.last[c] = pushed[c][count - 1];
             }
-            if (edges) eachEdge ([&] (int i, uint32_t inc, float times, float shift, float turn) { if (master[i] < inc) foldFrom (master[i], inc, times, shift, turn, (float) (k + i), &before[0][i], &before[1][i]); });
+            if (edges) eachEdge ([&] (int i, uint32_t inc, float own, float shift, float turn) { if (master[i] < inc) foldFrom (master[i], inc, own, shift, turn, (float) (k + i), &before[0][i], &before[1][i]); });
             for (int c = 0; c < channels; ++c)
                 for (int i = 0; i < count; i += 4)
                 {
@@ -974,7 +975,7 @@ void Oscillator::render (const OscPlan& plan, const float* mod, const Leader& le
                     fold (f4::load (y[c] + i), f4::load (before[c] + i), f4::load (pushed[c] + i), foldDrive.at (at), foldGain.at (at), foldMix.at (at)).store (y[c] + i);
                 }
         }
-        if (Edge edge; edges) eachEdge ([&] (int i, uint32_t inc, float times, float shift, float turn) { roundEdge (edge, master[i], inc, times, shift, turn, (float) (k + i), folding, &y[0][i], &y[1][i]); });
+        if (Edge edge; edges) eachEdge ([&] (int i, uint32_t inc, float own, float shift, float turn) { roundEdge (edge, master[i], inc, own, shift, turn, (float) (k + i), folding, &y[0][i], &y[1][i]); });
 
         const float* const right_ = y[channels - 1];
         if (level_)
@@ -1088,12 +1089,12 @@ void Oscillator::renderOne (const OscPlan& plan, const float* mod, const Leader&
     const auto eachEdge = [&] (auto&& what)
     {
         for (int u = 0; u < active; ++u)
-            what (u, leader.phase != nullptr ? leader.inc : incs[u], (leader.phase != nullptr ? uni[(size_t) u].tuned : 1.0f) * ratio.one (t));
+            what (u, leader.phase != nullptr ? leader.inc : incs[u], leader.phase != nullptr ? uni[(size_t) u].tuned : 1.0f);
     };
     if (folding)
     {
         for (int c = 0; c < channels; ++c) for (int u = 0; u < lanes; ++u) before[c][u] = uni[(size_t) u].last[c];
-        if (edges) eachEdge ([&] (int u, uint32_t inc, float times) { if (master[u] < inc) foldFrom (master[u], inc, times, shift, turn, t, &before[0][u], &before[1][u]); });
+        if (edges) eachEdge ([&] (int u, uint32_t inc, float own) { if (master[u] < inc) foldFrom (master[u], inc, own, shift, turn, t, &before[0][u], &before[1][u]); });
         const f4 drive (std::max (1.0e-3f, foldDrive.one (t)));
         for (int c = 0; c < channels; ++c)
         {
@@ -1106,7 +1107,7 @@ void Oscillator::renderOne (const OscPlan& plan, const float* mod, const Leader&
             for (int u = 0; u < active; ++u) uni[(size_t) u].last[c] = before[c][u];
         }
     }
-    if (edges) eachEdge ([&] (int u, uint32_t inc, float times) { Edge edge; roundEdge (edge, master[u], inc, times, shift, turn, t, folding, &y[0][u], &y[1][u]); });
+    if (edges) eachEdge ([&] (int u, uint32_t inc, float own) { Edge edge; roundEdge (edge, master[u], inc, own, shift, turn, t, folding, &y[0][u], &y[1][u]); });
 
     float l = 0, r = 0;
     for (int u = 0; u < active; ++u)

@@ -277,8 +277,8 @@ void SynthPage::paint (juce::Graphics& g)
 void SynthPage::tick (bool heard)
 {
     // Lo apagado se ve apagado, y lo que un Solo deja callado, también
-    bool anySolo = shared.value (subSolo) > 0.5f;
-    for (int o = 0; o < numOscs; ++o) anySolo = anySolo || shared.value (osc (o, oscSolo)) > 0.5f;
+    bool anySolo = shared.value (subSolo) > 0.5f && shared.value (subOn) > 0.5f;
+    for (int o = 0; o < numOscs; ++o) anySolo = anySolo || (shared.value (osc (o, oscSolo)) > 0.5f && shared.value (osc (o, oscOn)) > 0.5f);
     const auto sounds = [&] (int o) { return ! anySolo || shared.value (osc (o, oscSolo)) > 0.5f; };
     if (editor != nullptr) { editor->tick (sounds (expanded)); return; }
 

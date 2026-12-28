@@ -191,6 +191,29 @@ def clicks(p):
         "pedal": (sine, a + [[0.5, 0xb0, 64, 127], off(0.6, 45), [1.0, 0xb0, 64, 0]], []),
         "sync_encendido": (dict(dark, **dict(lfo, lfo1Shape=0)), a, [[1.0, "lfo1Sync", 1]]),
     }
+    # Lo de la fase 2: cambiar de motor, de modulación, de Warp o de unison con la nota puesta
+    two, one = dict(sine, oscBPos=0, oscBLevel=-60, oscBOn=1), dict(sine, oscAEngine=2, oscAPartials=1)
+    cloud = dict(sine, oscAEngine=1, filterOn=1, filterCutoff=69 + 12 * np.log2(400 / 440), oscAGrainSize=200)
+    change = lambda s, ident, value: (s, a, [[1.0, ident, value]])
+    table.update({
+        "tabla_a_armonico": change(dict(one, oscAEngine=0), "oscAEngine", 2), "armonico_a_tabla": change(one, "oscAEngine", 0), "tabla_a_granos": change(dict(cloud, oscAEngine=0), "oscAEngine", 1), "granos_a_tabla": change(cloud, "oscAEngine", 0),
+        "enciende_PM": change(dict(two, oscAModAmt=20), "oscAModType", 1), "apaga_PM": change(dict(two, oscAModAmt=20, oscAModType=1), "oscAModType", 0), "PM_a_FM": change(dict(two, oscAModAmt=20, oscAModType=1), "oscAModType", 2),
+        "mueve_PM": change(dict(two, oscAModAmt=5, oscAModType=1), "oscAModAmt", 30), "mueve_FM": change(dict(two, oscAModAmt=5, oscAModType=2), "oscAModAmt", 30), "enciende_AM": change(dict(two, oscAModAmt=100), "oscAModType", 3),
+        "enciende_Ring": change(dict(two, oscAModAmt=100), "oscAModType", 4), "mueve_Ring": change(dict(two, oscAModAmt=0, oscAModType=4), "oscAModAmt", 100), "enciende_Sync": change(dict(two, oscAModFrom=0, oscAModAmt=0), "oscAModType", 5),
+        "otro_modulador": change(dict(two, oscAModAmt=20, oscAModType=1), "oscAModFrom", 3), "cierra_el_circulo": change(dict(two, oscAModAmt=20, oscAModType=1, oscBModFrom=0, oscBModAmt=20), "oscBModType", 1),
+        "enciende_modulador": change(dict(two, oscBOn=0, oscAModAmt=20, oscAModType=1), "oscBOn", 1), "enciende_Bend": change(dict(sine, oscAWarpAmt=20), "oscAWarp", 1), "mueve_Bend": change(dict(sine, oscAWarp=1, oscAWarpAmt=0), "oscAWarpAmt", 40),
+        "mueve_Asym": change(dict(sine, oscAWarp=2, oscAWarpAmt=-20), "oscAWarpAmt", 40), "enciende_Fold": change(dict(sine, oscAFold=0), "oscAFold", 15), "apaga_Fold": change(dict(sine, oscAFold=15), "oscAFold", 0), "Fold_a_fondo": change(dict(sine, oscAFold=0), "oscAFold", 40),
+        "unison_1_7": change(dict(sine, oscADetune=10), "oscAUnison", 7), "unison_7_1": change(dict(sine, oscADetune=10, oscAUnison=7), "oscAUnison", 1), "unison_7_16": change(dict(sine, oscADetune=10, oscAUnison=7), "oscAUnison", 16),
+        "mueve_Detune": change(dict(sine, oscADetune=0, oscAUnison=7), "oscADetune", 30), "mueve_Width": change(dict(sine, oscADetune=10, oscAUnison=7, oscAWidth=0), "oscAWidth", 100),
+        "parciales_1_4": change(one, "oscAPartials", 4), "parciales_8_2": change(dict(one, oscAPartials=8, oscATilt=-24), "oscAPartials", 2), "mueve_Tilt": change(dict(one, oscAPartials=8, oscATilt=-24), "oscATilt", -12),
+        "mueve_Stretch": change(dict(one, oscAPartials=4, oscATilt=-12), "oscAStretch", 30), "mueve_Focus": change(dict(one, oscAPartials=8, oscATilt=-24, oscAFocus=0, oscAPos=0), "oscAFocus", 50), "mueve_OddEven": change(dict(one, oscAPartials=8, oscATilt=-24), "oscAOddEven", 100),
+        "solo": change(dict(sine, oscBOn=1, oscBPos=0), "oscBSolo", 1), "quita_solo": change(dict(sine, oscBOn=1, oscBPos=0, oscBSolo=1), "oscBSolo", 0), "solo_del_sub": change(dict(sine, subOn=1), "subSolo", 1), "fase_del_sub": change(dict(sine, subOn=1), "subPhase", 180),
+        "enciende_Drift": change(sine, "drift", 100), "quita_Drift": change(dict(sine, drift=100), "drift", 0), "Variance": change(sine, "variance", 100),
+        "granos": (cloud, a, []), "otra_textura": change(dict(cloud, textureA=1), "textureA", 0), "forma_del_grano": change(cloud, "oscAGrainShape", 0), "mueve_Size": change(cloud, "oscAGrainSize", 50), "mueve_Density": change(cloud, "oscADensity", 150),
+        "suelta_Freeze": change(cloud, "oscAFreeze", 0), "granos_mueve_pos": change(cloud, "oscAPos", 90),
+        "sin_sitio": (dict(sine, oscAUnison=16, oscALevel=-14, oscADetune=5), [on(0.02 + 0.02 * i, 40 + i) for i in range(16)] + [on(1.0, 60)], []),      # caben menos de 16: roba
+        "no_caben": (dict(sine, oscALevel=-18, oscADetune=5), chord, [[1.0, "oscAUnison", 16]]),         # con 16 notas puestas se pide más de lo que cabe
+    })
     jobs = [dict(name=k, seconds=1.6, set=s, midi=m, moves=v) for k, (s, m, v) in table.items()]
     _, wav = p.run("clics", jobs)
     worst = -200
@@ -226,7 +249,12 @@ def level(p):
                 mod3Source=27, mod3Dest=toDest("A Pan"), mod3Amount=60, glide=40,
                 lfo3Trigger=1, lfo3Sync=0, lfo3Hz=5, mod4Source=3, mod4Dest=toDest("B Position"), mod4Amount=25, macro1=50, mod5Source=13, mod5Dest=toDest("LFO 3 Rate"), mod5Amount=40,
                 mod6Source=21, mod6Dest=toDest("LFO 3 Rate"), mod6Amount=-20)
+    crowd = dict(busy, oscAUnison=5, oscADetune=25, oscAModType=1, oscAModFrom=1, oscAModAmt=25, oscAWarp=1, oscAWarpAmt=30, oscAFold=20, oscBEngine=2, oscBUnison=2, oscBStretch=8, oscBModType=1, oscBModFrom=1, oscBModAmt=30,
+                 oscCOn=1, oscCEngine=1, oscCSpray=300, oscCGrainPitch=0.2, oscCLevel=-6, drift=60, variance=50, glide=0,
+                 mod7Source=1, mod7Dest=toDest("A Mod Amount"), mod7Amount=20, mod8Source=2, mod8Dest=toDest("B Tilt"), mod8Amount=20, mod9Source=1, mod9Dest=toDest("C Density"), mod9Amount=30, mod10Source=2, mod10Dest=toDest("A Warp"), mod10Amount=30)
+    synced = dict(busy, oscAModType=5, oscAModFrom=1, oscAModAmt=45, oscAFold=25, oscAUnison=3, oscBModType=2, oscBModFrom=2, oscBModAmt=20, oscCOn=1, oscCWarp=3, oscCWarpAmt=4, mod7Source=1, mod7Dest=toDest("A Mod Amount"), mod7Amount=20)
     jobs = [dict(name=f"b{b}", seconds=2.5, block=b, set=busy, midi=notes, playing=1) for b in (128, 1, 7, 64, 441, 512, 2048)]
+    jobs += [dict(name=f"{n}{b}", seconds=2.5, block=b, set=s, midi=notes, playing=1) for n, s in (("fuentes", crowd), ("sync", synced)) for b in (128, 1, 64, 441, 2048)]
     jobs.append(dict(name="otra", seconds=2.5, block=128, set=busy, midi=notes, playing=1))
     jobs.append(dict(name="init", seconds=2.2, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
     jobs.append(dict(name="hq", seconds=2.2, over=4, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
@@ -237,6 +265,10 @@ def level(p):
     for name in ("otra", "b1", "b7", "b64", "b441", "b512", "b2048"):
         d = float(db(np.abs(wav(name) - ref).max()))
         print(f"  {name}: diferencia con bloque 128 {d:.1f} dBFS" + check(d < -120, f"el sonido depende del bloque: {name}, {d:.1f} dBFS"))
+    for name in ("fuentes", "sync"):
+        for b in (1, 64, 441, 2048):
+            d = float(db(np.abs(wav(f"{name}{b}") - wav(f"{name}128")).max()))
+            print(f"  {name}, bloque {b}: diferencia {d:.1f} dBFS" + check(d < -120, f"el sonido depende del bloque: {name} con {b}, {d:.1f} dBFS"))
     for name in ("init", "hq", "init16"):
         x = wav(name)
         print(f"  {name}: {lufs(x[SR // 5:int(2.1 * SR)], SR):.1f} LUFS, pico {db(np.abs(x).max()):.1f} dBFS")
@@ -288,19 +320,34 @@ def everything(p):
     def compare(name, one, other, midi=notes):
         for tag, s in (("a", one), ("b", other)): jobs.append(dict(name=f"{len(pairs)}{tag}", seconds=1.3, set=s, midi=midi))
         pairs.append(name)
+    def fitting(ident):
+        """Lo que hay que tener puesto para que ese mando (o ese destino) haga algo."""
+        s = dict(base)
+        o = ident[3] if ident.startswith("osc") else ident[-1] if ident.startswith("texture") else ""
+        what = ident[4:] if ident.startswith("osc") else ""
+        if ident.startswith("texture") or what in ("GrainSize", "Density", "Jitter", "Spray", "GrainPitch", "GrainShape", "Freeze", "Seed"): s[f"osc{o}Engine"] = 1
+        if what in ("Partials", "Tilt", "OddEven", "Focus", "Stretch"): s.update({f"osc{o}Engine": 2, f"osc{o}Focus": 30, f"osc{o}Tilt": -3})
+        if what in ("Detune", "Width"): s.update({f"osc{o}Unison": 5, f"osc{o}Detune": 20, f"osc{o}Width": 40})
+        if what in ("ModFrom", "ModAmt"): s.update({f"osc{o}ModType": 1, f"osc{o}ModAmt": 30, f"osc{o}ModFrom": {"A": 1, "B": 2, "C": 0}[o]})
+        if what == "WarpAmt": s[f"osc{o}Warp"] = 1
+        if what in ("Solo", "Freeze"): s.update({f"osc{o}Spray": 0})
+        return s
     for ident, lo, hi, choices in parameters():
         if ident.startswith(("mod", "macro")): continue
-        s = dict(base)
+        s = fitting(ident)
         if ident.endswith("Hz"): s[ident[:4] + "Sync"] = 0
         if ident == "glide": s.update(voiceMode=2)
-        now = s.get(ident, dict(oscAOn=1, filterOn=1, polyphony=16, subOctave=1, filterMix=100).get(ident, 0))
+        now = s.get(ident, dict(oscAOn=1, filterOn=1, polyphony=16, subOctave=1, filterMix=100).get(ident, DEFAULTS.get(ident[4:], 0) if ident.startswith("osc") else 0))
         new = (0 if now else 1) if choices and hi == 1 else ((now + 1) % (hi + 1) if choices else (lo + 0.25 * (hi - lo) if now > (lo + hi) / 2 else hi - 0.3 * (hi - lo)))
         if ident == "polyphony": new = 1
         if ident.startswith("table"): new = 14
         compare(ident, s, {**s, ident: new})
-    for d in range(1, toDest("Volume") + 1):
+    later = dict(zip(LATER, ("ModAmt", "WarpAmt", "Fold", "Detune", "Width", "GrainSize", "Density", "Spray", "GrainPitch", "Tilt", "OddEven", "Focus", "Stretch")))
+    for d in range(1, toDest("Drift") + 1):
         for free in ((0, 1) if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate") else (0,)):
-            s = dict(base, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
+            new = toDest("A Mod Amount") <= d < toDest("Drift")
+            context = fitting(f"osc{'ABC'[(d - toDest('A Mod Amount')) % 3]}{later[LATER[(d - toDest('A Mod Amount')) // 3]]}") if new else base
+            s = dict(context, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
             if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate"): s.update({f"lfo{d - toDest('LFO 1 Rate') + 1}Sync": 0, f"lfo{d - toDest('LFO 1 Rate') + 1}Trigger": free})
             compare(f"destino {d}{' con el LFO libre' if free else ''}", s, dict(s, mod16Amount=20 if d != toDest("Pitch") else 5))
     for i in range(1, 28):
@@ -319,7 +366,10 @@ def everything(p):
     print(f"  {len(pairs)} cosas que se mueven, {len(dead)} no cambian nada; la que menos cambia, {least[1]} ({least[0]:.0f} dB)" + check(not dead, "no cambian el sonido: " + ", ".join(dead)))
 
 
-def fuzz(p, cases=400):
+DEFAULTS = dict(Unison=1, Detune=14, Width=60, ModAmt=30, WarpAmt=30, GrainSize=120, Density=25, Jitter=40, Spray=40, GrainShape=100, Freeze=1, Seed=1, Partials=64, Tilt=-6, Focus=30)
+
+
+def fuzz(p, cases=600):
     """Todo al azar: sin NaN, sin notas mudas y sin pasar de 0 dBFS."""
     rng = np.random.default_rng(20261229)
     specs = parameters()
@@ -328,18 +378,20 @@ def fuzz(p, cases=400):
         s = {}
         for ident, lo, hi, choices in specs:
             if rng.random() < 0.4: continue
+            if ident.endswith("Solo"): continue         # un Solo en quien está flojo o a −60 dB deja la nota muda, y está bien
             s[ident] = int(rng.integers(0, hi + 1)) if choices else float(lo + (hi - lo) * (rng.random() if rng.random() < 0.8 else rng.integers(0, 2)))
         s.update(oscAOn=1, oscALevel=0, volume=0, env1Attack=5, env1Sustain=80, velocity=30, filterMix=80, filterOn=int(rng.integers(0, 2)))
+        s.update(oscADensity=max(12.0, s.get("oscADensity", 25)), oscAGrainSize=max(60.0, s.get("oscAGrainSize", 120)))       # que haya granos: medio por segundo es casi todo silencio
         wild = i % 4 == 3               # uno de cada cuatro, también con la afinación al azar: puede acabar por encima de lo que se oye
         if not wild:
             s.update(transpose=float(rng.integers(-12, 13)), oscASemi=float(rng.integers(-12, 13)), bendRange=2)
             for r in range(1, 17):
                 if s.get(f"mod{r}Dest", 0) in (toDest("Pitch"), toDest("A Tune")): s[f"mod{r}Amount"] = float(rng.uniform(-10, 10))
         for r in range(1, 17):          # nada que apague la nota a propósito
-            if s.get(f"mod{r}Dest", 0) in (toDest("A Level"), toDest("Volume"), toDest("ENV 1 Sustain"), toDest("ENV 1 Attack"), toDest("Filter Mix")): s[f"mod{r}On"] = 0
+            if s.get(f"mod{r}Dest", 0) in (toDest("A Level"), toDest("Volume"), toDest("ENV 1 Sustain"), toDest("ENV 1 Attack"), toDest("Filter Mix"), toDest("A Mod Amount")): s[f"mod{r}On"] = 0
         a, b = 36 + i % 48, 40 + i % 40
         moves = [[float(rng.random() * 0.9), specs[k][0], float(specs[k][1] + (specs[k][2] - specs[k][1]) * rng.random()) if not specs[k][3] else int(rng.integers(0, specs[k][2] + 1))]
-                 for k in rng.integers(0, len(specs), 12) if not specs[k][0].startswith(("oscA", "env1", "volume", "filterMix", "filterOn", "mod", "transpose", "bendRange"))]
+                 for k in rng.integers(0, len(specs), 12) if not specs[k][0].startswith(("oscA", "env1", "volume", "filterMix", "filterOn", "mod", "transpose", "bendRange")) and not specs[k][0].endswith("Solo")]
         jobs.append(dict(name=f"azar{i:03d}", rate=[44100, 48000, 96000][i % 3], over=[2, 2, 2, 4][i % 4], block=[128, 33, 512][i % 3], seconds=1.4, set=s, moves=sorted(moves), playing=i % 2,
                          midi=[on(0.02, a), [0.2, 0xe0, int(rng.integers(0, 128)), int(rng.integers(0, 128))], [0.25, 0xb0, 1, int(rng.integers(0, 128))], [0.25, 0xd0, int(rng.integers(0, 128)), 0], on(0.3, b), off(1.0, a), off(1.0, b)]))
     _, wav = p.run("azar", jobs)
@@ -375,6 +427,164 @@ def parameters():
     return out
 
 
+NOTES = (36, 48, 60, 72, 84, 96)          # de C2 a C7
+KINDS = dict(PM=1, FM=2, AM=3, Ring=4, Sync=5)
+WARPS = dict(Bend=1, Asym=2, Formant=3)
+
+
+def modulation(p):
+    """PM, FM, AM, Ring, Sync, Warp y Fold: aliasing por debajo de −60 dB hasta C7, afinados y sin saltos de volumen. Solos, combinados y encadenados al azar."""
+    base = dict(BARE, oscBOn=1, oscBLevel=-60, volume=-12)
+    cases = {}
+    shapes = (("seno", 0), ("sierra", 50))
+    for kind in ("PM", "FM", "AM", "Ring"):
+        for cn, cp in shapes:
+            for mn, mp in shapes:
+                for amount in ((15, 35, 60, 100) if kind in ("PM", "FM") else (50, 100)):
+                    cases[f"{kind}|{cn}<{mn}|{amount}"] = dict(oscAModType=KINDS[kind], oscAModFrom=1, oscAModAmt=amount, oscAPos=cp, oscBPos=mp, oscBSemi=12)
+    for cn, cp in shapes:
+        for amount in (25, 60, 100): cases[f"PM propio|{cn}|{amount}"] = dict(oscAModType=1, oscAModFrom=0, oscAModAmt=amount, oscAPos=cp)
+        for amount in (20, 55, 83, 100): cases[f"Sync|{cn}|{amount}"] = dict(oscAModType=5, oscAModFrom=0, oscAModAmt=amount, oscAPos=cp)
+        for w in WARPS:
+            for amount in (-100, -50, 5, 50, 100): cases[f"{w}|{cn}|{amount}"] = dict(oscAWarp=WARPS[w], oscAWarpAmt=amount, oscAPos=cp)
+        for amount in (15, 35, 60, 100): cases[f"Fold|{cn}|{amount}"] = dict(oscAFold=amount, oscAPos=cp)
+    for kind in KINDS:
+        for w in list(WARPS) + ["nada"]:
+            for fold in (0, 60):
+                for engine in (0, 2):
+                    cases[f"mezcla|{kind}+{w}+Fold {fold}, {'tabla' if engine == 0 else 'armónico'}|50"] = dict(volume=-18, oscAEngine=engine, oscAModType=KINDS[kind], oscAModFrom=1 if kind != "Sync" else 0, oscAModAmt=50 if kind != "Sync" else 55,
+                                                                                                                        oscAWarp=WARPS.get(w, 0), oscAWarpAmt=50, oscAFold=fold, oscBSemi=12)
+    # Un armónico con el parcial destacado muy arriba: en agudos, el Fold ya no tiene sitio (se dice, no se exige)
+    names = list(cases)
+    jobs = [dict(name=f"{i}_{n}", seconds=1.9, set=dict(base, **cases[c]), midi=[on(0.02, n)]) for i, c in enumerate(names) for n in NOTES]
+    _, wav = p.run("modulacion", jobs)
+    groups, cents = {}, 0
+    for i, c in enumerate(names):
+        kind = c.split("|")[0]
+        for n in NOTES:
+            x = wav(f"{i}_{n}")[int(0.4 * SR):int(0.4 * SR) + 65536, 0]
+            dirt, loud = aliasing(x, SR, hz(n))[0], float(db(np.sqrt(np.mean(x ** 2))))
+            groups.setdefault(kind, []).append((dirt, loud - (0 if kind != "mezcla" else -6), c, n))
+            if kind in ("PM", "FM") and "seno<" in c and not c.endswith("|100"):
+                m = spectrum(x)
+                k = int(round(hz(n) * 65536 / SR))
+                if m[k - 9:k + 10].max() > 0.05 * m.max(): cents = max(cents, abs(1200 * np.log2(fundamental(x, SR, hz(n)) / hz(n))))
+    for kind, rows in groups.items():
+        dirt, _, c, n = max(rows)
+        loud = [r[1] for r in rows]
+        print(f"  {kind:10s} la peor {dirt:6.1f} dB ({c.split('|', 1)[1]}, nota {n}) · nivel de {min(loud):.1f} a {max(loud):.1f} dB" + check(dirt < -60, f"aliasing de {kind}: {dirt:.1f} dB en {c}, nota {n}"))
+        if kind in ("PM", "FM", "AM", "Ring", "Sync", "Fold"): check(max(loud) - min(loud) < 8, f"{kind} cambia el volumen {max(loud) - min(loud):.1f} dB")
+    print(f"  PM y FM mueven la nota {cents:.4f} cents como mucho" + check(cents < 0.1, f"PM o FM desafinan {cents:.3f} cents"))
+
+    # Cadenas al azar: C modula a B, y B, a A
+    rng = np.random.default_rng(20261229)
+    jobs = []
+    for i in range(400):
+        n, s = int(rng.choice(NOTES)), dict(BARE, volume=-24, oscBOn=1, oscBLevel=-60, oscCOn=1, oscCLevel=-60, subOctave=2)
+        for k, o in enumerate("ABC"):
+            s.update({f"table{o}": int(rng.integers(0, TABLES)), f"osc{o}Pos": float(rng.uniform(0, 100)), f"osc{o}Engine": int(rng.choice([0, 0, 2])), f"osc{o}Tilt": float(rng.uniform(-18, 0)), f"osc{o}Focus": float(rng.uniform(0, 60)),
+                      f"osc{o}ModType": int(rng.integers(0, 6)) if k < 2 else 0, f"osc{o}ModFrom": int(rng.integers(k + 1, 4)) if k < 2 else 3, f"osc{o}ModAmt": float(rng.uniform(5, 100)),
+                      f"osc{o}Warp": int(rng.choice([0, 0, 1, 2, 3])), f"osc{o}WarpAmt": float(rng.uniform(-100, 100)), f"osc{o}Fold": float(rng.choice([0, 0, 1]) * rng.uniform(0, 100))})
+            if o != "A": s[f"osc{o}Semi"] = int(rng.choice([0, 12]))
+        jobs.append(dict(name=f"c{i}_{n}", seconds=1.9, set=s, midi=[on(0.02, n)]))
+    _, wav = p.run("cadenas", jobs)
+    dirt, mute = [], 0
+    for j in jobs:
+        x = wav(j["name"])[int(0.4 * SR):int(0.4 * SR) + 65536, 0]
+        mute += int(np.abs(x).max() < 1e-4)
+        dirt.append(aliasing(x, SR, hz(j["midi"][0][2]))[0])
+    dirt = np.sort(dirt)
+    print(f"  400 cadenas al azar: mediana {np.median(dirt):.0f} dB, el 95 % por debajo de {dirt[379]:.0f}, {int((dirt > -60).sum())} pasan de −60 (la peor {dirt[-1]:.0f}), {mute} mudas"
+          + check(dirt[379] < -60 and mute == 0, f"cadenas: el 95 % se queda en {dirt[379]:.0f} dB, {mute} mudas"))
+
+
+def sources(p):
+    """Armónico, granos y unison: que hagan lo que dice cada mando, sin cambiar de volumen ni de nota."""
+    lines = lambda x, f0, n: np.array([np.sqrt(np.sum(spectrum(x[:65536])[int(h * f0 * 65536 / SR) - 9:int(h * f0 * 65536 / SR) + 11] ** 2)) for h in range(1, n + 1)])
+    tone = dict(BARE, oscAEngine=2, oscAFocus=0, oscAWidth=0)
+    jobs = [dict(name=f"tilt{t}", seconds=1.9, set=dict(tone, oscATilt=t), midi=[on(0.02, 48)]) for t in (-12, -6, 0)]
+    jobs += [dict(name="impar", seconds=1.9, set=dict(tone, oscAOddEven=100), midi=[on(0.02, 48)]), dict(name="estira", seconds=1.9, set=dict(tone, oscAStretch=41.4, oscAPartials=8), midi=[on(0.02, 48)])]
+    jobs += [dict(name=f"agudo{n}", seconds=1.9, set=dict(tone, oscATilt=0, oscAPartials=128), midi=[on(0.02, n)]) for n in NOTES + (103,)]
+    cloud = dict(BARE, oscAEngine=1, env1Attack=5)
+    jobs += [dict(name=f"textura{t}", seconds=3, set=dict(cloud, textureA=t, oscAPos=30), midi=[on(0.02, 60)]) for t in range(TEXTURES)]
+    jobs += [dict(name=f"grano{z}_{d}", seconds=4, set=dict(cloud, textureA=1, oscADensity=d, oscAGrainSize=z, oscAPos=40), midi=[on(0.02, 60)]) for z in (120, 500) for d in (25, 80, 200)]
+    twice = [on(0.02, 60), off(1.0, 60), on(2.02, 60), off(3.0, 60)]
+    jobs += [dict(name=f"semilla{k}", seconds=3.2, set=dict(cloud, oscASeed=k), midi=twice) for k in (1, 2, 0)]
+    jobs += [dict(name=f"unison{u}", seconds=4.2, set=dict(BARE, oscAPos=50, oscAUnison=u, oscADetune=20, oscAWidth=100), midi=[on(0.02, 48)]) for u in (1, 2, 3, 5, 7, 12, 16)]
+    _, wav = p.run("fuentes", jobs)
+    f0, late = hz(48), int(0.4 * SR)
+    error = 0
+    for t in (-12, -6, 0):
+        l = lines(wav(f"tilt{t}")[late:, 0], f0, 64)
+        error = max(error, float(np.abs(db(l / l[0]) - np.array([t * np.log2(h) for h in range(1, 65)])).max()))
+    odd = lines(wav("impar")[late:, 0], f0, 20)
+    s = spectrum(wav("estira")[late:late + 65536, 0])
+    apart = all(s[int(round(f * 65536 / SR)) - 3:int(round(f * 65536 / SR)) + 4].max() > 1e-4 for f in (f0 * (1 + (h - 1) * 1.414) for h in range(1, 9)))
+    dirt = max(aliasing(wav(f"agudo{n}")[late:late + 65536, 0], SR, hz(n))[0] for n in NOTES + (103,))
+    print(f"  armónico: Tilt se aparta {error:.3f} dB de lo que dice; impares, los pares a {db(odd[1::2].max() / odd[0]):.0f} dB; Stretch en su sitio: {'sí' if apart else 'no'}; 128 parciales, aliasing {dirt:.0f} dB"
+          + check(error < 0.1 and db(odd[1::2].max() / odd[0]) < -80 and apart and dirt < -80, "el armónico no da los parciales que dice"))
+    loud = [lufs(wav(f"textura{t}")[SR // 2:], SR) for t in range(TEXTURES)]
+    dense = {z: [lufs(wav(f"grano{z}_{d}")[SR // 2:], SR) for d in (25, 80, 200)] for z in (120, 500)}
+    spread = max(max(v) - min(v) for v in dense.values())
+    print(f"  granos: las {TEXTURES} texturas, de {min(loud):.1f} a {max(loud):.1f} LUFS; de 25 a 200 granos por segundo el volumen cambia {spread:.1f} dB" + check(max(loud) - min(loud) < 6 and spread < 3, f"los granos cambian de volumen {spread:.1f} dB"))
+    first, second = slice(int(0.02 * SR), int(1.0 * SR)), slice(int(2.02 * SR), int(3.0 * SR))
+    gap = lambda k: float(db(np.abs(wav(f"semilla{k}")[first] - wav(f"semilla{k}")[second]).max()))
+    print(f"  la misma semilla repite los granos ({gap(1):.0f} dBFS entre dos golpes); con Seed 0 son otros ({gap(0):.0f})" + check(gap(1) < -120 and gap(0) > -40 and db(np.abs(wav("semilla1")[first] - wav("semilla2")[first]).max()) > -40, "la semilla de los granos no repite"))
+    ref = lufs(wav("unison1")[SR // 5:], SR)
+    levels = {u: lufs(wav(f"unison{u}")[SR // 5:], SR) - ref for u in (2, 3, 5, 7, 12, 16)}
+    sides = max(abs(float(db(np.sqrt((x[:, 0] ** 2).mean()) / np.sqrt((x[:, 1] ** 2).mean())))) for x in (wav(f"unison{u}")[SR // 5:] for u in levels))
+    mono = min(float(db(np.sqrt((x.mean(1) ** 2).mean()) / np.sqrt((x ** 2).mean()))) for x in (wav(f"unison{u}")[SR // 5:] for u in levels))
+    print("  unison: volumen frente a una voz " + " · ".join(f"{u}: {v:+.1f}" for u, v in levels.items()) + f" dB; los dos lados, a {sides:.2f} dB; en mono pierde {-mono:.1f} dB"
+          + check(max(map(abs, levels.values())) < 1.5 and sides < 1 and mono > -3.6, "el unison cambia el volumen, se va a un lado o se pierde en mono"))
+
+
+def organic(p):
+    """Modo estable: el mismo golpe, idéntico. Modo orgánico: Drift conserva la afinación media de un acorde (menos de 1 cent en 20 s)."""
+    sine = dict(BARE, oscAPos=0)
+    hits = [m for i in range(4) for m in (on(0.02 + 0.5 * i, 45), off(0.3 + 0.5 * i, 45))]
+    full = dict(BARE, velocity=50, oscAUnison=7, oscADetune=20, oscBOn=1, oscBEngine=2, oscBModType=1, oscBModFrom=0, oscCOn=1, oscCEngine=1, subOn=1, filterOn=1, filterCutoff=80, filterRes=40, filterDrive=12, env1Release=20)
+    chord = (57, 64, 69)
+    jobs = [dict(name="golpes", seconds=2.1, set=full, midi=hits), dict(name="vivos", seconds=2.1, set=dict(full, variance=100, drift=100), midi=hits)]
+    jobs += [dict(name=f"drift{d}", seconds=21, set=dict(sine, drift=d), midi=[on(0.02, n) for n in chord]) for d in (0, 50, 100)]
+    jobs += [dict(name="unison", seconds=21, set=dict(sine, oscAUnison=7, oscADetune=25, drift=100), midi=[on(0.02, 57)])]
+    _, wav = p.run("deriva", jobs)
+    cut = lambda name, i: wav(name)[int((0.02 + 0.5 * i) * SR):int((0.45 + 0.5 * i) * SR)]
+    same = max(float(db(np.abs(cut("golpes", i) - cut("golpes", 1)).max())) for i in (2, 3))
+    other = float(db(np.abs(cut("vivos", 2) - cut("vivos", 1)).max()))
+    print(f"  modo estable: un golpe y el siguiente se diferencian en {same:.0f} dBFS; con Variance y Drift, en {other:.0f}" + check(same < -120 and other > -40, f"el mismo golpe cambia: {same:.0f} dBFS"))
+    low = signal.butter(4, 8, "low", fs=SR, output="sos")
+    for d in (0, 50, 100):
+        x = wav(f"drift{d}")[int(0.2 * SR):int(20.2 * SR), 0]
+        means, moves = [], []
+        for n in chord:
+            t = np.arange(len(x)) / SR
+            phase = np.unwrap(np.angle(signal.sosfiltfilt(low, x * np.exp(-2j * np.pi * hz(n) * t))))
+            means.append(1200 * np.log2(1 + (phase[-1] - phase[0]) / (2 * np.pi * hz(n) * 20)))
+            moves.append(np.abs(1200 * np.log2(1 + np.gradient(phase, 1 / SR)[SR:-SR] / (2 * np.pi * hz(n)))).max())
+        worst = max(map(abs, means))
+        print(f"  Drift {d:3d} %: la media se aparta {worst:.2f} cents en 20 s; cada nota se pasea hasta ±{max(moves):.1f}" + check(worst < 1 and (max(moves) > 3 if d else max(moves) < 0.1), f"Drift {d}: la media se aparta {worst:.2f} cents"))
+
+
+def ceiling(p, passes=2):
+    """Los peores sonidos que se pueden pedir: el tope de voces tiene que dejar sitio al resto del DAW."""
+    notes = [on(0.01 + 0.001 * i, 30 + 3 * i) for i in range(16)]
+    every = lambda **k: {f"osc{o}{n}": v for o in "ABC" for n, v in dict(On=1, **k).items()}
+    itself = dict(oscAModFrom=0, oscBModFrom=1, oscCModFrom=2)
+    base = dict(volume=-20)
+    cases = {
+        "3 x 7 de unison": every(Unison=7), "3 x 16": every(Unison=16), "3 x 16, Bend y Fold": every(Unison=16, Warp=1, Fold=50), "3 armónicos de 128 x 16": every(Unison=16, Engine=2, Partials=128),
+        "3 x 32 granos": every(Engine=1, Density=200, GrainSize=1000), "en círculo x 16": dict(every(Unison=16, ModType=1), oscCModFrom=0), "cada uno consigo mismo": dict(every(ModType=1), **itself),
+        "Sync y Fold, agudo x 16": dict(every(Unison=16, ModType=5, Fold=50, ModAmt=55, Semi=24), **itself), "armónico, Sync y Fold x 16": dict(every(Unison=16, Engine=2, ModType=5, Fold=50, ModAmt=55, Semi=24), **itself),
+    }
+    jobs = [dict(name=k, seconds=1.5, set=dict(base, **s), midi=notes, timing=1) for k, s in cases.items()] + [dict(name="referencia", seconds=1.5, set=dict(base, **every()), midi=notes[:8], timing=1)]
+    runs = [p.run("tope", jobs)[0] for _ in range(passes)]
+    cost = {j["name"]: min(r[j["name"]]["mean"] for r in runs) / (128 / SR) * 100 for j in jobs}
+    for k in cases: print(f"  {k:28s} {cost[k]:5.1f} % de un núcleo")
+    # En veces lo que cuestan ocho voces de tres osciladores: el ordenador no cuenta
+    worst = max(cost[k] for k in cases) / cost["referencia"]
+    print(f"  el peor cuesta {worst:.1f} veces lo que ocho voces normales de tres osciladores ({cost['referencia']:.1f} %)" + check(worst < 12, f"el tope de CPU deja pasar {worst:.1f} veces lo normal"))
+
+
 def cpu(p, passes=3):
     """Coste a 48 kHz y bloques de 128, en porcentaje de un núcleo."""
     three = dict(oscBOn=1, oscCOn=1, oscBPos=40, oscCPos=60, subOn=1)
@@ -388,13 +598,17 @@ def cpu(p, passes=3):
     add("svf_8", 8, filterModel=5, **three)
     add("matriz_8", 8, **three, **{f"mod{r}Source": 1 + r % 12 for r in range(1, 17)}, **{f"mod{r}Dest": 2 + r for r in range(1, 17)}, **{f"mod{r}Amount": 10 for r in range(1, 17)})
     add("hq_8", 8, over=4, **three)
+    add("unison7_8", 8, **three, oscAUnison=7, oscBUnison=7)
+    add("granos_8", 8, oscAEngine=1)
+    add("armonico_8", 8, oscAEngine=2)
+    add("pm_fold_8", 8, oscBOn=1, oscAModType=1, oscAModFrom=1, oscAFold=30, oscAWarp=1)
     runs = [p.run("cpu", jobs)[0] for _ in range(passes)]
     for j in jobs:
         v = {k: min(r[j["name"]][k] for r in runs) / (128 / SR) * 100 for k in ("mean", "median", "p99")}
         print(f"  {j['name']:10s} media {v['mean']:5.2f} % · mediana {v['median']:5.2f} % · p99 {v['p99']:5.2f} %")
 
 
-GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, cpu=cpu)
+GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
 
 if __name__ == "__main__":
     args = sys.argv[1:]
