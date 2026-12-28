@@ -8,7 +8,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Rama | `propuesta/origin-2` |
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). El de siempre no cambia |
-| Último verificado | `d2722eb`, en Linux: autoprueba completa y medidas de los dos ORIGIN, suelto y dentro de Valley. La CI de Windows de este commit está en marcha |
+| Último verificado | `4985e93`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52383769014), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
 | Siguiente tarea | Fase 2: granos y armónico en OSC B y C, unison, deriva, FM, PM, AM, Ring, Sync, Warp y Fold (§7). Espera el visto bueno de Alberto |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
@@ -276,15 +276,15 @@ Resultados del laboratorio, a 48 kHz. En dB, lo que no es armónico:
 | Prototipo propio, retardo cero | 0,97 · 15,8 kHz | Sí, afinado (0 cents) | 51 ns |
 
 1. **Los proyectos antiguos no cambian.** El ORIGIN actual (`valleyOrigin`) se queda tal cual, y el motor nuevo es otro instrumento, ORIGIN 2 (`valleyOrigin2`), con sus propios
-   parámetros. Al principio el plan era meter el motor nuevo dentro del mismo instrumento: así, los 652 parámetros antiguos no estorban en la automatización, los
-   dos se pueden comparar en dos pistas y nada de lo guardado se puede romper. Pasar un sonido de uno a otro se hará a mano, comparando antes.
+   parámetros. Al principio el plan era meter el motor nuevo dentro del mismo instrumento. Siendo dos, los 652 parámetros antiguos no estorban en la automatización, se
+   pueden comparar en dos pistas y nada de lo guardado se puede romper. Pasar un sonido de uno a otro se hará a mano, comparando antes.
 2. **Motor en C++ puro, sin JUCE** (como el de Granite): se compila y se mide solo, en segundos, y se pasa por los sanitizadores.
-3. **Tablas por octavas** para todas las formas, incluidas las del usuario, leídas con un interpolador de cuatro puntos hecho para ellas: mide 30 dB mejor que la cúbica del
-   laboratorio y cuesta lo mismo. Se preparan en otro hilo y se comparten entre instancias.
+3. **Tablas por octavas** para todas las formas, incluidas las del usuario, leídas con un interpolador de cuatro puntos hecho para ellas: con las tablas más brillantes mide −81 dB, y una
+   cúbica se queda en −52. Se preparan en otro hilo y se comparten entre instancias.
 4. **Todo lo que distorsiona, a 2x por voz** con medias bandas IIR; 4x para calidad alta y para exportar. 8x no aporta. El Sub directo pasa por el mismo retardo.
 5. **Filtros:** el `Svf` de Valley y un ladder propio de retardo cero, con el nombre del modelo real.
 6. **Voces:** 16, más 4 para apagar en 5 ms las robadas. Se roba primero la que se está soltando y luego la más antigua. Tope de granos y de unison por instancia.
-7. **Salida limpia:** suma lineal, con un tope suave solo por encima de −1 dBFS, y sin continua (paso alto a 5 Hz por voz).
+7. **Salida limpia:** suma lineal, con un techo que baja el volumen solo por encima de −1 dBFS, y sin continua (paso alto a 5 Hz a la salida).
 8. **Granos con el motor de Granite,** que ya tiene ventanas, límite de granos y muestras por niveles.
 9. **Presets como datos** (un archivo con ids, no números dentro del código).
 10. **La ventana, con las piezas de las caras de los efectos** (`Source/UI/Faces/`): satinado marfil, pantallas grafito y ámbar solo en lo que se edita. Cada zona se
@@ -343,8 +343,13 @@ el de Claude trabajando y es una estimación.
 
 ## 8. Lo que no está comprobado
 
-De ORIGIN 2, además: **la presión y el Slide (CC 74) con un controlador de verdad**, la ventana en Windows con el ratón de Alberto, y si los trece presets gustan. Se han medido, no
-escuchado.
+De ORIGIN 2, además:
+- **La presión y el Slide (CC 74) con un controlador de verdad**, y la ventana en Windows con el ratón de Alberto.
+- **Lo fluida que va la ventana en su PC.** En la CI de Windows, que no tiene tarjeta gráfica y emula Direct2D con el procesador, cada fotograma cuesta 31 ms. Con tarjeta tiene que ser mucho
+  menos, pero no está medido.
+- **Si los trece presets gustan.** Se han medido, no escuchado.
+
+Del resto:
 
 - **CPU en el PC de Alberto** y con su tarjeta. Los porcentajes de arriba son de un servidor; en su PC deberían ser menores, pero hay que medirlo.
 - **El sonido, de oído.** Claude no oye: mide. Tampoco se ha comparado con Serum 2, Vital, Diva ni los demás de la página 8.
@@ -378,8 +383,8 @@ escuchado.
 | Que cada mando, origen y destino de la matriz cambie el sonido | Sin medir | 232 de 232 | Todos |
 | Un gesto, un paso de deshacer | Con el arreglo de `2a10a47` | Sí, también conectar una ruta o cargar un preset | Sí |
 | Contraste de los textos | 1,5:1 el peor, ya arreglado | 4,5:1 o más | 4,5:1 |
-| CPU con 8 voces de tres osciladores (este servidor) | 12,2 % | 3,9 % | — |
-| Dibujar todo lo que se mueve | 30 ms | 3,8 ms por fotograma, sin tarjeta gráfica | — |
+| CPU con 8 voces de tres osciladores (un núcleo) | 12,2 % | 3,9 % aquí; 4,1 % en la CI de Windows | — |
+| Dibujar todo lo que se mueve, en Linux y sin tarjeta gráfica | 30 ms | 5 ms por fotograma | — |
 
 El Drive a fondo (+36 dB) sigue siendo lo más sucio: con una sierra y según el filtro, entre −63 y −51 dB en C2 y entre −45 y −34 dB en G7, a 2x. A 4x (en Settings, también
 solo para exportar) baja a −73…−61 y −59…−42.
