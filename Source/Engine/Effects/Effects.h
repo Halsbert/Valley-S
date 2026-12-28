@@ -127,6 +127,8 @@ namespace valley::fx
         bool isOn (int i) const         { return value (i) >= 0.5f; }
         int choiceOf (int i) const      { return juce::roundToInt (value (i)); }
 
+        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+
         virtual void prepare (double sampleRate, int maxBlock) = 0;
         virtual void clear() {}
         virtual void process (float* left, float* right, int numSamples, const BlockInfo&) = 0;

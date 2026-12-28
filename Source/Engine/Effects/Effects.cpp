@@ -1434,6 +1434,22 @@ void Effect::restorePluginStateFromValueTree (const juce::ValueTree& v)
         p->updateFromAttachedValue();
 }
 
+/** Al deshacer o rehacer, Tracktion devuelve el valor guardado a su sitio, pero no avisa al parámetro: el proyecto decía
+    una cosa y sonaba otra. Aquí el parámetro sigue a lo guardado (de un gesto, de un preset o de un cambio A/B). */
+void Effect::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
+{
+    te::Plugin::valueTreePropertyChanged (v, id);
+
+    if (v == state)
+        if (auto* um = getUndoManager(); um != nullptr && um->isPerformingUndoRedo())
+            for (size_t i = 0; i < specs.size(); ++i)
+                if (values[i]->getPropertyID() == id)
+                {
+                    params[i]->setParameter ((float) v.getProperty (id, specs[i].def), juce::sendNotificationSync);
+                    break;
+                }
+}
+
 //==============================================================================
 juce::String effectFamilyName (EffectFamily family)
 {

@@ -93,7 +93,7 @@ public:
     void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& key) override
     {
         if (v == state && key == irKey) refreshIR();
-        te::Plugin::valueTreePropertyChanged (v, key);
+        Effect::valueTreePropertyChanged (v, key);
     }
 
 private:
