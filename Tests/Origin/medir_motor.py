@@ -196,9 +196,13 @@ def clicks(p):
     for j in jobs:
         x = wav(j["name"])
         peak, calm = max(burst(x[:, 0], SR, 1.0), burst(x[:, 1], SR, 1.0))
-        if j["name"] == "cambia_tabla": calm = max(calm, peak - 100)     # la tabla nueva trae agudos propios: se mira a ojo
-        else: worst = max(worst, peak)
-        print(f"  {j['name']:18s} {peak:7.1f} dBFS (antes {calm:7.1f})" + (check(peak < -80, f"clic en {j['name']}: {peak:.1f} dBFS") if j["name"] != "cambia_tabla" else ""))
+        if j["name"] == "cambia_tabla":
+            # La tabla nueva trae sus propios agudos: el cambio no puede sonar más que ella cuando ya está puesta
+            after = max(burst(x[:, c], SR, 1.3)[0] for c in (0, 1))
+            print(f"  {j['name']:18s} {peak:7.1f} dBFS (la tabla nueva, ya puesta {after:.1f})" + check(peak < after + 3, f"clic al cambiar de tabla: {peak - after:.1f} dB por encima"))
+            continue
+        worst = max(worst, peak)
+        print(f"  {j['name']:18s} {peak:7.1f} dBFS (antes {calm:7.1f})" + check(peak < -80, f"clic en {j['name']}: {peak:.1f} dBFS"))
     print(f"  el peor {worst:.1f} dBFS")
 
 

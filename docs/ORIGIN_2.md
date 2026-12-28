@@ -6,10 +6,10 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | | |
 |---|---|
 | Rama | `propuesta/origin-2` |
-| Commit de partida | `a928dec` (main, 28-12-2026) |
-| Hecho en esta fase | Banco de medida (`Tests/Origin`), referencia del motor, ocho proyectos antiguos de prueba, ORIGIN en la prueba de estrés y arreglos de la ventana y de deshacer. **El sonido no cambia:** los 31 presets salen idénticos, bit a bit |
-| Último verificado | `0dc0a46`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52343368436), con la autoprueba, el estrés y ORIGIN a 0,00 dB de la referencia tomada en Linux |
-| Siguiente tarea | Fase 1: OSC A, filtro, ENV, LFO, asignar arrastrando, teclado y guardado, de principio a fin (§7). Espera el visto bueno de Alberto |
+| Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540` |
+| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). El de siempre no cambia |
+| Último verificado | `d2722eb`, en Linux: autoprueba completa y medidas de los dos ORIGIN, suelto y dentro de Valley. La CI de Windows de este commit está en marcha |
+| Siguiente tarea | Fase 2: granos y armónico en OSC B y C, unison, deriva, FM, PM, AM, Ring, Sync, Warp y Fold (§7). Espera el visto bueno de Alberto |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -275,10 +275,12 @@ Resultados del laboratorio, a 48 kHz. En dB, lo que no es armónico:
 | El de ORIGIN (Cascade) | 0,89 · 5,2 kHz | No | 60 ns |
 | Prototipo propio, retardo cero | 0,97 · 15,8 kHz | Sí, afinado (0 cents) | 51 ns |
 
-1. **Los proyectos antiguos no cambian.** El motor actual se queda como «Classic», tal cual. Una instancia nueva usa el motor 2; un proyecto guardado
-   se abre en Classic y se puede convertir a mano, comparando antes. Los parámetros nuevos van al final de la lista, con ids nuevos.
+1. **Los proyectos antiguos no cambian.** El ORIGIN actual (`valleyOrigin`) se queda tal cual, y el motor nuevo es otro instrumento, ORIGIN 2 (`valleyOrigin2`), con sus propios
+   parámetros. Al principio el plan era meter el motor nuevo dentro del mismo instrumento: así, los 652 parámetros antiguos no estorban en la automatización, los
+   dos se pueden comparar en dos pistas y nada de lo guardado se puede romper. Pasar un sonido de uno a otro se hará a mano, comparando antes.
 2. **Motor en C++ puro, sin JUCE** (como el de Granite): se compila y se mide solo, en segundos, y se pasa por los sanitizadores.
-3. **Tablas por octavas con interpolación cúbica** para todas las formas, incluidas las del usuario. Se preparan en segundo plano y se comparten entre instancias.
+3. **Tablas por octavas** para todas las formas, incluidas las del usuario, leídas con un interpolador de cuatro puntos hecho para ellas: mide 30 dB mejor que la cúbica del
+   laboratorio y cuesta lo mismo. Se preparan en otro hilo y se comparten entre instancias.
 4. **Todo lo que distorsiona, a 2x por voz** con medias bandas IIR; 4x para calidad alta y para exportar. 8x no aporta. El Sub directo pasa por el mismo retardo.
 5. **Filtros:** el `Svf` de Valley y un ladder propio de retardo cero, con el nombre del modelo real.
 6. **Voces:** 16, más 4 para apagar en 5 ms las robadas. Se roba primero la que se está soltando y luego la más antigua. Tope de granos y de unison por instancia.
@@ -316,24 +318,20 @@ el de Claude trabajando y es una estimación.
 
 | Fase | Qué se podrá hacer al acabar | Se da por buena si | Esfuerzo | Tiempo |
 |---|---|---|---|---|
-| **1. Sección vertical** | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
+| **1. Sección vertical** (hecha, §9) | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
 | **2. Fuentes** | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
 | **3. Filtros y saturación** | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~2 h |
 | **4. Modulación y efectos** | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos de Valley (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
 | **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
-### La fase 1, paso a paso
-Un commit por paso, y en cada uno la comprobación rápida de `Tests/Origin` igual que hoy (Classic no cambia).
-1. **Motor suelto**, en `Source/Engine/Origin2/` y sin JUCE: medias bandas a 2x y 4x, tablas por octavas, `Svf` y ladder de retardo cero, envolvente con estado, voces con
-   apagado de 5 ms. Con su prueba suelta (aliasing, corte, clics y bloques) en `Tests/Origin/`. **Esta es la siguiente tarea concreta.**
-   De paso, estrechar el margen de `medir.py` de 0,5 a 0,1 dB, ya que entre Linux y Windows la diferencia es 0,00.
-2. **Enganche en `Origin`:** propiedad `originEngine` en el estado (si falta, Classic; en las instancias nuevas, 2) y parámetros nuevos al final de `OriginLayout.h`, con nombre.
-3. **ENV, LFO y las 12 rutas** en el motor nuevo, con los mismos ids que hoy.
-4. **Ventana Synth**, en `Source/UI/Origin2/`: OSC A, filtro con su curva y el espectro, ENV y LFO a la vez, macros, salida, Undo y Redo, teclado con ruedas.
-5. **Asignar arrastrando:** destinos iluminados, arco que se ajusta en el mando y menú del clic derecho.
-6. **Precisión:** Shift, valores escritos, teclado y foco, tamaño y posición recordados.
-7. **Pruebas:** grupo `origin` en la autoprueba, estrés, sanitizadores, capturas al 100, 150 y 200 %, y un audio con su MIDI para escuchar.
+### La fase 2, por dónde empezar
+1. **Ruta de FM/PM/AM/Ring** entre A, B y C en `Engine::fill`: hoy cada oscilador se calcula entero antes que el siguiente, y para modular hace falta la señal del otro muestra a
+   muestra. Medir primero el aliasing de PM a 2x y decidir si esa parte va a 4x.
+2. **Motor de granos:** el de Granite (`GraniteEngine`), como segunda opción de `oscBEngine`. El parámetro ya existe, con una sola opción.
+3. **Armónico:** 64 parciales con Tilt, Odd/Even, Formant y Partial Shift, sobre la misma transformada que las tablas.
+4. **Unison, deriva y variación de ataque**, por separado y con un tope por instancia.
+5. En la ventana: el nombre del motor pasa a desplegable y cada pantalla dibuja el suyo. Al cambiar de motor se conserva lo que había en el anterior.
 
 **Lo que hace falta de Alberto**
 - Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
@@ -345,8 +343,64 @@ Un commit por paso, y en cada uno la comprobación rápida de `Tests/Origin` igu
 
 ## 8. Lo que no está comprobado
 
+De ORIGIN 2, además: **la presión y el Slide (CC 74) con un controlador de verdad**, la ventana en Windows con el ratón de Alberto, y si los trece presets gustan. Se han medido, no
+escuchado.
+
 - **CPU en el PC de Alberto** y con su tarjeta. Los porcentajes de arriba son de un servidor; en su PC deberían ser menores, pero hay que medirlo.
 - **El sonido, de oído.** Claude no oye: mide. Tampoco se ha comparado con Serum 2, Vital, Diva ni los demás de la página 8.
 - El teclado MIDI, el pedal, la rueda y la presión con un controlador de verdad. En el código están el MPE por canal y CC74, pero no la presión por nota.
 - La ventana en Windows a 125, 150 y 200 %: las capturas son de Linux.
 - Mac: no se compila.
+
+---
+
+## 9. Fase 1: lo que hay y lo que mide
+
+**ORIGIN 2** sale en la biblioteca y en el menú de instrumentos, junto al ORIGIN de siempre.
+
+| Archivo | Qué es |
+|---|---|
+| `Source/Engine/Origin2/OriginParams.*` | Los 206 parámetros, los orígenes y los destinos de la matriz. Lo guardado va por id; las opciones solo se añaden al final |
+| `Source/Engine/Origin2/OriginTables.*` | Diecinueve tablas propias, de 65 ciclos, y el interpolador |
+| `Source/Engine/Origin2/OriginEngine.*` | Voces, osciladores, filtros, envolventes, LFO, matriz y salida. Sin JUCE |
+| `Source/Engine/Origin2/Origin2.*` | El instrumento: automatización, tablas en otro hilo, A/B, Compare, presets |
+| `Source/UI/Origin2/` | La ventana, la vista de la fila y sus pruebas |
+| `Resources/Origin/Origin2Presets.json` | Los presets, hechos con `Tests/Origin/presets_origin2.py` |
+
+### Contra lo pedido
+| Criterio | Antes (ORIGIN) | ORIGIN 2 | Pedido |
+|---|---|---|---|
+| Aliasing de las tablas, la peor de 19, de C2 a G7 | −29 a −12 dB | −81 dB | −70 |
+| Corte real, los diez filtros, hasta 16 kHz, a 44,1, 48 y 96 kHz | Se queda en 6 kHz | Menos del 1 % de error | 3 % |
+| Autooscilación del ladder | No llega | Afinada: 0,07 % de error, el peor | 3 % |
+| Clics, por encima de 9 kHz, con un seno a −13,7 dBFS | −22 a −39 dBFS | −80,6 dBFS el peor | −80 |
+| Mismo audio con cualquier bloque | Sí | Sí (bloques de 1 a 2048) | Sí |
+| Un gesto, un paso de deshacer | Con el arreglo de `2a10a47` | Sí, también conectar una ruta o cargar un preset | Sí |
+| Contraste de los textos | 1,5:1 el peor, ya arreglado | 4,5:1 o más | 4,5:1 |
+| CPU con 8 voces de tres osciladores (este servidor) | 12,2 % | 3,9 % | — |
+| Dibujar todo lo que se mueve | 30 ms | 3,8 ms por fotograma, sin tarjeta gráfica | — |
+
+El Drive a fondo (+36 dB) sigue siendo lo más sucio: con una sierra y según el filtro, entre −63 y −51 dB en C2 y entre −45 y −34 dB en G7, a 2x. A 4x (en Settings, también
+solo para exportar) baja a −73…−61 y −59…−42.
+
+### Decisiones que no salían en el plan
+- **El Drive** satura con la media exacta de la curva entre dos muestras seguidas. Con `x/√(1+⅔x²)` esa media tiene una forma cerrada sin divisiones entre cero, y
+  cuesta una raíz más por muestra. Sin ella, lo peor medido era −20 dB.
+- **El techo de la salida** baja el volumen en vez de recortar. Hasta −1 dBFS no toca nada; por encima, cuatro senos a +12 dB salen a 0 dBFS con −119 dB de distorsión. La
+  primera versión era una curva fija, y la prueba de aliasing dentro de Valley la pilló: −27 dB con un pulso estrecho.
+- **Los moduladores** van cada 16 muestras de cada voz, y todo lo que mueven va en línea recta hasta el siguiente cálculo. Lo que sube y baja el nivel lleva además 4 ms de
+  suavizado, para que mover un mando no deje esquinas.
+- **OSC B y C ya suenan** como tablas de onda. En la maqueta son granos y armónico: es la fase 2.
+- **ENV y LFO están siempre a la vista,** también en Mod Matrix y en Settings, y con ellos las macros, la salida y el teclado.
+- **La salida solo se lee en un sitio.** La maqueta la enseñaba dos veces.
+- **FX no tiene pestaña todavía:** saldrá cuando haga algo (fase 4).
+- **El teclado de la ventana elige su pista** antes de tocar, para que suene ese instrumento y no otro.
+
+### Cómo se comprueba
+    python Tests/Origin/medir_motor.py build/Origin_motor_test <carpeta>       # el motor suelto, un minuto
+    python Tests/Origin/medir_motor.py "<Valley S>" <carpeta>                  # el instrumento entero, con los mismos límites
+    VALLEY_SELFTEST_SOLO=origin "<Valley S>" --selftest <carpeta>              # presets, proyectos, deshacer y los gestos de la ventana
+    VALLEY_ESTRES_MAS=origin2 "<Valley S>" --stress 60 --virtual
+    Tests/Origin/sanitizar.sh <compilación> <rtsan|asan> <carpeta>
+    "<Valley S>" --demo-origin2 [preset] --virtual
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta>                 # audio y MIDI para escuchar, y la comparación con el de siempre

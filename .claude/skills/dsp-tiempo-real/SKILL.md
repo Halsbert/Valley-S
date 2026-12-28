@@ -30,8 +30,10 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 
 ## 4. Sonido
 - **Afinación:** fase en `double`; nada que mueva la media. La deriva va centrada en cero y separada del desafinado de unison.
-- **Osciladores:** ninguna forma sin límite de banda. Tablas por octavas con interpolación cúbica (−78 dB en C2, −131 en G7); polyBLEP se queda en −49…−30.
+- **Osciladores:** ninguna forma sin límite de banda. Tablas por octavas a 2x, con el interpolador de `Source/Engine/Origin2/OriginTables.h` (−81 dB la peor de 19 tablas); con cúbica, las brillantes se quedan en −52, y polyBLEP, en −49…−30.
 - **Lo que distorsiona** (tanh, fold, FM fuerte) va a 2x con medias bandas IIR (3,25 muestras de retardo, plano hasta 18 kHz). Interpolar en recta y promediar no sirve: −28 dB y pierde agudos.
+- **Drive:** la media exacta de la curva entre dos muestras (`Push`, en `OriginEngine.cpp`). Sin ella, −20 dB a fondo aun a 2x; con ella, −34 lo peor.
+- **Techo de la salida:** que baje el volumen, no que recorte. Una curva fija por encima de −1 dBFS deja −27 dB de aliasing en cuanto una onda la toca.
 - **Filtros:** de retardo cero (TPT o ZDF). Un Chamberlin se queda en 0,12 × la frecuencia de muestreo. Coeficientes con `tan (pi * fc / fs)`, y corte limitado a 0,49 × fs.
 - **Continua:** una saturación asimétrica siempre la crea. Restar `tanh(bias)` solo arregla el reposo: hace falta un paso alto por debajo de 10 Hz.
 - **Suma de voces lineal.** Una `tanh` común convierte un acorde en ruido (−32 dB con tres senos).
@@ -50,7 +52,7 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - Se leen con `value (i)`: ya llegan suavizados, y con automatización cada 32 muestras.
 
 ## 7. Antes de dar por bueno
-1. `Tests/Origin/medir.py … --rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==`, o el cambio está explicado.
+1. `Tests/Origin/medir.py … --rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==`, o el cambio está explicado. Si es ORIGIN 2, `medir_motor.py`, **con todos los grupos y después del último cambio**, suelto y dentro de Valley.
 2. Sanitizadores (órdenes en `Tests/Origin/README.md`): RealtimeSanitizer, AddressSanitizer y UBSan, a cero.
 3. Estrés: `--stress 90 --virtual`, y otra vez con `VALLEY_ESTRES_MAS=<lo que has tocado>`.
 4. Coste antes y después, con media, p99 y máximo, a igualdad de voces.

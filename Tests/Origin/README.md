@@ -21,6 +21,28 @@ Con `--rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==` o dice qué ha cambiad
 | `aliasing`, `filtros`, `clics` | Lo que dice su nombre (`docs/ORIGIN_2.md`, §3) | Solo informan |
 | `cpu` | Coste de cada pieza: media, mediana, p99 y máximo | Solo informa |
 
+## ORIGIN 2
+    python Tests/Origin/medir_motor.py build/Origin_motor_test <carpeta> [grupos]     # el motor suelto: un minuto, sin compilar Valley
+    python Tests/Origin/medir_motor.py "<Valley S>" <carpeta> [grupos]                # el instrumento entero, con los mismos trabajos y límites
+
+Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los límites son los de `docs/ORIGIN_2.md`, §7, y no se aflojan para que pase.
+
+| Grupo | Qué mide | Límite |
+|---|---|---|
+| `afinacion` | De C1 a C8, a 44,1, 48 y 96 kHz | 0,1 cents |
+| `nivel` | Mismo audio con cualquier bloque, techo de la salida, forma de las tablas y continua | −120 dBFS; 0 dBFS y −40 dB; 0,1 dB; −60 dBFS |
+| `filtros` | Corte real de los diez filtros y afinación al autooscilar | 3 % hasta 16 kHz |
+| `clics` | Treinta y dos cosas que se tocan o se mueven con la nota puesta | −80 dBFS por encima de 9 kHz |
+| `azar` | 400 ajustes al azar | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
+| `aliasing` | Las 19 tablas, de C2 a G7; y los filtros con Drive (solo informa) | −70 dB |
+| `cpu` | Coste de 1 a 16 voces: media, mediana y p99 | Solo informa |
+
+- `VALLEY_SELFTEST_SOLO=origin "Valley S" --selftest <carpeta>`: presets, guardar y abrir, deshacer, A/B, Compare, y los gestos de la ventana (arrastrar, Shift, escribir valores).
+- `presets_origin2.py <Origin_motor_test> <carpeta>`: escribe `Resources/Origin/Origin2Presets.json`. El volumen de cada preset sale de medirlo; los sonidos se cambian ahí, no en el JSON.
+- `demo_origin2.py "<Valley S>" <carpeta>`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen.
+- `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
+- Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0]}}`.
+
 ## Los proyectos antiguos
 `proyectos/*.valleys` se guardaron con el motor de antes de ORIGIN 2: automatización, rutas, muestra externa, Granite Keys, A/B, Legato con afinación propia,
 arpegio y todo encendido. **No se vuelven a crear ni se editan:** si uno deja de sonar igual, el fallo está en el cambio. La ruta de la muestra se guarda como
