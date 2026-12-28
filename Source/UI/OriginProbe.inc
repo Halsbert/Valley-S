@@ -54,6 +54,11 @@ struct OriginProbe
             o->setTableId (id.getLastCharacter() - 'A', origin2::Factory::id ((int) value));
             return true;
         }
+        if (auto* o = dynamic_cast<origin2::Origin2*> (&synth); o != nullptr && id.startsWith ("texture"))
+        {
+            o->setTextureId (id.getLastCharacter() - 'A', origin2::Textures::id ((int) value));
+            return true;
+        }
         const int i = indexOf (synth, id);
         if (i >= 0) synth.getParam (i).setParameter ((float) value, juce::sendNotificationSync);
         else        std::cout << "  no existe el parámetro " << id << std::endl;

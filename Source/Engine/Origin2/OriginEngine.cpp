@@ -52,7 +52,13 @@ namespace
     constexpr bool isLadder (int model)         { return model <= ladderHigh24; }
 
     constexpr int slowParams[] = { osc (0, oscPosition), osc (0, oscLevel), osc (0, oscPan), osc (1, oscPosition), osc (1, oscLevel), osc (1, oscPan),
-                                   osc (2, oscPosition), osc (2, oscLevel), osc (2, oscPan), subLevel, filterRes, filterDrive, filterMix, volume };
+                                   osc (2, oscPosition), osc (2, oscLevel), osc (2, oscPan), subLevel, filterRes, filterDrive, filterMix, volume,
+                                   osc (0, oscModAmount), osc (0, oscWarpAmount), osc (0, oscFold), osc (1, oscModAmount), osc (1, oscWarpAmount), osc (1, oscFold),
+                                   osc (2, oscModAmount), osc (2, oscWarpAmount), osc (2, oscFold) };
+
+    /** Lo que cuesta como mucho todo lo que suena a la vez, en lecturas de tabla (una voz de unison sin nada): el 42 % de un núcleo del servidor donde
+        se mide, a 48 kHz. Con mucho unison o muchos granos caben menos voces, y se dice en la ventana. */
+    constexpr float budget = 700.0f;
 }
 
 //==============================================================================
@@ -172,6 +178,10 @@ void Engine::prepare (double sampleRate)
 void Engine::reset()
 {
     for (auto& v : voices) v = {};
+    plans = {};
+    was = {};
+    settling.fill (0);
+    plansPending = true;
     channels.fill ({});
     latest = {};
     for (size_t l = 0; l < freeLfos.size(); ++l) freeLfos[l] = { 0.0, (uint32_t) (l * 977 + 31) };
@@ -286,33 +296,52 @@ void Engine::steal (Voice& v)
 }
 
 /** Un sitio para una nota nueva: libre, la más floja de las que se están soltando o la más antigua. Nunca la recién tocada. */
-Engine::Voice& Engine::allocate (const float* p)
+Engine::Voice* Engine::weakest()
+{
+    Voice *quiet = nullptr, *oldest = nullptr;
+    for (int i = 0; i < numVoices; ++i)
+    {
+        auto& v = voices[(size_t) i];
+        if (! v.on || v.dying) continue;
+        if (v.envs[0].stage == Envelope::release && (quiet == nullptr || v.envs[0].level * v.velocity < quiet->envs[0].level * quiet->velocity)) quiet = &v;
+        if (oldest == nullptr || v.order < oldest->order) oldest = &v;
+    }
+    return quiet != nullptr ? quiet : oldest;
+}
+
+float Engine::load() const
+{
+    float sum = 0;
+    for (auto& v : voices) if (v.on && ! v.dying) sum += costOf (v.note);
+    return sum;
+}
+
+Engine::Voice& Engine::allocate (int note, const float* p)
 {
     const int most = (int) clamp (p[polyphony] + 0.5f, 1.0f, (float) numVoices);
     int sounding = 0;
-    Voice *empty = nullptr, *quiet = nullptr, *oldest = nullptr;
+    Voice* empty = nullptr;
     for (int i = 0; i < numVoices; ++i)
     {
         auto& v = voices[(size_t) i];
         if (! v.on) { empty = &v; continue; }
         if (v.dying) { if (empty == nullptr || (empty->on && v.kill < empty->kill)) empty = &v; continue; }
         ++sounding;
-        if (v.envs[0].stage == Envelope::release && (quiet == nullptr || v.envs[0].level * v.velocity < quiet->envs[0].level * quiet->velocity)) quiet = &v;
-        if (oldest == nullptr || v.order < oldest->order) oldest = &v;
     }
-    if (sounding < most && empty != nullptr)
+    if (sounding < most && empty != nullptr && (sounding == 0 || load() + costOf (note) <= budget))
     {
         if (empty->on) steal (*empty);          // la que menos le quedaba por apagarse: acaba en otro sitio
         return *empty;
     }
-    auto& chosen = quiet != nullptr ? *quiet : *oldest;
+    auto& chosen = *weakest();
     steal (chosen);
     return chosen;
 }
 
 void Engine::start (const Key& key, const float* p, bool gliding)
 {
-    auto& v = allocate (p);
+    if (plansPending) planOscillators (p);      // la primera nota puede llegar antes que el primer bloque
+    auto& v = allocate (key.note, p);
     v = {};
     v.on = v.held = true;
     v.note = key.note;
@@ -327,16 +356,21 @@ void Engine::start (const Key& key, const float* p, bool gliding)
     v.pitch = v.glideTime < 1 ? v.glideFrom : key.note;
     for (size_t l = 0; l < v.lfos.size(); ++l) v.lfos[l] = { 0.0, (uint32_t) (seeds * 7919u + l * 104729u) };
     for (int e = 0; e < numEnvs; ++e) v.envs[(size_t) e].start (p[env (e, envAttackCurve)]);
+    Rng own;
+    own.seed (seeds * 6271u + 5u);
+    for (auto& x : v.vary) x = 0.5f * (own.bi() + own.bi());
+    for (auto& w : v.wander) { w.rng.seed ((uint32_t) (own.uni() * 1.0e6f)); w.advance (0); w.at = w.rng.uni(); }
     for (int o = 0; o < numOscs; ++o)
     {
-        auto& w = v.oscs[(size_t) o];
-        const double turn = p[osc (o, oscPhase)] / 360.0 + p[osc (o, oscRandom)] * 0.01 * v.rng.uni();
-        w.phase = (uint32_t) (int64_t) ((turn - std::floor (turn)) * (twoTo32 - 1));
-        w.table = tables[(size_t) o];
-        w.on = p[osc (o, oscOn)] > 0.5f ? 1.0f : 0.0f;
-        w.swap.jump (1);
+        const auto& plan = plans[(size_t) o];
+        const double turn = p[osc (o, oscPhase)] / 360.0 + p[osc (o, oscRandom)] * 0.01 * v.rng.uni() + 0.005 * p[variance] * v.vary[3] * (1 + o);
+        // Con semilla, los mismos granos cada vez que se toca esa nota; con cero, otros
+        const uint32_t grains = plan.seed > 0 ? (uint32_t) plan.seed * 7717u + (uint32_t) key.note * 131u + (uint32_t) o : seeds * 15485863u + (uint32_t) o;
+        v.oscs[(size_t) o].start (plan, (uint32_t) (int64_t) ((turn - std::floor (turn)) * (twoTo32 - 1)), p[osc (o, oscRandom)] * 0.01f, seeds * 40503u + (uint32_t) o * 977u, grains);
     }
+    v.subPhase = (uint32_t) (int64_t) (p[subPhase] / 360.0 * (twoTo32 - 1));
     v.subOn = p[subOn] > 0.5f ? 1.0f : 0.0f;
+    v.subLoud = subHeard ? 1.0f : 0.0f;
     v.filterOn = p[filterOn] > 0.5f ? 1.0f : 0.0f;
     ++active;
     lastPitch = key.note;
@@ -477,6 +511,8 @@ void Engine::begin (const float* p, const Clock& clock)
     for (int i = 0; i < numSlots; ++i)
         if (const auto& s = slots[(size_t) i]; s.dest >= toLfoRate && s.dest < toVolume) freeOffset[(size_t) (s.dest - toLfoRate)] += common (s.source, p) * s.amount;
 
+    planOscillators (p);
+
     if (fresh) for (int i : slowParams) lately[(size_t) i] = p[i];
     fresh = false;
     gliding = std::any_of (std::begin (slowParams), std::end (slowParams), [&] (int i) { return lately[(size_t) i] != p[i]; });
@@ -513,6 +549,133 @@ float Engine::common (int source, const float* p) const
         case fromBend:     return c.bend;
         default:           return 0;            // ENV y LFO son de cada nota
     }
+}
+
+/** El mapa de los osciladores: qué es cada uno, quién modula a quién y en qué orden se calculan. */
+void Engine::planOscillators (const float* p)
+{
+    plansPending = false;
+    const bool anySolo = p[subSolo] > 0.5f || p[osc (0, oscSolo)] > 0.5f || p[osc (1, oscSolo)] > 0.5f || p[osc (2, oscSolo)] > 0.5f;
+    subHeard = ! anySolo || p[subSolo] > 0.5f;
+    subFeeds = false;
+    unsigned needs[numOscs] {};
+    bool feeds[numOscs] {}, leads[numOscs] {};
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& plan = plans[(size_t) o];
+        OscPlan::Structure s;
+        s.engine = choice (p[osc (o, oscEngine)]);
+        s.modType = choice (p[osc (o, oscModType)]);
+        s.modFrom = choice (p[osc (o, oscModSource)]);
+        s.warp = choice (p[osc (o, oscWarp)]);
+        // Un Ring con quien está apagado dejaría la nota muda: se queda como si no hubiera
+        if (s.modType == ringMod && ! (p[s.modFrom < numOscs ? osc (s.modFrom, oscOn) : (int) subOn] > 0.5f)) s.modType = noMod;
+        s.texture = s.engine == granular ? textures[(size_t) o] : nullptr;
+        if (! (s == plan.shape)) { was[(size_t) o] = plan.shape; settling[(size_t) o] = (int) (0.03 * rate); }
+        plan.shape = s;
+        plan.unison = (int) clamp (p[osc (o, oscUnison)] + 0.5f, 1.0f, (float) maxUnison);
+        plan.partials = clamp (p[osc (o, partials)], 1.0f, (float) maxPartials);
+        plan.seed = choice (p[osc (o, grainSeed)]);
+        plan.on = p[osc (o, oscOn)] > 0.5f;
+        plan.heard = ! anySolo || p[osc (o, oscSolo)] > 0.5f;
+        plan.freeze = p[osc (o, grainFreeze)] > 0.5f;
+        plan.table = tables[(size_t) o];
+        plan.route = choice (p[osc (o, oscRoute)]);
+        // Mientras una voz se apaga para cambiar, sigue oyendo a quien la modulaba antes
+        for (const auto* x : { &plan.shape, settling[(size_t) o] > 0 ? &was[(size_t) o] : nullptr })
+        {
+            if (x == nullptr || x->modType == noMod) continue;
+            if (x->modType == syncMod) { if (x->modFrom < numOscs && x->modFrom != o) leads[x->modFrom] = true; }
+            else if (x->modFrom >= numOscs) subFeeds = true;
+            else { feeds[x->modFrom] = true; needs[o] |= 1u << x->modFrom; }
+        }
+    }
+
+    // Quién alcanza a quién: el que se alcanza a sí mismo está en un círculo
+    unsigned reach[numOscs] { needs[0], needs[1], needs[2] }, round = 0;
+    for (int pass = 0; pass < numOscs; ++pass)
+        for (int o = 0; o < numOscs; ++o)
+            for (int s = 0; s < numOscs; ++s) if ((reach[o] >> s) & 1u) reach[o] |= needs[s];
+    for (int o = 0; o < numOscs; ++o) if ((reach[o] >> o) & 1u) round |= 1u << o;
+    numUpstream = numCircle = numDownstream = 0;
+    unsigned done = 0;
+    for (int part = 0; part < 2; ++part)
+    {
+        for (int pass = 0; pass < numOscs; ++pass)
+            for (int o = 0; o < numOscs; ++o)
+            {
+                const unsigned bit = 1u << o;
+                if ((done & bit) != 0 || (round & bit) != 0 || (needs[o] & ~done) != 0 || (part == 0 && (reach[o] & round) != 0)) continue;
+                (part == 0 ? upstream[numUpstream++] : downstream[numDownstream++]) = o;
+                done |= bit;
+            }
+        if (part == 0) for (int o = 0; o < numOscs; ++o) if ((round >> o) & 1u) { circle[numCircle++] = o; done |= 1u << o; }
+    }
+
+    // Lo que cuesta cada voz, según lo medido (medir_motor.py … tope). Los saltos de Sync se pagan por ciclo: cuanto más aguda la nota, más
+    costFixed = 5;
+    costPerHz = 0;
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& plan = plans[(size_t) o];
+        plan.feeds = feeds[o];
+        plan.leads = leads[o];
+        plan.circular = ((round >> o) & 1u) != 0;
+        if (! plan.on) continue;
+        const int type = plan.shape.modType, warp = plan.shape.warp;
+        const bool folding = p[osc (o, oscFold)] > 0, edges = type == syncMod || (warp == formantWarp && std::abs (p[osc (o, oscWarpAmount)]) < 9.0f);
+        const float lines = (float) Oscillator::voicesFor (plan);
+        float each = plan.shape.engine == harmonic ? 1.2f + 0.075f * plan.partials : 1.0f;
+        if (plan.shape.engine == granular) each = 1.0f + 1.2f * std::min (0.9f * (float) maxGrains, p[osc (o, grainDensity)] * p[osc (o, grainSize)] * 0.001f);
+        else
+        {
+            if (type != noMod || warp != noWarp || folding) each += 0.7f;
+            if (warp == bendWarp || warp == asymWarp)       each += 1.0f;
+            if (type == syncMod || warp == formantWarp)     each += 0.8f;
+            if (edges)
+            {
+                const int leader = type == syncMod && plan.shape.modFrom < numOscs ? plan.shape.modFrom : o;
+                costPerHz += lines * (folding ? 2.4e-3f : 1.2e-3f) * std::exp2 (p[osc (leader, oscSemi)] / 12.0f);
+            }
+        }
+        if (folding) each += 1.2f;
+        costFixed += lines * each;
+        if (plan.circular) costFixed += 12.0f + 3.0f * lines;
+    }
+    limit = (int) clamp (budget / costOf (newest() != nullptr ? newest()->note : 60), 1.0f, (float) numVoices);
+    // Si con las notas puestas se pide más de lo que cabe, se van apagando de una en una
+    if (active > 1 && load() > 1.1f * budget)
+        if (auto* v = weakest(); v != nullptr && v != newest()) fadeOut (*v);
+}
+
+bool Engine::usesTexture (const Texture* t) const
+{
+    for (auto x : textures) if (x == t) return true;
+    for (auto& v : voices) if (v.on) for (auto& w : v.oscs) if (w.reads (t)) return true;
+    return false;
+}
+
+/** El paseo de Drift, de −1,4 a 1,4: cada punto es la diferencia entre dos tiradas seguidas, y al sumarlas se anulan. */
+float Engine::Wander::advance (float seconds)
+{
+    at += seconds / length;
+    if (at >= 1)
+    {
+        const float next = rng.bi();
+        from = to;
+        to = 0.7f * (next - before);
+        before = next;
+        at -= std::floor (at);
+        length = 0.25f + 0.5f * rng.uni();
+    }
+    return from + (to - from) * smooth (at);
+}
+
+/** Un oscilador apagado del todo y que no manda en nadie: no se calcula. */
+bool Engine::idle (const Voice& v, int o) const
+{
+    const auto& plan = plans[(size_t) o];
+    return ! plan.on && ! plan.leads && v.oscs[(size_t) o].isOff();
 }
 
 void Engine::measure (const float* p, Base& b) const
@@ -569,6 +732,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     const float perStep = 1.0f / (float) (period * over), slew = seconds / 0.010f;
     const auto go = [jump, perStep] (Ramp& r, float to) { if (jump) r.jump (to); else r.aim (to, perStep); };
     const auto towards = [slew] (float& x, bool on) { x = on ? std::min (1.0f, x + slew) : std::max (0.0f, x - slew); return smooth (x); };
+    const float vary = 0.01f * p[variance];
 
     // ── Moduladores
     float src[numSources];
@@ -591,6 +755,13 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         if (touched[(size_t) first4] || touched[(size_t) first4 + 1] || touched[(size_t) first4 + 2] || touched[(size_t) first4 + 3])
         {
             for (int i = 0; i < envParams; ++i) moved[i] = i < 4 ? valueOf (first4 + i, values[i], v, b) : values[i];
+            values = moved;
+        }
+        // Variance: cada nota entra un poco más deprisa o más despacio
+        if (e == 0 && vary > 0)
+        {
+            if (values != moved) std::copy_n (values, (int) envParams, moved);
+            moved[envAttack] = moved[envAttack] * fast::exp2 (1.6f * vary * v.vary[1]) + 6.0f * vary * std::max (0.0f, v.vary[1]);
             values = moved;
         }
         if (seconds > 0) v.envs[(size_t) e].advance (seconds, values);
@@ -620,6 +791,10 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     else v.pitch = v.note;
     const double played = v.pitch + c.bend * p[bendRange] + p[transpose] + 0.01 * p[masterTune] + (touched[toPitch] ? v.offset[toPitch] * pitchSpan : 0.0f);
     const double hz = 440.0 * std::exp2 ((played - 69.0) / 12.0), toInc = twoTo32 / (rate * over);
+    // Drift: cada oscilador de cada nota se pasea por su cuenta alrededor de su tono
+    const float drifting = 0.01f * (touched[toDrift] ? valueOf (toDrift, 0, v, b) : p[drift]);
+    float walk[numOscs + 1] {};
+    if (drifting > 0) for (size_t i = 0; i < v.wander.size(); ++i) walk[i] = drifting * v.wander[i].advance (seconds);
     const auto tune = [&] (double f, uint32_t& inc, uint32_t& next, int32_t& turn)
     {
         inc = next;
@@ -629,44 +804,68 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     };
 
     // ── Osciladores
+    OscAim aims[numOscs];
     for (int o = 0; o < numOscs; ++o)
     {
-        auto& w = v.oscs[(size_t) o];
+        auto& a = aims[o];
         const auto& f = b.oscs[(size_t) o];
+        const auto& plan = plans[(size_t) o];
+        if (idle (v, o)) { a.inc = plan.leads ? std::min (0.45 * twoTo32, hz * f.ratio * toInc) : 0; continue; }
         const size_t i = (size_t) o;
-        const float on = towards (w.on, p[osc (o, oscOn)] > 0.5f);
-        float ratio = f.ratio, place = f.position, l = f.left, r = f.right;
+        const auto at = [&] (int dest, int param) { return touched[(size_t) (dest + o)] ? valueOf (dest + o, 0, v, b) : p[osc (o, param)]; };
+        float ratio = f.ratio;
+        a.place = f.position;
+        a.left = f.left;
+        a.right = f.right;
         if (touched[toSemi + i] || touched[toFine + i])
             ratio = fast::exp2 ((valueOf (toSemi + o, p[osc (o, oscSemi)], v, b) + 0.01f * valueOf (toFine + o, p[osc (o, oscFine)], v, b)) / 12.0f);
-        if (touched[toPosition + i]) place = 0.01f * valueOf (toPosition + o, 0, v, b);
+        if (touched[toPosition + i]) a.place = 0.01f * valueOf (toPosition + o, 0, v, b);
         if (touched[toLevel + i] || touched[toPan + i])
-            pan (valueOf (toPan + o, p[osc (o, oscPan)], v, b), dbToGain (valueOf (toLevel + o, p[osc (o, oscLevel)], v, b)), l, r);
+            pan (valueOf (toPan + o, p[osc (o, oscPan)], v, b), dbToGain (valueOf (toLevel + o, p[osc (o, oscLevel)], v, b)), a.left, a.right);
+        if (walk[o] != 0) ratio *= fast::exp2 (10.0f * walk[o] / 1200.0f);
 
-        // Tabla nueva: la vieja se va en 10 ms
-        if (w.table != tables[i] && w.old == nullptr)
+        a.inc = std::min (0.45 * twoTo32, hz * ratio * toInc);
+        a.highRate = (float) (rate * over);
+        a.detune = at (toDetune, oscDetune);
+        a.width = 0.01f * at (toWidth, oscWidth);
+        a.mod = 0.01f * at (toModAmount, oscModAmount);
+        a.warp = 0.01f * at (toWarp, oscWarpAmount);
+        a.fold = 0.01f * at (toFold, oscFold);
+        if (plans[i].shape.engine == granular)
         {
-            w.old = w.table;
-            w.table = tables[i];
-            w.oldPosition = w.position;
-            w.swap.jump (w.old != nullptr ? 0.0f : 1.0f);
-            if (w.table != nullptr) w.position.jump (place * (float) (w.table->frames - 1));
+            a.size = 0.001f * at (toGrainSize, grainSize);
+            a.density = at (toDensity, grainDensity);
+            a.jitter = 0.01f * p[osc (o, grainJitter)];
+            a.spray = 0.001f * at (toSpray, grainSpray);
+            a.pitch = at (toGrainPitch, grainPitch);
+            a.shape = 0.01f * p[osc (o, grainShape)];
         }
-        if (w.old != nullptr)
+        if (plans[i].shape.engine == harmonic)
         {
-            if (w.swap.target >= 1) w.old = nullptr;
-            else { go (w.oldPosition, place * (float) (w.old->frames - 1)); go (w.swap, std::min (1.0f, w.swap.target + slew)); }
+            a.tilt = at (toTilt, tilt);
+            a.odd = 0.01f * at (toOddEven, oddEven);
+            a.focus = 0.01f * at (toFocus, focus);
+            a.stretch = 0.01f * at (toStretch, stretch);
         }
-        if (w.table != nullptr) go (w.position, place * (float) (w.table->frames - 1));
-        go (w.left, on * l);
-        go (w.right, on * r);
-        tune (hz * ratio, w.inc, w.nextInc, w.turn);
-        w.level = Table::levelFor ((float) (std::max (w.inc, w.nextInc) / toInc));
     }
-    go (v.sub, towards (v.subOn, p[subOn] > 0.5f) * (touched[toSub] ? 1.41421356f * dbToGain (valueOf (toSub, 0, v, b)) : b.sub) * 0.3548f);
-    tune (hz * (choice (p[subOctave]) == 0 ? 0.25 : choice (p[subOctave]) == 1 ? 0.5 : 1.0), v.subInc, v.subNextInc, v.subTurn);
+    const int subShift = choice (p[subOctave]);
+    const double subHz = hz * (subShift == 0 ? 0.25 : subShift == 1 ? 0.5 : 1.0);
+    for (int o = 0; o < numOscs; ++o)
+    {
+        const auto& shape = plans[(size_t) o].shape;
+        if (shape.modFrom != o && shape.modType == syncMod) aims[o].leader = shape.modFrom < numOscs ? aims[shape.modFrom].inc : subHz * toInc;
+        if (idle (v, o)) continue;
+        aims[o].modSpeed = (float) ((shape.modFrom < numOscs ? aims[shape.modFrom].inc : subHz * toInc) / twoTo32);
+        v.oscs[(size_t) o].aim (plans[(size_t) o], aims[o], perStep, slew, jump);
+    }
+    const float subFade = towards (v.subOn, p[subOn] > 0.5f);
+    go (v.sub, subFade * towards (v.subLoud, subHeard) * (touched[toSub] ? 1.41421356f * dbToGain (valueOf (toSub, 0, v, b)) : b.sub) * 0.3548f);
+    go (v.subGiven, subFade);
+    tune (subHz, v.subInc, v.subNextInc, v.subTurn);
 
     // ── Filtro
-    const float cut = valueOf (toCutoff, p[filterCutoff], v, b) + 0.01f * p[filterKey] * ((float) played - 60.0f) + valueOf (toFilterEnv, p[filterEnv], v, b) * v.envs[1].level;
+    const float cut = valueOf (toCutoff, p[filterCutoff], v, b) + 0.01f * p[filterKey] * ((float) played - 60.0f) + valueOf (toFilterEnv, p[filterEnv], v, b) * v.envs[1].level
+                    + 0.5f * walk[numOscs] + 7.0f * vary * v.vary[2];
     const float cutHz = std::min (440.0f * fast::exp2 ((clamp (cut, 0.0f, 140.0f) - 69.0f) / 12.0f), 0.47f * (float) rate);
     const float res = 0.01f * valueOf (toRes, p[filterRes], v, b), driveDb = valueOf (toDrive, p[filterDrive], v, b);
     const float wet = towards (v.filterOn, p[filterOn] > 0.5f) * 0.01f * valueOf (toFilterMix, p[filterMix], v, b);
@@ -683,7 +882,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
 
     // ── Volumen
     if (v.dying) v.kill = std::max (0.0f, v.kill - seconds / 0.005f);
-    const float byVelocity = 1.0f + 0.01f * p[velocity] * (v.velocity * v.velocity - 1.0f);
+    const float byVelocity = (1.0f + 0.01f * p[velocity] * (v.velocity * v.velocity - 1.0f)) * (vary > 0 ? fast::dbToGain (3.0f * vary * v.vary[0]) : 1.0f);
     // Un ataque de 1 ms o más entra y acaba redondeado (0,4 ms); con el ataque a cero, el golpe sale en seco
     const float lag = 1.0e-3f * std::min (0.4f, 0.25f * p[env (0, envAttack)]), target = v.envs[0].level;
     v.level = lag > 1.0e-5f && seconds > 0 && std::abs (target - v.level) > 1.0e-4f ? target + (v.level - target) * std::exp (-seconds / lag) : target;
@@ -692,51 +891,59 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
 }
 
 //==============================================================================
-/** Lee una tabla de cuatro en cuatro muestras: entre dos ciclos y entre cuatro puntos de cada uno (reader, en OriginTables.h). */
-void Engine::readTable (const Table& t, int level, const uint32_t* phases, const Ramp& position, const Ramp& left, const Ramp& right,
-                        const Ramp* swap, bool leaving, float* L, float* R, int count, int k)
-{
-    const int bits = Table::bits (level), shift = 32 - bits, stride = (1 << bits) + Table::guard, last = std::max (0, t.frames - 2);
-    const int next = t.frames > 1 ? stride : 0;
-    const uint32_t mask = (1u << shift) - 1u;
-    const float scale = 1.0f / (float) (1u << shift);
-    const float* const data = t.frame (level, 0) - 1;
-
-    for (int i = 0; i < count; i += 4)
-    {
-        const f4 place = position.at ((float) (k + i));
-        float at[4];
-        place.store (at);
-        f4 y[4];
-        for (int j = 0; j < 4; ++j)
-        {
-            const int f = std::min (last, (int) at[j]);
-            const float* const a = data + f * stride + (phases[i + j] >> shift);
-            const f4 now = f4::load (a), then = f4::load (a + next);
-            y[j] = now + f4 (at[j] - (float) f) * (then - now);
-        }
-        turn4 (y[0], y[1], y[2], y[3]);
-        const f4 x ((float) (phases[i] & mask) * scale, (float) (phases[i + 1] & mask) * scale, (float) (phases[i + 2] & mask) * scale, (float) (phases[i + 3] & mask) * scale);
-        using namespace reader;
-        const f4 z = x - f4 (0.5f), sum = y[1] + y[2], rise = y[2] - y[1], outer = y[0] + y[3], slope = y[3] - y[0];
-        f4 out = (((f4 (near4[3]) * rise + f4 (far4[3]) * slope) * z + f4 (near4[2]) * sum + f4 (far4[2]) * outer) * z + f4 (near4[1]) * rise + f4 (far4[1]) * slope) * z
-               + f4 (near4[0]) * sum + f4 (far4[0]) * outer;
-        if (swap != nullptr) out *= leaving ? f4 (1.0f) - swap->at ((float) (k + i)) : swap->at ((float) (k + i));
-        (f4::load (L + i) + out * left.at ((float) (k + i))).store (L + i);
-        (f4::load (R + i) + out * right.at ((float) (k + i))).store (R + i);
-    }
-}
-
 void Engine::silence (Lane& lane, int from, int to) const
 {
     for (auto* x : { lane.L, lane.R, lane.directL, lane.directR, lane.amp, lane.wet, lane.feedback }) std::fill (x + from, x + to, 0.0f);
     for (auto* x : { lane.g, lane.damping, lane.drive, lane.dry }) std::fill (x + from, x + to, 1.0f);
 }
 
+/** Los tres osciladores en un trozo, cada uno cuando ya está lo que lo modula. signals: lo que da cada uno, con sus dos muestras anteriores delante. */
+void Engine::oscillators (Voice& v, Lane& lane, int at, int count, int k, float (*signals)[Oscillator::room + 2], const Leader& sub)
+{
+    alignas (16) uint32_t phases[numOscs][Oscillator::room];
+    Leader leaders[numModSources];
+    leaders[modFromSub] = sub;
+    for (int o = 0; o < numOscs; ++o) if (plans[(size_t) o].leads) leaders[o] = v.oscs[(size_t) o].lead (phases[o], count);
+
+    const auto leaderOf = [&] (int o, int from) -> Leader
+    {
+        const int s = v.oscs[(size_t) o].follows();
+        if (s < 0 || s == o || leaders[s].phase == nullptr) return {};
+        return { leaders[s].phase + from, leaders[s].inc + (uint32_t) leaders[s].turn * (uint32_t) from, leaders[s].turn };
+    };
+    const auto straight = [&] (int o)
+    {
+        const auto& plan = plans[(size_t) o];
+        const bool toFilter = plan.route == throughFilter;
+        const int s = v.oscs[(size_t) o].listensTo();
+        float* const tap = plan.feeds ? signals[o] + 2 : nullptr;
+        if (! idle (v, o)) v.oscs[(size_t) o].render (plan, s >= 0 ? signals[s] + 2 : nullptr, leaderOf (o, 0), (toFilter ? lane.L : lane.directL) + at, (toFilter ? lane.R : lane.directR) + at, tap, count, k);
+        else if (tap != nullptr) std::fill (tap, tap + count, 0.0f);
+    };
+
+    for (int i = 0; i < numUpstream; ++i) straight (upstream[i]);
+    if (numCircle > 0)
+        for (int n = 0; n < count; ++n)
+            for (int i = 0; i < numCircle; ++i)
+            {
+                const int o = circle[i], s = v.oscs[(size_t) o].listensTo();
+                const auto& plan = plans[(size_t) o];
+                float x = 0;
+                if (s == o)      x = 0.5f * (signals[s][n + 1] + signals[s][n]);
+                else if (s >= 0) x = signals[s][s < o || s >= numOscs || ! plans[(size_t) s].circular ? n + 2 : n + 1];
+                const bool toFilter = plan.route == throughFilter;
+                float* const tap = plan.feeds ? signals[o] + 2 + n : nullptr;
+                if (! idle (v, o)) v.oscs[(size_t) o].renderOne (plan, s >= 0 ? &x : nullptr, leaderOf (o, n), (toFilter ? lane.L : lane.directL)[at + n], (toFilter ? lane.R : lane.directR)[at + n], tap, k + n);
+                else if (tap != nullptr) *tap = 0;
+            }
+    for (int i = 0; i < numDownstream; ++i) straight (downstream[i]);
+}
+
 /** Las señales de una voz durante n muestras. */
 void Engine::fill (Voice& v, Lane& lane, int n, const float* p)
 {
     const int total = n * over;
+    float signals[numModSources][Oscillator::room + 2];
     for (int done = 0; done < n;)
     {
         const int at = done * over;
@@ -753,40 +960,32 @@ void Engine::fill (Voice& v, Lane& lane, int n, const float* p)
         const int m = std::min (n - done, period - v.clock), count = m * over, k = v.clock * over;
         for (auto* x : { lane.L, lane.R, lane.directL, lane.directR }) std::fill (x + at, x + at + up4 (count), 0.0f);
 
-        uint32_t phases[period * maxOver + 4];
-        const auto run = [&phases, count] (uint32_t& phase, uint32_t& inc, int32_t turn)
+        // ── El sub, lo primero: también puede modular
+        for (int s = 0; s < numModSources; ++s) std::copy_n (v.heard[(size_t) s].data(), 2, signals[s]);
+        const bool subSounds = ! v.sub.isZero();
+        uint32_t subPhases[Oscillator::room];
+        const Leader subLead { subPhases, v.subInc, v.subTurn };
+        const bool subFiltered = choice (p[subRoute]) == throughFilter;
+        float *l = (subFiltered ? lane.L : lane.directL) + at, *r = (subFiltered ? lane.R : lane.directR) + at;
+        for (int i = 0; i < count; ++i)
         {
-            for (int i = 0; i < count; ++i) { phases[i] = phase; phase += inc; inc += (uint32_t) turn; }
-            for (int i = count; i < up4 (count); ++i) phases[i] = phase;
-        };
-        for (int o = 0; o < numOscs; ++o)
-        {
-            auto& w = v.oscs[(size_t) o];
-            run (w.phase, w.inc, w.turn);
-            if (w.left.start == 0 && w.left.target == 0 && w.right.start == 0 && w.right.target == 0) continue;
-            const bool toFilter = choice (p[osc (o, oscRoute)]) == throughFilter;
-            float *l = (toFilter ? lane.L : lane.directL) + at, *r = (toFilter ? lane.R : lane.directR) + at;
-            if (w.table != nullptr) readTable (*w.table, w.level, phases, w.position, w.left, w.right, w.old != nullptr ? &w.swap : nullptr, false, l, r, count, k);
-            if (w.old != nullptr)   readTable (*w.old, w.level, phases, w.oldPosition, w.left, w.right, &w.swap, true, l, r, count, k);
+            const uint32_t phase = subPhases[i] = v.subPhase;
+            v.subPhase += v.subInc;
+            v.subInc += (uint32_t) v.subTurn;
+            if (! subSounds && ! subFeeds) continue;
+            // Seno por su serie, doblado hacia el primer cuarto (error por debajo de −140 dB)
+            float x = (float) (int32_t) phase * (1.0f / 2147483648.0f);
+            x = x > 0.5f ? 1.0f - x : (x < -0.5f ? -1.0f - x : x);
+            const float x2 = x * x;
+            const float y = x * (3.14159265f + x2 * (-5.16771278f + x2 * (2.55016404f + x2 * (-0.59926453f + x2 * (0.08214589f - x2 * 0.00737043f)))));
+            if (subFeeds) signals[modFromSub][i + 2] = y * v.subGiven.one ((float) (k + i));
+            const float s = y * v.sub.one ((float) (k + i));
+            l[i] += s;
+            r[i] += s;
         }
-
-        run (v.subPhase, v.subInc, v.subTurn);
-        if (v.sub.start != 0 || v.sub.target != 0)
-        {
-            const bool toFilter = choice (p[subRoute]) == throughFilter;
-            float *l = (toFilter ? lane.L : lane.directL) + at, *r = (toFilter ? lane.R : lane.directR) + at;
-            for (int i = 0; i < count; ++i)
-            {
-                // Seno por su serie, doblado hacia el primer cuarto (error por debajo de −140 dB)
-                float x = (float) (int32_t) phases[i] * (1.0f / 2147483648.0f);
-                x = x > 0.5f ? 1.0f - x : (x < -0.5f ? -1.0f - x : x);
-                const float x2 = x * x;
-                const float y = x * (3.14159265f + x2 * (-5.16771278f + x2 * (2.55016404f + x2 * (-0.59926453f + x2 * (0.08214589f - x2 * 0.00737043f)))));
-                const float s = y * (v.sub.start + v.sub.step * (float) (k + i));
-                l[i] += s;
-                r[i] += s;
-            }
-        }
+        oscillators (v, lane, at, count, k, signals, subLead);
+        for (int s = 0; s < numModSources; ++s)
+            if (s == modFromSub ? subFeeds : plans[(size_t) s].feeds) std::copy_n (signals[s] + count, 2, v.heard[(size_t) s].data());
 
         for (int i = 0; i < count; i += 4)
         {
@@ -1077,6 +1276,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
 void Engine::render (float* L, float* R, int n, const float* p, const Clock& clock)
 {
     begin (p, clock);
+    for (auto& s : settling) s = std::max (0, s - n);
     if (wantedOver != over)
     {
         for (auto& v : voices) fadeOut (v);
@@ -1116,6 +1316,7 @@ void Engine::publish (Display& d) const
             if (v == nullptr || x.order > v->order) v = &x;
         }
     d.voices.store (count, std::memory_order_relaxed);
+    d.limit.store (limit, std::memory_order_relaxed);
     for (int i = 0; i < 4; ++i) d.keys[i].store (sounding[i], std::memory_order_relaxed);
     for (int l = 0; l < numLfos; ++l)
     {
@@ -1133,8 +1334,18 @@ void Engine::publish (Display& d) const
     if (v != nullptr)
     {
         for (int o = 0; o < numOscs; ++o)
-            if (auto& w = v->oscs[(size_t) o]; w.table != nullptr)
-                d.position[o].store (w.position.target / (float) std::max (1, w.table->frames - 1), std::memory_order_relaxed);
+        {
+            const auto& w = v->oscs[(size_t) o];
+            d.position[o].store (w.getPlace(), std::memory_order_relaxed);
+            if (plans[(size_t) o].shape.engine == granular)
+                for (int i = 0; i < maxGrains; ++i)
+                {
+                    float place = 0, size = 0;
+                    w.getGrain (i, place, size);
+                    d.grains[o][i].place.store (place, std::memory_order_relaxed);
+                    d.grains[o][i].size.store (size, std::memory_order_relaxed);
+                }
+        }
         d.cutoff.store (std::atan (v->g.target) * (float) (rate * over) / pi, std::memory_order_relaxed);
     }
     d.bend.store (channels[1].bend, std::memory_order_relaxed);

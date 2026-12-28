@@ -52,14 +52,15 @@ int main (int argc, char** argv)
 
         engine->setOversampling ((int) number (job, "over", 2));
         engine->prepare (rate);
-        for (int o = 0; o < numOscs; ++o) engine->setTable (o, factory.get (0).get());
+        for (int o = 0; o < numOscs; ++o) { engine->setTable (o, factory.get (0).get()); engine->setTexture (o, Textures::get (0).get()); }
 
         auto now = start, target = start;
         std::vector<int> left (now.size(), 0);
         std::vector<float> step (now.size(), 0.0f);
         const auto set = [&] (const std::string& id, double value, bool sudden)
         {
-            if (id.rfind ("table", 0) == 0) { engine->setTable (id.back() - 'A', factory.get ((int) value).get()); return; }
+            if (id.rfind ("table", 0) == 0)   { engine->setTable (id.back() - 'A', factory.get ((int) value).get()); return; }
+            if (id.rfind ("texture", 0) == 0) { engine->setTexture (id.back() - 'A', Textures::get ((int) value).get()); return; }
             const int i = indexOf (id);
             if (i < 0) { std::cout << "  no existe el parámetro " << id << std::endl; return; }
             target[(size_t) i] = (float) value;

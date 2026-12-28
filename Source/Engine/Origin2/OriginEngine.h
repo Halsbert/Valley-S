@@ -1,8 +1,6 @@
 #pragma once
 
-#include "OriginParams.h"
-#include "OriginSimd.h"
-#include "OriginTables.h"
+#include "OriginOscillator.h"
 
 #include <atomic>
 #include <cstdint>
@@ -13,6 +11,10 @@
     Cada voz va entera al doble de la frecuencia (o al cuádruple): osciladores, filtro y saturación. Se suman las voces y se baja
     una sola vez con un filtro de media banda. Los moduladores se calculan cada 16 muestras de cada voz y todo lo que mueven va
     en línea recta hasta el siguiente cálculo, así que el sonido no depende del tamaño de bloque. En el hilo de audio no se pide memoria.
+
+    Un oscilador se puede modular con otro, con el sub o consigo mismo. Se calculan por orden: primero el que modula. Si se modulan en
+    círculo no hay un primero, así que esos van muestra a muestra: el que va antes en el abecedario oye al otro con una muestra de retardo
+    (10 µs a 48 kHz) y el que se modula a sí mismo, la media de sus dos últimas, que es lo que evita que se dispare.
 */
 namespace valley::origin2
 {
@@ -35,7 +37,8 @@ namespace valley::origin2
     {
         std::atomic<float> lfoPhase[numLfos] {}, lfoValue[numLfos] {}, envLevel[numEnvs] {}, envTime[numEnvs] {}, position[numOscs] {}, cutoff { 0 };
         std::atomic<float> offset[numDests] {};                 // cuánto mueve la matriz cada destino, en recorrido de mando
-        std::atomic<int> envStage[numEnvs] {}, voices { 0 };
+        std::atomic<int> envStage[numEnvs] {}, voices { 0 }, limit { 16 };      // limit: las voces que caben con este unison
+        struct Grain { std::atomic<float> place { 0 }, size { 0 }; } grains[numOscs][maxGrains];
         std::atomic<uint32_t> keys[4] {};                       // las notas que suenan, un bit cada una
         std::atomic<float> bend { 0 }, wheel { 0 };
         std::atomic<unsigned> frame { 0 }, notes { 0 };         // notes: cuántas han llegado (la luz de MIDI)
@@ -88,6 +91,10 @@ namespace valley::origin2
         /** La tabla de un oscilador (hilo de audio). Lo que suena pasa de una a otra en 10 ms: la anterior tiene que seguir viva. */
         void setTable (int oscillator, const Table*);
         const Table* getTable (int oscillator) const            { return tables[(size_t) oscillator]; }
+        /** El audio de los granos de un oscilador. Lo que suena se apaga en 5 ms y sigue con la nueva; usesTexture dice si alguna voz lee aún de esa. */
+        void setTexture (int oscillator, const Texture* t)      { textures[(size_t) oscillator] = t; }
+        const Texture* getTexture (int oscillator) const        { return textures[(size_t) oscillator]; }
+        bool usesTexture (const Texture*) const;
 
         void handle (const Midi&, const float* params);
         /** Suma n muestras a L y R. */
@@ -101,36 +108,16 @@ namespace valley::origin2
         static float filterGain (int model, float hz, float cutoffHz, float resonance, float mix);
 
     private:
-        struct Rng
-        {
-            uint32_t s = 0x9e3779b9u;
-            float uni()                     { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float) (s >> 8) * (1.0f / 16777216.0f); }
-            float bi()                      { return 2.0f * uni() - 1.0f; }
-        };
-
-        /** Un valor que va en línea recta de un cálculo al siguiente. */
-        struct Ramp
-        {
-            float start = 0, step = 0, target = 0;
-            void aim (float to, float perStep)      { start = target; target = to; step = (to - start) * perStep; }
-            void jump (float to)                    { start = target = to; step = 0; }
-            f4 at (float k) const                   { return f4 (start) + f4 (step) * f4 (k, k + 1.0f, k + 2.0f, k + 3.0f); }
-        };
-
-        struct Oscillator
-        {
-            uint32_t phase = 0, inc = 0, nextInc = 0;           // un ciclo son 2^32: la fase no pierde precisión nunca
-            int32_t turn = 0;                                   // lo que cambia inc en cada muestra alta
-            int level = 0;
-            float on = 0;                                       // encender y apagar, en 10 ms
-            Ramp position, left, right;
-            const Table* table = nullptr;
-            const Table* old = nullptr;                         // la que se está yendo
-            Ramp oldPosition, swap;                             // swap: cuánto suena ya la nueva
-        };
-
         /** Ciclos andados, sin quitar los enteros: el azar de cada uno sale de su número, así que se repite igual. */
         struct LfoState { double phase = 0; uint32_t seed = 1; float value = 0; };
+
+        /** Un paseo lento que siempre vuelve: cada tramo deshace el anterior, así que su media es cero. */
+        struct Wander
+        {
+            float from = 0, to = 0, before = 0, at = 1, length = 0.5f;
+            Rng rng;
+            float advance (float seconds);
+        };
 
         struct Voice
         {
@@ -143,9 +130,13 @@ namespace valley::origin2
             std::array<Envelope, numEnvs> envs;
             std::array<LfoState, numLfos> lfos;
             std::array<Oscillator, numOscs> oscs;
+            std::array<std::array<float, 2>, numModSources> heard {};           // las dos últimas muestras de cada señal que modula
             uint32_t subPhase = 0, subInc = 0, subNextInc = 0;
             int32_t subTurn = 0;
-            float subOn = 0, filterOn = 0;
+            float subOn = 0, subLoud = 1, filterOn = 0;
+            Ramp subGiven;
+            std::array<Wander, numOscs + 1> wander;     // Drift: uno por oscilador y otro para el corte
+            std::array<float, 4> vary {};               // Variance: nivel, ataque, brillo y fase de esta nota
             Ramp sub, amp, g, feedback, damping, drive, wet, dry;       // feedback: del ladder; damping: del SVF
             struct Filter { float s[4][2] {}, y[5][2] {}, x[2] {}; } filters[2];     // el de ahora y el que se está yendo
             std::array<float, numDests> offset {};
@@ -179,10 +170,11 @@ namespace valley::origin2
         void glideParams (float* now, float seconds) const;
         void renderSegment (float* L, float* R, int n, const float* params);
         void fill (Voice&, Lane&, int n, const float* params);
+        void oscillators (Voice&, Lane&, int at, int count, int k, float (*signals)[Oscillator::room + 2], const Leader& sub);
+        void planOscillators (const float* params);
+        bool idle (const Voice&, int oscillator) const;
         void control (Voice&, const float* params, int offset);
         void aim (Voice&, const float* params, int offset, float seconds, bool jump);
-        static void readTable (const Table&, int level, const uint32_t* phases, const Ramp& position, const Ramp& left, const Ramp& right,
-                               const Ramp* swap, bool leaving, float* L, float* R, int count, int k);
         static void ladder (Voice::Filter&, Voice::Filter&, Lane&, Lane&, const float* taps, int count);
         static void svf (Voice::Filter&, Voice::Filter&, Lane&, Lane&, int model, int count);
         void runFilter (int model, int which, Voice&, Voice&, Lane&, Lane&, int count);
@@ -195,8 +187,13 @@ namespace valley::origin2
         float lfoValue (int index, const LfoState&, const float* params) const;
         double lfoRate (int index, const float* params, float offset) const;    // ciclos por muestra
 
+        /** Lo que cuesta una nota, en lecturas de tabla, y lo que cuestan todas las que suenan. */
+        float costOf (int note) const                           { return costFixed + costPerHz * pitchToHz ((float) note); }
+        float load() const;
+        /** A quién se le quita la voz: a la más floja de las que ya se han soltado o, si no hay, a la más antigua. */
+        Voice* weakest();
         Voice* newest();
-        Voice& allocate (const float* params);
+        Voice& allocate (int note, const float* params);
         void steal (Voice&);
         static void fadeOut (Voice&);
         void start (const Key&, const float* params, bool fromHeld);
@@ -207,6 +204,16 @@ namespace valley::origin2
         double rate = 48000, bpm = 120;
         int over = 2, wantedOver = 2, active = 0, tail = 0;
         std::array<const Table*, numOscs> tables {};
+        std::array<const Texture*, numOscs> textures {};
+
+        // Quién modula a quién (se mira una vez por llamada)
+        std::array<OscPlan, numOscs> plans;
+        std::array<OscPlan::Structure, numOscs> was {};         // lo de antes de un cambio, mientras se apaga
+        std::array<int, numOscs> settling {};
+        int upstream[numOscs] {}, circle[numOscs] {}, downstream[numOscs] {}, numUpstream = 0, numCircle = 0, numDownstream = 0;
+        bool subFeeds = false, subHeard = true, plansPending = true;
+        int limit = numVoices;
+        float costFixed = 6, costPerHz = 0;
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
         std::array<Channel, 17> channels;
         std::array<Key, 64> keys;

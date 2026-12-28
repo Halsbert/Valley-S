@@ -1,4 +1,5 @@
 #include "Origin2.h"
+#include "Engine/Kick/KickSamples.h"
 #include <BinaryData.h>
 
 namespace valley::origin2
@@ -24,9 +25,15 @@ namespace
             case Shown::choice:    return U::choice;
             case Shown::toggle:    return U::toggle;
             case Shown::count:     return U::count;
+            case Shown::rate:      return U::perSecond;
+            case Shown::slope:     return U::slope;
+            case Shown::oddEven:   return U::oddEven;
         }
         return U::plain;
     }
+
+    /** Solo es para escuchar: no forma parte del sonido, así que ni se guarda en los presets ni cambia al pasar de A a B. */
+    bool isSolo (int i)     { return i == subSolo || i == osc (0, oscSolo) || i == osc (1, oscSolo) || i == osc (2, oscSolo); }
 
     constexpr const char* patchFormat = "valley.origin2";
     constexpr int patchVersion = 1;
@@ -73,10 +80,38 @@ struct Origin2::Loader
     ~Loader()       { pool.removeAllJobs (true, 5000); }
 };
 
+struct Origin2::Grains
+{
+    juce::String id;
+    int factory = 0;                                            // −1: es una muestra del usuario
+    std::shared_ptr<const kick::Sample> raw;
+
+    bool isMissing() const                  { return factory < 0 && raw == nullptr; }
+    bool isReady() const                    { return factory >= 0 ? Textures::isReady (factory) : (raw == nullptr || ready.load (std::memory_order_acquire)); }
+    /** La prepara quien llegue primero; los demás esperan. Nunca desde el hilo de audio. */
+    std::shared_ptr<const Texture> get()
+    {
+        if (factory >= 0) return Textures::get (factory);
+        if (raw == nullptr) return {};
+        const juce::ScopedLock sl (lock);
+        if (made == nullptr)
+        {
+            made = Texture::make (id.toStdString(), textureName (id).toStdString(), raw->L, raw->R, raw->sr, Texture::findRoot (raw->L, raw->R, raw->sr));
+            ready.store (true, std::memory_order_release);
+        }
+        return made;
+    }
+
+private:
+    juce::CriticalSection lock;
+    std::shared_ptr<const Texture> made;
+    std::atomic<bool> ready { false };
+};
+
 Origin2::Origin2 (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
 {
     quality.store (getQuality());
-    for (int o = 0; o < numOscs; ++o) refreshTable (o);
+    for (int o = 0; o < numOscs; ++o) { refreshTable (o); refreshTexture (o); }
 }
 
 Origin2::~Origin2() = default;
@@ -89,7 +124,7 @@ double Origin2::getTailLength() const
 void Origin2::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     Effect::restorePluginStateFromValueTree (v);
-    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
+    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
         if (v.hasProperty (*k)) state.setProperty (*k, v[*k], nullptr);
         else state.removeProperty (*k, nullptr);
 }
@@ -98,7 +133,11 @@ void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifi
 {
     if (v == state)
     {
-        for (int o = 0; o < numOscs; ++o) if (k == ids::table[o]) refreshTable (o);
+        for (int o = 0; o < numOscs; ++o)
+        {
+            if (k == ids::table[o])   refreshTable (o);
+            if (k == ids::texture[o]) refreshTexture (o);
+        }
         if (k == ids::quality) quality.store (getQuality());
     }
     Effect::valueTreePropertyChanged (v, k);
@@ -135,6 +174,132 @@ void Origin2::refreshTable (int o)
         Factory::get (index);
         juce::MessageManager::callAsync ([o, safe] { if (auto* synth = safe.get()) synth->refreshTable (o); });
     });
+}
+
+void Origin2::finishLoading()
+{
+    for (int o = 0; o < numOscs; ++o)
+    {
+        Factory::get (chosen[(size_t) o].load());
+        refreshTable (o);
+        if (auto g = grains[(size_t) o]) g->get();
+        refreshTexture (o);
+    }
+}
+
+//==============================================================================
+juce::String Origin2::getTextureId (int o) const            { return state.getProperty (ids::texture[o], Textures::id (0)).toString(); }
+
+void Origin2::setTextureId (int o, const juce::String& id)
+{
+    if (id != getTextureId (o)) state.setProperty (ids::texture[o], id, getUndoManager());
+}
+
+juce::String Origin2::textureName (const juce::String& id)
+{
+    if (isSample (id)) return id.fromFirstOccurrenceOf ("|", false, false);
+    const int index = Textures::indexOf (id.toStdString());
+    return index >= 0 ? juce::String (Textures::name (index)) : id;
+}
+
+bool Origin2::isTextureMissing (int o) const
+{
+    const auto g = grains[(size_t) o];
+    return g != nullptr && g->isMissing();
+}
+
+juce::StringArray Origin2::getSampleIds() const
+{
+    // También las del otro lado del A/B y las del preset al que se vuelve con Compare
+    juce::StringArray list;
+    const auto add = [&list] (const juce::String& id) { if (isSample (id)) list.addIfNotAlreadyThere (id.upToFirstOccurrenceOf ("|", false, false)); };
+    for (int o = 0; o < numOscs; ++o) add (getTextureId (o));
+    for (auto* k : { &ids::otherSlot, &ids::beforeCompare, &ids::presetPatch })
+        if (const auto text = state.getProperty (*k, {}).toString(); text.isNotEmpty())
+            if (auto* array = juce::JSON::parse (text).getProperty ("textures", {}).getArray())
+                for (auto& id : *array) add (id.toString());
+    return list;
+}
+
+int Origin2::getDropOscillator() const
+{
+    auto& self = *const_cast<Origin2*> (this);
+    const auto value_ = [&self] (int o, int p) { return self.getParam (osc (o, p)).getCurrentExplicitValue(); };
+    for (int o = 0; o < numOscs; ++o) if (value_ (o, oscOn) > 0.5f && juce::roundToInt (value_ (o, oscEngine)) == granular) return o;
+    for (int o = 0; o < numOscs; ++o) if (value_ (o, oscOn) < 0.5f) return o;
+    return 0;
+}
+
+bool Origin2::setSample (int o, const AudioPiece& piece, juce::String& error)
+{
+    float peak = 0;
+    for (auto* c : { &piece.left, &piece.right })
+        for (float x : *c) if (std::isfinite (x)) peak = juce::jmax (peak, std::abs (x));
+    if (piece.isEmpty() || ! (piece.sampleRate > 0) || peak < 1.0e-6f)
+    {
+        error = txt ("The source is silent.");
+        return false;
+    }
+    const auto id = piece.makeId();
+    if (! kick::SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate, maxSampleSeconds))
+        juce::Logger::writeToLog (txt ("ORIGIN 2: could not save sample to ") + kick::SampleStore::get().getFolder().getFullPathName());
+
+    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("ORIGIN 2 Sample"));
+    setMany ({ { osc (o, oscOn), 1.0f }, { osc (o, oscEngine), (float) granular } }, {}, false);
+    setTextureId (o, id + "|" + piece.name.removeCharacters ("|\r\n").trim().substring (0, 60));
+    return true;
+}
+
+void Origin2::refreshTexture (int o)
+{
+    const auto id = getTextureId (o);
+    auto& mine = grains[(size_t) o];
+    if (mine == nullptr || mine->id != id || (mine->isMissing() && kick::SampleStore::get().getRevision() > 0))
+    {
+        auto next = std::make_shared<Grains>();
+        next->id = id;
+        // Una de fábrica que ya no existe suena como la primera; el nombre guardado no se toca
+        next->factory = isSample (id) ? -1 : juce::jmax (0, Textures::indexOf (id.toStdString()));
+        if (next->factory < 0)
+            next->raw = kick::SampleStore::get().load (id.upToFirstOccurrenceOf ("|", false, false), edit.editFileRetriever ? kick::SampleStore::projectSamples (edit.editFileRetriever()) : juce::File());
+        const juce::ScopedLock sl (grainsLock);
+        // La de antes puede estar sonando ya, aunque no se haya llegado a enseñar
+        if (mine != nullptr && mine->factory < 0 && mine->isReady())
+            if (auto before = mine->get(); before != nullptr && std::none_of (kept.begin(), kept.end(), [&] (auto& k) { return k.texture == before; })) kept.push_back ({ before });
+        mine = next;
+    }
+    if (mine->isReady()) { publishTexture (o, mine->get()); return; }
+
+    loader->pool.addJob ([o, wantedGrains = mine, safe = juce::WeakReference<Origin2> (this)]
+    {
+        wantedGrains->get();
+        juce::MessageManager::callAsync ([o, safe] { if (auto* synth = safe.get()) synth->refreshTexture (o); });
+    });
+}
+
+void Origin2::publishTexture (int o, std::shared_ptr<const Texture> t)
+{
+    shownTexture[(size_t) o] = t;
+    if (t != nullptr && Textures::indexOf (t->id) < 0 && std::none_of (kept.begin(), kept.end(), [&] (auto& k) { return k.texture == t; })) kept.push_back ({ t });
+    wantedTexture[(size_t) o].store (t.get(), std::memory_order_release);
+
+    // Las que ya nadie pide se apuntan para que el audio diga cuándo las ha soltado; las tachadas se borran
+    for (size_t i = kept.size(); i-- > 0;)
+    {
+        auto& k = kept[i];
+        const auto* p = k.texture.get();
+        const auto slot = std::find_if (leaving.begin(), leaving.end(), [p] (auto& x) { return x.load() == p; });
+        if (std::any_of (wantedTexture.begin(), wantedTexture.end(), [p] (auto& w) { return w.load() == p; }))
+        {
+            if (slot != leaving.end()) slot->store (nullptr);
+            k.leaving = false;
+        }
+        else if (! k.leaving)
+        {
+            if (auto empty = std::find_if (leaving.begin(), leaving.end(), [] (auto& x) { return x.load() == nullptr; }); empty != leaving.end()) { empty->store (p, std::memory_order_release); k.leaving = true; }
+        }
+        else if (slot == leaving.end()) kept.erase (kept.begin() + (std::ptrdiff_t) i);
+    }
 }
 
 void Origin2::setQuality (int q)                            { state.setProperty (ids::quality, q, getUndoManager()); }
@@ -174,18 +339,20 @@ juce::var Origin2::makePatch() const
     const auto& specs = getSpecs();
     for (int i = 0; i < (int) specs.size(); ++i)
     {
+        if (isSolo (i)) continue;
         const auto& s = specs[(size_t) i];
         const float v = const_cast<Origin2*> (this)->getParam (i).getCurrentExplicitValue();
         if (std::abs (v - s.def) > 1.0e-6f * (s.max - s.min)) values->setProperty (s.id, v);
     }
-    juce::Array<juce::var> tables;
-    for (int o = 0; o < numOscs; ++o) tables.add (getTableId (o));
+    juce::Array<juce::var> tables, textures;
+    for (int o = 0; o < numOscs; ++o) { tables.add (getTableId (o)); textures.add (getTextureId (o)); }
 
     auto* patch = new juce::DynamicObject();
     patch->setProperty ("format", patchFormat);
     patch->setProperty ("version", patchVersion);
     patch->setProperty ("name", getPresetName());
     patch->setProperty ("tables", tables);
+    if (std::any_of (textures.begin(), textures.end(), [] (auto& t) { return t.toString() != Textures::id (0); })) patch->setProperty ("textures", textures);
     if (const auto macros = state.getProperty (ids::macros, {}).toString(); macros.isNotEmpty())
         patch->setProperty ("macros", juce::StringArray::fromTokens (macros, "|", {}));
     patch->setProperty ("params", juce::var (values));
@@ -200,7 +367,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
         note = txt ("This is not an ORIGIN 2 preset.");
         return false;
     }
-    const auto values = patch.getProperty ("params", {}), tables = patch.getProperty ("tables", {});
+    const auto values = patch.getProperty ("params", {}), tables = patch.getProperty ("tables", {}), textures = patch.getProperty ("textures", {});
     auto* um = getUndoManager();
     const auto& specs = getSpecs();
     std::vector<std::pair<int, float>> wantedValues;
@@ -211,6 +378,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
         const auto given = values.getProperty (juce::Identifier (s.id), {});
         const bool has = given.isDouble() || given.isInt() || given.isInt64() || given.isBool();
         known += values.hasProperty (juce::Identifier (s.id)) ? 1 : 0;
+        if (isSolo (i)) continue;
         wantedValues.push_back ({ i, has && std::isfinite ((double) given) ? juce::jlimit (s.min, s.max, (float) (double) given) : s.def });
     }
     setMany (wantedValues, undoName);
@@ -223,6 +391,15 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
             id = Factory::id (0);
         }
         setTableId (o, id);
+
+        auto audio = textures.size() > o ? textures[o].toString() : juce::String (Textures::id (0));
+        if (! isSample (audio) && Textures::indexOf (audio.toStdString()) < 0)
+        {
+            note << "Grain texture \"" << audio << "\" is not available. ";
+            audio = Textures::id (0);
+        }
+        setTextureId (o, audio);
+        if (isTextureMissing (o)) note << "Sample \"" << textureName (audio) << "\" could not be found. ";
     }
     juce::StringArray macros;
     const auto given = patch.getProperty ("macros", {});
@@ -241,6 +418,7 @@ bool Origin2::loadPreset (const juce::var& patch, juce::String& note)
 {
     if (! applyPatch (patch, txt ("Load ORIGIN 2 Preset"), note)) return false;
     auto* um = getUndoManager();
+    setMany ({ { osc (0, oscSolo), 0.0f }, { osc (1, oscSolo), 0.0f }, { osc (2, oscSolo), 0.0f }, { (int) subSolo, 0.0f } }, {}, false);
     state.removeProperty (ids::beforeCompare, um);
     state.setProperty (ids::presetName, patch.getProperty ("name", "Init").toString(), um);
     state.setProperty (ids::presetPatch, juce::JSON::toString (makePatch(), true), um);
@@ -257,12 +435,17 @@ bool Origin2::isEdited() const
 {
     const auto now_ = makePatch();
     const auto was = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
-    const auto text = [] (const juce::var& p) { return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true); };
+    const auto text = [] (const juce::var& p)
+    {
+        return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true) + juce::JSON::toString (p.getProperty ("textures", {}), true);
+    };
     if (was.isVoid())
     {
         // Recién puesto: el sonido de serie
         auto* object = now_["params"].getDynamicObject();
-        return (object != nullptr && object->getProperties().size() > 0) || getTableId (0) != Factory::id (0) || getTableId (1) != Factory::id (0) || getTableId (2) != Factory::id (0);
+        bool changed = object != nullptr && object->getProperties().size() > 0;
+        for (int o = 0; o < numOscs; ++o) changed = changed || getTableId (o) != Factory::id (0) || getTextureId (o) != Textures::id (0);
+        return changed;
     }
     return text (now_) != text (was);
 }
@@ -339,6 +522,17 @@ void Origin2::prepare (double sr, int)
         auto* table = Factory::get (chosen[(size_t) o].load()).get();
         wanted[(size_t) o].store (table);       // si no, el primer bloque volvería a poner la de antes
         engine.setTable (o, table);
+
+        // El audio de los granos, solo si hace falta: hacerlo tarda más
+        std::shared_ptr<Grains> audio;
+        { const juce::ScopedLock sl (grainsLock); audio = grains[(size_t) o]; }
+        auto& motor = getParam (osc (o, oscEngine));
+        if (audio != nullptr && (audio->isReady() || juce::roundToInt (motor.getCurrentValue()) == granular || motor.hasAutomationPoints()))
+        {
+            const auto t = audio->get();        // sigue vivo: `grains` o `kept` lo guardan
+            wantedTexture[(size_t) o].store (t.get());
+            engine.setTexture (o, t.get());
+        }
     }
 }
 
@@ -377,7 +571,12 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
 {
     for (int i = 0; i < numParams; ++i) now[(size_t) i] = value (i);
     for (int o = 0; o < numOscs; ++o)
+    {
         if (auto* t = wanted[(size_t) o].load (std::memory_order_acquire)) engine.setTable (o, t);
+        engine.setTexture (o, wantedTexture[(size_t) o].load (std::memory_order_acquire));
+    }
+    for (auto& x : leaving)
+        if (auto* t = x.load (std::memory_order_acquire); t != nullptr && ! engine.usesTexture (t)) x.compare_exchange_strong (t, nullptr);
     std::fill (L, L + n, 0.0f);
     std::fill (R, R + n, 0.0f);
 

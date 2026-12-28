@@ -16,7 +16,7 @@ namespace valley::origin2
     inline constexpr int numOscs = 3, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16;
 
     /** Cómo se escribe un valor. */
-    enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count };
+    enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count, rate, slope, oddEven };
 
     struct Param
     {
@@ -27,7 +27,11 @@ namespace valley::origin2
         std::vector<std::string> choices;
     };
 
-    enum { oscOn, oscEngine, oscPosition, oscSemi, oscFine, oscLevel, oscPan, oscPhase, oscRandom, oscRoute, oscParams };
+    enum { oscOn, oscEngine, oscPosition, oscSemi, oscFine, oscLevel, oscPan, oscPhase, oscRandom, oscRoute,
+           oscSolo, oscUnison, oscDetune, oscWidth, oscModType, oscModSource, oscModAmount, oscWarp, oscWarpAmount, oscFold,
+           grainSize, grainDensity, grainJitter, grainSpray, grainPitch, grainShape, grainFreeze, grainSeed,     // Granular
+           partials, tilt, oddEven, focus, stretch,                                                             // Harmonic
+           oscParams };
     enum { envAttack, envDecay, envSustain, envRelease, envAttackCurve, envDecayCurve, envReleaseCurve, envParams };
     enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoParams };
     enum { routeOn, routeSource, routeDest, routeAmount, routeParams };
@@ -37,7 +41,8 @@ namespace valley::origin2
         volume, velocity, mode, polyphony, glide, bendRange, transpose, masterTune,
         macro0,
         osc0 = macro0 + numMacros,
-        subOn = osc0 + numOscs * oscParams, subLevel, subOctave, subRoute,
+        subOn = osc0 + numOscs * oscParams, subLevel, subOctave, subRoute, subPhase, subSolo,
+        drift, variance,
         filterOn, filterModel, filterCutoff, filterRes, filterDrive, filterKey, filterEnv, filterMix,
         env0,
         lfo0 = env0 + numEnvs * envParams,
@@ -51,6 +56,13 @@ namespace valley::origin2
 
     enum Mode { poly, mono, legato };
     enum Route { throughFilter, direct };
+    enum OscEngine { wavetable, granular, harmonic, numOscEngines };
+    /** PM mueve la fase: el índice es el mismo en todo el teclado. FM mueve la frecuencia: con el mismo Amount, cuanto más grave el que modula, más índice. */
+    enum ModType { noMod, phaseMod, freqMod, ampMod, ringMod, syncMod, numModTypes };
+    /** Quién modula. Si es el propio oscilador, es realimentación (y en Sync, su nota). */
+    enum ModSource { modFromA, modFromB, modFromC, modFromSub, numModSources };
+    enum WarpType { noWarp, bendWarp, asymWarp, formantWarp, numWarps };
+    inline constexpr int maxUnison = 16, maxPartials = 128, maxGrains = 32;
     enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch, numFilterModels };
     enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, numLfoShapes };
     enum LfoTrigger { perNote, freeRunning };
@@ -80,8 +92,14 @@ namespace valley::origin2
         toSub = toPan + numOscs, toCutoff, toRes, toDrive, toFilterEnv, toFilterMix,
         toEnv,                                                  // Attack, Decay, Sustain y Release de cada una
         toLfoRate = toEnv + numEnvs * 4, toVolume = toLfoRate + numLfos,
+        toModAmount, toWarp = toModAmount + numOscs, toFold = toWarp + numOscs, toDetune = toFold + numOscs, toWidth = toDetune + numOscs,
+        toGrainSize = toWidth + numOscs, toDensity = toGrainSize + numOscs, toSpray = toDensity + numOscs, toGrainPitch = toSpray + numOscs,
+        toTilt = toGrainPitch + numOscs, toOddEven = toTilt + numOscs, toFocus = toOddEven + numOscs, toStretch = toFocus + numOscs,
+        toDrift = toStretch + numOscs,
         numDests
     };
+    /** Los destinos de cada oscilador que llegaron en la fase 2, en el mismo orden. */
+    inline constexpr int laterOscParams[] = { oscModAmount, oscWarpAmount, oscFold, oscDetune, oscWidth, grainSize, grainDensity, grainSpray, grainPitch, tilt, oddEven, focus, stretch };
 
     /** El parámetro que mueve cada destino (−1: Pitch, que no es un mando). El reparto se hace en el recorrido del mando. */
     inline int destParam (int d)
@@ -93,6 +111,7 @@ namespace valley::origin2
         if (d >= toPan && d < toSub)            return osc (d - toPan, oscPan);
         if (d >= toEnv && d < toLfoRate)        return env ((d - toEnv) / 4, (d - toEnv) % 4);
         if (d >= toLfoRate && d < toVolume)     return lfo (d - toLfoRate, lfoHz);
+        if (d >= toModAmount && d < toDrift)    return osc ((d - toModAmount) % numOscs, laterOscParams[(d - toModAmount) / numOscs]);
         switch (d)
         {
             case toSub: return subLevel;
@@ -102,6 +121,7 @@ namespace valley::origin2
             case toFilterEnv: return filterEnv;
             case toFilterMix: return filterMix;
             case toVolume: return volume;
+            case toDrift: return drift;
             default: return -1;
         }
     }

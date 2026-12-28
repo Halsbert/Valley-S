@@ -4,6 +4,7 @@
 #include "Engine/Kick/KickSamples.h"
 #include "Engine/Granite/Granite.h"
 #include "Engine/Kick/Kickopotamus.h"
+#include "Engine/Origin2/Origin2.h"
 #include "Engine/Percu/Percuspin.h"
 
 namespace valley::audiodrop
@@ -25,6 +26,7 @@ bool canTakeAudio (te::Plugin* p)
 double getMaxSeconds (te::Plugin& p)
 {
     if (dynamic_cast<granite::Granite*> (&p) != nullptr) return granite::Granite::maxSeconds;
+    if (dynamic_cast<origin2::Origin2*> (&p) != nullptr) return origin2::Origin2::maxSampleSeconds;
     return dynamic_cast<kick::SampleUser*> (&p) != nullptr ? kick::SampleStore::maxSeconds : 0.0;
 }
 
@@ -38,6 +40,9 @@ bool give (te::Plugin& p, const AudioPiece& piece, juce::String& error)
 
     if (auto* gr = dynamic_cast<granite::Granite*> (&p))
         return gr->setSample (piece, error);
+
+    if (auto* o = dynamic_cast<origin2::Origin2*> (&p))
+        return o->setSample (o->getDropOscillator(), piece, error);
 
     if (auto* pe = dynamic_cast<percu::Percuspin*> (&p))
         return pe->addSampleLayer (pe->getSelectedPad(), piece, error);

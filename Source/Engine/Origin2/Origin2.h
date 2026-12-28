@@ -1,14 +1,16 @@
 #pragma once
 
+#include "Engine/ClipAudio.h"
 #include "Engine/Effects/Effects.h"
+#include "Engine/Kick/Kickopotamus.h"
 #include "OriginEngine.h"
 
 /*
     ORIGIN 2, el instrumento: el motor de OriginEngine.h dentro de Valley. Su ventana está en UI/Origin2.
 
     Va aparte del ORIGIN de siempre («valleyOrigin»), que se queda como está para que los proyectos guardados suenen igual.
-    Los parámetros salen de OriginParams.cpp y se guardan por su id. Las tablas de onda, el A/B y el preset cargado van en el
-    estado del instrumento, así que también viajan con el proyecto y se deshacen.
+    Los parámetros salen de OriginParams.cpp y se guardan por su id. Las tablas de onda, el audio de los granos, el A/B y el preset
+    cargado van en el estado del instrumento, así que también viajan con el proyecto y se deshacen.
 */
 namespace valley { class AudioEngine; }
 
@@ -16,7 +18,8 @@ namespace valley::origin2
 {
     std::vector<fx::ParamSpec> makeSpecs();
 
-    class Origin2 final  : public fx::Effect
+    class Origin2 final  : public fx::Effect,
+                           public kick::SampleUser
     {
     public:
         static constexpr const char* xmlTypeName = "valleyOrigin2";
@@ -50,8 +53,25 @@ namespace valley::origin2
         /** La que suena, para dibujarla. */
         std::shared_ptr<const Table> getTable (int oscillator) const    { return shown[(size_t) oscillator]; }
         bool isLoadingTable (int oscillator) const;
-        /** Espera a que estén todas (para las pruebas). */
-        void finishLoading()                                    { for (int o = 0; o < numOscs; ++o) { Factory::get (chosen[(size_t) o].load()); refreshTable (o); } }
+        /** Espera a que estén todas, y también el audio de los granos (para las pruebas). */
+        void finishLoading();
+
+        // ── El audio de los granos
+        static constexpr double maxSampleSeconds = 60.0;
+        /** Uno de fábrica, por su nombre interno («choir»), o una muestra suya: «identificador|nombre». */
+        juce::String getTextureId (int oscillator) const;
+        void setTextureId (int oscillator, const juce::String&);
+        static bool isSample (const juce::String& textureId)    { return textureId.containsChar ('|'); }
+        /** Cómo se llama en pantalla. */
+        static juce::String textureName (const juce::String& textureId);
+        /** Pone un audio suyo en un oscilador, que pasa a Granular. Un solo paso de deshacer. */
+        bool setSample (int oscillator, const AudioPiece&, juce::String& error);
+        /** Dónde entra lo que se suelta sin decir en cuál: el primer Granular encendido o, si no hay, el primero apagado. */
+        int getDropOscillator() const;
+        /** El que suena, para dibujarlo: vacío mientras se prepara o si no está. */
+        std::shared_ptr<const Texture> getTexture (int oscillator) const    { return shownTexture[(size_t) oscillator]; }
+        bool isTextureMissing (int oscillator) const;
+        juce::StringArray getSampleIds() const override;
 
         /** Varios mandos a la vez, en un solo paso de deshacer (o dentro del que ya está abierto). */
         void setMany (const std::vector<std::pair<int, float>>&, const juce::String& undoName, bool newStep = true);
@@ -89,7 +109,7 @@ namespace valley::origin2
 
         struct ids
         {
-            static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, quality { "originQuality" }, presetName { "originPreset" },
+            static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, texture[numOscs] { "oscATexture", "oscBTexture", "oscCTexture" }, quality { "originQuality" }, presetName { "originPreset" },
                                                  presetPatch { "originPresetPatch" }, macros { "originMacros" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" };
         };
 
@@ -99,6 +119,8 @@ namespace valley::origin2
         void process (float*, float*, int, const fx::BlockInfo&) override;
         void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
         void refreshTable (int oscillator);
+        void refreshTexture (int oscillator);
+        void publishTexture (int oscillator, std::shared_ptr<const Texture>);
 
         Engine engine;
         Display view;
@@ -112,6 +134,17 @@ namespace valley::origin2
         std::array<std::atomic<int>, numOscs> chosen {};
         std::array<std::atomic<const Table*>, numOscs> wanted {};
         std::array<std::shared_ptr<const Table>, numOscs> shown;
+
+        /** Un audio para los granos, hecho o por hacer. */
+        struct Grains;
+        std::array<std::shared_ptr<Grains>, numOscs> grains;
+        juce::CriticalSection grainsLock;                       // entre la interfaz y quien prepara el audio: el hilo de audio no lo toca
+        std::array<std::atomic<const Texture*>, numOscs> wantedTexture {};
+        std::array<std::shared_ptr<const Texture>, numOscs> shownTexture;
+        /** Las muestras propias no se pueden borrar mientras un grano las lea: se apuntan aquí y el audio tacha la que ya ha soltado. */
+        struct Kept { std::shared_ptr<const Texture> texture; bool leaving = false; };
+        std::vector<Kept> kept;
+        std::array<std::atomic<const Texture*>, 16> leaving {};
 
         struct Loader;
         juce::SharedResourcePointer<Loader> loader;

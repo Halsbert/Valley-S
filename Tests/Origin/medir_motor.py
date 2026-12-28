@@ -41,7 +41,7 @@ class Motor(Probe):
         return super().run(group, jobs, **extra)
 
 
-TABLES = 19
+TABLES, TEXTURES = 19, 8
 # Un oscilador solo, sin filtro ni nada que lo mueva
 BARE = dict(filterOn=0, velocity=0, volume=0, env1Attack=1, env1Release=60)
 
@@ -211,7 +211,11 @@ def toDest(name):
     o = ["Position", "Tune", "Fine", "Level", "Pan"]
     names = ["Off", "Pitch"] + [f"{c} {w}" for w in o for c in "ABC"] + ["Sub Level", "Cutoff", "Resonance", "Drive", "Filter Env", "Filter Mix"]
     names += [f"ENV {e} {w}" for e in range(1, 5) for w in ("Attack", "Decay", "Sustain", "Release")] + [f"LFO {l} Rate" for l in range(1, 9)] + ["Volume"]
+    names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"]
     return names.index(name)
+
+
+LATER = ("Mod Amount", "Warp", "Fold", "Detune", "Width", "Grain Size", "Density", "Spray", "Grain Pitch", "Tilt", "Odd/Even", "Focus", "Stretch")
 
 
 def level(p):
@@ -355,14 +359,19 @@ def parameters():
     for o in "ABC":
         i = "osc" + o
         out += [(i + "On", 0, 1, 1), ("table" + o, 0, TABLES - 1, 1), (i + "Pos", 0, 100, 0), (i + "Semi", -48, 48, 0), (i + "Fine", -100, 100, 0), (i + "Level", -60, 6, 0), (i + "Pan", -100, 100, 0), (i + "Phase", 0, 360, 0), (i + "Rand", 0, 100, 0), (i + "Route", 0, 1, 1)]
-    out += [("subOn", 0, 1, 1), ("subLevel", -60, 6, 0), ("subOctave", 0, 2, 1), ("subRoute", 0, 1, 1)]
+        out += [(i + "Engine", 0, 2, 1), (i + "Solo", 0, 1, 1), (i + "Unison", 1, 16, 0), (i + "Detune", 0, 100, 0), (i + "Width", 0, 100, 0), (i + "ModType", 0, 5, 1), (i + "ModFrom", 0, 3, 1), (i + "ModAmt", 0, 100, 0),
+                (i + "Warp", 0, 3, 1), (i + "WarpAmt", -100, 100, 0), (i + "Fold", 0, 100, 0),
+                ("texture" + o, 0, TEXTURES - 1, 1), (i + "GrainSize", 5, 1000, 0), (i + "Density", 0.5, 200, 0), (i + "Jitter", 0, 100, 0), (i + "Spray", 0, 2000, 0), (i + "GrainPitch", 0, 24, 0), (i + "GrainShape", 0, 100, 0),
+                (i + "Freeze", 0, 1, 1), (i + "Seed", 0, 999, 0),
+                (i + "Partials", 1, 128, 0), (i + "Tilt", -24, 6, 0), (i + "OddEven", -100, 100, 0), (i + "Focus", 0, 100, 0), (i + "Stretch", -50, 100, 0)]
+    out += [("subOn", 0, 1, 1), ("subLevel", -60, 6, 0), ("subOctave", 0, 2, 1), ("subRoute", 0, 1, 1), ("subPhase", 0, 360, 0), ("subSolo", 0, 1, 1), ("drift", 0, 100, 0), ("variance", 0, 100, 0)]
     out += [("filterOn", 0, 1, 1), ("filterModel", 0, 9, 1), ("filterCutoff", 15.48682, 135.076233, 0), ("filterRes", 0, 100, 0), ("filterDrive", 0, 36, 0), ("filterKey", -100, 100, 0), ("filterEnv", -96, 96, 0), ("filterMix", 0, 100, 0)]
     for e in range(1, 5):
         out += [(f"env{e}Attack", 0, 20000, 0), (f"env{e}Decay", 1, 20000, 0), (f"env{e}Sustain", 0, 100, 0), (f"env{e}Release", 1, 20000, 0), (f"env{e}CurveA", -100, 100, 0), (f"env{e}CurveD", -100, 100, 0), (f"env{e}CurveR", -100, 100, 0)]
     for l in range(1, 9):
         out += [(f"lfo{l}Shape", 0, 6, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 1, 1), (f"lfo{l}Polarity", 0, 1, 1)]
     for r in range(1, 17):
-        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, 27, 1), (f"mod{r}Dest", 0, toDest("Volume"), 1), (f"mod{r}Amount", -100, 100, 0)]
+        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, 27, 1), (f"mod{r}Dest", 0, toDest("Drift"), 1), (f"mod{r}Amount", -100, 100, 0)]
     return out
 
 

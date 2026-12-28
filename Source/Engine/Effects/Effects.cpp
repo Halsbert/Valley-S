@@ -1223,6 +1223,9 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::pan:      return std::abs (v) < 0.5f ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v))) + (v < 0 ? " L" : " R");
         case Unit::bipolar:  return (v >= 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, std::abs (v - std::round (v)) < 0.05f ? 0 : 1) + " %";
         case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : (hz < 99.95f ? juce::String (hz, 1) : juce::String (juce::roundToInt (hz))) + " Hz"; }
+        case Unit::perSecond: return (v < 9.95f ? juce::String (v, 1) : juce::String (juce::roundToInt (v))) + " /s";
+        case Unit::slope:    return (v > 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " dB/oct";
+        case Unit::oddEven:  return std::abs (v) < 0.5f ? juce::String ("All") : (v > 0 ? "Odd " : "Even ") + juce::String (juce::roundToInt (std::abs (v))) + " %";
         case Unit::plain:
         default:             return juce::String (v, 2);
     }
@@ -1246,6 +1249,16 @@ float Effect::parse (const ParamSpec& s, const juce::String& typed, float fallba
         if (text.equalsIgnoreCase ("off") || text.startsWithIgnoreCase ("n")) return 0.0f;
     }
     if (s.unit == Unit::pan && text.equalsIgnoreCase ("c")) return 0.0f;
+    if (s.unit == Unit::oddEven)
+    {
+        if (text.equalsIgnoreCase ("all")) return 0.0f;
+        for (auto [word, sign] : { std::pair { "odd", 1.0f }, { "even", -1.0f } })
+            if (text.startsWithIgnoreCase (word))
+            {
+                const auto rest = text.fromFirstOccurrenceOf (word, false, true).trim();
+                return juce::jlimit (s.min, s.max, sign * (rest.isEmpty() ? 100.0f : std::abs (rest.getFloatValue())));
+            }
+    }
     if (text.startsWithIgnoreCase ("-inf") || text.startsWithIgnoreCase ("off")) return s.min;
 
     // El número y, detrás, su unidad

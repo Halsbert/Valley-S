@@ -12,7 +12,8 @@
 namespace valley::fx
 {
     enum class Unit { plain, dB, hz, ms, percent, degrees, choice, toggle, bits, ratio, semitones, times, amount, count, tenths,
-                      steps, cents, pan, bipolar, pitch };       // steps: semitonos enteros; pitch: una nota MIDI que se escribe en Hz
+                      steps, cents, pan, bipolar, pitch,         // steps: semitonos enteros; pitch: una nota MIDI que se escribe en Hz
+                      perSecond, slope, oddEven };               // slope: dB por octava; oddEven: de solo pares (−100) a solo impares (100)
 
     struct ParamSpec
     {

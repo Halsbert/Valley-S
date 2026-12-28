@@ -31,7 +31,7 @@ namespace valley::origin2
         {
             const std::string letter (1, (char) ('A' + o)), id = "osc" + letter, name = letter + " ";
             put (osc (o, oscOn), id + "On", name + "On", 0, 1, o == 0 ? 1.0f : 0.0f, Shown::toggle);
-            pick (osc (o, oscEngine), id + "Engine", name + "Engine", { "Wavetable" }, 0);
+            pick (osc (o, oscEngine), id + "Engine", name + "Engine", { "Wavetable", "Granular", "Harmonic" }, 0);
             put (osc (o, oscPosition), id + "Pos", name + "Position", 0, 100, 50, Shown::percent);        // en Basic Shapes, la sierra
             put (osc (o, oscSemi), id + "Semi", name + "Tune", -48, 48, 0, Shown::steps);
             put (osc (o, oscFine), id + "Fine", name + "Fine", -100, 100, 0, Shown::cents);
@@ -40,12 +40,42 @@ namespace valley::origin2
             put (osc (o, oscPhase), id + "Phase", name + "Phase", 0, 360, 0, Shown::degrees);
             put (osc (o, oscRandom), id + "Rand", name + "Phase Random", 0, 100, 0, Shown::percent);
             pick (osc (o, oscRoute), id + "Route", name + "Route", { "Filter", "Direct" }, throughFilter);
+
+            put (osc (o, oscSolo), id + "Solo", name + "Solo", 0, 1, 0, Shown::toggle);
+            put (osc (o, oscUnison), id + "Unison", name + "Unison", 1, maxUnison, 1, Shown::count);
+            put (osc (o, oscDetune), id + "Detune", name + "Detune", 0, 100, 14, Shown::cents, 20);
+            put (osc (o, oscWidth), id + "Width", name + "Width", 0, 100, 60, Shown::percent);
+            pick (osc (o, oscModType), id + "ModType", name + "Mod Type", { "Off", "PM", "FM", "AM", "Ring", "Sync" }, noMod);
+            pick (osc (o, oscModSource), id + "ModFrom", name + "Mod Source", { "OSC A", "OSC B", "OSC C", "Sub" }, o == 0 ? modFromB : o == 1 ? modFromC : modFromSub);
+            put (osc (o, oscModAmount), id + "ModAmt", name + "Mod Amount", 0, 100, 30, Shown::percent);
+            pick (osc (o, oscWarp), id + "Warp", name + "Warp", { "Off", "Bend", "Asym", "Formant" }, noWarp);
+            put (osc (o, oscWarpAmount), id + "WarpAmt", name + "Warp Amount", -100, 100, 30, Shown::bipolar);
+            put (osc (o, oscFold), id + "Fold", name + "Fold", 0, 100, 0, Shown::percent);
+
+            put (osc (o, grainSize), id + "GrainSize", name + "Grain Size", 5, 1000, 120, Shown::ms, 100);
+            put (osc (o, grainDensity), id + "Density", name + "Grain Density", 0.5f, 200, 25, Shown::rate, 20);
+            put (osc (o, grainJitter), id + "Jitter", name + "Grain Jitter", 0, 100, 40, Shown::percent);
+            put (osc (o, grainSpray), id + "Spray", name + "Grain Spray", 0, 2000, 40, Shown::ms, 100);
+            put (osc (o, grainPitch), id + "GrainPitch", name + "Grain Pitch", 0, 24, 0, Shown::semitones, 3);
+            put (osc (o, grainShape), id + "GrainShape", name + "Grain Shape", 0, 100, 100, Shown::percent);
+            put (osc (o, grainFreeze), id + "Freeze", name + "Freeze", 0, 1, 1, Shown::toggle);
+            put (osc (o, grainSeed), id + "Seed", name + "Grain Seed", 0, 999, 1, Shown::count);
+
+            put (osc (o, partials), id + "Partials", name + "Partials", 1, maxPartials, 64, Shown::count);
+            put (osc (o, tilt), id + "Tilt", name + "Tilt", -24, 6, -6, Shown::slope);
+            put (osc (o, oddEven), id + "OddEven", name + "Odd/Even", -100, 100, 0, Shown::oddEven);
+            put (osc (o, focus), id + "Focus", name + "Focus", 0, 100, 30, Shown::percent);
+            put (osc (o, stretch), id + "Stretch", name + "Stretch", -50, 100, 0, Shown::bipolar);
         }
 
         put (subOn, "subOn", "Sub On", 0, 1, 0, Shown::toggle);
         put (subLevel, "subLevel", "Sub Level", -60, 6, -6, Shown::dB, -12);
         pick (subOctave, "subOctave", "Sub Octave", { "-2 Oct", "-1 Oct", "0 Oct" }, 1);
         pick (subRoute, "subRoute", "Sub Route", { "Filter", "Direct" }, direct);
+        put (subPhase, "subPhase", "Sub Phase", 0, 360, 0, Shown::degrees);
+        put (subSolo, "subSolo", "Sub Solo", 0, 1, 0, Shown::toggle);
+        put (drift, "drift", "Drift", 0, 100, 0, Shown::percent);
+        put (variance, "variance", "Variance", 0, 100, 0, Shown::percent);
 
         put (filterOn, "filterOn", "Filter On", 0, 1, 1, Shown::toggle);
         pick (filterModel, "filterModel", "Filter Model", { "Ladder Lowpass 24", "Ladder Lowpass 12", "Ladder Bandpass 12", "Ladder Highpass 24",
@@ -125,6 +155,9 @@ namespace valley::origin2
                 for (auto* t : { "Attack", "Decay", "Sustain", "Release" }) n.push_back ("ENV " + std::to_string (e) + " " + t);
             for (int l = 1; l <= numLfos; ++l) n.push_back ("LFO " + std::to_string (l) + " Rate");
             n.push_back ("Volume");
+            for (auto* what : { "Mod Amount", "Warp", "Fold", "Detune", "Width", "Grain Size", "Density", "Spray", "Grain Pitch", "Tilt", "Odd/Even", "Focus", "Stretch" })
+                for (int o = 0; o < numOscs; ++o) n.push_back (std::string (1, (char) ('A' + o)) + " " + what);
+            n.push_back ("Drift");
             return n;
         }();
         return list;
