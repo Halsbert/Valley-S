@@ -4002,17 +4002,17 @@ const AN = (() => {
     }
     const centroid = cw ? cen / cw : 1000, flatness = fc ? flat / fc : 0.5;
     const attack = pkI / sr, pc = pitch ? pitch.c : 0;
-    let cat = 'OTHER';
+    let cat = 'OTRO';
     const ons = opts && opts.ons || 0;
     const low = allE > 0 ? lowE / allE : 0;
     if (dur < 0.8) {
-      if (centroid < 450 || low > 0.6) cat = 'KICK';
-      else if (centroid > 5000 && low < 0.02) cat = 'CYMBAL';
+      if (centroid < 450 || low > 0.6) cat = 'BOMBO';
+      else if (centroid > 5000 && low < 0.02) cat = 'PLATO';
       else if (pc > 0.9) cat = 'TONAL';
-      else cat = 'SNARE';
+      else cat = 'CAJA';
     } else if (bpm && dur > 1.5 && ons >= 4 && pc < 0.9) cat = 'LOOP';
     else if (pc > 0.75) cat = 'TONAL';
-    else cat = 'TEXTURE';
+    else cat = 'TEXTURA';
     const mx = clamp(Math.log2(Math.max(60, centroid) / 60) / Math.log2(10000 / 60), 0, 1);
     const my = clamp(pc * 0.7 + (1 - Math.min(1, flatness * 2)) * 0.3, 0, 1);
     return { dur, rms, peak: pk, centroid, flatness, zcr: zc / Math.max(1, N) * sr, attack, cat, mx, my };
@@ -4238,13 +4238,15 @@ const FACTORY = (() => {
     });
     set(4, 'STRING', 'hat', 'mel', { engine: 6, ph_decay: 0.72, ph_damp: 0.42, ph_exc: 0.9, vol: -3, ar: 0.4 }, (s) => fx(s, 'reverb', { size: 0.5, mix: 0.2 }));
     set(5, 'ROBOT', 'vocales', 'mel', { engine: 7, vc_q: 0.6, loop: 1, aa: 0.01, ar: 0.15, vol: -7 }, (s) => fx(s, 'delay', { sync: 5, fb: 0.3, mix: 0.2 }));
-    const FT = (n) => Math.max(0, FTYPES.findIndex((t) => t.n === n)), PRE = (n) => LFO_PRE.find((x) => x[0] === n)[1].map((q) => q.slice());
-    set(6, 'ÁCIDO', 'coro', 'mel', { engine: 3, wt_pos: 0.05, osc_lvl: 1, osc_wave: 0.5, flt_type: FT('ACID LADDER'), cut: 420, res: 0.74, fenv: 0.4, fa: 0.001, fd: 0.17, fs: 0, fr: 0.1, drive: 0.22, aa: 0.002, ad: 0.25, as: 0.7, ar: 0.06, vol: -12, poly: 0 }, (s) => {
-      mod(s, 'lfo', { shape: 8, sync: 3, amt: 1 }, [{ to: 'cut', d: 0.12 }], { shp: PRE('BOUNCE'), grid: 8 });
+    // The editor and AudioWorklet share preset indices, not translated display names.
+    const acidLadder = 20, formantII = 80, bounce = 10, staircase = 8;
+    const copyShape = index => LFO_PRE[index][1].map(point => point.slice());
+    set(6, 'ÁCIDO', 'coro', 'mel', { engine: 3, wt_pos: 0.05, osc_lvl: 1, osc_wave: 0.5, flt_type: acidLadder, cut: 420, res: 0.74, fenv: 0.4, fa: 0.001, fd: 0.17, fs: 0, fr: 0.1, drive: 0.22, aa: 0.002, ad: 0.25, as: 0.7, ar: 0.06, vol: -12, poly: 0 }, (s) => {
+      mod(s, 'lfo', { shape: 8, sync: 3, amt: 1 }, [{ to: 'cut', d: 0.12 }], { shp: copyShape(bounce), grid: 8 });
       fx(s, 'delay', { sync: 6, fb: 0.35, mix: 0.18 });
     });
-    set(7, 'VOCAL', 'coro', 'mel', { engine: 3, wt_pos: 0.45, osc_lvl: 0.7, osc_wave: 0.5, flt_type: FT('FORMANT II'), cut: 28, res: 0.55, fvar: 0.5, aa: 0.06, ad: 0.6, as: 0.8, ar: 0.5, vol: -15, poly: 1 }, (s) => {
-      mod(s, 'lfo', { shape: 8, sync: 4, uni: 1, amt: 1 }, [{ to: 'cut', d: 0.9 }], { shp: PRE('LADDER'), grid: 4 });
+    set(7, 'VOCAL', 'coro', 'mel', { engine: 3, wt_pos: 0.45, osc_lvl: 0.7, osc_wave: 0.5, flt_type: formantII, cut: 28, res: 0.55, fvar: 0.5, aa: 0.06, ad: 0.6, as: 0.8, ar: 0.5, vol: -15, poly: 1 }, (s) => {
+      mod(s, 'lfo', { shape: 8, sync: 4, uni: 1, amt: 1 }, [{ to: 'cut', d: 0.9 }], { shp: copyShape(staircase), grid: 4 });
       fx(s, 'shimmer', { size: 0.8, shim: 0.45, mix: 0.3 });
     });
     set(8, 'BREAK', 'break', 'chop', { vol: -7, poly: 0 }, (s) => fx(s, 'repeat', { every: 2, chance: 0.35, gate: 2, grid: 2, vary: 0.3, pitch: 1, mix: 1 }));
@@ -7065,6 +7067,14 @@ Object.assign(UI, {
 /* ══════════════════════════════════════════════════════════════════
    GRILLO · biblioteca visual de muestras, MIDI y archivos
    ══════════════════════════════════════════════════════════════════ */
+// Keep sample metadata compatible with the native analyzer and existing libraries.
+const categoryLabels = new Map([['BOMBO', 'KICK'], ['CAJA', 'SNARE'], ['PLATO', 'CYMBAL'],
+  ['TEXTURA', 'TEXTURE'], ['OTRO', 'OTHER']]);
+function sampleCategory(sample) {
+  const id = sample.feat && sample.feat.cat;
+  return categoryLabels.get(id) || id;
+}
+
 const LIB = {
   opt: {}, cat: 'ALL', q: '', hover: null, sel: null, src: null, scr: null, open_: false,
   CATS: ['KICK', 'SNARE', 'CYMBAL', 'TONAL', 'LOOP', 'TEXTURE', 'OTHER'],
@@ -7085,7 +7095,7 @@ const LIB = {
     this.mapEvents(cv); this.draw();
   },
   items() {
-    return App.lib.filter((m) => (this.cat === 'ALL' || (m.feat && m.feat.cat) === this.cat) && (!this.q || m.name.includes(this.q))).sort((a, b) => (a.src === b.src ? a.name.localeCompare(b.name) : a.src === 'FACTORY' ? 1 : -1));
+    return App.lib.filter((m) => (this.cat === 'ALL' || sampleCategory(m) === this.cat) && (!this.q || m.name.includes(this.q))).sort((a, b) => (a.src === b.src ? a.name.localeCompare(b.name) : a.src === 'FACTORY' ? 1 : -1));
   },
   pos(m) {
     let hsh = 0; for (const ch of m.id) hsh = (hsh * 31 + ch.charCodeAt(0)) | 0;
@@ -7097,7 +7107,7 @@ const LIB = {
   drawCats() {
     const el = this.catsEl; if (!el) return; el.textContent = '';
     for (const c of ['ALL', ...this.CATS]) {
-      const n = c === 'ALL' ? App.lib.length : App.lib.filter((m) => m.feat && m.feat.cat === c).length;
+      const n = c === 'ALL' ? App.lib.length : App.lib.filter((m) => sampleCategory(m) === c).length;
       el.append(h('button', { class: 'mini' + (this.cat === c ? ' on' : ''), onclick: () => { this.cat = c; this.draw(); } }, c + ' ' + n));
     }
   },
@@ -7108,7 +7118,7 @@ const LIB = {
     for (const m of its) {
       const row = h('div', { class: 'lrow' + (this.sel === m.id ? ' on' : ''), draggable: true, title: 'Drag to a pad' },
         h('button', { class: 'mini', title: 'Audition', onclick: (e) => { e.stopPropagation(); this.play(m.id); } }, '▶'),
-        h('span', { class: 'ln' }, m.name), h('span', { class: 'lc' }, (m.feat && m.feat.cat) || ''), h('span', { class: 'ld' }, (m.dur || 0).toFixed(1) + 'S'),
+        h('span', { class: 'ln' }, m.name), h('span', { class: 'lc' }, sampleCategory(m) || ''), h('span', { class: 'ld' }, (m.dur || 0).toFixed(1) + 'S'),
         h('button', { class: 'mini wide', disabled: App.sel < 0, onclick: async (e) => { e.stopPropagation(); await App.assign(App.sel, m.id, this.opt.layer); UI.closeModal(); } }, this.opt.layer ? 'LAYER' : 'ASSIGN'),
         h('button', { class: 'mini', title: 'Delete from library', onclick: async (e) => { e.stopPropagation(); if (confirm('¿Borrar ' + m.name + '?')) { if (await App.deleteSample(m.id)) this.draw(); } } }, '×'));
       row.addEventListener('click', () => { this.sel = m.id; this.play(m.id); this.drawList(); this.drawMap(); });
@@ -7125,7 +7135,7 @@ const LIB = {
     const its = new Set(this.items().map((m) => m.id));
     for (const m of App.lib) {
       const [x, y] = this.pos(m), l = its.has(m.id) ? 'o' : 'd', r = 2.2 + clamp(Math.log2((m.dur || 0) + 1) * 1.6, 0, 5);
-      switch (m.feat && m.feat.cat) {
+      switch (sampleCategory(m)) {
         case 'KICK': s.circ(x, y, r, l); break;
         case 'SNARE': s.rect(x - r, y - r, r * 2, r * 2, l); break;
         case 'CYMBAL': s.poly([x, y - r * 1.2, x + r, y + r * 0.8, x - r, y + r * 0.8], l); break;
@@ -7137,7 +7147,7 @@ const LIB = {
       if (m.id === this.sel || m.id === this.hover) { const q = r + 4; s.rect(x - q, y - q, 4, 1.4, 'o'); s.rect(x - q, y - q, 1.4, 4, 'o'); s.rect(x + q - 4, y + q - 1.4, 4, 1.4, 'o'); s.rect(x + q - 1.4, y + q - 4, 1.4, 4, 'o'); }
     }
     const hm = App.lib.find((m) => m.id === (this.hover || this.sel));
-    if (hm) s.text((hm.name + ' · ' + ((hm.feat && hm.feat.cat) || '') + ' · ' + (hm.dur || 0).toFixed(1) + 'S').slice(0, 52), 24, 8, 1.3);
+    if (hm) s.text((hm.name + ' · ' + (sampleCategory(hm) || '') + ' · ' + (hm.dur || 0).toFixed(1) + 'S').slice(0, 52), 24, 8, 1.3);
     else s.text('BIBLIOTECA · ' + App.lib.length + ' MUESTRAS', 24, 8, 1.3);
     s.end();
   },
