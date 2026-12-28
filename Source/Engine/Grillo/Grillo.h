@@ -322,7 +322,7 @@ namespace valley::grillo
         struct Target { int sound = -1; juce::String id; const Param* info = nullptr; HostValue value; };
         struct Slot { te::AutomatableParameter* param = nullptr; HostValue value; };
         static constexpr int maxSlots = 1024;
-        std::vector<HostParam*> onDemand;                        // los tiene te::AutomatableEditItem
+        std::vector<juce::ReferenceCountedObjectPtr<HostParam>> onDemand;     // con referencia: Tracktion suelta los suyos antes de que acabe ~Grillo
         std::vector<Slot> slots;
         std::vector<HostValue> hostValues;                       // solo el audio
         std::atomic<int> numSlots { 0 };

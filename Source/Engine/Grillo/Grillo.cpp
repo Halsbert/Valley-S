@@ -382,7 +382,7 @@ Grillo::~Grillo()
     remove (patternParam); remove (punchParam);
     for (auto& p : volumes) remove (p);
     for (auto& p : macros) remove (p);
-    for (auto* p : onDemand) p->removeListener (this);
+    for (auto& p : onDemand) p->removeListener (this);
 
     input->close();
     delete nextAudition.load();
@@ -917,9 +917,9 @@ te::AutomatableParameter* Grillo::findHostParam (const ParamRef& ref) const
                 if (const int host = (int) m.numberOr ("host", 0); host >= 1 && host <= maxHostMacros)
                     return macros[(size_t) (host - 1)].get();
 
-    for (auto* p : onDemand)
+    for (auto& p : onDemand)
         if (p->target.sound == ref.sound && p->target.id == ref.id)
-            return p;
+            return p.get();
 
     return nullptr;
 }
@@ -1278,8 +1278,8 @@ void Grillo::followProject (te::AutomatableParameter& p)
         if (&p == &getVolumeParam (i))
             v = getParam ({ i, "vol" });
 
-    for (auto* h : onDemand)
-        if (h == &p)
+    for (auto& h : onDemand)
+        if (h.get() == &p)
             v = getTargetValue (h->target);
 
     for (int s = -1; s < numTracks; ++s)
@@ -1315,11 +1315,11 @@ juce::String Grillo::getHostParamName (te::AutomatableParameter& p) const
         return p.getParameterName() + txt (" · ") + (users.isEmpty() ? txt ("unassigned") : users.joinIntoString (", "));
     }
 
-    for (auto* h : onDemand)
+    for (auto& h : onDemand)
     {
         const auto& t = h->target;
 
-        if (h != &p || t.value.what == HostValue::swing)
+        if (h.get() != &p || t.value.what == HostValue::swing)
             continue;
 
         auto name = t.sound < 0 ? txt ("Master") : getSoundName (t.sound);
@@ -1366,7 +1366,7 @@ void Grillo::syncHostParams()
 
     set (*patternParam, getPattern() + 1);
 
-    for (auto* p : onDemand)
+    for (auto& p : onDemand)
         if (const double v = getTargetValue (p->target); v >= 0)
             set (*p, v);
 
@@ -1398,8 +1398,8 @@ void Grillo::parameterChanged (te::AutomatableParameter& p, float v)
     if (&p == patternParam.get())
         return setPattern (juce::roundToInt (v) - 1);
 
-    for (auto* h : onDemand)
-        if (h == &p)
+    for (auto& h : onDemand)
+        if (h.get() == &p)
             return setTargetValue (h->target, v);
 
     if (&p != punchParam.get())
