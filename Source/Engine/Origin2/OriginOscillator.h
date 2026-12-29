@@ -30,6 +30,25 @@ namespace valley::origin2
         bool isZero() const                     { return start == 0 && target == 0; }
     };
 
+    /** Como Ramp, pero dobla para pasar también por el cálculo anterior. Es para lo que mueve la fase: en un barrido rápido, con rectas, los agudos tiemblan.
+        Nunca se sale de lo que hay entre un valor y el siguiente. */
+    struct Curve
+    {
+        float start = 0, step = 0, bow = 0, target = 0, away = 0;       // start + step·k + bow·k²
+        void aim (float to, float perStep)
+        {
+            const float d = to - target, most = 2.0f * std::abs (d), c = std::clamp (d - away, -most, most);
+            start = target; target = to; away = d;
+            step = (d - 0.5f * c) * perStep;
+            bow = 0.5f * c * perStep * perStep;
+        }
+        void jump (float to)                    { start = target = to; step = bow = away = 0; }
+        f4 at (float k) const                   { const f4 x (k, k + 1.0f, k + 2.0f, k + 3.0f); return f4 (start) + x * (f4 (step) + x * f4 (bow)); }
+        float one (float k) const               { return start + k * (step + k * bow); }
+        float speed (float k) const             { return step + 2.0f * k * bow; }
+        bool isZero() const                     { return start == 0 && target == 0; }
+    };
+
     struct Rng
     {
         uint32_t s = 0x9e3779b9u;
@@ -137,7 +156,7 @@ namespace valley::origin2
 
         void adopt (const OscPlan&);
         /** Bend y Asym cambian el volumen de la onda: lo que hay que subirla o bajarla para que no se note, sin que ningún pico pase de lo que cabe. */
-        float bendTrim (const OscPlan&, const OscAim&, float slope) const;
+        float bendTrim (const OscPlan&, const OscAim&, float slope);
         void drawPartials (const OscAim&);
         float brightness (const OscAim&, float hz) const;
         void aimPartials (const OscAim&, float fastest, bool jump);
@@ -147,7 +166,7 @@ namespace valley::origin2
         void startGrain (const OscPlan&, int offset);
         float shiftPhase (float modulation, float k);
         void edgeWave (double from, const float* away, int count, float step, float masterStep, float k, float (*y)[room]) const;
-        void measureEdge (bool after, float end, float shift, float step, float masterStep, float k, bool doubled, Edge&) const;
+        void measureEdge (bool after, float end, float shift, float cutStep, float step, float masterStep, float k, bool doubled, Edge&) const;
         void roundEdge (Edge&, uint32_t master, uint32_t inc, float own, float shift, float turn, float k, bool doubled, float* left, float* right) const;
         void foldFrom (uint32_t master, uint32_t inc, float own, float shift, float turn, float k, float* left, float* right) const;
 
@@ -172,16 +191,38 @@ namespace valley::origin2
         Rng rng;
 
         // Lo que le hacen los demás
-        Ramp depth, trim, ratio, window, bend, foldDrive, foldGain, foldMix, spacing;
+        Curve depth, ratio, bend, foldDrive;
+        Ramp trim, window, foldGain, foldMix, spacing;
         float swing = 0, swingNow = 0, lastTurn = 0, integral = 0, leak = 1;       // swing: lo más deprisa que la modulación ha movido la fase
-        float peakNow = 0, peakBefore = 0;                      // los picos de las dos últimas ventanas de 70 ms
-        int peakAge = 0;
-        float calm[3] {}, calmer = 1;                           // la señal que modula la fase, redondeada para que ningún salto la mueva más de lo que cabe
+        /** Un máximo que no tiembla: se queda mientras se vuelva a llegar casi igual de alto en un rato (140 ms: más de un ciclo de cualquier nota). Si no, baja hasta
+            lo más alto de ese rato. En un círculo, sin prisa: el brillo cambia lo que se mide, y más deprisa no se estaría quieto nunca. */
+        struct Hold
+        {
+            float top = 0, goal = 0, recent = 0;
+            int age = 0;
+            void start (float x)                { top = goal = x; recent = 0; age = 0; }
+            /** true si es el más alto. */
+            bool see (float x, int patience, bool slowly)
+            {
+                recent = std::max (recent, x);
+                if (x > 0.88f * top)       { goal = std::max (top, x); recent = 0; age = 0; }
+                else if (++age > patience) { goal = recent; recent = 0; age = 0; }
+                if (goal > top) { top = goal; return true; }
+                if (goal < top) top = std::max (goal, top * (slowly ? 0.999f : 0.97f));
+                return false;
+            }
+        };
+        Hold perDepth, inAll;                                   // por unidad de profundidad, y en total
+        float deepest = 0, deepNow = 0;                         // la profundidad que había en ese total, y la de ahora
+        float calm[3] {};                                       // la señal que modula la fase, redondeada para que ningún salto la mueva más de lo que cabe
+        Ramp calmer;
         float closed = 0;                                       // cuánto está ya en un círculo (0–1): lo que cambia por estar en él entra poco a poco
         Ramp closing;
         bool knowsTurn = false;
-        float bendGain = 1, bendWanted = 1;                     // lo de bendTrim, sin escalones
-        int bendAge = 0;
+        float bendGain = 1, bendWanted = 1;                     // lo de bendTrim. Se mide solo si algo cambia
+        std::array<float, 3> bendKey {};
+        const Table* bendTable = nullptr;
+        int bendSlow = 0;                                       // con otra tabla, se llega poco a poco
 
         // Granular
         std::array<Grain, maxGrains> grains;
@@ -194,6 +235,10 @@ namespace valley::origin2
         std::array<float, 9> partialKey {};
         std::array<float, 5> drawnKey {};
         std::array<float, maxPartials + 4> drawn {};            // las amplitudes que piden los mandos, antes de quitar lo que no cabe
+        int drawings = 0;                                       // cuántas veces se han calculado
+        std::array<float, 2 * BendPower::terms> drawnPower {};  // para bendTrim: lo de esas amplitudes
+        int drawnFor = -1;
+        float drawnPeak = 1;
         int partialsNow = 0, partialsBefore = 0;
         bool partialsMove = false, wide = false;
         Ramp travel;                                            // de 0 a 1 en cada trozo

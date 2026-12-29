@@ -22,9 +22,21 @@ namespace
     float depthOfPM (float m, bool self)        { return self ? 0.26f * m : 2.0f * m * m; }     // en ciclos: al 100 %, un índice de 4π. Consigo mismo, de seno a sierra
     float depthOfFM (float m)                   { return 8.0f * m * m; }            // en veces la frecuencia del que se modula
     float syncRatio (float m)                   { return fast::exp2 (4.0f * m); }
-    float formantRatio (float w)                { return fast::exp2 (w > 0 ? 4.0f * w : 2.0f * w); }
+    float formantRatio (float w)                { return fast::exp2 (w * (3.0f + w)); }         // de dos octavas abajo a cuatro arriba, sin esquina en el cero
     float formantWindow (float w)               { return smooth (std::min (1.0f, std::abs (w) * 12.0f)); }
     float bendSlope (float w)                   { return fast::exp2 (4.0f * w); }
+    /** Un tope sin esquina: hasta top − knee no toca nada, y desde ahí llega a top doblando. Lo que se mueve deprisa y choca con un tope en seco, suena sucio. */
+    float upTo (float x, float top, float knee)
+    {
+        const float over = x - (top - knee);
+        return over <= 0 ? x : (over >= 2.0f * knee ? top : x - over * over / (4.0f * knee));
+    }
+    /** La pendiente de Bend y Asym, sin pasar de most ni de su inversa. */
+    float bendWithin (float w, float most)
+    {
+        const float top = fast::log2 (most), size = upTo (4.0f * std::abs (w), top, std::min (0.35f, top));
+        return fast::exp2 (w < 0 ? -size : size);
+    }
     float foldDriveOf (float f)                 { return 28.0f * f * std::sqrt (f); }
     constexpr float roundness = 1.6f;           // muestras de cada polo por ciclo de profundidad
     constexpr float foldReach = 60000.0f;       // Fold dobla menos en lo muy agudo: su β por la frecuencia no pasa de aquí
@@ -212,12 +224,13 @@ void Oscillator::start (const OscPlan& plan, uint32_t phase, float random, uint3
 void Oscillator::adopt (const OscPlan& plan)
 {
     shape = plan.shape;
-    integral = lastTurn = swing = swingNow = peakNow = peakBefore = 0;
-    peakAge = 0;
+    integral = lastTurn = swing = swingNow = deepest = deepNow = 0;
     calm[0] = calm[1] = calm[2] = 0;
     knowsTurn = false;
     bendGain = bendWanted = 1;
-    bendAge = 0;
+    bendTable = nullptr;
+    bendSlow = 0;
+    bendKey.fill (-1.0e9f);
     for (auto& w : uni) w.last[0] = w.last[1] = 0;
     for (auto& g : grains) g.on = false;
     wait = scan = 0;
@@ -230,7 +243,7 @@ void Oscillator::adopt (const OscPlan& plan)
 //==============================================================================
 void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float slew, bool jump)
 {
-    const auto go = [jump, perStep] (Ramp& r, float to) { if (jump) r.jump (to); else r.aim (to, perStep); };
+    const auto go = [jump, perStep] (auto& r, float to) { if (jump) r.jump (to); else r.aim (to, perStep); };
     now = a;
     travel = { 0.0f, perStep, 1.0f };
 
@@ -243,7 +256,7 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         on = towards (on, plan.on && shape == plan.shape, same ? slew : 1.25f * slew);
         loud = towards (loud, plan.heard, slew);
     }
-    const auto snap = [&] (Ramp& r, float to) { if (jump || fresh) r.jump (to); else r.aim (to, perStep); };       // lo que pertenece al motor nuevo entra ya puesto
+    const auto snap = [&] (auto& r, float to) { if (jump || fresh) r.jump (to); else r.aim (to, perStep); };       // lo que pertenece al motor nuevo entra ya puesto
     closed = jump || fresh ? (plan.circular ? 1.0f : 0.0f) : towards (closed, plan.circular, slew);
     const float round = smooth (closed);
     snap (closing, round);
@@ -251,15 +264,21 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
     if (shape.engine == harmonic) drawPartials (a);
     if (bending)
     {
-        // Se mide un ciclo cada cuatro cálculos (1,3 ms) y se llega poco a poco. Con el Fold no hace falta: él ya iguala lo que recibe
-        if (jump || fresh || ++bendAge >= 4)
+        // Con el Fold no hace falta: él ya iguala lo que recibe
         {
             const float most = std::max (1.0f, 13000.0f / std::max (1.0f, (float) (a.inc / whole) * a.highRate));
-            bendAge = 0;
-            bendWanted = bendTrim (plan, a, clamp (bendSlope (a.warp), 1.0f / most, most));
-            bendWanted += std::min (1.0f, 2.0f * foldDriveOf (a.fold)) * (1.0f - bendWanted);
+            const std::array<float, 3> key { bendWithin (a.warp, most), shape.engine == harmonic ? (float) drawings : a.place, std::min (1.0f, 2.0f * foldDriveOf (a.fold)) };
+            if (key != bendKey || (shape.engine == wavetable && bendTable != plan.table))
+            {
+                if (bendTable != nullptr && bendTable != plan.table) bendSlow = 40;
+                bendKey = key;
+                bendTable = plan.table;
+                bendWanted = bendTrim (plan, a, key[0]);
+                bendWanted += key[2] * (1.0f - bendWanted);
+            }
         }
-        bendGain = jump || fresh ? bendWanted : bendGain + 0.3f * (bendWanted - bendGain);
+        bendGain = jump || fresh || bendSlow <= 0 ? bendWanted : bendGain + 0.12f * (bendWanted - bendGain);
+        bendSlow = std::max (0, bendSlow - 1);
     }
     const float gain = smooth (on) * bendGain, heard = gain * smooth (loud);
     go (left, heard * a.left);
@@ -347,17 +366,18 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         if (shape.warp == formantWarp) r *= formantRatio (a.warp);
         // El enganchado no pasa de 15 kHz: más arriba no se oiría nada
         const float leading = (float) ((a.leader > 0 ? a.leader : a.inc) / whole) * a.highRate;
-        r = clamp (r, 0.02f, clamp (15000.0f / std::max (1.0f, leading), 1.0f, 200.0f));
+        const float top = clamp (15000.0f / std::max (1.0f, leading), 1.0f, 200.0f);
+        r = std::max (0.02f, upTo (r, top, std::min (0.15f * top, top - 1.0f)));
         snap (ratio, r);
         snap (window, shape.warp == formantWarp ? formantWindow (a.warp) : 0.0f);
-        turn = (a.leader > 0 ? a.leader / whole : own) * std::max (ratio.start, ratio.target);
+        turn = (a.leader > 0 ? a.leader / whole : own) * std::max (ratio.start, ratio.target) + std::abs (ratio.target - ratio.start) * perStep;      // al moverse, el final del ciclo va más deprisa
         bent = true;
     }
-    const auto slope = [&] { const float most = std::max (1.0f, 13000.0f / std::max (1.0f, speed())); return bending ? clamp (bendSlope (a.warp), 1.0f / most, most) : 1.0f; };      // la fase doblada no pasa de 13 kHz
+    const auto slope = [&] { const float most = std::max (1.0f, 13000.0f / std::max (1.0f, speed())); return bending ? bendWithin (a.warp, most) : 1.0f; };      // la fase doblada no pasa de 13 kHz
     // Lo que se dobla cuenta por su armónico que más pesa, y la ventana de Formant lo hace más alto
     // El redondeo de los saltos de Sync es plano hasta 36 kHz: ahí hay que quedarse más abajo
     const float swell = shape.warp == formantWarp ? 1.633f : 1.0f, tighter = shape.modType == syncMod ? 1.4f : shape.modType == freqMod ? 1.25f : 1.0f, heavy = shape.engine == harmonic && a.fold > 0 ? brightness (a, (float) (turn * a.highRate)) : 1.0f;
-    const auto creases = [&] { return std::min (foldDriveOf (a.fold), foldReach / std::max (1.0f, speed() * swell * heavy * tighter)); };
+    const auto creases = [&] { const float top = foldReach / std::max (1.0f, speed() * swell * heavy * tighter); return upTo (foldDriveOf (a.fold), top, 0.15f * top); };
     if (shape.modType == phaseMod || shape.modType == freqMod)
     {
         const float d = shape.modType == phaseMod ? depthOfPM (a.mod, false) + round * (depthOfPM (a.mod, true) - depthOfPM (a.mod, false)) : depthOfFM (a.mod) * (float) (a.inc / whole);
@@ -368,18 +388,29 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         const float s = slope(), after = d * std::max (s, 1.0f / s) * (1.0f + 0.3f * (1.0f - round) * creases());
         // FM ya va integrada: el salto solo deja una esquina, y basta con mucho menos
         const float slow = shape.modType == phaseMod ? (ratioed ? 1.25f : 1.0f) * roundness * after + 0.8f * std::min (1.0f, 12.0f * after) + 1.2f * round : 4.0f * d;
-        calmer = slow > 0.05f ? 1.0f - std::exp (-1.0f / slow) : 1.0f;
-        // Lo más deprisa que ha movido la fase en los últimos 70–140 ms (más de un ciclo de cualquier nota): mientras la modulación sea la
-        // misma, este número no se mueve; si se moviera con cada ciclo, el brillo temblaría. Al empezar, lo que movería un seno
-        const float guess = 1.2f * (shape.modType == phaseMod ? d * 2.0f * pi * a.modSpeed : d);
-        peakNow = std::max (peakNow, swingNow);
+        snap (calmer, slow > 0.05f ? 1.0f - std::exp (-1.0f / slow) : 1.0f);
+        // Lo más deprisa que la modulación mueve la fase: con eso se elige el brillo. Hay dos topes y vale el más bajo: lo medido por unidad de profundidad,
+        // que sigue al mando al momento, y lo medido en total. Al empezar, lo que movería un seno, ya redondeado
+        const float deep = std::max (depth.start, depth.target);
+        const int patience = (int) (0.14f * a.highRate * perStep);
+        if (jump || fresh)
+        {
+            const float turns = 2.0f * pi * a.modSpeed, left_ = 1.0f / (1.0f + turns * turns * slow * slow);
+            perDepth.start (1.15f * (shape.modType == phaseMod ? turns : 1.0f) * left_ * std::sqrt (left_));
+            inAll.start (perDepth.top * deep);
+            deepest = deep;
+        }
+        else
+        {
+            if (deepNow > 1.0e-5f) perDepth.see (swingNow / deepNow, patience, plan.circular);
+            if (inAll.see (swingNow, patience, plan.circular)) deepest = deepNow;
+            else if (inAll.goal < inAll.top)                   deepest = std::min (deepest, deepNow);
+        }
+        deepNow = deep;
         swingNow = 0;
-        if (++peakAge * 16 > (int) (0.07f * a.highRate / std::max (2.0f, std::round (1.0f / (16.0f * perStep))))) { peakBefore = peakNow; peakNow = 0; peakAge = 0; }
-        const float top = 1.04f * std::max (peakNow, peakBefore);
-        if (jump || fresh)            { swing = guess; peakBefore = guess / 1.04f; }
-        else if (top > swing * 1.02f) swing = top;
-        else if (top < swing * 0.9f)  swing += 0.03f * (top - swing);
-        extra = swing;
+        // El total vale para la profundidad a la que se midió: más arriba, en proporción; y si entonces no había ninguna, no vale
+        const float byDepth = perDepth.top * deep, total = deepest > 1.0e-4f ? inAll.top * std::max (1.0f, deep / deepest) : byDepth;
+        extra = swing = 1.04f * (plan.circular ? inAll.top : std::min (byDepth, total));       // en un círculo, que el brillo se mueva lo menos posible
         bent = true;
     }
     else if (shape.modType == ampMod)   { snap (depth, a.mod); snap (trim, 1.0f / std::sqrt (1.0f + 0.5f * a.mod * a.mod)); bent = true; }
@@ -396,7 +427,7 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
     const float drive = creases();
     go (foldDrive, drive);
     go (foldGain, foldTrim.at (drive));
-    go (foldMix, std::min (1.0f, 2.0f * drive));
+    go (foldMix, smooth (std::min (1.0f, 2.0f * drive)));
     if (! foldDrive.isZero())
     {
         const double steeper = 1.0 + 0.3 * swell * std::max (foldDrive.start, drive);
@@ -455,44 +486,62 @@ void Oscillator::shapePartials (float* amplitude, int count, float place, float 
     if (count > 0 && odd < 0) { float x[4]; exp2 (max (f4 (-50.0f), f4 (first) - highest)).store (x); amplitude[0] = x[0]; }      // el primero se queda siempre: es la nota
 }
 
-float Oscillator::bendTrim (const OscPlan& plan, const OscAim& a, float slope) const
+float Oscillator::bendTrim (const OscPlan& plan, const OscAim& a, float slope)
 {
-    constexpr int points = 64;
-    if (shape.engine == wavetable && plan.table == nullptr) return 1;
-    const uint32_t middle = bendCentre (shape.warp);
-    const int count = std::min (32, (int) std::ceil (a.partials));
-    const auto& t = *plan.table;
-    const f4 place (a.place * (float) (shape.engine == wavetable ? t.frames - 1 : 0));
-
-    // El mismo ciclo, con 32 armónicos, tal cual y doblado
-    f4 sum[2] { 0.0f, 0.0f }, square[2] { 0.0f, 0.0f }, top (0.0f);
-    for (int i = 0; i < points; i += 4)
+    const int centre = shape.warp == bendWarp ? 1 : 0;
+    const f4 r ((1.0f - slope) / (1.0f + slope));
+    f4 sum (0.0f), plain;
+    float along = 0, peak = 1;
+    if (shape.engine == wavetable)
     {
-        alignas (16) uint32_t phases[2][4];
-        for (int j = 0; j < 4; ++j) phases[0][j] = (uint32_t) (2 * (i + j) + 1) * (0x80000000u / points);
-        setCycles (phases[1], middle, bent4 (cyclesFrom (phases[0], middle), f4 (slope)));
-        for (int pass = 0; pass < 2; ++pass)
-        {
-            f4 y (0.0f);
-            if (shape.engine == wavetable) y = Reader (t, 5).at (phases[pass], place);
-            else
-            {
-                const f4 x = cyclesFrom (phases[pass], 0), p = sinPi (x), q = cosPi (x), s1 = (p + p) * q, c1 = q * q - p * p;
-                f4 c = c1, s = s1;
-                for (int h = 0; h < count; ++h) { y += s * f4 (drawn[(size_t) h]); const f4 n = c * c1 - s * s1; s = c * s1 + s * c1; c = n; }
-            }
-            sum[pass] += y;
-            square[pass] += y * y;
-            if (pass == 1) top = max (top, abs (y));
-        }
+        if (plan.table == nullptr) return 1;
+        const auto& t = *plan.table;
+        const float place = a.place * (float) (t.frames - 1);
+        const int i = (int) clamp (place, 0.0f, (float) std::max (0, t.frames - 2));
+        along = place - (float) i;
+        const float* const terms = t.bendPower (i, centre);
+        for (int n = BendPower::terms; --n >= 0;) sum = sum * r + f4::load (terms + 4 * n);
+        plain = f4::load (terms);
+        peak = t.peaks[(size_t) i] + along * (t.peaks[(size_t) std::min (i + 1, t.frames - 1)] - t.peaks[(size_t) i]);
     }
-    const auto total = [] (f4 x) { float v[4]; x.store (v); return v[0] + v[1] + v[2] + v[3]; };
-    float level_[2], tops[4];
-    for (int pass = 0; pass < 2; ++pass) { const float mean = total (sum[pass]) / points; level_[pass] = std::sqrt (std::max (0.0f, total (square[pass]) / points - mean * mean)); }
-    top.store (tops);
-    // Los parciales van a la escala de las tablas: el pico, en la misma medida
-    const float peak = std::max ({ tops[0], tops[1], tops[2], tops[3], 1.0e-9f }) * (shape.engine == harmonic && level_[0] > 1.0e-9f ? tableLevel / level_[0] : 1.0f);
-    return clamp (std::min (level_[0] / std::max (1.0e-9f, level_[1]), 0.95f / peak), 0.5f, 2.5f);
+    else
+    {
+        // Harmonic: lo mismo con sus 32 primeros parciales, que solo se vuelve a medir si han cambiado
+        if (drawnPower[0] < 0 || drawnFor != drawings * 2 + centre)
+        {
+            constexpr int some = 32, points = 64;
+            const int count = std::min (some, (int) std::ceil (a.partials));
+            float cosines[some] {}, sines[some] {};
+            for (int h = 1; h <= count; ++h)
+            {
+                // Senos, vistos desde medio ciclo o desde un cuarto
+                const float x = drawn[(size_t) h - 1];
+                if (centre == 1 || h % 2 == 0) sines[h - 1] = (centre == 1 ? h % 2 == 0 : h % 4 == 0) ? x : -x;
+                else                           cosines[h - 1] = h % 4 == 1 ? x : -x;
+            }
+            BendPower::measure (cosines, sines, count, drawnPower.data(), drawnPower.data() + BendPower::terms);
+            f4 top (0.0f);
+            for (int i = 0; i < points; i += 4)
+            {
+                const f4 x (((float) i + 0.5f) / points, ((float) i + 1.5f) / points, ((float) i + 2.5f) / points, ((float) i + 3.5f) / points), p = sinPi (x - f4 (0.5f)), q = cosPi (x - f4 (0.5f)), s1 = f4 (-2.0f) * p * q, c1 = p * p - q * q;
+                f4 c = c1, s2 = s1, y (0.0f);
+                for (int h = 0; h < count; ++h) { y += s2 * f4 (drawn[(size_t) h]); const f4 n = c * c1 - s2 * s1; s2 = c * s1 + s2 * c1; c = n; }
+                top = max (top, abs (y));
+            }
+            float tops[4];
+            top.store (tops);
+            drawnPeak = std::max ({ tops[0], tops[1], tops[2], tops[3] });
+            drawnFor = drawings * 2 + centre;
+        }
+        for (int n = BendPower::terms; --n >= 0;) sum = sum * r + f4 (drawnPower[(size_t) n], drawnPower[(size_t) (BendPower::terms + n)], 0.0f, 0.0f);
+        plain = f4 (drawnPower[0], 0.0f, 0.0f, 0.0f);
+        peak = drawnPeak * tableLevel / std::sqrt (std::max (1.0e-12f, drawnPower[0]));       // los parciales van a la escala de las tablas
+    }
+    float bent_[4], flat[4];
+    sum.store (bent_);
+    plain.store (flat);
+    const float square = bent_[0] + along * (bent_[2] - bent_[0]), mean = bent_[1] + along * (bent_[3] - bent_[1]), before = flat[0] + along * (flat[2] - flat[0]);
+    return clamp (std::min (std::sqrt (std::max (1.0e-12f, before) / std::max (1.0e-12f, square - mean * mean)), 0.95f / std::max (1.0e-6f, peak)), 0.5f, 2.5f);
 }
 
 void Oscillator::drawPartials (const OscAim& a)
@@ -500,6 +549,7 @@ void Oscillator::drawPartials (const OscAim& a)
     const std::array<float, 5> key { a.place, a.tilt, a.odd, a.focus, a.partials };
     if (key == drawnKey) return;
     drawnKey = key;
+    drawings = (drawings + 1) & 0xffff;
     const int count = std::min (maxPartials, (int) std::ceil (a.partials));
     shapePartials (drawn.data(), count, a.place, a.tilt, a.odd, a.focus);
     drawn[(size_t) count - 1] *= smooth (a.partials - (float) (count - 1));          // el último entra sin esquinas
@@ -812,13 +862,14 @@ void Oscillator::edgeWave (double from, const float* away, int count, float step
 
 /** El salto de Sync. A un lado está la onda que se corta, y al otro, la que empieza; las dos se pueden leer también más allá del salto. Lo que falta para que
     sea un escalón sin agudos de más es la diferencia entre las dos, pasada por el filtro, en el lado de enfrente. Aquí se mide esa diferencia en doce puntos
-    (de Gauss) de uno de los lados. end: la fase en la que se corta. shift: lo que la mueve la modulación. */
-void Oscillator::measureEdge (bool after, float end, float shift, float step, float masterStep, float k, bool doubled, Edge& edge) const
+    (de Gauss) de uno de los lados. end: la fase en la que se corta. shift: lo que la mueve la modulación. cutStep y step: lo que avanza cada una por muestra.
+    No van igual si la proporción se está moviendo: la que se corta lleva encima todo el ciclo, y la que empieza, nada. */
+void Oscillator::measureEdge (bool after, float end, float shift, float cutStep, float step, float masterStep, float k, bool doubled, Edge& edge) const
 {
     constexpr int points = Edge::points;
     alignas (16) float at[points], ends[2][room], starts[2][room];
     for (int i = 0; i < points; ++i) at[i] = after ? gauss.at[i] : -gauss.at[i];
-    edgeWave ((double) end + shift, at, points, step, masterStep, k, ends);
+    edgeWave ((double) end + shift, at, points, cutStep, masterStep, k, ends);
     edgeWave ((double) shift, at, points, step, masterStep, k, starts);
     const int channels = shape.engine == harmonic ? 2 : 1;
     if (doubled)
@@ -826,7 +877,7 @@ void Oscillator::measureEdge (bool after, float end, float shift, float step, fl
         // Pasadas por el Fold con las mismas cuentas que la señal: cada punto con el de una muestra antes
         alignas (16) float endsBefore[2][room], startsBefore[2][room];
         for (auto& x : at) x -= 1.0f;
-        edgeWave ((double) end + shift, at, points, step, masterStep, k, endsBefore);
+        edgeWave ((double) end + shift, at, points, cutStep, masterStep, k, endsBefore);
         edgeWave ((double) shift, at, points, step, masterStep, k, startsBefore);
         const f4 drive (foldDrive.one (k)), least = max (f4 (1.0e-3f), drive), size (foldGain.one (k)), mix (foldMix.one (k));
         for (int c = 0; c < channels; ++c)
@@ -856,8 +907,8 @@ void Oscillator::roundEdge (Edge& edge, uint32_t master, uint32_t inc, float own
     const float t = (float) ((double) away / inc);
     if (! edge.ready[before ? 1 : 0])
     {
-        const float then = k - t, masterStep = (float) ((double) inc / whole), times = own * ratio.one (then);
-        measureEdge (before, times, shift - turn * t, times * masterStep + turn, masterStep, then, doubled, edge);
+        const float then = k - t, masterStep = (float) ((double) inc / whole), times = own * ratio.one (then), step = times * masterStep + turn;
+        measureEdge (before, times, shift - turn * t, step + own * ratio.speed (then), step, masterStep, then, doubled, edge);
     }
     for (int c = 0; c < (shape.engine == harmonic ? 2 : 1); ++c)
     {
@@ -884,11 +935,12 @@ void Oscillator::foldFrom (uint32_t master, uint32_t inc, float own, float shift
 float Oscillator::shiftPhase (float modulation, float k)
 {
     float c = depth.one (k) * modulation;
-    if (calmer < 1.0f)
+    if (calmer.start < 1.0f || calmer.target < 1.0f)
     {
-        calm[0] += calmer * (c - calm[0]);
-        calm[1] += calmer * (calm[0] - calm[1]);
-        c = calm[2] += calmer * (calm[1] - calm[2]);
+        const float some = calmer.one (k);
+        calm[0] += some * (c - calm[0]);
+        calm[1] += some * (calm[0] - calm[1]);
+        c = calm[2] += some * (calm[1] - calm[2]);
     }
     if (shape.modType == freqMod) c = integral = integral * leak + c;
     if (knowsTurn) swingNow = std::max (swingNow, std::abs (c - lastTurn));

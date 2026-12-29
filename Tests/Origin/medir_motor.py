@@ -523,6 +523,35 @@ def modulation(p):
           + check(dirt[379] < -60 and mute == 0, f"cadenas: el 95 % se queda en {dirt[379]:.0f} dB, {mute} mudas"))
 
 
+def sweeps(p):
+    """Un LFO de unos 11 Hz que recorre medio mando. Todo lo que suena se repite cada vuelta del LFO: lo que no caiga en sus múltiplos es ruido del propio movimiento."""
+    from scipy.signal.windows import kaiser
+    base = dict(BARE, volume=-12, oscBOn=1, oscBPos=0, oscBLevel=-60, lfo1Sync=0, mod1Source=1, mod1Amount=25)
+    amount, warp = dict(oscAModAmt=50, mod1Dest=toDest("A Mod Amount")), dict(oscAWarpAmt=0, mod1Dest=toDest("A Warp"))
+    table = {
+        "PM": (dict(amount, oscAModType=1), -65), "FM": (dict(amount, oscAModType=2), -65), "PM propio": (dict(amount, oscAModType=1, oscAModFrom=0), -80), "AM": (dict(amount, oscAModType=3), -80), "Ring": (dict(amount, oscAModType=4), -80),
+        "Sync": (dict(amount, oscAModType=5, oscAModFrom=0), -60), "Bend": (dict(warp, oscAWarp=1), -60), "Asym": (dict(warp, oscAWarp=2), -60), "Formant": (dict(warp, oscAWarp=3), -50), "Fold": (dict(oscAFold=50, mod1Dest=toDest("A Fold")), -55),
+        "Position": (dict(mod1Dest=toDest("A Position")), -80), "Level": (dict(oscALevel=-6, mod1Dest=toDest("A Level")), -80), "Cutoff": (dict(filterOn=1, filterCutoff=90, mod1Dest=toDest("Cutoff")), -75),
+        "Focus": (dict(oscAEngine=2, oscAFocus=50, mod1Dest=toDest("A Focus")), -80), "Tilt": (dict(oscAEngine=2, mod1Dest=toDest("A Tilt")), -40),
+    }
+    jobs, turns = [], {}
+    for k, (s, _) in table.items():
+        for n in (36, 60, 84):
+            turns[f"{k}_{n}"] = r = hz(n) / round(hz(n) / 11)           # la nota, un múltiplo exacto del LFO
+            jobs.append(dict(name=f"{k}_{n}", seconds=6.2, set=dict(base, **s, lfo1Hz=r), midi=[on(0.02, n)]))
+    _, wav = p.run("barridos", jobs)
+    size, first = 262144, SR // 2
+    window, f = kaiser(size, 22), np.arange(size // 2 + 1) * SR / size
+    for k, (_, limit) in table.items():
+        dirt = []
+        for n in (36, 60, 84):
+            power, r = np.abs(np.fft.rfft(wav(f"{k}_{n}")[first:first + size, 0] * window)) ** 2, turns[f"{k}_{n}"]
+            heard = (f > 30) & (f < 20000)
+            between = heard & (np.abs(f / r - np.round(f / r)) * r > 2)
+            dirt.append(float(10 * np.log10(power[between].sum() * heard.sum() / between.sum() / power[heard].sum() + 1e-30)))
+        print(f"  {k:10s} C2 {dirt[0]:6.1f} · C4 {dirt[1]:6.1f} · C6 {dirt[2]:6.1f} dB" + check(max(dirt) < limit, f"barrido de {k}: {max(dirt):.1f} dB"))
+
+
 def sources(p):
     """Armónico, granos y unison: que hagan lo que dice cada mando, sin cambiar de volumen ni de nota."""
     lines = lambda x, f0, n: np.array([np.sqrt(np.sum(spectrum(x[:65536])[int(h * f0 * 65536 / SR) - 9:int(h * f0 * 65536 / SR) + 11] ** 2)) for h in range(1, n + 1)])
@@ -633,7 +662,7 @@ def cpu(p, passes=3):
         print(f"  {j['name']:10s} media {v['mean']:5.2f} % · mediana {v['median']:5.2f} % · p99 {v['p99']:5.2f} %")
 
 
-GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
+GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, barridos=sweeps, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
 
 if __name__ == "__main__":
     args = sys.argv[1:]

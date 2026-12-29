@@ -21,6 +21,15 @@ namespace valley::origin2
         constexpr double boost (double f)               { const double g = f * f; return 1.0 + g * (6.68655447 + g * (24.75214001 + g * 72.36247913)); }
     }
 
+    /** Cuánto suena un ciclo doblado por Bend o Asym, sin tener que tocarlo. Al doblar la fase, cada trozo del ciclo dura más o menos; la media que sale es
+        la suma de los cosenos del ciclo (y de su cuadrado) alrededor del centro del Warp, pesados por ρ, ρ², ρ³…, con ρ = (1 − S) / (1 + S). */
+    struct BendPower
+    {
+        static constexpr int terms = 33;
+        /** cosines y sines: los de cada armónico, desde el 1 y medidos desde el centro. square y mean: los terms de cada suma. */
+        static void measure (const float* cosines, const float* sines, int harmonics, float* square, float* mean);
+    };
+
     struct Table
     {
         static constexpr int cycleSize = 2048, numLevels = 11, guard = 4, maxFrames = 256;
@@ -48,9 +57,13 @@ namespace valley::origin2
 
         std::vector<float> data;
         std::array<size_t, numLevels> start {};
+        std::vector<float> peaks;                               // el pico de cada ciclo
+        /** Los términos de BendPower de un ciclo y del siguiente, de cuatro en cuatro: cuadrado, media, cuadrado, media. centre: 0, Asym; 1, Bend. */
+        const float* bendPower (int frame, int centre) const    { return bends.data() + (size_t) (frame * 2 + centre) * BendPower::terms * 4; }
 
     private:
         friend struct Factory;
+        std::vector<float> bends;
         struct Spectrum { std::vector<double> re, im; };        // armónicos del 1 al 1023
         static std::unique_ptr<Table> fromSpectra (std::string id, std::string name, std::vector<Spectrum>&, bool keepFundamental);
     };

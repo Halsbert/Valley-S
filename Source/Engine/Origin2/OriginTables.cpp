@@ -58,6 +58,21 @@ namespace
 }
 
 //==============================================================================
+void BendPower::measure (const float* a, const float* b, int harmonics, float* square, float* mean)
+{
+    std::fill (square, square + terms, 0.0f);
+    std::fill (mean, mean + terms, 0.0f);
+    for (int h = 0; h < harmonics; ++h) square[0] += 0.5f * (a[h] * a[h] + b[h] * b[h]);
+    for (int n = 1; n < terms; ++n)
+    {
+        float sum = 0, crossed = 0;
+        for (int h = 0; h + n < harmonics; ++h) sum += a[h + n] * a[h] + b[h + n] * b[h];
+        for (int h = 1; h < n; ++h) if (h <= harmonics && n - h <= harmonics) crossed += a[h - 1] * a[n - h - 1] - b[h - 1] * b[n - h - 1];
+        square[n] = sum + 0.5f * crossed;
+        if (n <= harmonics) mean[n] = a[n - 1];
+    }
+}
+
 std::unique_ptr<Table> Table::fromSpectra (std::string id, std::string name, std::vector<Spectrum>& spectra, bool keepFundamental)
 {
     auto t = std::make_unique<Table>();
@@ -71,6 +86,8 @@ std::unique_ptr<Table> Table::fromSpectra (std::string id, std::string name, std
         total += (size_t) ((1 << bits (l)) + guard) * (size_t) t->frames;
     }
     t->data.assign (total, 0.0f);
+    t->peaks.resize ((size_t) t->frames);
+    std::vector<float> powers ((size_t) t->frames * 2 * BendPower::terms * 2);       // cuadrados y medias, por ciclo y centro
 
     for (int f = 0; f < t->frames; ++f)
     {
@@ -108,12 +125,38 @@ std::unique_ptr<Table> Table::fromSpectra (std::string id, std::string name, std
                 double peak = 1.0e-9, power = 1.0e-12;
                 for (auto& c : x) { peak = std::max (peak, std::abs (c.real())); power += c.real() * c.real(); }
                 gain = (float) std::min (0.95 / peak, 0.3548 / std::sqrt (power / n));
+                t->peaks[(size_t) f] = gain * (float) peak;
             }
 
             float* out = t->data.data() + t->start[(size_t) l] + (size_t) f * (size_t) (n + guard);
             for (int i = 0; i < n + guard; ++i) out[i] = gain * (float) x[(size_t) ((i - 1 + n) & (n - 1))].real();
         }
+
+        for (int centre = 0; centre < 2; ++centre)
+        {
+            constexpr int some = 128;
+            float cosines[some], sines[some];
+            for (int h = 1; h <= some; ++h)
+            {
+                const auto c = (double) gain * Complex (s.re[(size_t) h], s.im[(size_t) h]) * std::polar (1.0, 2 * pi * h * (centre == 0 ? 0.25 : 0.5));
+                cosines[h - 1] = (float) c.real();
+                sines[h - 1] = (float) -c.imag();
+            }
+            float* const to = powers.data() + (size_t) (f * 2 + centre) * BendPower::terms * 2;
+            BendPower::measure (cosines, sines, some, to, to + BendPower::terms);
+        }
     }
+
+    // Cada ciclo, junto al siguiente: Position casi siempre está entre dos
+    t->bends.resize (powers.size() * 2);
+    for (int f = 0; f < t->frames; ++f)
+        for (int centre = 0; centre < 2; ++centre)
+            for (int next = 0; next < 2; ++next)
+            {
+                const float* const from = powers.data() + (size_t) (std::min (f + next, t->frames - 1) * 2 + centre) * BendPower::terms * 2;
+                float* const to = t->bends.data() + (size_t) (f * 2 + centre) * BendPower::terms * 4 + 2 * next;
+                for (int n = 0; n < BendPower::terms; ++n) { to[4 * n] = from[n]; to[4 * n + 1] = from[BendPower::terms + n]; }
+            }
     return t;
 }
 

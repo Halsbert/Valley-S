@@ -382,7 +382,7 @@ Del resto:
 | Aliasing de las tablas, la peor de 19, de C2 a G7 | −29 a −12 dB | −81 dB | −70 |
 | Corte real, los diez filtros, hasta 16 kHz, a 44,1, 48 y 96 kHz | Se queda en 6 kHz | Menos del 1 % de error | 3 % |
 | Autooscilación del ladder | No llega | Afinada: 0,07 % de error, el peor | 3 % |
-| Clics, por encima de 9 kHz, con un seno a −13,7 dBFS | −22 a −39 dBFS | −80,6 dBFS el peor | −80 |
+| Clics, por encima de 9 kHz, con un seno a −13,7 dBFS | −22 a −39 dBFS | −81 dBFS el peor (la fase 1 decía −80,6 mirando un solo momento de la onda; en cuatro eran −77, arreglado en la 2) | −80 |
 | Mismo audio con cualquier bloque | Sí | Sí (bloques de 1 a 2048) | Sí |
 | Que cada mando, origen y destino de la matriz cambie el sonido | Sin medir | 232 de 232 | Todos |
 | Un gesto, un paso de deshacer | Con el arreglo de `2a10a47` | Sí, también conectar una ruta o cargar un preset | Sí |
@@ -398,19 +398,18 @@ solo para exportar) baja a −73…−61 y −59…−42.
   cuesta una raíz más por muestra. Sin ella, lo peor medido era −20 dB.
 - **El techo de la salida** baja el volumen en vez de recortar. Hasta −1 dBFS no toca nada; por encima, cuatro senos a +12 dB salen a 0 dBFS con −119 dB de distorsión. La
   primera versión era una curva fija, y la prueba de aliasing dentro de Valley la pilló: −27 dB con un pulso estrecho.
-- **Los moduladores** van cada 16 muestras de cada voz, y todo lo que mueven va en línea recta hasta el siguiente cálculo. Lo que sube y baja el nivel lleva además 4 ms de
-  suavizado, para que mover un mando no deje esquinas.
+- **Los moduladores** van cada 16 muestras de cada voz, y todo lo que mueven va en línea recta hasta el siguiente cálculo. Lo que sube y baja el nivel lleva además
+  un suavizado de unos 10 ms, para que mover un mando no deje esquinas (desde la fase 2, en dos pasos: con uno solo quedaban).
 - **Un LFO en Free es uno solo para todas las notas,** así que su Rate lo mueven las macros, los controles MIDI y la última nota tocada, pero no las ENV ni los demás LFO, que son
   de cada nota. La ayuda del botón lo dice.
 - **Cada lado de A/B** guarda también su nombre y su preset de partida, para que Compare vuelva al suyo.
-- **OSC B y C ya suenan** como tablas de onda. En la maqueta son granos y armónico: es la fase 2.
 - **ENV y LFO están siempre a la vista,** también en Mod Matrix y en Settings, y con ellos las macros, la salida y el teclado.
 - **La salida solo se lee en un sitio.** La maqueta la enseñaba dos veces.
 - **FX no tiene pestaña todavía:** saldrá cuando haga algo (fase 4).
 - **El teclado de la ventana elige su pista** antes de tocar, para que suene ese instrumento y no otro.
 
 ### Cómo se comprueba
-    python Tests/Origin/medir_motor.py build/Origin_motor_test <carpeta>       # el motor suelto, un minuto
+    python Tests/Origin/medir_motor.py build/Origin_motor_test <carpeta>       # el motor suelto, tres minutos
     python Tests/Origin/medir_motor.py "<Valley S>" <carpeta>                  # el instrumento entero, con los mismos límites
     VALLEY_SELFTEST_SOLO=origin "<Valley S>" --selftest <carpeta>              # presets, proyectos, deshacer y los gestos de la ventana
     VALLEY_ESTRES_MAS=origin2 "<Valley S>" --stress 60 --virtual
@@ -439,18 +438,19 @@ Motor suelto, 48 kHz, de C2 a C7, salvo donde se dice otra cosa.
 
 | Criterio | ORIGIN de siempre | ORIGIN 2 | Pedido |
 |---|---|---|---|
-| Aliasing de FM, la peor | No tiene | −71 dB | −60 |
+| Aliasing de FM, la peor | No tiene | −69 dB | −60 |
 | Aliasing de PM, la peor | −22 dB (allí se llama FM) | −68 dB; −62 a 44,1 kHz | −60 |
 | AM y Ring | — | −98 dB | −60 |
-| Sync · Bend y Asym · Formant · Fold | −21 · −35 · — · −88 | −83 · −78 · −90 · −89 dB | −60 |
-| Mezclas de modulación, Warp y Fold a la vez | — | −62 dB la peor de 156 | −60 |
-| Cuatrocientas cadenas al azar de tres osciladores | — | Mediana −104 dB; dos pasan de −60 (la peor, −54) | — |
+| Sync · Bend y Asym · Formant · Fold | −21 · −35 · — · −88 | −83 · −78 · −89 · −89 dB | −60 |
+| Mezclas de modulación, Warp y Fold a la vez | — | −63 dB la peor de 156 | −60 |
+| Cuatrocientas cadenas al azar de tres osciladores | — | Mediana −104 dB; tres pasan de −60 (la peor, −52) | — |
+| Barridos: un LFO de 11 Hz que recorre medio mando. Lo que no se repite en cada vuelta es ruido del propio movimiento | Sin medir | PM −69, FM −74, consigo mismo −91, AM y Ring −101, Sync −68, Bend −69, Asym −70, Formant −57, Fold −63, Tilt −45 dB | — |
 | Afinación con PM y FM | — | 0,0006 cents | 0,1 |
 | Modo estable: un golpe y el siguiente | Idénticos en Sine; hasta −1 dB de diferencia en otros | −187 dBFS de diferencia | Idéntico |
 | Modo orgánico: lo que se aparta la media en 20 s, con Drift al 100 % | — | 0,39 cents, y cada nota se pasea ±12 | 1 cent |
-| Tope de CPU: 16 voces × 3 osciladores × 16 de unison, con Warp y Fold | 192 % de un núcleo (granos) | 41 % | Que lo haya |
+| Tope de CPU: 16 voces × 3 osciladores × 16 de unison | 192 % de un núcleo (granos) | 43 % | Que lo haya |
 | CPU con 8 voces de tres osciladores, sin nada nuevo | 12,2 % | 4,4 % (3,9 en la fase 1) | — |
-| El peor clic al mover o cambiar algo de lo nuevo | −22 dBFS | −80,6 dBFS | −80 |
+| El peor clic de 88 cosas que se mueven o cambian con la nota puesta, cada una en cuatro momentos de la onda | −22 dBFS | −81 dBFS | −80 |
 | Mandos, orígenes y destinos que no cambian nada | Sin medir | 0 de 351 | 0 |
 
 Los trece presets y 120 ajustes al azar de la fase 1 suenan igual, bit a bit, salvo un resto de −119 dBFS al final de la cola, que ahora se deja acabar.
@@ -460,7 +460,7 @@ Los trece presets y 120 ajustes al azar de la fase 1 suenan igual, bit a bit, sa
   digitales llaman FM, y lo que el ORIGIN de siempre llama «FM C to A».
 - **FM** mueve la frecuencia de verdad. Con la misma cantidad, cuanto más grave es quien modula, más índice: el timbre cambia con el tono. Se calcula sumando la señal en una integral que pierde
   despacio (5 Hz). Así, si el modulador trae continua o su media no es cero, la nota no se desafina, que es lo que le pasa a la FM directa.
-- **AM y Ring** llevan compensación de volumen: subir la cantidad cambia el timbre, no el nivel.
+- **AM y Ring** llevan compensación de volumen: subir la cantidad cambia el timbre, no el nivel. **Bend y Asym** también, y es exacta: se sabe cuánto va a sonar cada ciclo doblado sin medirlo.
 - **Sync** se engancha a la nota de otro oscilador o a la suya propia, y la cantidad es cuánto más deprisa va el enganchado (hasta cuatro octavas).
 
 ### Los círculos
@@ -474,7 +474,8 @@ Cada oscilador elige un solo origen: A, B, C, el Sub o él mismo. Si A escucha a
 - La fase doblada se lee en dos versiones vecinas de la tabla, elegidas por lo deprisa que va en su peor momento, no por la nota.
 - El salto de Sync se redondea con la onda de verdad a los dos lados. Se sabe cuándo llega cada salto, y por eso no hace falta retardo.
 - Quien modula en PM y FM pasa por tres polos suaves cuya frecuencia depende de la cantidad: a poca cantidad no se nota, y a mucha una sierra no puede saltar más de lo que cabe.
-- Bend, el Fold y los parciales más altos ceden en las notas muy agudas. Lo que dibuja la ventana es lo que se pide, no lo que cede.
+- Bend, el Fold y los parciales más altos ceden en las notas muy agudas, y llegan a su tope sin esquina. Lo que dibuja la ventana es lo que se pide, no lo que cede.
+- Lo que mueve la fase va en curva de un cálculo al siguiente (cada 16 muestras), no en recta. En un barrido rápido, con rectas, los agudos temblaban: −33 dB en Formant y −62 en PM.
 
 ### Unison, deriva y variación, por separado
 | Mando | Qué hace | A cero |
@@ -498,12 +499,12 @@ En mono, una sierra con siete voces abiertas pierde 3 dB, como tiene que ser. El
 
 ### Tope de CPU
 Cada voz tiene un coste, según el motor, el unison y lo aguda que sea. Cuando no caben más, se apaga la que se está soltando o la más floja, en 5 ms. La ventana lo dice: «3 of 9 voices». Lo peor que se
-ha encontrado cuesta 9,9 veces lo que ocho voces normales, un 41 % de un núcleo de este servidor.
+ha encontrado cuesta 10,3 veces lo que ocho voces normales, un 43 % de un núcleo de este servidor.
 
 ### Un fallo de Valley que ha salido por el camino
 Con la rueda o las flechas, Tracktion partía el gesto en varios pasos de deshacer a los 350 ms: Ctrl+Z devolvía el sonido, pero el proyecto se quedaba con el valor de después. Pasaba en las caras de
 **todos** los efectos. Ahora un gesto es un paso, dure lo que dure (`Link`, en `Source/UI/Faces/Face.cpp`).
 
 ### Lo que no llega a más
-- Bend y Asym conservan el volumen a medio recorrido (de −2,5 a +2,1 dB en las 19 tablas). A fondo, dos tablas de picos muy finos bajan hasta 17 dB.
+- Bend y Asym conservan el volumen a medio recorrido (de −2,8 a +0,5 dB en las 19 tablas). A fondo, dos tablas de picos muy finos bajan hasta 17 dB: subirlas más pasaría del techo.
 - Con las muestras no hay preescucha antes de soltar (§8).

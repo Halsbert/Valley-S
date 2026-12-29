@@ -31,6 +31,12 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 ## 4. Sonido
 - **Afinación:** fase en `double`; nada que mueva la media. La deriva va centrada en cero y separada del desafinado de unison.
 - **Osciladores:** ninguna forma sin límite de banda. Tablas por octavas a 2x, con el interpolador de `Source/Engine/Origin2/OriginTables.h` (−81 dB la peor de 19 tablas); con cúbica, las brillantes se quedan en −52, y polyBLEP, en −49…−30.
+- **Fase doblada** (PM, FM, Sync, Bend): los armónicos suben con lo deprisa que va la fase, no con la nota. Se elige la versión de la tabla por su peor momento, con memoria de 70 ms (si sigue
+  a cada ciclo, el brillo tiembla), y se mezclan dos vecinas.
+- **Quien modula también tiene saltos.** Una sierra en PM mueve la fase en una muestra lo que un seno en medio ciclo: tres polos suaves según la profundidad. En FM basta con la cuarta parte, porque va integrada.
+- **FM por una integral que pierde** (5 Hz): si el modulador trae continua, la nota no se desafina.
+- **Sync:** el salto se redondea con las dos ondas de verdad, la que se corta y la que empieza, con su Fold y su ventana dentro. Con la recta que las une (BLEP de siempre) no llega a −60.
+- **Realimentación:** lo que vuelve se toma antes del Fold; en AM y Ring, con tope (1,22). Consigo mismo, la media de las dos últimas muestras.
 - **Lo que distorsiona** (tanh, fold, FM fuerte) va a 2x con medias bandas IIR (3,25 muestras de retardo, plano hasta 18 kHz). Interpolar en recta y promediar no sirve: −28 dB y pierde agudos.
 - **Drive:** la media exacta de la curva entre dos muestras (`Push`, en `OriginEngine.cpp`). Sin ella, −20 dB a fondo aun a 2x; con ella, −34 lo peor.
 - **Techo de la salida:** que baje el volumen, no que recorte. Una curva fija por encima de −1 dBFS deja −27 dB de aliasing en cuanto una onda la toca.
@@ -40,6 +46,11 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - **Sub directo:** si el resto pasa por algo con retardo, el sub pasa por el mismo.
 - Todo lo que dependa del tiempo sale de `rate`: suena igual a 44,1, 48 y 96 kHz y con cualquier bloque.
 - Un cambio de motor, de filtro, de orden de efectos o de tiempo de un delay se cruza en 5–20 ms: en seco, clic de −22 a −34 dBFS.
+- **Mandos que mueven un nivel:** dos pasos de 2,5 ms seguidos, no uno de 4. Con uno solo, la salida hace esquina y se queda en −77 dBFS. Lo que entra poco a poco (un parcial, una voz de unison), con `smooth`.
+- **Lo que mueve la fase** (profundidad de PM, proporción de Sync, Bend, Fold) no puede ir en rectas de 16 muestras ni tener esquinas (`w > 0 ? 4w : 2w`, `min (x, tope)`): en un barrido rápido deja
+  ruido a −30…−60 dB. En `OriginOscillator.h`, `Curve` y `upTo`.
+- **Un número medido sobre la marcha** (un pico, un volumen) que decide algo del sonido tiene que quedarse quieto si nada cambia, y no ir por ventanas a su aire: al barrer, tiembla. En `Hold`.
+- **Un sí o no que cambia una cuenta** (estar en un círculo, por ejemplo) también es un salto, aunque ningún mando se mueva: se pasa de un valor a otro en 10 ms.
 
 ## 5. Números
 - Denominadores, `sqrt`, `log` y `acos`, protegidos. Realimentación con tope y sin NaN: un solo NaN deja muda la voz para siempre.
@@ -53,6 +64,7 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 
 ## 7. Antes de dar por bueno
 1. `Tests/Origin/medir.py … --rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==`, o el cambio está explicado. Si es ORIGIN 2, `medir_motor.py`, **con todos los grupos y después del último cambio**, suelto y dentro de Valley.
+   Un clic se mide en varios momentos de la onda: en uno solo puede salir bien por suerte.
 2. Sanitizadores (órdenes en `Tests/Origin/README.md`): RealtimeSanitizer, AddressSanitizer y UBSan, a cero.
 3. Estrés: `--stress 90 --virtual`, y otra vez con `VALLEY_ESTRES_MAS=<lo que has tocado>`.
 4. Coste antes y después, con media, p99 y máximo, a igualdad de voces.
