@@ -8,7 +8,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Rama | `propuesta/origin-2` |
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). El ORIGIN de siempre no cambia |
-| Último verificado | `9e6028d`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52486787506), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
+| Último verificado | `09c1e42`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52523758418), con la autoprueba, el estrés, el ORIGIN de siempre como su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
 | Siguiente tarea | Fase 5: presets y banco de escucha (§7, «por dónde empezar»). Espera el visto bueno de Alberto, una grabación suya y un golpe de piano suyo |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
@@ -636,7 +636,7 @@ Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mis
 | Los cuatro estéreo a la vez | Los lados, a −27 dB; en mono, 0,5 dB | — |
 | Retardo que declara | 39 muestras, con cualquier cosa encendida, en cualquier orden y carril | Compensada |
 | Carril A más carril B iguales | El doble, bit a bit | — |
-| El peor clic de 60 cosas de los efectos con la nota puesta (encender, apagar, mover de sitio y de carril, cada mando) | −82 dBFS | −80 |
+| El peor clic de 59 cosas de los efectos y los moduladores con la nota puesta (encender, apagar, mover de sitio y de carril, cada mando) | −82 dBFS | −80 |
 | Drive: lo que no es de la nota, con una sierra de C2 a C7 y a fondo | −65 dB, el peor de cuatro tipos | −55 (el de la saturación) |
 | Volumen con Drive de 6 a 36 dB | Se mueve 1,6 LU como mucho | — |
 | EQ: siete curvas frente a la de libro | A menos de 0,01 dB | — |
@@ -645,7 +645,7 @@ Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mis
 | Mandos, orígenes y destinos que no cambian nada | 0 de 550 | 0 |
 | Seiscientos ajustes al azar | Sin NaN ni notas mudas | — |
 | Los 33 presets que ya había | Iguales (−140 dBFS), 30 muestras más tarde. En Gate Chords y Rust Gate la puerta cae hasta 0,5 ms después; el nivel, el mismo | Iguales |
-| CPU, con una nota (un núcleo del servidor) | CPU_TABLA | — |
+| CPU, con una nota (un núcleo del servidor) | 1,0 %; con los siete efectos, **3,8 %** (Multiband 0,8; Drive 0,7; Reverb 0,6; los demás, 0,1 a 0,3). Ocho voces de tres osciladores, 5,0 %, como antes | — |
 
 ### La matriz
 - **Cada fila:** Bypass, Source, Amount, Curve, Via y Destination. **Curve** dobla el origen (a los dos lados del cero por igual). **Via** es otro origen que la multiplica, siempre de 0 a 1: con la rueda en Via, el vibrato solo

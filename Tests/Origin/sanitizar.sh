@@ -38,7 +38,7 @@ eval "$(sed -E "s#-o \"?[^\"]*Valley S\"?#-o \"$out/ValleyS\"#" <<< "$link")"
 export RTSAN_OPTIONS=halt_on_error=false ASAN_OPTIONS=detect_leaks=0:alloc_dealloc_mismatch=0:halt_on_error=0 UBSAN_OPTIONS=print_stacktrace=1
 python3 -B "$here/medir.py" "$out/ValleyS" "$out/medidas" inventario "${groups[@]}" 2>&1 | grep -E "^\[|Error|ERROR|runtime error" || true
 # ORIGIN 2, con los mismos trabajos que el motor suelto
-python3 -B "$here/medir_motor.py" "$out/ValleyS" "$out/medidas2" nivel rutas saturacion clics azar fuentes deriva tope 2>&1 | grep -E "^\[|Error|ERROR|runtime error|casos" || true
+python3 -B "$here/medir_motor.py" "$out/ValleyS" "$out/medidas2" nivel rutas saturacion clics azar fuentes deriva tope matriz transporte lfos secuencia efectos colas graves 2>&1 | grep -E "^\[|Error|ERROR|runtime error|casos" || true
 bad=$({ grep -hE "RealtimeSanitizer|AddressSanitizer|runtime error" "$out"/medidas/avisos_*.txt "$out"/medidas2/avisos_*.txt 2>/dev/null || true; } | wc -l)
 echo "== $kind: $bad avisos =="
 [ "$bad" = 0 ]
