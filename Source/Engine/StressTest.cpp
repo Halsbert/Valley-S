@@ -873,8 +873,8 @@ void StressTest::step()
         }
 
         auto& o = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (9);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana" }[what]);
+        const int what = rnd.nextInt (12);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio" }[what]);
         juce::String text;
         const auto& presets = origin2::Presets::factory();
 
@@ -901,6 +901,26 @@ void StressTest::step()
         else if (what == 5) o.chooseSlot (! o.isOnB());
         else if (what == 6) o.setQuality (rnd.nextInt (3));
         else if (what == 7) o.compare (! o.isComparing());
+        else if (what == 9)
+        {
+            // Motor, quién modula a quién (también en círculo), Warp y unison de los tres a la vez
+            std::vector<std::pair<int, float>> values;
+            for (int i = 0; i < origin2::numOscs; ++i)
+                for (auto [param, options] : { std::pair { origin2::oscEngine, 3 }, { origin2::oscModType, 6 }, { origin2::oscModSource, 4 }, { origin2::oscWarp, 4 }, { origin2::oscOn, 2 }, { origin2::oscUnison, origin2::maxUnison } })
+                    values.push_back ({ origin2::osc (i, param), (float) (rnd.nextInt (options) + (param == origin2::oscUnison ? 1 : 0)) });
+            o.setMany (values, "ORIGIN 2");
+        }
+        else if (what == 10) o.setTextureId (rnd.nextInt (origin2::numOscs), origin2::Textures::id (rnd.nextInt (origin2::Textures::count())));
+        else if (what == 11)
+        {
+            AudioPiece piece;
+            piece.name = "Estres " + juce::String (rnd.nextInt (6));
+            piece.sampleRate = rnd.nextBool() ? 48000.0 : 44100.0;
+            const float turn = 0.01f + 0.1f * rnd.nextFloat();
+            for (int i = 2000 + rnd.nextInt (90000), k = 0; k < i; ++k) piece.left.push_back (0.4f * std::sin (turn * (float) k) + 0.1f * rnd.nextFloat());
+            const int which = rnd.nextInt (origin2::numOscs);
+            if (o.setSample (which, piece, text)) o.setMany ({ { origin2::osc (which, origin2::oscEngine), (float) origin2::granular }, { origin2::osc (which, origin2::oscOn), 1.0f } }, "ORIGIN 2");
+        }
         else if (o.windowState->isWindowShowing()) o.windowState->closeWindowExplicitly();
         else o.showWindowExplicitly();
     }

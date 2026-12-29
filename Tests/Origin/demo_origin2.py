@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN 2, con el MIDI de cada frase, y una comparación con el ORIGIN de siempre al mismo volumen.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta>
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -28,8 +28,14 @@ def line(notes, step, length=0.9, start=0.0, vel=100):
 
 ACID = [41, 41, 53, (41, 1, True), 44, 41, 53, (51, 1, True), 41, 41, 48, 41, (56, 1, True), 53, 51, 48]
 CHORDS = [(0, [41, 56, 60, 63, 67]), (4, [37, 56, 60, 63, 65]), (8, [44, 55, 60, 63, 67]), (12, [39, 55, 58, 62, 65])]
-# preset, pulsos por minuto, pulsos, notas (pulso, duración, nota, fuerza), controles (pulso, número, valor)
-PHRASES = [
+def ramp(number, points, step=0.25):
+    """Un control MIDI que va en rectas de un punto (pulso, valor) al siguiente."""
+    at, to = zip(*points)
+    return [(float(b), number, int(round(np.interp(b, at, to)))) for b in np.arange(at[0], at[-1] + step / 2, step)]
+
+
+# preset, pulsos por minuto, pulsos, notas (pulso, duración, nota, fuerza), controles (pulso, número, valor) y, si los hay, mandos que se mueven (pulso, mando, valor)
+FIRST = [
     ("Basalt Reese", 140, 16, [(0, 3.4, 41, 110), (3.5, 0.6, 44, 95), (4, 2.6, 41, 105), (6.5, 0.45, 53, 90), (7, 1.05, 39, 100), (8, 3.4, 41, 110), (11.5, 0.6, 46, 95), (12, 2.1, 44, 105), (14, 2.0, 36, 110)], [(b, 1, int(127 * max(0, (b - 8) / 8))) for b in np.arange(0, 16, 0.25)]),
     ("Acid Thread", 136, 16, line(ACID * 4, 0.25), []),
     ("Neuro Talk", 150, 16, [(0, 1.9, 41, 110), (2, 0.9, 41, 95), (3, 0.9, 44, 95), (4, 2.9, 39, 110), (7, 0.9, 51, 100), (8, 1.9, 41, 110), (10, 0.9, 53, 95), (11, 0.9, 41, 95), (12, 3.8, 36, 115)], []),
@@ -39,6 +45,20 @@ PHRASES = [
     ("Soft Bells", 90, 16, line([77, None, 72, 80, None, 75, None, 84, 73, None, 68, 77, None, 72, None, 80] * 2, 0.5, 0.95, vel=90), []),
     ("Slow Vowels", 80, 16, [(b, 3.9, n, 84) for b, ns in CHORDS for n in ns], []),
     ("Gate Chords", 128, 16, [(b, 3.95, n, 92) for b, ns in CHORDS for n in ns[1:]], []),
+]
+SECOND = [
+    ("Split Jaw", 142, 16, [(0, 1.4, 41, 112), (1.5, 0.4, 41, 90), (2, 0.9, 44, 104), (3, 0.9, 41, 98), (4, 1.9, 39, 112), (6, 0.9, 51, 96), (7, 0.9, 48, 96), (8, 1.4, 41, 112), (9.5, 0.4, 53, 90), (10, 0.9, 41, 100), (11, 0.9, 46, 98), (12, 3.7, 36, 114)], ramp(1, [(8, 0), (15.5, 110)])),
+    ("Buckle", 130, 16, line([41, None, None, 41, None, 41, 44, None, 41, None, 53, None, 39, None, 36, 39] * 4, 0.25, 0.85, vel=112), []),
+    ("Iron Stab", 140, 16, [(b + o, 0.3, n, v) for o in (0, 8) for b, n, v in ((0, 53, 112), (0.75, 53, 84), (1.5, 53, 100), (2.75, 56, 96), (3.5, 53, 88), (4, 51, 112), (4.75, 51, 84), (5.5, 51, 100), (6.75, 48, 96), (7.5, 46, 104))], []),
+    ("Seven Lanes", 138, 16, [(0, 1.45, 65, 108), (1.5, 0.45, 68, 96), (2, 1.45, 72, 108), (3.5, 0.45, 70, 96), (4, 2.9, 68, 108), (7, 0.9, 67, 96), (8, 1.45, 65, 108), (9.5, 0.45, 68, 96), (10, 1.45, 75, 110), (11.5, 0.45, 73, 96), (12, 3.6, 72, 112)], ramp(1, [(8, 0), (15, 127)])),
+    ("Torn Sync", 132, 16, [(0, 1.55, 53, 108), (1.5, 0.55, 56, 96), (2, 1.05, 60, 108), (3, 0.95, 58, 98), (4, 1.55, 56, 108), (5.5, 0.55, 55, 96), (6, 1.9, 53, 104), (8, 1.05, 65, 112), (9, 1.05, 63, 100), (10, 1.05, 60, 104), (11, 0.95, 58, 100), (12, 3.6, 53, 112)], ramp(1, [(12, 0), (14, 80), (15.5, 0)])),
+    ("Reed Fold", 92, 16, [(0, 1.55, 60, 96), (1.5, 0.55, 63, 90), (2, 1.9, 65, 104), (4, 1.05, 67, 96), (5, 1.05, 65, 92), (6, 1.9, 63, 96), (8, 1.55, 72, 108), (9.5, 0.55, 70, 92), (10, 1.05, 68, 98), (11, 0.95, 67, 92), (12, 3.6, 65, 104)], ramp(1, [(2, 0), (3.5, 60), (4, 0)]) + ramp(1, [(8, 0), (9, 90), (11.5, 10), (12, 10), (14, 110), (15.5, 0)])),
+    ("Tine Box", 84, 16, [(b + 0.012 * i, d, n, v + 3 * i) for b, d, ns, v in ((0, 1.9, [41, 56, 60, 63], 58), (2, 1.9, [56, 60, 63, 67], 78), (4, 1.9, [37, 56, 60, 65], 70), (6, 1.9, [56, 60, 63, 68], 96), (8, 1.9, [44, 55, 60, 63], 66), (10, 1.9, [55, 60, 63, 70], 90), (12, 3.8, [39, 55, 58, 62, 65], 108)) for i, n in enumerate(ns)], []),
+    ("Bent Bars", 104, 16, line([65, None, 72, 77, None, 75, 72, None, 68, None, 75, 80, None, 79, 75, None] * 2, 0.5, 0.95, vel=100), [], [(b, "macro1", 40 + 60 * max(0, (b - 8) / 8)) for b in np.arange(0, 16, 0.25)]),
+    ("Frozen Choir", 72, 16, [(b, 3.95, n, 84) for b, ns in CHORDS for n in ns], [], [(b, "macro1", 25 + 60 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Passing Light", 76, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[:4]], [], [(b, "macro1", 20 + 70 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Rain Room", 60, 12, [(0, 11.5, 48, 90), (4, 7.5, 55, 80)], []),
+    ("Loose Wire", 124, 16, [(0, 3.9, 41, 108), (4, 3.9, 44, 104), (8, 3.9, 39, 108), (12, 3.9, 36, 112)], []),
 ]
 
 
@@ -63,26 +83,34 @@ def save_midi(path, bpm, notes, controls):
     with open(path, "wb") as f: f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(body)) + body)
 
 
-def main(exe, out):
-    os.makedirs(out, exist_ok=True)
-    p = Probe(exe, os.path.join(out, "_"))
+def play(p, out, phrases, group, title, first):
+    """Una frase por preset, cada una en su archivo con su MIDI, y todas seguidas."""
     jobs = []
-    for name, bpm, beats, notes, controls in PHRASES:
+    for name, bpm, beats, notes, controls, *moves in phrases:
         beat = 60 / bpm
         midi = [[b * beat, 0x90, n, v] for b, _, n, v in notes] + [[(b + d) * beat, 0x80, n, 0] for b, d, n, _ in notes] + [[b * beat, 0xB0, c, v] for b, c, v in controls]
-        jobs.append(dict(name=name, type="valleyOrigin2", preset=PRESETS.index(name) + 1, bpm=bpm, playing=True, seconds=beats * beat + 2.5, midi=midi))
-    _, wav = p.run("frases", jobs)
+        jobs.append(dict(name=name, type="valleyOrigin2", preset=PRESETS.index(name) + 1, bpm=bpm, playing=True, seconds=beats * beat + 2.5, midi=midi, **(dict(moves=[[float(b * beat), what, float(v)] for b, what, v in moves[0]]) if moves else {})))
+    _, wav = p.run(group, jobs)
     pieces, at = [], 0.0
-    for i, (name, bpm, beats, notes, controls) in enumerate(PHRASES, 1):
+    for i, (name, bpm, beats, notes, controls, *moves) in enumerate(phrases, first):
         x = wav(name)
         fade = np.ones(len(x)); fade[-SR // 2:] = np.linspace(1, 0, SR // 2)
         x = x * fade[:, None]
-        save(os.path.join(out, f"{i} {name}.wav"), x)
-        save_midi(os.path.join(out, f"{i} {name}.mid"), bpm, notes, controls)
-        print(f"  {int(at // 60)}:{int(at % 60):02d}  {name:13s} {lufs(x[:-2 * SR], SR):6.1f} LUFS, pico {db(np.abs(x).max()):.1f} dBFS")
+        save(os.path.join(out, f"{i:02d} {name}.wav"), x)
+        save_midi(os.path.join(out, f"{i:02d} {name}.mid"), bpm, notes, controls)
+        print(f"  {int(at // 60)}:{int(at % 60):02d}  {name:13s} {lufs(x[:-2 * SR], SR):6.1f} LUFS, pico {db(np.abs(x).max()):.1f} dBFS" + (f" ({moves[0][0][1]} se mueve)" if moves else ""))
         pieces.append(x); at += len(x) / SR
-    save(os.path.join(out, "ORIGIN 2 - todos.wav"), np.concatenate(pieces))
+    save(os.path.join(out, title), np.concatenate(pieces))
 
+
+def main(exe, out, phase=0):
+    os.makedirs(out, exist_ok=True)
+    p = Probe(exe, os.path.join(out, "_"))
+    if phase in (0, 1): play(p, out, FIRST, "frases", "ORIGIN 2 - tablas y filtro.wav", 1); compare(p, out)
+    if phase in (0, 2): play(p, out, SECOND, "frases2", "ORIGIN 2 - fuentes nuevas.wav", len(FIRST) + 1)
+
+
+def compare(p, out):
     # Lo mismo en los dos: una sierra que sube, el filtro abriéndose y un acorde de senos. Cada pareja, al mismo volumen
     up = [n for i, k in enumerate((60, 67, 72, 79, 84, 91, 96, 103)) for n in ([i * 0.45 + 0.05, 0x90, k, 100], [i * 0.45 + 0.47, 0x80, k, 0])]
     hold, chord = [[0.05, 0x90, 45, 100], [4.0, 0x80, 45, 0]], [e for k in (57, 61, 64) for e in ([0.05, 0x90, k, 100], [3.0, 0x80, k, 0])]
@@ -109,4 +137,4 @@ def main(exe, out):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3: sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)

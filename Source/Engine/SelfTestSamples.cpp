@@ -10,6 +10,7 @@
 #include "Kick/KickSamples.h"
 #include "Granite/Granite.h"
 #include "Kick/Kickopotamus.h"
+#include "Origin2/Origin2.h"
 #include "Percu/Percuspin.h"
 #include "../UI/AudioDrop.h"
 #include "../UI/MainComponent.h"
@@ -617,7 +618,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         else say (false, "Estuario: escena de arrastre");
     }
 
-    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName, granite::Granite::xmlTypeName })
+    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName, granite::Granite::xmlTypeName, origin2::Origin2::xmlTypeName })
     {
         auto s = makeScene (audio, wav, type);
         if (s.clip == nullptr || s.plugin == nullptr) { say (false, "preparar el proyecto"); continue; }
@@ -710,21 +711,55 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         s.clip->setStart (te::TimePosition::fromSeconds (0.5), false, true);
         pump();
 
-       #if JUCE_WEB_BROWSER
-        // En su ventana, con la página abierta (Granite no tiene: todo está en su módulo)
+        // Granite no tiene ventana: todo está en su módulo
         if (juce::String (type) == granite::Granite::xmlTypeName) continue;
-        keep->showWindowExplicitly();
-        juce::Component* editor = nullptr;
-        waitFor ([&]
+        const auto openWindow = [&]
         {
-            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
-                if (auto* c = juce::Desktop::getInstance().getComponent (i); c != &window && c->isShowing())
-                    if (auto* t = findChild<AudioDropTarget> (*c))
-                        editor = dynamic_cast<juce::Component*> (t);
-            return editor != nullptr;
-        }, 3000);
+            keep->showWindowExplicitly();
+            juce::Component* editor = nullptr;
+            waitFor ([&]
+            {
+                for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+                    if (auto* c = juce::Desktop::getInstance().getComponent (i); c != &window && c->isShowing())
+                        if (auto* t = findChild<AudioDropTarget> (*c))
+                            editor = dynamic_cast<juce::Component*> (t);
+                return editor != nullptr;
+            }, 3000);
+            return editor;
+        };
 
-        if (editor != nullptr)
+        if (auto* synth = dynamic_cast<origin2::Origin2*> (s.plugin))
+        {
+            // Su ventana no es una página: se suelta en OSC C, que es el que se ilumina, y va a sus granos
+            if (auto* editor = openWindow())
+            {
+                editor->getTopLevelComponent()->setAlwaysOnTop (true);
+                editor->getTopLevelComponent()->setTopLeftPosition (0, 30);
+                pump (300);
+                s.clip->setGainDB (-3.0f);
+                AudioPiece other;
+                clipaudio::readClip (*s.clip, other);
+                const juce::Point<int> inside (900, 200);
+                say (bringToFront (*editor, inside), name + txt ("ninguna otra ventana tapa la suya"));
+                const auto over = inArea (*editor, inside);
+                hand.down (start);
+                hand.drag (start + juce::Point<float> (40.0f, 0.0f));
+                hand.drag (over);
+                pump (200);
+                picture (*editor, folder.getChildFile ("arrastrar_ORIGIN 2_ventana.png"));
+                hand.up (over);
+                pump (200);
+                say (synth->getTextureId (2).startsWith (other.makeId()) && ! synth->getTextureId (1).startsWith (other.makeId()), name + "soltado en su ventana, encima de OSC C");
+                keep->windowState->closeWindowExplicitly();
+                pump (200);
+            }
+            else say (false, name + txt ("abrir su ventana"));
+            continue;
+        }
+
+       #if JUCE_WEB_BROWSER
+        // En su ventana, con la página abierta
+        if (auto* editor = openWindow())
         {
             const auto screen = testScreen();
             editor->setSize (juce::jmin (editor->getWidth(), screen.getWidth() - 40), juce::jmin (editor->getHeight(), screen.getHeight() - 90));

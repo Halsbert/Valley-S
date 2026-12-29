@@ -4,6 +4,7 @@
     python Tests/Origin/presets_origin2.py <Origin_motor_test> <carpeta>
 
 Cada uno se toca con el motor suelto y se le pone el volumen para que todos suenen igual de fuertes (−16 LUFS en su frase; los graves, −17).
+Los que ya estaban y no han cambiado conservan su volumen: un preset publicado no se mueve porque cambie la medida.
 """
 import json, os, sys
 import numpy as np
@@ -15,6 +16,11 @@ TABLES = "basic pwm sync fold bend vowels throat reese neuro fmbell fmgrowl peak
 SOURCES = ["Off"] + [f"LFO {i}" for i in range(1, 9)] + [f"ENV {i}" for i in range(1, 5)] + [f"Macro {i}" for i in range(1, 9)] + ["Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random"]
 BEATS = ["8 Bars", "4 Bars", "2 Bars", "1 Bar", "1 Bar D", "1/2 D", "1/2", "1/1 T", "1/4 D", "1/4", "1/2 T", "1/8 D", "1/8", "1/4 T", "1/16 D", "1/16", "1/8 T", "1/32", "1/16 T", "1/64"]
 SHAPES = ["Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H", "Random"]
+TEXTURES = ["choir", "strings", "glass", "breath", "metal", "felt", "circuit", "rain"]
+OFF, PM, FM, AM, RING, SYNC = range(6)              # Mod Type
+A, B, C, SUB = range(4)                             # Mod Source
+BEND, ASYM, FORMANT = 1, 2, 3                       # Warp
+GRAINS, HARMONIC = 1, 2                             # Engine
 MODELS = ["Ladder LP24", "Ladder LP12", "Ladder BP12", "Ladder HP24", "SVF LP12", "SVF LP24", "SVF BP12", "SVF HP12", "SVF HP24", "SVF Notch"]
 
 
@@ -69,37 +75,111 @@ PRESETS = [
      dict(oscAPos=72, oscBOn=1, oscBPos=75, oscBSemi=-12, oscBLevel=-10, **ladder("Ladder LP24", 420, 20, 6), filterEnv=40, filterKey=60, **env(1, 0, 340, 0, 220), **env(2, 0, 170, 0, 160), env2CurveD=65), MELODY),
     ("Gate Chords", "Rhythm", "Chops a held chord in sixteenths, in time with the song", ("sync", "basic"), {"Tone": 45}, [("LFO 1", "Volume", -75), ("LFO 2", "Cutoff", 18), ("Macro 1", "Cutoff", 25)],
      dict(oscAPos=30, oscALevel=-5, oscBOn=1, oscBFine=9, oscBLevel=-6, **ladder("SVF LP24", 1100, 16, 5), **env(1, 2, 300, 100, 90), **synced(1, "1/8", "Square", Trigger=1, Polarity=1, Phase=180), **synced(2, "1 Bar", "Triangle", Trigger=1)), CHORD),
+
+    # ── Fase 2: granos, armónico, unison, PM, FM, AM, Ring, Sync, Warp y Fold ──
+    ("Split Jaw", "Bass", "One table bends the other and a formant opens on top. The sub stays still", ("neuro", "throat"), {"Jaw": 30, "Bite": 35},
+     [("LFO 1", "A Warp", 24), ("LFO 1", "A Position", 16), ("Macro 1", "A Warp", 28), ("Macro 2", "A Mod Amount", 45), ("LFO 1", "Cutoff", 10), ("Mod Wheel", "Cutoff", 20)],
+     dict(oscAPos=26, oscAModType=PM, oscAModFrom=B, oscAModAmt=8, oscAWarp=FORMANT, oscAWarpAmt=30, oscAFold=12, oscBOn=1, oscBPos=20, oscBLevel=-60, subOn=1, subLevel=-7,
+          voiceMode=2, glide=45, **ladder("SVF LP24", 2900, 20, 10), filterKey=20, **env(1, 1, 300, 100, 70), **synced(1, "1/8 D", "Triangle")), LINE),
+    ("Buckle", "Bass", "A sine that folds in on itself when struck and settles into sub", ("basic",), {"Punch": 40, "Crease": 35},
+     [("ENV 3", "A Mod Amount", 60), ("ENV 3", "Pitch", 5), ("Macro 1", "ENV 3 Decay", 30), ("Macro 2", "A Fold", 60), ("Velocity", "A Mod Amount", 10)],
+     dict(oscAPos=0, oscAModType=PM, oscAModFrom=A, oscAModAmt=16, voiceMode=1, **ladder("Ladder LP12", 3800, 0, 4), **env(1, 1, 700, 82, 80), **env(3, 0, 95, 0, 60), env3CurveD=70), LINE),
+    ("Iron Stab", "Rhythm", "A minor chord on one key, with a metal edge. Short notes", ("basic", "basic", "basic"), {"Edge": 30, "Open": 35},
+     [("Macro 1", "B Mod Amount", 80), ("Macro 2", "Cutoff", 30), ("Velocity", "Filter Env", 8)],
+     dict(oscAUnison=5, oscADetune=17, oscAWidth=80, oscALevel=-1, oscARand=60, oscBOn=1, oscBSemi=3, oscBPos=75, oscBLevel=-5, oscBModType=RING, oscBModFrom=A, oscBModAmt=10, oscBUnison=3, oscBDetune=12,
+          oscCOn=1, oscCSemi=7, oscCUnison=5, oscCDetune=17, oscCWidth=80, oscCLevel=-3, oscCRand=60, **ladder("Ladder LP24", 520, 26, 12), filterEnv=38, filterKey=40, **env(1, 1, 420, 0, 160), **env(2, 0, 240, 0, 160), env2CurveD=60), MELODY),
+
+    ("Seven Lanes", "Lead", "Fourteen saws, wide. Macro 1 spreads them, Macro 2 pulls them out of tune", ("basic", "basic"), {"Lanes": 70, "Drift Apart": 25},
+     [("Macro 1", "A Width", 55), ("Macro 1", "B Width", 55), ("Macro 2", "A Detune", 40), ("Macro 2", "B Detune", 40), ("Mod Wheel", "Cutoff", 20)],
+     dict(oscAUnison=7, oscADetune=15, oscAWidth=50, oscARand=100, oscALevel=-3, oscBOn=1, oscBSemi=12, oscBUnison=7, oscBDetune=12, oscBWidth=50, oscBRand=100, oscBLevel=-11, drift=20,
+          **ladder("SVF LP12", 6800, 6, 3), filterKey=40, **env(1, 4, 400, 90, 240)), MELODY),
+    ("Torn Sync", "Lead", "Hard sync that tears open on every note. The wheel pulls it further", ("basic",), {"Tear": 25, "Crease": 15},
+     [("ENV 3", "A Mod Amount", 58), ("Macro 1", "A Mod Amount", 45), ("Macro 2", "A Fold", 60), ("Mod Wheel", "A Mod Amount", 40), ("LFO 1", "Pitch", 0.15)],
+     dict(oscAModType=SYNC, oscAModFrom=A, oscAModAmt=3.4, oscAUnison=2, oscADetune=9, oscAWidth=45, voiceMode=2, glide=60, **ladder("Ladder LP24", 7200, 10, 6), filterKey=50, **env(1, 2, 400, 90, 150), **env(3, 0, 560, 0, 200), env3CurveD=35, **running(1, 5.4)), MELODY),
+    ("Reed Fold", "Lead", "A sine leaning over and folding, like a blown reed. Pressure and the wheel push it", ("basic",), {"Lean": 45, "Breath": 20},
+     [("Macro 1", "A Warp", 35), ("Mod Wheel", "A Fold", 40), ("Pressure", "A Fold", 40), ("LFO 1", "A Fold", 6), ("LFO 1", "Pitch", 0.2), ("Macro 2", "B Level", 50)],
+     dict(oscAPos=4, oscAWarp=ASYM, oscAWarpAmt=10, oscAFold=34, oscBOn=1, oscBEngine=GRAINS, textureB="breath", oscBGrainSize=90, oscBDensity=40, oscBSpray=300, oscBPos=40, oscBLevel=-36, oscBWidth=40,
+          voiceMode=2, glide=35, variance=15, **ladder("Ladder LP12", 6000, 8, 2), filterKey=60, **env(1, 28, 300, 88, 130), env1CurveA=-30, **running(1, 4.8)), MELODY),
+
+    ("Tine Box", "Keys", "Two sines and a tine. Strike harder and it barks", ("basic", "basic", "basic"), {"Bark": 25, "Tine": 45},
+     [("Velocity", "A Mod Amount", 26), ("ENV 3", "A Mod Amount", 12), ("Macro 1", "A Mod Amount", 30), ("Macro 2", "C Level", 30), ("ENV 4", "C Level", 34), ("LFO 1", "A Pan", 16)],
+     dict(oscAPos=0, oscAModType=PM, oscAModFrom=B, oscAModAmt=6, oscBOn=1, oscBPos=0, oscBLevel=-60, oscCOn=1, oscCPos=0, oscCSemi=43, oscCFine=20, oscCLevel=-54, oscCRand=100, drift=8, variance=14, velocity=75,
+          **ladder("Ladder LP12", 7500, 0, 3), **env(1, 1, 2400, 0, 320), **env(3, 0, 900, 0, 300), **env(4, 0, 110, 0, 120), **running(1, 4.2, Trigger=1)), CHORD),
+    ("Bent Bars", "Keys", "Struck metal. Macro 1 pulls its partials out of tune", ("basic", "basic"), {"Metal": 40, "Strike": 35},
+     [("Macro 1", "A Stretch", 42), ("Macro 2", "A Tilt", 26), ("ENV 3", "A Tilt", 24), ("Velocity", "A Tilt", 10)],
+     dict(oscAEngine=HARMONIC, oscAPartials=22, oscATilt=-19, oscAOddEven=20, oscAFocus=0, oscAStretch=6, oscAWidth=55, oscBOn=1, oscBPos=0, oscBLevel=-10, velocity=80, variance=20,
+          filterOn=0, **env(1, 0, 2300, 0, 1400), **env(3, 0, 520, 0, 500)), MELODY),
+
+    ("Frozen Choir", "Pad", "A choir held still, grain by grain. Macro 1 walks through it", ("basic", "basic"), {"Walk": 25, "Blur": 30},
+     [("Macro 1", "A Position", 60), ("Macro 2", "A Spray", 45), ("LFO 1", "A Position", 7), ("Macro 2", "A Grain Size", 18), ("LFO 1", "B Position", 25)],
+     dict(oscAEngine=GRAINS, textureA="choir", oscAPos=22, oscAGrainSize=260, oscADensity=22, oscAJitter=70, oscASpray=60, oscAGrainPitch=0.07, oscAWidth=80, oscALevel=-3,
+          oscBOn=1, oscBEngine=HARMONIC, oscBPartials=14, oscBTilt=-11, oscBPos=20, oscBFocus=45, oscBUnison=3, oscBDetune=8, oscBWidth=70, oscBLevel=-13, oscBRand=100, drift=25,
+          **ladder("SVF LP12", 5200, 0, 0), **env(1, 700, 900, 92, 2200), **running(1, 0.06, "Triangle", Trigger=1)), CHORD),
+    ("Passing Light", "Pad", "Ninety-six partials and a light that moves over them", ("basic", "basic"), {"Light": 20, "Edge": 35},
+     [("LFO 1", "A Position", 30), ("Macro 1", "A Position", 45), ("Macro 2", "A Focus", 60), ("LFO 2", "A Tilt", 8), ("LFO 2", "A Pan", 20)],
+     dict(oscAEngine=HARMONIC, oscAPos=38, oscAPartials=96, oscATilt=-8, oscAOddEven=-15, oscAFocus=42, oscAUnison=3, oscADetune=9, oscAWidth=85, oscARand=100, oscALevel=-3,
+          oscBOn=1, oscBEngine=HARMONIC, oscBSemi=-12, oscBPartials=6, oscBTilt=-12, oscBFocus=0, oscBLevel=-9, drift=30, **ladder("SVF LP12", 9000, 0, 0), **env(1, 1100, 900, 90, 2400),
+          **running(1, 0.09, "Triangle", Trigger=1), **running(2, 0.05, Trigger=1)), CHORD),
+
+    ("Rain Room", "Texture", "Drops, breath and one bowed glass. Hold a single note", ("basic", "basic", "basic"), {"Weather": 55, "Glass": 45},
+     [("Macro 1", "A Density", 25), ("Macro 1", "B Level", 20), ("Macro 2", "C Level", 40), ("LFO 1", "C Position", 25), ("LFO 2", "B Position", 40)],
+     dict(oscAEngine=GRAINS, textureA="rain", oscAPos=45, oscAGrainSize=95, oscADensity=16, oscAJitter=100, oscASpray=1500, oscAGrainPitch=5, oscAWidth=100, oscALevel=-6, oscAFreeze=0,
+          oscBOn=1, oscBEngine=GRAINS, textureB="breath", oscBPos=40, oscBGrainSize=420, oscBDensity=9, oscBSpray=700, oscBJitter=80, oscBWidth=90, oscBLevel=-22, oscBSeed=5,
+          oscCOn=1, oscCEngine=GRAINS, textureC="glass", oscCPos=35, oscCGrainSize=520, oscCDensity=8, oscCSpray=220, oscCGrainPitch=0.05, oscCJitter=60, oscCWidth=70, oscCLevel=-22, oscCSeed=9,
+          **ladder("SVF LP12", 8500, 0, 0), **env(1, 900, 900, 95, 2600), **running(1, 0.08, "Random", Trigger=1), **running(2, 0.05, "Triangle", Trigger=1)), CHORD[:1] + CHORD[4:5]),
+    ("Loose Wire", "Texture", "A circuit that skips in time with the song, always the same way", ("digital", "basic"), {"Faults": 50, "Crush": 20},
+     [("LFO 1", "A Position", 45), ("LFO 2", "A Density", 26), ("LFO 1", "B Tune", 14), ("Macro 1", "A Mod Amount", 60), ("Macro 2", "A Fold", 60)],
+     dict(oscAEngine=GRAINS, textureA="circuit", oscAPos=50, oscAGrainSize=70, oscADensity=36, oscAJitter=0, oscASpray=0, oscAWidth=60, oscALevel=6, oscAModType=RING, oscAModFrom=B, oscAModAmt=15,
+          oscBOn=1, oscBPos=0, oscBSemi=19, oscBLevel=-60, **ladder("SVF BP12", 2200, 14, 6), filterMix=65, **env(1, 1, 300, 100, 90), **synced(1, "1/16", "S&H", Trigger=1), **synced(2, "1/8 D", "Square", Trigger=1)), LINE),
 ]
 
 
 def build(p):
     name, category, about, tables, macros, routes, values, _ = p
-    values = {k: v for k, v in values.items()}
+    values = {k: v for k, v in values.items() if not k.startswith("texture")}
+    textures = [p[6].get("texture" + o, TEXTURES[0]) for o in "ABC"]
     for i, (label, amount) in enumerate(macros.items(), 1):
         if amount: values[f"macro{i}"] = amount
     slot = 0
     for source, dest, amount in routes:
         if not amount: continue
+        if slot == 16: raise ValueError(f"{name}: no caben más rutas")
         slot += 1
         values.update({f"mod{slot}Source": SOURCES.index(source), f"mod{slot}Dest": toDest(dest), f"mod{slot}Amount": amount})
     return dict(format="valley.origin2", version=1, name=name, category=category, about=about, tables=[*tables, *["basic"] * (3 - len(tables))],
+                **({"textures": textures} if any(t != TEXTURES[0] for t in textures) else {}),
                 **({"macros": [*macros, *[""] * (8 - len(macros))]} if macros else {}), params=values)
+
+
+def colour(y):
+    """Cuánto hay en cada zona (dB respecto al total), lo ancho que es y lo que pierde en mono."""
+    y = y[int(0.05 * SR):int(2.6 * SR)]
+    power = np.abs(np.fft.rfft(y * np.hanning(len(y))[:, None], axis=0)) ** 2
+    f, total = np.fft.rfftfreq(len(y), 1 / SR), power.sum() + 1e-30
+    zones = [10 * np.log10(power[(f >= a) & (f < b)].sum() / total + 1e-12) for a, b in ((20, 100), (100, 350), (350, 3000), (3000, 8000), (8000, 20000))]
+    mid, side = y.sum(1) / 2, (y[:, 0] - y[:, 1]) / 2
+    low = [np.convolve(x, np.ones(240) / 240, "same") for x in (mid, side)]             # por debajo de unos 100 Hz
+    return "zonas " + " ".join(f"{z:4.0f}" for z in zones) + f" · lados {10 * np.log10((side ** 2).sum() / ((mid ** 2).sum() + 1e-30) + 1e-9):4.0f} dB (graves {10 * np.log10((low[1] ** 2).sum() / ((low[0] ** 2).sum() + 1e-30) + 1e-9):4.0f}) · mono {lufs(np.stack([mid, mid], 1), SR) - lufs(y, SR):+.1f} dB"
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3: sys.exit(__doc__)
     motor, patches = Motor(sys.argv[1], sys.argv[2]), [build(p) for p in PRESETS]
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Resources", "Origin", "Origin2Presets.json")
+    without = lambda x: {**x, "params": {k: v for k, v in x["params"].items() if k != "volume"}}
+    old, kept = {x["name"]: x for x in json.load(open(out, encoding="utf8"))} if os.path.exists(out) else {}, {"Init"}
+    for x in patches:
+        if x["name"] in old and without(old[x["name"]]) == without(x) and "volume" in old[x["name"]]["params"]: x["params"]["volume"] = old[x["name"]]["params"]["volume"]; kept.add(x["name"])
     for turn in range(3):
-        jobs = [dict(name=f"p{i}", seconds=5, bpm=128, playing=1, set={**{f"table{'ABC'[k]}": TABLES.index(t) for k, t in enumerate(x["tables"])}, **x["params"]}, midi=PRESETS[i][7]) for i, x in enumerate(patches)]
+        jobs = [dict(name=f"p{i}", seconds=5, bpm=128, playing=1, set={**{f"table{'ABC'[k]}": TABLES.index(t) for k, t in enumerate(x["tables"])}, **{f"texture{'ABC'[k]}": TEXTURES.index(t) for k, t in enumerate(x.get("textures", []))}, **x["params"]}, midi=PRESETS[i][7]) for i, x in enumerate(patches)]
         _, wav = motor.run("presets", jobs)
         for i, x in enumerate(patches):
             y = wav(f"p{i}")
             loud, peak = lufs(y[int(0.05 * SR):int(2.6 * SR)], SR), float(db(np.abs(y).max()))
-            if turn == 2: print(f"  {x['name']:14s} {loud:6.1f} LUFS · pico {peak:6.1f} dBFS · volumen {x['params'].get('volume', -6):+.1f} dB")
-            elif x["name"] != "Init":
+            if turn == 2: print(f"  {x['name']:14s} {loud:6.1f} LUFS · pico {peak:6.1f} dBFS · volumen {x['params'].get('volume', -6):+.1f} dB · {colour(y)}")
+            elif x["name"] not in kept:
                 goal = {"Bass": -17, "Pluck": -20}.get(x["category"], -16)       # un pluck suena más seguido que en esta frase
                 x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -1.5 - peak), -40, 6)), 1)
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Resources", "Origin", "Origin2Presets.json")
     with open(out, "w", encoding="utf8", newline="\n") as f:
         f.write("[\n" + ",\n".join("  " + json.dumps(x, ensure_ascii=False) for x in patches) + "\n]\n")
     print(f"{len(patches)} presets en {os.path.normpath(out)}")

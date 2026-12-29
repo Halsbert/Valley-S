@@ -319,19 +319,21 @@ el de Claude trabajando y es una estimación.
 | Fase | Qué se podrá hacer al acabar | Se da por buena si | Esfuerzo | Tiempo |
 |---|---|---|---|---|
 | **1. Sección vertical** (hecha, §9) | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
-| **2. Fuentes** | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
+| **2. Fuentes** (hecha, §10) | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
 | **3. Filtros y saturación** | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~2 h |
 | **4. Modulación y efectos** | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos de Valley (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
 | **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
-### La fase 2, por dónde empezar
-1. **Ruta de FM/PM/AM/Ring** entre A, B y C en `Engine::fill`: hoy cada oscilador se calcula entero antes que el siguiente, y para modular hace falta la señal del otro muestra a
-   muestra. Medir primero el aliasing de PM a 2x y decidir si esa parte va a 4x.
-2. **Motor de granos:** el de Granite (`GraniteEngine`), como segunda opción de `oscBEngine`. El parámetro ya existe, con una sola opción.
-3. **Armónico:** 64 parciales con Tilt, Odd/Even, Formant y Partial Shift, sobre la misma transformada que las tablas.
-4. **Unison, deriva y variación de ataque**, por separado y con un tope por instancia.
-5. En la ventana: el nombre del motor pasa a desplegable y cada pantalla dibuja el suyo. Al cambiar de motor se conserva lo que había en el anterior.
+### La fase 3, por dónde empezar
+1. **Medir primero la cadena entera:** el Drive de hoy a 2x y a 4x con senos agudos, barridos, acordes y PM fuerte (los grupos `aliasing` y `modulacion` ya tienen casi todo). Con una sierra a
+   fondo se queda entre −45 y −34 dB en G7: ahí es donde hay que ganar para llegar a −55 en C8.
+2. **Dos filtros:** `Engine::Voice` lleva hoy un filtro para lo que va por «Filter» y un camino «Direct». Hace falta un segundo filtro y que la ruta de cada fuente elija Filter A, Filter B,
+   los dos o Direct. Las opciones de `oscARoute` solo se añaden al final. Al elegir una fuente, la ventana enseña por dónde va.
+3. **Saturación** aparte del Drive del filtro, con Drive, Bias, Tone, Dynamics, Mix y Output, y los graves protegidos. Comparar la asimétrica, la suave y el Fold a igual volumen, publicando el
+   ajuste. La continua que crea el Bias se quita con un paso alto por voz, no solo a la salida.
+4. **Modelos nuevos** (comb y formant) solo si las pruebas musicales lo piden.
+5. La latencia no puede cambiar con la nota puesta: si algo la añade, se declara siempre.
 
 **Lo que hace falta de Alberto**
 - Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
@@ -347,7 +349,9 @@ De ORIGIN 2, además:
 - **La presión y el Slide (CC 74) con un controlador de verdad**, y la ventana en Windows con el ratón de Alberto.
 - **Lo fluida que va la ventana en su PC.** En la CI de Windows, que no tiene tarjeta gráfica y emula Direct2D con el procesador, cada fotograma cuesta 31 ms. Con tarjeta tiene que ser mucho
   menos, pero no está medido.
-- **Si los trece presets gustan.** Se han medido, no escuchado.
+- **Si los veinticinco presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
+- **La compensación de volumen de Bend y Asym, de oído.** Iguala la energía; que se note parejo lo dice quien escucha.
+- **Oír una muestra antes de soltarla.** El encargo pide preescucha al arrastrar: hoy se suelta, suena y, si no gusta, Ctrl+Z. Va en la fase 5, con las muestras que viajan con el proyecto.
 
 Del resto:
 
@@ -413,3 +417,93 @@ solo para exportar) baja a −73…−61 y −59…−42.
     Tests/Origin/sanitizar.sh <compilación> <rtsan|asan> <carpeta>
     "<Valley S>" --demo-origin2 [preset] --virtual
     python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta>                 # audio y MIDI para escuchar, y la comparación con el de siempre
+
+---
+
+## 10. Fase 2: las fuentes
+
+Los tres osciladores pueden ser cualquiera de los tres motores, con su propio editor en grande (el icono de la esquina). Al cambiar de motor cambian los mandos en el mismo sitio, y al volver está
+todo como se dejó.
+
+| Archivo | Qué es |
+|---|---|
+| `Source/Engine/Origin2/OriginOscillator.*` | Una fuente de una voz: tabla, granos o parciales, con su unison, su modulación, su Warp y su Fold |
+| `Source/Engine/Origin2/OriginTextures.*` | Ocho texturas propias para los granos, hechas con cuentas la primera vez que se piden, y el afinador de las muestras |
+| `Source/Engine/Origin2/OriginSimd.h` | Lo de cuatro en cuatro |
+| `Source/UI/Origin2/OriginSources.*` | El panel de cada fuente, pequeño y grande, y las pantallas de granos y parciales |
+
+ORIGIN 2 pasa de 206 a 279 parámetros y de 47 a 87 destinos en la matriz. Lo guardado con la fase 1 se abre igual.
+
+### Contra lo pedido
+Motor suelto, 48 kHz, de C2 a C7, salvo donde se dice otra cosa.
+
+| Criterio | ORIGIN de siempre | ORIGIN 2 | Pedido |
+|---|---|---|---|
+| Aliasing de FM, la peor | No tiene | −71 dB | −60 |
+| Aliasing de PM, la peor | −22 dB (allí se llama FM) | −68 dB; −62 a 44,1 kHz | −60 |
+| AM y Ring | — | −98 dB | −60 |
+| Sync · Bend y Asym · Formant · Fold | −21 · −35 · — · −88 | −83 · −78 · −90 · −89 dB | −60 |
+| Mezclas de modulación, Warp y Fold a la vez | — | −62 dB la peor de 156 | −60 |
+| Cuatrocientas cadenas al azar de tres osciladores | — | Mediana −104 dB; dos pasan de −60 (la peor, −54) | — |
+| Afinación con PM y FM | — | 0,0006 cents | 0,1 |
+| Modo estable: un golpe y el siguiente | Idénticos en Sine; hasta −1 dB de diferencia en otros | −187 dBFS de diferencia | Idéntico |
+| Modo orgánico: lo que se aparta la media en 20 s, con Drift al 100 % | — | 0,39 cents, y cada nota se pasea ±12 | 1 cent |
+| Tope de CPU: 16 voces × 3 osciladores × 16 de unison, con Warp y Fold | 192 % de un núcleo (granos) | 41 % | Que lo haya |
+| CPU con 8 voces de tres osciladores, sin nada nuevo | 12,2 % | 4,4 % (3,9 en la fase 1) | — |
+| El peor clic al mover o cambiar algo de lo nuevo | −22 dBFS | −80,6 dBFS | −80 |
+| Mandos, orígenes y destinos que no cambian nada | Sin medir | 0 de 351 | 0 |
+
+Los trece presets y 120 ajustes al azar de la fase 1 suenan igual, bit a bit, salvo un resto de −119 dBFS al final de la cola, que ahora se deja acabar.
+
+### PM y FM no son lo mismo
+- **PM** mueve la fase. A fondo la mueve dos vueltas a cada lado (índice 4π), las mismas en todo el teclado: el timbre no cambia de una nota a otra. Es lo que casi todos los sintetizadores
+  digitales llaman FM, y lo que el ORIGIN de siempre llama «FM C to A».
+- **FM** mueve la frecuencia de verdad. Con la misma cantidad, cuanto más grave es quien modula, más índice: el timbre cambia con el tono. Se calcula sumando la señal en una integral que pierde
+  despacio (5 Hz). Así, si el modulador trae continua o su media no es cero, la nota no se desafina, que es lo que le pasa a la FM directa.
+- **AM y Ring** llevan compensación de volumen: subir la cantidad cambia el timbre, no el nivel.
+- **Sync** se engancha a la nota de otro oscilador o a la suya propia, y la cantidad es cuánto más deprisa va el enganchado (hasta cuatro octavas).
+
+### Los círculos
+Cada oscilador elige un solo origen: A, B, C, el Sub o él mismo. Si A escucha a B y B a A, no hay orden posible y uno de los dos tiene que ir tarde. Se resuelve así:
+- Los que forman el círculo se calculan muestra a muestra, al doble de frecuencia, y el que va antes por orden de letra oye al otro con **una muestra** de retraso. Los que no forman parte van por bloques.
+- El que se escucha a sí mismo usa la media de sus dos últimas muestras: es lo que evita el pitido agudo de la realimentación de fase.
+- Lo que vuelve se toma **antes** del Fold, y en AM y Ring no pasa de 1,22. Sin eso, el círculo acaba en ruido o se apaga solo.
+- A cantidades altas, un círculo es ruidoso a propósito: el 6–8 % de los círculos al azar quedan por encima de −60 dB.
+
+### Qué hace falta para que no ensucie
+- La fase doblada se lee en dos versiones vecinas de la tabla, elegidas por lo deprisa que va en su peor momento, no por la nota.
+- El salto de Sync se redondea con la onda de verdad a los dos lados. Se sabe cuándo llega cada salto, y por eso no hace falta retardo.
+- Quien modula en PM y FM pasa por tres polos suaves cuya frecuencia depende de la cantidad: a poca cantidad no se nota, y a mucha una sierra no puede saltar más de lo que cabe.
+- Bend, el Fold y los parciales más altos ceden en las notas muy agudas. Lo que dibuja la ventana es lo que se pide, no lo que cede.
+
+### Unison, deriva y variación, por separado
+| Mando | Qué hace | A cero |
+|---|---|---|
+| Unison, Detune, Width (por oscilador) | Hasta 16 voces, repartidas igual a los dos lados: la media no se mueve (0,07 dB entre lados) y el volumen tampoco (±0,2 dB) | Una voz |
+| Drift (común) | Cada voz se pasea despacio, centrada en su nota | Fija |
+| Variance (común) | Cada golpe sale algo distinto: hasta ±3 dB, ±7 semitonos de corte, otro ataque y otra fase de salida. La afinación no se toca | El mismo golpe siempre |
+| Phase y Phase Random (por oscilador) | Dónde empieza la onda, y cuánto de eso es al azar | Siempre igual |
+
+En mono, una sierra con siete voces abiertas pierde 3 dB, como tiene que ser. El Sub va aparte, en mono, y con su propia fase de reinicio.
+
+### Granos
+- Hasta 32 a la vez por voz, con ventana suave, y el volumen no sube al apretarlos (de 25 a 200 por segundo cambia 1,6 dB).
+- **Seed** repite la misma nube en cada golpe; con 0 es otra cada vez.
+- El audio es una de las ocho texturas propias o una muestra del proyecto de hasta 60 s: se arrastra un clip o un archivo encima del oscilador. Se guarda con el proyecto y se afina sola.
+- El unison, el Sync y el Warp no tienen sentido aquí y sus mandos no salen.
+
+### Harmonic
+- De 1 a 128 parciales, con Tilt en dB por octava (se aparta 0,006 dB de lo que dice), Odd/Even, Focus alrededor de Position y Stretch para separarlos de su sitio.
+- Position y Focus hacen de formante sin filtro.
+
+### Tope de CPU
+Cada voz tiene un coste, según el motor, el unison y lo aguda que sea. Cuando no caben más, se apaga la que se está soltando o la más floja, en 5 ms. La ventana lo dice: «3 of 9 voices». Lo peor que se
+ha encontrado cuesta 9,9 veces lo que ocho voces normales, un 41 % de un núcleo de este servidor.
+
+### Un fallo de Valley que ha salido por el camino
+Con la rueda o las flechas, Tracktion partía el gesto en varios pasos de deshacer a los 350 ms: Ctrl+Z devolvía el sonido, pero el proyecto se quedaba con el valor de después. Pasaba en las caras de
+**todos** los efectos. Ahora un gesto es un paso, dure lo que dure (`Link`, en `Source/UI/Faces/Face.cpp`).
+
+### Lo que no llega a más
+- Bend y Asym conservan el volumen a medio recorrido (de −2,5 a +2,1 dB en las 19 tablas). A fondo, dos tablas de picos muy finos bajan hasta 17 dB.
+- Con las muestras no hay preescucha antes de soltar (§8).
