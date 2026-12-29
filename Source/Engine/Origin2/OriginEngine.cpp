@@ -51,10 +51,16 @@ namespace
     }
     constexpr bool isLadder (int model)         { return model <= ladderHigh24; }
 
-    constexpr int slowParams[] = { osc (0, oscPosition), osc (0, oscLevel), osc (0, oscPan), osc (1, oscPosition), osc (1, oscLevel), osc (1, oscPan),
-                                   osc (2, oscPosition), osc (2, oscLevel), osc (2, oscPan), subLevel, filterRes, filterDrive, filterMix, volume,
-                                   osc (0, oscModAmount), osc (0, oscWarpAmount), osc (0, oscFold), osc (1, oscModAmount), osc (1, oscWarpAmount), osc (1, oscFold),
-                                   osc (2, oscModAmount), osc (2, oscWarpAmount), osc (2, oscFold) };
+    /** Los mandos que cambian el nivel de algo: van a su sitio en unos 10 ms, sin esquinas. */
+    constexpr auto slowParams = []
+    {
+        constexpr int each[] = { oscPosition, oscLevel, oscPan, oscWidth, oscModAmount, oscWarpAmount, oscFold, partials, tilt, oddEven, focus }, common[] = { subLevel, filterRes, filterDrive, filterMix, volume };
+        std::array<int, std::size (each) * numOscs + std::size (common)> list {};
+        size_t n = 0;
+        for (int o = 0; o < numOscs; ++o) for (int i : each) list[n++] = osc (o, i);
+        for (int i : common) list[n++] = i;
+        return list;
+    }();
 
     /** Lo que cuesta como mucho todo lo que suena a la vez, en lecturas de tabla (una voz de unison sin nada): el 42 % de un núcleo del servidor donde
         se mide, a 48 kHz. Con mucho unison o muchos granos caben menos voces, y se dice en la ventana. */
@@ -513,9 +519,9 @@ void Engine::begin (const float* p, const Clock& clock)
 
     planOscillators (p);
 
-    if (fresh) for (int i : slowParams) lately[(size_t) i] = p[i];
+    if (fresh) for (int i : slowParams) lately[(size_t) i] = ahead[(size_t) i] = p[i];
     fresh = false;
-    gliding = std::any_of (std::begin (slowParams), std::end (slowParams), [&] (int i) { return lately[(size_t) i] != p[i]; });
+    gliding = std::any_of (slowParams.begin(), slowParams.end(), [&] (int i) { return lately[(size_t) i] != p[i] || ahead[(size_t) i] != p[i]; });
     measure (p, base);
 
     for (int l = 0; l < numLfos; ++l)
@@ -560,7 +566,7 @@ void Engine::planOscillators (const float* p)
     for (int o = 0; o < numOscs; ++o) anySolo = anySolo || (p[osc (o, oscSolo)] > 0.5f && p[osc (o, oscOn)] > 0.5f);
     subHeard = ! anySolo || p[subSolo] > 0.5f;
     subFeeds = false;
-    unsigned needs[numOscs] {};
+    unsigned needs[numOscs] {}, asked[numOscs] {};
     bool feeds[numOscs] {}, leads[numOscs] {};
     for (int o = 0; o < numOscs; ++o)
     {
@@ -576,7 +582,6 @@ void Engine::planOscillators (const float* p)
         if (! (s == plan.shape)) { was[(size_t) o] = plan.shape; settling[(size_t) o] = (int) (0.03 * rate); }
         plan.shape = s;
         plan.unison = (int) clamp (p[osc (o, oscUnison)] + 0.5f, 1.0f, (float) maxUnison);
-        plan.partials = clamp (p[osc (o, partials)], 1.0f, (float) maxPartials);
         plan.seed = choice (p[osc (o, grainSeed)]);
         plan.on = p[osc (o, oscOn)] > 0.5f;
         plan.heard = ! anySolo || p[osc (o, oscSolo)] > 0.5f;
@@ -589,16 +594,28 @@ void Engine::planOscillators (const float* p)
             if (x == nullptr || x->modType == noMod) continue;
             if (x->modType == syncMod) { if (x->modFrom < numOscs && x->modFrom != o) leads[x->modFrom] = true; }
             else if (x->modFrom >= numOscs) subFeeds = true;
-            else { feeds[x->modFrom] = true; needs[o] |= 1u << x->modFrom; }
+            else
+            {
+                feeds[x->modFrom] = true;
+                needs[o] |= 1u << x->modFrom;
+                if (x == &plan.shape) asked[o] = 1u << x->modFrom;
+            }
         }
     }
 
-    // Quién alcanza a quién: el que se alcanza a sí mismo está en un círculo
-    unsigned reach[numOscs] { needs[0], needs[1], needs[2] }, round = 0;
-    for (int pass = 0; pass < numOscs; ++pass)
-        for (int o = 0; o < numOscs; ++o)
-            for (int s = 0; s < numOscs; ++s) if ((reach[o] >> s) & 1u) reach[o] |= needs[s];
-    for (int o = 0; o < numOscs; ++o) if ((reach[o] >> o) & 1u) round |= 1u << o;
+    // Quién alcanza a quién: el que se alcanza a sí mismo está en un círculo. En asked solo cuenta lo pedido, no lo que se está yendo
+    const auto spread = [] (const unsigned* from, unsigned* to)
+    {
+        unsigned circles = 0;
+        std::copy_n (from, (int) numOscs, to);
+        for (int pass = 0; pass < numOscs; ++pass)
+            for (int o = 0; o < numOscs; ++o)
+                for (int s = 0; s < numOscs; ++s) if ((to[o] >> s) & 1u) to[o] |= from[s];
+        for (int o = 0; o < numOscs; ++o) if ((to[o] >> o) & 1u) circles |= 1u << o;
+        return circles;
+    };
+    unsigned reach[numOscs], ignored[numOscs];
+    const unsigned round = spread (needs, reach), closed = spread (asked, ignored);
     numUpstream = numCircle = numDownstream = 0;
     unsigned done = 0;
     for (int part = 0; part < 2; ++part)
@@ -622,12 +639,12 @@ void Engine::planOscillators (const float* p)
         auto& plan = plans[(size_t) o];
         plan.feeds = feeds[o];
         plan.leads = leads[o];
-        plan.circular = ((round >> o) & 1u) != 0;
+        plan.circular = ((closed >> o) & 1u) != 0;
         if (! plan.on) continue;
         const int type = plan.shape.modType, warp = plan.shape.warp;
         const bool folding = p[osc (o, oscFold)] > 0, edges = type == syncMod || (warp == formantWarp && std::abs (p[osc (o, oscWarpAmount)]) < 9.0f);
         const float lines = (float) Oscillator::voicesFor (plan);
-        float each = plan.shape.engine == harmonic ? 1.2f + 0.075f * plan.partials : 1.0f;
+        float each = plan.shape.engine == harmonic ? 1.2f + 0.075f * p[osc (o, partials)] : 1.0f;
         if (plan.shape.engine == granular) each = 1.0f + 1.2f * std::min (0.9f * (float) maxGrains, p[osc (o, grainDensity)] * p[osc (o, grainSize)] * 0.001f);
         else
         {
@@ -694,13 +711,19 @@ void Engine::measure (const float* p, Base& b) const
     b.sub = 1.41421356f * dbToGain (p[subLevel]);
 }
 
-void Engine::glideParams (float* now, float seconds) const
+/** Dónde estarán los mandos lentos dentro de un rato. Dos pasos iguales de 2,5 ms, uno detrás de otro: con uno solo, la salida hace esquina y se oye.
+    middle: el primer paso, para seguir desde ahí. */
+void Engine::glideParams (float* now, float seconds, float* middle) const
 {
-    const float left = std::exp (-seconds / 0.004f);
+    const float time = seconds / 0.0025f, left = std::exp (-time);
     for (int i : slowParams)
     {
-        const float away = lately[(size_t) i] - now[i];
-        if (away != 0.0f) now[i] += std::abs (away * left) < 1.0e-4f ? 0.0f : away * left;
+        const float first = ahead[(size_t) i] - now[i], second = lately[(size_t) i] - now[i];
+        if (first == 0.0f && second == 0.0f) { if (middle != nullptr) middle[i] = now[i]; continue; }
+        const float a = first * left, b = (second + first * time) * left;
+        const bool there = std::abs (a) < 1.0e-4f && std::abs (b) < 1.0e-4f;
+        if (middle != nullptr) middle[i] = there ? now[i] : now[i] + a;
+        if (! there) now[i] += b;
     }
 }
 
@@ -833,7 +856,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         a.mod = 0.01f * at (toModAmount, oscModAmount);
         a.warp = 0.01f * at (toWarp, oscWarpAmount);
         a.fold = 0.01f * at (toFold, oscFold);
-        if (plans[i].shape.engine == granular)
+        if (plans[i].shape.engine == granular || v.oscs[i].getEngine() == granular)
         {
             a.size = 0.001f * at (toGrainSize, grainSize);
             a.density = at (toDensity, grainDensity);
@@ -842,12 +865,13 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
             a.pitch = at (toGrainPitch, grainPitch);
             a.shape = 0.01f * p[osc (o, grainShape)];
         }
-        if (plans[i].shape.engine == harmonic)
+        if (plans[i].shape.engine == harmonic || v.oscs[i].getEngine() == harmonic)         // también el que se está yendo
         {
             a.tilt = at (toTilt, tilt);
             a.odd = 0.01f * at (toOddEven, oddEven);
             a.focus = 0.01f * at (toFocus, focus);
             a.stretch = 0.01f * at (toStretch, stretch);
+            a.partials = clamp (p[osc (o, partials)], 1.0f, (float) maxPartials);
         }
     }
     const int subShift = choice (p[subOctave]);
@@ -885,8 +909,11 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     // ── Volumen
     if (v.dying) v.kill = std::max (0.0f, v.kill - seconds / 0.005f);
     const float byVelocity = (1.0f + 0.01f * p[velocity] * (v.velocity * v.velocity - 1.0f)) * (vary > 0 ? fast::dbToGain (3.0f * vary * v.vary[0]) : 1.0f);
-    // Un ataque de 1 ms o más entra y acaba redondeado (0,4 ms); con el ataque a cero, el golpe sale en seco
-    const float lag = 1.0e-3f * std::min (0.4f, 0.25f * p[env (0, envAttack)]), target = v.envs[0].level;
+    // Un ataque de 1 ms o más entra y acaba redondeado (0,4 ms); con el ataque a cero, el golpe sale en seco. Al soltar, siempre redondeado: cuanto
+    // más corto el Release, más, que es cuando la esquina se oye
+    const bool leaving = v.envs[0].stage == Envelope::release || v.envs[0].stage == Envelope::off;
+    const float corner = leaving ? std::min (0.1f * p[env (0, envRelease)], 7.0f / p[env (0, envRelease)]) : 0.0f;
+    const float lag = 1.0e-3f * std::max (corner, std::min (0.4f, 0.25f * p[env (0, envAttack)])), target = v.envs[0].level;
     v.level = lag > 1.0e-5f && seconds > 0 && std::abs (target - v.level) > 1.0e-4f ? target + (v.level - target) * std::exp (-seconds / lag) : target;
     go (v.amp, voiceScale * v.level * byVelocity * smooth (v.kill));
     v.ending = (v.envs[0].stage == Envelope::off && v.level <= 0) || v.kill <= 0;
@@ -925,19 +952,39 @@ void Engine::oscillators (Voice& v, Lane& lane, int at, int count, int k, float 
 
     for (int i = 0; i < numUpstream; ++i) straight (upstream[i]);
     if (numCircle > 0)
+    {
+        // Primero va quien ya tiene lo que necesita. Si todos se esperan, el de la letra más baja, que oye al suyo con una muestra de retraso.
+        // Se mira lo que hace esta voz ahora mismo y no lo pedido: así, al cerrarse o abrirse un círculo, el retraso cambia con el que cambia callado
+        int order[numOscs] {}, place[numModSources] { -1, -1, -1, -1 };             // −1: ya está hecho
+        unsigned waiting = 0;
+        for (int i = 0; i < numCircle; ++i) waiting |= 1u << circle[i];
+        for (int i = 0; i < numCircle; ++i)
+        {
+            int next = -1;
+            for (int j = numCircle; --j >= 0;)
+            {
+                const int o = circle[j], s = v.oscs[(size_t) o].listensTo();
+                if (((waiting >> o) & 1u) != 0 && (s < 0 || s == o || ((waiting >> s) & 1u) == 0)) next = o;
+            }
+            for (int j = numCircle; next < 0 && j-- > 0;) if ((waiting & (0u - waiting)) == 1u << circle[j]) next = circle[j];
+            order[i] = next;
+            place[next] = i;
+            waiting &= ~(1u << next);
+        }
         for (int n = 0; n < count; ++n)
             for (int i = 0; i < numCircle; ++i)
             {
-                const int o = circle[i], s = v.oscs[(size_t) o].listensTo();
+                const int o = order[i], s = v.oscs[(size_t) o].listensTo();
                 const auto& plan = plans[(size_t) o];
                 float x = 0;
                 if (s == o)      x = 0.5f * (signals[s][n + 1] + signals[s][n]);
-                else if (s >= 0) x = signals[s][s < o || s >= numOscs || ! plans[(size_t) s].circular ? n + 2 : n + 1];
+                else if (s >= 0) x = signals[s][place[s] < i ? n + 2 : n + 1];
                 const bool toFilter = plan.route == throughFilter;
                 float* const tap = plan.feeds ? signals[o] + 2 + n : nullptr;
                 if (! idle (v, o)) v.oscs[(size_t) o].renderOne (plan, s >= 0 ? &x : nullptr, leaderOf (o, n), (toFilter ? lane.L : lane.directL)[at + n], (toFilter ? lane.R : lane.directR)[at + n], tap, k + n);
                 else if (tap != nullptr) *tap = 0;
             }
+    }
     for (int i = 0; i < numDownstream; ++i) straight (downstream[i]);
 }
 
@@ -1228,11 +1275,12 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
         // Al final del trozo: por dónde van los mandos
         std::array<float, numParams> now;
         std::copy_n (p, numParams, now.begin());
-        glideParams (now.data(), (float) n / (float) rate);
-        for (int i : slowParams) lately[(size_t) i] = now[(size_t) i];
+        std::array<float, numParams> middle;
+        glideParams (now.data(), (float) n / (float) rate, middle.data());
+        for (int i : slowParams) { lately[(size_t) i] = now[(size_t) i]; ahead[(size_t) i] = middle[(size_t) i]; }
         loud = now[volume];
         if (touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (loud);
-        gliding = std::any_of (std::begin (slowParams), std::end (slowParams), [&] (int i) { return lately[(size_t) i] != p[i]; });
+        gliding = std::any_of (slowParams.begin(), slowParams.end(), [&] (int i) { return lately[(size_t) i] != p[i] || ahead[(size_t) i] != p[i]; });
         if (! gliding && touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (p[volume]);
     }
     const float target = dbToGain (lead != nullptr ? valueOf (toVolume, loud, *lead, base) : loud);

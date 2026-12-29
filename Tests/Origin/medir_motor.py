@@ -201,12 +201,16 @@ def clicks(p):
         "mueve_PM": change(dict(two, oscAModAmt=5, oscAModType=1), "oscAModAmt", 30), "mueve_FM": change(dict(two, oscAModAmt=5, oscAModType=2), "oscAModAmt", 30), "enciende_AM": change(dict(two, oscAModAmt=100), "oscAModType", 3),
         "enciende_Ring": change(dict(two, oscAModAmt=100), "oscAModType", 4), "mueve_Ring": change(dict(two, oscAModAmt=0, oscAModType=4), "oscAModAmt", 100), "enciende_Sync": change(dict(two, oscAModFrom=0, oscAModAmt=0), "oscAModType", 5),
         "otro_modulador": change(dict(two, oscAModAmt=20, oscAModType=1), "oscAModFrom", 3), "cierra_el_circulo": change(dict(two, oscAModAmt=20, oscAModType=1, oscBModFrom=0, oscBModAmt=20), "oscBModType", 1),
+        "abre_el_circulo": change(dict(two, oscAModAmt=20, oscAModType=1, oscBModFrom=0, oscBModAmt=20, oscBModType=1), "oscBModType", 0), "circulo_con_Fold": change(dict(two, oscAModAmt=15, oscAModType=1, oscBModFrom=0, oscBModAmt=10, oscBFold=12), "oscBModType", 1),
+        "circulo_de_Ring": change(dict(two, oscAModAmt=60, oscAModType=4, oscBModFrom=0, oscBModAmt=60), "oscBModType", 4), "circulo_de_tres": change(dict(two, oscCOn=1, oscCPos=0, oscCLevel=-60, oscAModAmt=20, oscAModType=1, oscBModFrom=2, oscBModAmt=20, oscBModType=1, oscCModFrom=0, oscCModAmt=20), "oscCModType", 1),
         "enciende_modulador": change(dict(two, oscBOn=0, oscAModAmt=20, oscAModType=1), "oscBOn", 1), "enciende_Bend": change(dict(sine, oscAWarpAmt=20), "oscAWarp", 1), "mueve_Bend": change(dict(sine, oscAWarp=1, oscAWarpAmt=0), "oscAWarpAmt", 40),
         "mueve_Asym": change(dict(sine, oscAWarp=2, oscAWarpAmt=-20), "oscAWarpAmt", 40), "enciende_Fold": change(dict(sine, oscAFold=0), "oscAFold", 15), "apaga_Fold": change(dict(sine, oscAFold=15), "oscAFold", 0), "Fold_a_fondo": change(dict(sine, oscAFold=0), "oscAFold", 40),
         "unison_1_7": change(dict(sine, oscADetune=10), "oscAUnison", 7), "unison_7_1": change(dict(sine, oscADetune=10, oscAUnison=7), "oscAUnison", 1), "unison_7_16": change(dict(sine, oscADetune=10, oscAUnison=7), "oscAUnison", 16),
         "mueve_Detune": change(dict(sine, oscADetune=0, oscAUnison=7), "oscADetune", 30), "mueve_Width": change(dict(sine, oscADetune=10, oscAUnison=7, oscAWidth=0), "oscAWidth", 100),
         "parciales_1_4": change(one, "oscAPartials", 4), "parciales_8_2": change(dict(one, oscAPartials=8, oscATilt=-24), "oscAPartials", 2), "mueve_Tilt": change(dict(one, oscAPartials=8, oscATilt=-24), "oscATilt", -12),
         "mueve_Stretch": change(dict(one, oscAPartials=4, oscATilt=-12), "oscAStretch", 30), "mueve_Focus": change(dict(one, oscAPartials=8, oscATilt=-24, oscAFocus=0, oscAPos=0), "oscAFocus", 50), "mueve_OddEven": change(dict(one, oscAPartials=8, oscATilt=-24), "oscAOddEven", 100),
+        "parciales_en_marcha": (one, a, [[1.0 + i * 128 / SR, "oscAPartials", 1 + 3 * (i + 1) / 11] for i in range(11)]),      # Valley los mueve en 30 ms, a escalones
+        "soltar_en_seco": (dict(sine, env1Attack=0, env1Release=10), a + [off(1.0, 45)], []),
         "solo": change(dict(sine, oscBOn=1, oscBPos=0), "oscBSolo", 1), "quita_solo": change(dict(sine, oscBOn=1, oscBPos=0, oscBSolo=1), "oscBSolo", 0), "solo_del_sub": change(dict(sine, subOn=1), "subSolo", 1), "fase_del_sub": change(dict(sine, subOn=1), "subPhase", 180),
         "enciende_Drift": change(sine, "drift", 100), "quita_Drift": change(dict(sine, drift=100), "drift", 0), "Variance": change(sine, "variance", 100),
         "granos": (cloud, a, []), "otra_textura": change(dict(cloud, textureA=1), "textureA", 0), "forma_del_grano": change(cloud, "oscAGrainShape", 0), "mueve_Size": change(cloud, "oscAGrainSize", 50), "mueve_Density": change(cloud, "oscADensity", 150),
@@ -214,19 +218,22 @@ def clicks(p):
         "sin_sitio": (dict(sine, oscAUnison=16, oscALevel=-14, oscADetune=5), [on(0.02 + 0.02 * i, 40 + i) for i in range(16)] + [on(1.0, 60)], []),      # caben menos de 16: roba
         "no_caben": (dict(sine, oscALevel=-18, oscADetune=5), chord, [[1.0, "oscAUnison", 16]]),         # con 16 notas puestas se pide más de lo que cabe
     })
-    jobs = [dict(name=k, seconds=1.6, set=s, midi=m, moves=v) for k, (s, m, v) in table.items()]
+    # Cada cosa, en cuatro momentos: según por dónde pille a la onda, el mismo salto se nota más o menos
+    moments = (0, 0.0017, 0.0039, 0.0061)
+    late = lambda events, by: [[t + by if t > 0.9 else t, *rest] for t, *rest in events]
+    jobs = [dict(name=f"{k}_{i}", seconds=1.6, set=s, midi=late(m, by), moves=late(v, by)) for k, (s, m, v) in table.items() for i, by in enumerate(moments)]
     _, wav = p.run("clics", jobs)
     worst = -200
-    for j in jobs:
-        x = wav(j["name"])
-        peak, calm = max(burst(x[:, 0], SR, 1.0), burst(x[:, 1], SR, 1.0))
-        if j["name"] == "cambia_tabla":
-            # La tabla nueva trae sus propios agudos: el cambio no puede sonar más que ella cuando ya está puesta
-            after = max(burst(x[:, c], SR, 1.3)[0] for c in (0, 1))
-            print(f"  {j['name']:18s} {peak:7.1f} dBFS (la tabla nueva, ya puesta {after:.1f})" + check(peak < after + 3, f"clic al cambiar de tabla: {peak - after:.1f} dB por encima"))
+    for k in table:
+        x = [wav(f"{k}_{i}") for i in range(len(moments))]
+        peak, calm = max(burst(y[:, c], SR, 1.0 + by) for y, by in zip(x, moments) for c in (0, 1))
+        after = max(burst(y[:, c], SR, 1.3)[0] for y in x for c in (0, 1))
+        if after > -83:
+            # Lo nuevo trae sus propios agudos: el cambio no puede sonar más que ello cuando ya está puesto
+            print(f"  {k:18s} {peak:7.1f} dBFS (lo nuevo, ya puesto, {after:.1f})" + check(peak < after + 3, f"clic en {k}: {peak - after:.1f} dB por encima de lo nuevo"))
             continue
         worst = max(worst, peak)
-        print(f"  {j['name']:18s} {peak:7.1f} dBFS (antes {calm:7.1f})" + check(peak < -80, f"clic en {j['name']}: {peak:.1f} dBFS"))
+        print(f"  {k:18s} {peak:7.1f} dBFS (antes {calm:7.1f})" + check(peak < -80, f"clic en {k}: {peak:.1f} dBFS"))
     print(f"  el peor {worst:.1f} dBFS")
 
 
@@ -583,7 +590,7 @@ def organic(p):
         print(f"  Drift {d:3d} %: la media se aparta {worst:.2f} cents en 20 s; cada nota se pasea hasta ±{max(moves):.1f}" + check(worst < 1 and (max(moves) > 3 if d else max(moves) < 0.1), f"Drift {d}: la media se aparta {worst:.2f} cents"))
 
 
-def ceiling(p, passes=2):
+def ceiling(p, passes=4):
     """Los peores sonidos que se pueden pedir: el tope de voces tiene que dejar sitio al resto del DAW."""
     notes = [on(0.01 + 0.001 * i, 30 + 3 * i) for i in range(16)]
     every = lambda **k: {f"osc{o}{n}": v for o in "ABC" for n, v in dict(On=1, **k).items()}

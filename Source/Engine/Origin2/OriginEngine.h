@@ -167,7 +167,7 @@ namespace valley::origin2
         /** Un origen que es igual para todas las notas; 0 si es de cada una. */
         float common (int source, const float* params) const;
         /** Los mandos que suben y bajan el nivel van con 4 ms de más: un movimiento no deja esquinas que suenen a clic. */
-        void glideParams (float* now, float seconds) const;
+        void glideParams (float* now, float seconds, float* middle = nullptr) const;
         void renderSegment (float* L, float* R, int n, const float* params);
         void fill (Voice&, Lane&, int n, const float* params);
         void oscillators (Voice&, Lane&, int at, int count, int k, float (*signals)[Oscillator::room + 2], const Leader& sub);
@@ -229,7 +229,7 @@ namespace valley::origin2
         std::array<bool, numSources> used {};
         std::array<Range, numDests> ranges {};
         Base base;
-        std::array<float, numParams> lately {};                 // por dónde van los mandos que se mueven despacio
+        std::array<float, numParams> lately {}, ahead {};       // por dónde van los mandos que se mueven despacio, y el paso de en medio
         bool gliding = false, fresh = true;
         std::array<LfoState, numLfos> freeLfos;                 // los que van por su cuenta o con la canción
         std::array<float, numLfos> freeOffset {};               // lo que la matriz mueve su Rate

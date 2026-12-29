@@ -64,7 +64,8 @@ int main (int argc, char** argv)
             const int i = indexOf (id);
             if (i < 0) { std::cout << "  no existe el parámetro " << id << std::endl; return; }
             target[(size_t) i] = (float) value;
-            const bool jumps = sudden || params()[(size_t) i].shown == Shown::choice || params()[(size_t) i].shown == Shown::toggle;
+            const auto shown = params()[(size_t) i].shown;
+            const bool jumps = sudden || shown == Shown::choice || shown == Shown::toggle || shown == Shown::count || shown == Shown::steps;       // los que van de uno en uno, en seco
             left[(size_t) i] = jumps ? 0 : std::max (1, (int) (0.03 * rate) / 32);       // como fx::Effect: 30 ms, cada 32 muestras
             step[(size_t) i] = jumps ? 0 : ((float) value - now[(size_t) i]) / (float) left[(size_t) i];
             if (jumps) now[(size_t) i] = (float) value;

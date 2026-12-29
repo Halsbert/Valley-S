@@ -49,7 +49,6 @@ namespace valley::origin2
             bool operator== (const Structure& s) const  { return engine == s.engine && modType == s.modType && (modFrom == s.modFrom || modType == noMod) && warp == s.warp && (texture == s.texture || engine != granular); }
         } shape;
         int unison = 1, seed = 1;
-        float partials = 64;                    // con decimales mientras se mueve: el último entra poco a poco
         bool on = false, heard = true, freeze = true;
         bool feeds = false;                     // otro lo usa para modular: hace falta su señal aunque no se oiga
         bool leads = false;                     // otro va enganchado a su fase (Sync)
@@ -68,6 +67,7 @@ namespace valley::origin2
         float modSpeed = 0;                     // ciclos por muestra del que modula: para el primer trozo
         float size = 0.1f, density = 20, jitter = 0, spray = 0, pitch = 0, shape = 1;       // granos: segundos, por segundo, 0–1, segundos, semitonos, 0–1
         float tilt = -6, odd = 0, focus = 0, stretch = 0;               // dB por octava, −1…1, 0–1, −0,5…1
+        float partials = 64;                    // con decimales mientras se mueve: el último entra poco a poco
     };
 
     /** La fase del que manda en Sync. */
@@ -97,6 +97,7 @@ namespace valley::origin2
         int listensTo() const                   { return shape.modType != noMod && shape.modType != syncMod ? shape.modFrom : -1; }
         int follows() const                     { return shape.modType == syncMod ? shape.modFrom : -1; }
         float getPlace() const                  { return shown; }
+        int getEngine() const                   { return shape.engine; }
         bool reads (const Texture* t) const     { return shape.texture == t; }
         /** Un grano que suena, para dibujarlo. false si no hay más. */
         bool getGrain (int index, float& position, float& level) const;
@@ -137,9 +138,9 @@ namespace valley::origin2
         void adopt (const OscPlan&);
         /** Bend y Asym cambian el volumen de la onda: lo que hay que subirla o bajarla para que no se note, sin que ningún pico pase de lo que cabe. */
         float bendTrim (const OscPlan&, const OscAim&, float slope) const;
-        void drawPartials (const OscPlan&, const OscAim&);
-        float brightness (const OscPlan&, const OscAim&, float hz) const;
-        void aimPartials (const OscPlan&, const OscAim&, float fastest, bool jump);
+        void drawPartials (const OscAim&);
+        float brightness (const OscAim&, float hz) const;
+        void aimPartials (const OscAim&, float fastest, bool jump);
         void readCycle (const uint32_t* phases, float* y, int count, int k) const;
         void readPartials (const uint32_t* phases, const uint32_t* spacing, float* l, float* r, int count, int k) const;
         void renderGrains (const OscPlan&, const float* cycles, float* l, float* r, int count);
@@ -176,6 +177,8 @@ namespace valley::origin2
         float peakNow = 0, peakBefore = 0;                      // los picos de las dos últimas ventanas de 70 ms
         int peakAge = 0;
         float calm[3] {}, calmer = 1;                           // la señal que modula la fase, redondeada para que ningún salto la mueva más de lo que cabe
+        float closed = 0;                                       // cuánto está ya en un círculo (0–1): lo que cambia por estar en él entra poco a poco
+        Ramp closing;
         bool knowsTurn = false;
         float bendGain = 1, bendWanted = 1;                     // lo de bendTrim, sin escalones
         int bendAge = 0;
