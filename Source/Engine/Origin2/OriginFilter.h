@@ -107,6 +107,12 @@ namespace valley::origin2
         static float combFeedback (float res)           { const float a = 1.0f - res; return 0.992f * (1.0f - a * a); }
         static float combTone (float morph, float rate) { return 1.0f - std::exp (-2.0f * 3.14159265f * 40000.0f * std::exp2 (-4.5f * morph) / rate); }     // un polo, de 40 a 1,8 kHz
         static constexpr float lowestComb = 32.0f;
+        /** Lo que mide la línea para que resuene en esa nota: un periodo (o medio, con el signo cambiado: half va de 0 a 1), menos lo que tarda en ella el polo de la vuelta. */
+        static float combLength (float hz, float rate, float tone, float half)
+        {
+            const float period = rate / std::max (lowestComb, hz), w = 2.0f * 3.14159265f / period, a = 1.0f - tone;
+            return period * (1.0f - 0.5f * half) - std::atan2 (a * std::sin (w), 1.0f - a * std::cos (w)) / w;
+        }
         /** Lo que hay que subir lo saturado para que suene tan fuerte como lo limpio, si llega con esa potencia: cada curva, con lo medido en nueve fuentes (docs/ORIGIN_2.md, §11). */
         static float matched (float folding, float gain, float power)       { return std::sqrt (1.0f + (1.2f - 0.6f * folding) * gain * gain * power); }
         static constexpr float satScale = 0.6f * 0.81649658f;               // por cuánto se multiplica la señal con el Drive a 0 dB antes de doblarla

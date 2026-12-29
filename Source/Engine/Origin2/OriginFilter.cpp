@@ -529,7 +529,7 @@ float Chain::gain (int model, float hz, float cutoffHz, float res, float mix, fl
     {
         // Como a 192 kHz: la línea más el polo de la vuelta miden un periodo (o medio, con el signo cambiado)
         const float rate = 192000.0f, c = combTone (morph, rate), sign = model == combPlus ? 1.0f : -1.0f, f = sign * combFeedback (res);
-        const float w = 2.0f * 3.14159265f * hz / rate, length = rate / std::max (lowestComb, cutoffHz) * (sign > 0 ? 1.0f : 0.5f) - (1.0f - c) / c;
+        const float w = 2.0f * 3.14159265f * hz / rate, length = combLength (cutoffHz, rate, c, sign > 0 ? 0.0f : 1.0f);
         const C back = f * c / (1.0f - (1.0f - c) * std::polar (1.0f, -w)) * std::polar (1.0f, -w * std::max (3.0f, length));
         const float size = std::sqrt (1.0f - std::abs (f));
         h = size * (0.25f + 0.75f * size) / (1.0f - back);

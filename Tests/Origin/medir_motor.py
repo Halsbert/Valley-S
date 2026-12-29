@@ -357,7 +357,7 @@ def routing(p):
     voices = [dict(name="fuente", seconds=2.2, set=dict(quiet, filterOn=0), midi=[on(0, 24)])]
     voices += [dict(name=f"v{k}", seconds=2.2, set=dict(quiet, filterModel=11, filterMorph=v[0], filterRes=100, filterCutoff=CUT(1000)), midi=[on(0, 24)]) for k, v in vowels.items()]
     # La nota se apaga y se queda sonando su línea
-    strings = [dict(name=f"c{m}_{x}_{sr}_{t}", rate=sr, seconds=1.8, set=dict(BARE, oscAPos=50, filterOn=1, filterModel=m, filterRes=100, filterMorph=t, filterKey=100, filterCutoff=60), midi=[on(0.02, x)], moves=[[0.3, "oscALevel", -60]]) for sr in (44100, 48000, 96000) for m in (12, 13) for x in (36, 48, 60, 72) for t in (0, 50)]
+    strings = [dict(name=f"c{m}_{x}_{sr}_{t}", rate=sr, seconds=1.8, set=dict(BARE, oscAPos=50, filterOn=1, filterModel=m, filterRes=100, filterMorph=t, filterKey=100, filterCutoff=60), midi=[on(0.02, x)], moves=[[0.3, "oscALevel", -60]]) for sr in (44100, 48000, 96000) for m in (12, 13) for x in (36, 48, 60, 72, 84, 96) for t in (0, 50)]
     _, wav = p.run("modelos", morph + voices + strings)
     d = max(apart(wav(f"s{m}"), wav(f"m{m}")) for m in (0, 50, 100))
     print(f"  Morph a 0, 50 y 100 es LP12, BP12 y HP12 a {d:.0f} dB" + check(d < -90, f"Morph no pasa por LP12, BP12 y HP12: {d:.0f} dB"))
@@ -375,9 +375,10 @@ def routing(p):
     cents = 0
     for j in strings:
         sr, x = j["rate"], int(j["name"].split("_")[1])
-        y = wav(j["name"])[int(0.45 * sr):int(1.45 * sr), 0]
+        start, long = (0.45, 1.0) if x < 84 else (0.36, 0.25)           # las agudas se apagan enseguida
+        y = wav(j["name"])[int(start * sr):int((start + long) * sr), 0]
         cents = max(cents, abs(1200 * np.log2(fundamental(y, sr, hz(x)) / hz(x))))
-    print(f"  Comb con Key Track: el peor a {cents:.2f} cents de la nota" + check(cents < 3, f"el Comb desafina {cents:.2f} cents"))
+    print(f"  Comb con Key Track: el peor a {cents:.2f} cents de la nota" + check(cents < 1, f"el Comb desafina {cents:.2f} cents"))
 
 
 def saturation(p):
@@ -769,12 +770,17 @@ def sweeps(p):
         "Sync": (dict(amount, oscAModType=5, oscAModFrom=0), -60), "Bend": (dict(warp, oscAWarp=1), -60), "Asym": (dict(warp, oscAWarp=2), -60), "Formant": (dict(warp, oscAWarp=3), -50), "Fold": (dict(oscAFold=50, mod1Dest=toDest("A Fold")), -55),
         "Position": (dict(mod1Dest=toDest("A Position")), -80), "Level": (dict(oscALevel=-6, mod1Dest=toDest("A Level")), -80), "Cutoff": (dict(filterOn=1, filterCutoff=90, mod1Dest=toDest("Filter 1 Cutoff")), -75),
         "Focus": (dict(oscAEngine=2, oscAFocus=50, mod1Dest=toDest("A Focus")), -80), "Tilt": (dict(oscAEngine=2, mod1Dest=toDest("A Tilt")), -40),
+        "Ladder": (dict(filterOn=1, filterRes=70, filterDrive=24, filterCutoff=90, mod1Dest=toDest("Filter 1 Cutoff")), -75), "Drive": (dict(filterOn=1, filterDrive=18, filterCutoff=100, mod1Dest=toDest("Filter 1 Drive")), -85),
+        "Filtro 2": (dict(filterOn=1, filterCutoff=100, filter2On=1, filter2Model=8, filter2Cutoff=60, mod1Dest=toDest("Filter 2 Cutoff")), -85),
+        "Morph": (dict(filterOn=1, filterModel=10, filterMorph=50, filterCutoff=85, mod1Dest=toDest("Filter 1 Morph")), -60), "Vocal": (dict(filterOn=1, filterModel=11, filterMorph=50, filterRes=60, filterCutoff=CUT(1000), mod1Dest=toDest("Filter 1 Morph")), -60),
+        "Comb": (dict(filterOn=1, filterModel=12, filterCutoff=60, filterRes=60, mod1Amount=10, mod1Dest=toDest("Filter 1 Cutoff")), -50),
+        **{x: (dict(satOn=1, satDrive=18, mod1Dest=toDest(x)), -70) for x in ("Sat Drive", "Sat Bias", "Sat Tone", "Sat Dynamics")},
     }
     jobs, turns = [], {}
     for k, (s, _) in table.items():
         for n in (36, 60, 84):
             turns[f"{k}_{n}"] = r = hz(n) / round(hz(n) / 11)           # la nota, un múltiplo exacto del LFO
-            jobs.append(dict(name=f"{k}_{n}", seconds=6.2, set=dict(base, **s, lfo1Hz=r), midi=[on(0.02, n)]))
+            jobs.append(dict(name=f"{k}_{n}", seconds=6.2, set={**base, **s, "lfo1Hz": r}, midi=[on(0.02, n)]))
     _, wav = p.run("barridos", jobs)
     size, first = 262144, SR // 2
     window, f = kaiser(size, 22), np.arange(size // 2 + 1) * SR / size
@@ -785,7 +791,7 @@ def sweeps(p):
             heard = (f > 30) & (f < 20000)
             between = heard & (np.abs(f / r - np.round(f / r)) * r > 2)
             dirt.append(float(10 * np.log10(power[between].sum() * heard.sum() / between.sum() / power[heard].sum() + 1e-30)))
-        print(f"  {k:10s} C2 {dirt[0]:6.1f} · C4 {dirt[1]:6.1f} · C6 {dirt[2]:6.1f} dB" + check(max(dirt) < limit, f"barrido de {k}: {max(dirt):.1f} dB"))
+        print(f"  {k:12s} C2 {dirt[0]:6.1f} · C4 {dirt[1]:6.1f} · C6 {dirt[2]:6.1f} dB" + check(max(dirt) < limit, f"barrido de {k}: {max(dirt):.1f} dB"))
 
 
 def sources(p):

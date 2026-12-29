@@ -986,7 +986,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         if (inUse (isComb))
         {
             const float back = Chain::combFeedback (res), tone = Chain::combTone (morph, highRate), other = towards (v.hollow[(size_t) f], models.now == combMinus, 0.3f);
-            go (to.length, highRate / std::max (Chain::lowestComb, cutHz) * (1.0f - 0.5f * other) - (1.0f - tone) / tone);
+            go (to.length, Chain::combLength (cutHz, highRate, tone, other));
             go (to.loop, back * (1.0f - 2.0f * other));
             go (to.tone, tone);
         }

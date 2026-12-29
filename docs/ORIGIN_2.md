@@ -6,10 +6,10 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | | |
 |---|---|
 | Rama | `propuesta/origin-2` |
-| Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`, y la 2, de `c441a65` |
-| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). El ORIGIN de siempre no cambia |
-| Último verificado | `3327515`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52432197725), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
-| En curso | **Fase 3**, desde `5313383`: motor hecho y medido suelto (dos filtros, caminos, saturación), y su ventana. Falta: presets, medirlo dentro de Valley, estrés, sanitizadores, la CI y contarlo aquí |
+| Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`, y la 3, de `5313383` |
+| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). El ORIGIN de siempre no cambia |
+| Último verificado | `ef8ce37`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52485467885), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
+| Siguiente tarea | Fase 4: matriz con Curve y Via, secuenciador por pasos y efectos (§7, «por dónde empezar»). Espera el visto bueno de Alberto, que antes tiene que probar y escuchar la 2 y la 3 |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -543,6 +543,7 @@ Motor suelto, 48 kHz, a 2x, de C2 a C8, salvo donde se dice otra cosa.
 | Retardo que declara | 9 muestras | 9, con lo que sea encendido y a 2x o 4x | Que no salte |
 | El peor clic de 128 cosas que se mueven o cambian con la nota puesta | −81 dBFS | −81 dBFS | −80 |
 | Mandos, orígenes y destinos que no cambian nada | 0 de 351 | 0 de 385 | 0 |
+| Barridos: lo que no se repite en cada vuelta de un LFO de 11 Hz | Cutoff −91 dB | Cutoff −91 (ladder con Drive, −82), Drive −97, saturación −78, Morph −69, vocal −69, Comb −57 dB | — |
 | Seiscientos ajustes al azar | — | Sin NaN ni notas mudas | — |
 | Los 25 presets que ya había | — | A 0,06 LU y 0,5 dB de pico de como sonaban | Iguales |
 | CPU con 8 voces de tres osciladores y un ladder (un núcleo del servidor) | 3,1 % | **5,0 %** | — |
@@ -580,7 +581,7 @@ se mueve menos de 0,15 dB; solo el Ladder HP24 con el Drive a fondo, 0,65.
 Se añaden al final de la lista, y usan un mando más. Se quedan porque cada uno hace algo que los otros diez no pueden:
 - **SVF Morph 12:** de paso bajo a paso alto pasando por paso banda. A 0, 50 y 100 % es el LP12, el BP12 y el HP12, bit a bit.
 - **Formant:** las tres primeras resonancias de A, E, I, O y U (Peterson y Barney, 1952). Cutoff mueve la garganta entera; con él en 1 kHz, los formantes son los de una voz de hombre. Al elegirlo con el corte abierto, el corte va ahí.
-- **Comb + y Comb −:** una línea de retardo afinada, a 0,04 cents con Key Track al 100 %. El segundo solo da armónicos impares, como un tubo cerrado. Con un golpe corto de aire hacen de cuerda pulsada (preset Wire Pluck).
+- **Comb + y Comb −:** una línea de retardo afinada: con Key Track al 100 %, a menos de 0,5 cents de C2 a C7, también con Damp. El segundo solo da armónicos impares, como un tubo cerrado. Con un golpe corto de aire hacen de cuerda pulsada (preset Wire Pluck).
 
 ### La saturación
 Va detrás de los filtros, en cada voz: **sale lo limpio más lo que la curva añade, y eso, solo entre Protect y Tone.** Los graves y los agudos de la fuente no pasan por ella, así que no hay cruce de fase que cuidar.
