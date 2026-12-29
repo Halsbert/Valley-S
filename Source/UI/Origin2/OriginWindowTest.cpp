@@ -387,14 +387,14 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             if (! there) return;
 
             carry (1, PathNode::firstFilter, PathNode::secondFilter);
-            const bool moved = route (1) == throughSecond && nodes[0]->enters() == 5u && nodes[1]->enters() == 2u && canvas.getShared().focus == 1;
+            const bool moved = route (1) == throughSecond && nodes[0]->enters() == 5u && nodes[1]->enters() == 2u && canvas.getShared().focus == 1 && nodes[1]->isOn();
             carry (2, PathNode::firstFilter, PathNode::straight);
             const bool out = route (2) == direct && nodes[3]->enters() == 12u;
             undo.undo();
             const bool oneBack = route (2) == throughFilter && route (1) == throughSecond;
             undo.undo();
             canvas.tick();
-            say (moved && out && oneBack && route (1) == throughFilter && nodes[0]->enters() == 7u, txt ("ventana: arrastrar una letra cambia por dónde va esa fuente, y se deshace de una vez"));
+            say (moved && out && oneBack && route (1) == throughFilter && nodes[0]->enters() == 7u && ! nodes[1]->isOn(), txt ("ventana: arrastrar una letra cambia por dónde va esa fuente (y enciende el filtro 2 si estaba apagado), y se deshace de una vez"));
 
             // Los dos a la vez solo tiene sentido en paralelo
             synth->setMany ({ { filterLink, (float) parallel }, { osc (0, oscRoute), (float) throughBoth } }, "prueba");

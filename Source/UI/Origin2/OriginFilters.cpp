@@ -497,6 +497,7 @@ void FilterPanel::show (int place)
 /** Un modelo nuevo. Con el corte abierto del todo, una vocal o un comb no se oirían: van a un sitio desde el que empezar, y todo se deshace de una vez. */
 void FilterPanel::pickModel (int m)
 {
+    if (shown >= numFilters) return;
     const int f = shown;
     std::vector<std::pair<int, float>> values { { flt (f, fltModel), (float) m } };
     const float cut = pitchToHz (shared.value (flt (f, fltCutoff))), res = shared.value (flt (f, fltRes));
@@ -530,7 +531,13 @@ void FilterPanel::carry (int source, juce::Point<int> at, bool dropped)
     {
         const bool both = juce::ModifierKeys::currentModifiers.isShiftDown() && shared.choice (filterLink) == parallel && target->place != PathNode::straight;
         const int way = both ? throughBoth : target->place == PathNode::firstFilter ? throughFilter : target->place == PathNode::secondFilter ? throughSecond : direct;
-        if (way != shared.choice (routeParamOf (source))) shared.synth.setMany ({ { routeParamOf (source), (float) way } }, sourceTitle (source) + " Route");
+        if (way != shared.choice (routeParamOf (source)))
+        {
+            // Si se lleva a un filtro apagado, es para usarlo: se enciende con ella
+            std::vector<std::pair<int, float>> values { { routeParamOf (source), (float) way } };
+            if (target->place != PathNode::straight && ! target->isOn()) values.push_back ({ flt (target->place, fltOn), 1.0f });
+            shared.synth.setMany (values, sourceTitle (source) + " Route");
+        }
     }
     for (auto* n : nodes) n->tick();
     repaint();

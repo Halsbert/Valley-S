@@ -530,7 +530,7 @@ Motor suelto, 48 kHz, a 2x, de C2 a C8, salvo donde se dice otra cosa.
 
 | Criterio | Fase 2 | Ahora | Pedido |
 |---|---|---|---|
-| Aliasing en C8 con una sierra y el Drive a fondo (36 dB): el peor de siete modelos | −37 dB | −66 dB | −55 |
+| Aliasing en C8 con una sierra y el Drive a fondo (36 dB): el peor de siete modelos | −37 dB (de tres) | −66 dB | −55 |
 | Lo mismo con el ladder resonando (2 kHz, Res 80) | −1 dB: más silbido que nota | −58 dB | −55 |
 | Dos ladder seguidos, a fondo · dos filtros y la saturación, todo a fondo | — | −74 · −66 dB | −55 |
 | La saturación sola, a fondo: Warm · Soft Clip · Fold | — | −68 · −70 · −60 dB, la peor nota | −55 |
@@ -546,6 +546,8 @@ Motor suelto, 48 kHz, a 2x, de C2 a C8, salvo donde se dice otra cosa.
 | Seiscientos ajustes al azar | — | Sin NaN ni notas mudas | — |
 | Los 25 presets que ya había | — | A 0,06 LU y 0,5 dB de pico de como sonaban | Iguales |
 | CPU con 8 voces de tres osciladores y un ladder (un núcleo del servidor) | 3,1 % | **5,0 %** | — |
+
+En los 25 presets, la zona que más se mueve de las que se oyen lo hace 1,7 dB (Acid Thread, de 3 a 5 kHz); en los demás, 1,3 como mucho (Glass Lead, por encima de 12 kHz).
 
 ### La ruta de antes y la de ahora
 La misma sierra con el Drive a 36 dB, en G7 y en C8. La referencia es el motor de la fase 2 a 192 kHz y 4x, que son 16x.
@@ -570,15 +572,15 @@ se mueve menos de 0,15 dB; solo el Ladder HP24 con el Drive a fondo, 0,65.
 
 ### Por dónde va cada fuente
 - Cada oscilador y el Sub eligen: Filter 1, Filter 2, los dos (en paralelo) o Direct. En serie, lo que sale del 1 entra en el 2; en paralelo, se suman.
-- En la ventana, cada sitio lleva las letras de lo que le entra. Se arrastran de uno a otro (con Shift, a los dos). Al tocar un oscilador se marca su recorrido hasta la salida.
+- En la ventana, cada sitio lleva las letras de lo que le entra. Se arrastran de uno a otro (con Shift, a los dos), y si el filtro estaba apagado, se enciende. Al tocar un oscilador se marca su recorrido hasta la salida.
 - Cambiar de camino, de modelo o de serie a paralelo se cruza en 10 ms.
 - De serie solo está encendido el filtro 1 y todo va en serie, como antes: el segundo se enciende cuando hace falta.
 
 ### Modelos nuevos
 Se añaden al final de la lista, y usan un mando más. Se quedan porque cada uno hace algo que los otros diez no pueden:
 - **SVF Morph 12:** de paso bajo a paso alto pasando por paso banda. A 0, 50 y 100 % es el LP12, el BP12 y el HP12, bit a bit.
-- **Formant:** las tres primeras resonancias de A, E, I, O y U (Peterson y Barney, 1952). Cutoff mueve la garganta entera; con él en 1 kHz, la voz es de hombre. Al elegirlo con el corte abierto, el corte va ahí.
-- **Comb + y Comb −:** una línea de retardo afinada, a 0,04 cents con Key Track al 100 %. El segundo solo da armónicos impares, como un tubo cerrado. Con un golpe corto de aire suena a cuerda.
+- **Formant:** las tres primeras resonancias de A, E, I, O y U (Peterson y Barney, 1952). Cutoff mueve la garganta entera; con él en 1 kHz, los formantes son los de una voz de hombre. Al elegirlo con el corte abierto, el corte va ahí.
+- **Comb + y Comb −:** una línea de retardo afinada, a 0,04 cents con Key Track al 100 %. El segundo solo da armónicos impares, como un tubo cerrado. Con un golpe corto de aire hacen de cuerda pulsada (preset Wire Pluck).
 
 ### La saturación
 Va detrás de los filtros, en cada voz: **sale lo limpio más lo que la curva añade, y eso, solo entre Protect y Tone.** Los graves y los agudos de la fuente no pasan por ella, así que no hay cruce de fase que cuidar.
@@ -586,7 +588,7 @@ Va detrás de los filtros, en cada voz: **sale lo limpio más lo que la curva a�
 | Curva | Qué hace, a 24 dB y a igual volumen | |
 |---|---|---|
 | **Warm** (la de serie) | Asimétrica: armónicos pares e impares. En una sierra de La1, +0,9 dB de cuerpo; saturándolo todo, −4,0 | Es el punto de partida |
-| Soft Clip | La misma curva, simétrica: solo impares. +0,1 dB de cuerpo | Más dura en los medios |
+| Soft Clip | La misma curva, simétrica: solo impares. +0,1 dB de cuerpo | Sin armónicos pares |
 | Fold | Dobla la onda. Mueve la fundamental hasta 3,3 dB | La opción extrema, a propósito |
 
 - **El lado del Bias importa.** Hacia uno, las sierras ganan cuerpo; hacia el otro, lo pierden. Warm trae un poco del bueno. El cuerpo no sube siempre: en una sierra que ya es toda grave, baja 0,8 dB.
