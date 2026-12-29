@@ -452,6 +452,27 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             }
             else say (false, txt ("ventana: está la pantalla de la saturación"));
 
+            // Un LFO, hasta un sitio que no se ve: soltado encima va a lo principal, y parado un momento lo abre para llegar a sus mandos
+            panel.show (0);
+            canvas.tick();
+            const auto placeOf = [&] (juce::Component& c) { return canvas.getLocalPoint (&c, c.getLocalBounds().getCentre()); };
+            const auto wiredTo = [&] (int dest) { bool any = false; for (int r = 0; r < numRoutes; ++r) any = any || (juce::roundToInt (value (valley::origin2::route (r, routeSource))) == fromLfo + 1 && juce::roundToInt (value (valley::origin2::route (r, routeDest))) == dest); return any; };
+            undo.beginNewTransaction();
+            canvas.getShared().onCarry (fromLfo + 1, placeOf (*nodes[2]), false);
+            const bool aimed = canvas.getShared().carriedOver == toSatDrive && panel.getShown() == 0;
+            canvas.getShared().onCarry (fromLfo + 1, placeOf (*nodes[2]), true);
+            const bool onNode = wiredTo (toSatDrive);
+            undo.undo();
+            canvas.getShared().onCarry (fromLfo + 1, placeOf (*nodes[2]), false);
+            canvas.tick();
+            wait (420);
+            canvas.tick();
+            const bool opened = panel.getShown() == PathNode::saturation;
+            if (auto* biasKnob = find<Knob> (panel, "Saturation Bias")) canvas.getShared().onCarry (fromLfo + 1, placeOf (*biasKnob), true);
+            const bool onBias = wiredTo (toSatBias);
+            undo.undo();
+            say (aimed && onNode && opened && onBias && ! wiredTo (toSatBias), txt ("ventana: un LFO se suelta en Saturation, o la abre si espera encima, y llega a sus mandos"));
+
             // Tocar una fuente enseña su camino
             const auto pressAt = [&] (juce::Point<int> p) { const auto at = p.toFloat(); canvas.mouseDown (mouse.event (canvas, at, at, false, 1)); };
             pressAt (canvas.getSynthPage().getPosition() + juce::Point<int> (900, 8));

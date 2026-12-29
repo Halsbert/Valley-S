@@ -76,7 +76,7 @@ namespace valley::origin2::ui
         std::vector<float> bars;
         float level = 0, trim = 0;              // el nivel eficaz de lo que entra
         std::unique_ptr<faces::Link> across, upward;
-        float startAcross = 0, startUp = 0;
+        float startAcross = 0, startNote = 0, startUp = 0;
         juce::Point<float> from;
         int over = nothing, held = nothing;
         bool fine = false;
@@ -95,6 +95,8 @@ namespace valley::origin2::ui
         /** Qué se edita: 0 y 1, los filtros; 2, la saturación. */
         void show (int place);
         int getShown() const                    { return shown; }
+        /** Un modulador que se arrastra está en ese punto del panel. */
+        void waitOver (juce::Point<int>);
 
     private:
         void pickModel (int);
@@ -107,7 +109,8 @@ namespace valley::origin2::ui
         // Los filtros: los mismos mandos para los dos
         Choice model;
         FilterScreen curve;
-        Knob cutoff, resonance, drive, envAmount, keyTrack, morph, mix;
+        Box morph;                              // al lado del modelo: solo lo tienen algunos, y así los demás mandos no se mueven de sitio
+        Knob cutoff, resonance, drive, envAmount, keyTrack, mix;
         // La saturación
         Segments type;
         SaturationScreen bend;
@@ -118,5 +121,7 @@ namespace valley::origin2::ui
         unsigned seenRoutes = ~0u;
         int carried = -1;
         juce::Point<int> carriedAt;
+        const PathNode* waiting = nullptr;
+        juce::uint32 waitingSince = 0;
     };
 }

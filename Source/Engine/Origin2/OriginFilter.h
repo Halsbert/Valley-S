@@ -37,7 +37,8 @@ namespace valley::origin2
     {
         T early[2][9], first[3], second[2], into[3], aside[2], last[3];         // lo último que ha pasado por cada sitio
         T pushed[numFilters][3], half[numFilters][2], soft[numFilters][2];      // del Drive
-        T poles[numFilters][2][5];                                              // de cada filtro, el modelo de ahora y el que se está yendo
+        static constexpr int numPoles = 6;                                      // el que más tiene, Formant: tres resonancias de dos polos
+        T poles[numFilters][2][numPoles];                                       // de cada filtro, el modelo de ahora y el que se está yendo
         T bent[2][3], low[2], high[2];                                          // de la saturación (la curva de ahora y la que se está yendo)
         T* data()                               { return reinterpret_cast<T*> (this); }
         const T* data() const                   { return reinterpret_cast<const T*> (this); }

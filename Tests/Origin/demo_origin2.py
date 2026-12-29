@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN 2, con el MIDI de cada frase, y una comparación con el ORIGIN de siempre al mismo volumen.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -60,6 +60,16 @@ SECOND = [
     ("Rain Room", 60, 12, [(0, 11.5, 48, 90), (4, 7.5, 55, 80)], []),
     ("Loose Wire", 124, 16, [(0, 3.9, 41, 108), (4, 3.9, 44, 104), (8, 3.9, 39, 108), (12, 3.9, 36, 112)], []),
 ]
+THIRD = [
+    ("Low Current", 134, 16, [(b, d, n, v) for o, k in ((0, 0), (8, 1)) for b, d, n, v in ((o, 1.4, 41, 45 + 75 * k), (o + 1.5, 0.45, 41, 40 + 70 * k), (o + 2, 0.9, 44, 48 + 72 * k), (o + 3, 0.9, 41, 42 + 70 * k), (o + 4, 1.4, 39, 45 + 75 * k), (o + 5.5, 0.45, 51, 40 + 70 * k), (o + 6, 1.9, 36, 50 + 75 * k))], []),
+    ("Two Mouths", 146, 16, [(0, 1.9, 41, 110), (2, 0.9, 41, 96), (3, 0.9, 46, 98), (4, 1.4, 44, 110), (5.5, 0.4, 44, 92), (6, 1.9, 39, 104), (8, 1.9, 41, 112), (10, 0.9, 53, 98), (11, 0.9, 48, 96), (12, 3.7, 36, 114)], [], [(b, "macro1", 30 + 60 * max(0, (b - 8) / 8)) for b in np.arange(0, 16, 0.25)]),
+    ("Wire Pluck", 112, 16, line([53, 60, 65, 68, 72, 68, 65, 60, 49, 56, 60, 65, 68, 65, 60, 56] * 2, 0.5, 0.98, vel=104), [], [(b, "macro1", 20 + 70 * max(0, (b - 8) / 8)) for b in np.arange(0, 16, 0.25)]),
+    ("Hollow Pipe", 84, 16, [(0, 1.55, 65, 98), (1.5, 0.55, 68, 90), (2, 1.9, 72, 104), (4, 1.05, 70, 96), (5, 1.05, 68, 92), (6, 1.9, 65, 98), (8, 1.55, 77, 108), (9.5, 0.55, 75, 94), (10, 1.05, 72, 98), (11, 0.95, 68, 92), (12, 3.6, 65, 104)], ramp(1, [(0, 0), (8, 0), (9, 100), (11, 0), (13, 110), (15.5, 0)])),
+    ("Tide Line", 72, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[:4]], [], [(b, "macro1", 70 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Paper Choir", 70, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[1:]], [], [(b, "macro1", 100 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Rust Gate", 134, 16, [(b, 3.95, n, 92) for b, ns in CHORDS for n in ns[1:]], [], [(b, "macro1", 15 + 75 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Valve Bars", 104, 16, line([65, 68, 72, 75, 72, 68, 65, 63], 0.5, 0.95, vel=90) + [(b + 4, d, n, 96) for b, d, ns in ((0, 1.9, [53, 60, 65, 68]), (2, 1.9, [51, 58, 63, 67]), (4, 1.9, [49, 56, 61, 65]), (6, 0.9, [51, 58, 63, 67]), (7, 4.4, [53, 60, 65, 68, 72])) for n in ns], ramp(1, [(4, 0), (11, 0), (15, 110)])),
+]
 
 
 def save(path, x):
@@ -108,6 +118,26 @@ def main(exe, out, phase=0):
     p = Probe(exe, os.path.join(out, "_"))
     if phase in (0, 1): play(p, out, FIRST, "frases", "ORIGIN 2 - tablas y filtro.wav", 1); compare(p, out)
     if phase in (0, 2): play(p, out, SECOND, "frases2", "ORIGIN 2 - fuentes nuevas.wav", len(FIRST) + 1)
+    if phase in (0, 3): play(p, out, THIRD, "frases3", "ORIGIN 2 - filtros y saturacion.wav", len(FIRST) + len(SECOND) + 1); curves(p, out)
+
+
+def curves(p, out):
+    """La misma línea de bajo y el mismo acorde, limpios y con cada curva, todos al mismo volumen. La última satura todas las frecuencias, para comparar con los graves protegidos."""
+    bass, chord = [e for b, d, n, v in ((0, 0.85, 41, 110), (0.9, 0.25, 41, 90), (1.2, 0.55, 44, 100), (1.8, 0.55, 39, 100), (2.4, 1.0, 36, 112)) for e in ([b + 0.05, 0x90, n, v], [b + d + 0.05, 0x80, n, 0])], [e for k in (53, 60, 63, 68) for e in ([0.05, 0x90, k, 96], [2.6, 0x80, k, 0])]
+    sources = {"bajo": (bass, dict(BARE, oscBOn=1, oscBPos=50, oscBFine=9, oscBLevel=-4, voiceMode=2, filterOn=1, filterCutoff=80, filterRes=18, velocity=60)), "acorde": (chord, dict(BARE, filterOn=1, filterCutoff=96, volume=-12))}
+    how = {"sin saturar": {}, "Warm": dict(satType=0), "Soft Clip": dict(satType=1), "Fold": dict(satType=2), "Warm, sin proteger nada": dict(satType=0, satProtect=24, satTone=135)}
+    jobs = [dict(name=f"{s}{i}", type="valleyOrigin2", seconds=3.6, midi=m, set=dict(base, **(dict(satOn=1, satDrive=24, **x) if x else {}))) for s, (m, base) in sources.items() for i, x in enumerate(how.values())]
+    _, wav = p.run("curvas", jobs)
+    pieces, at = [], 0.0
+    for s in sources:
+        for i, name in enumerate(how):
+            x = wav(f"{s}{i}")
+            trim = -18 - lufs(x, SR)
+            x = x * 10 ** (trim / 20)
+            print(f"  {int(at // 60)}:{int(at % 60):02d}  {s}, {name} (ajuste {trim:+.1f} dB)")
+            pieces += [x, np.zeros((SR // 4, 2))]; at += len(x) / SR + 0.25
+    y = np.concatenate(pieces)
+    save(os.path.join(out, "Saturacion - las tres curvas.wav"), y * min(1, 0.89 / np.abs(y).max()))
 
 
 def compare(p, out):

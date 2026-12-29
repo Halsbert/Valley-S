@@ -320,20 +320,19 @@ el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y f
 |---|---|---|---|---|
 | **1. Sección vertical** (hecha, §9) | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
 | **2. Fuentes** (hecha, §10) | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
-| **3. Filtros y saturación** | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~4 h |
+| **3. Filtros y saturación** (hecha, §11) | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~4 h |
 | **4. Modulación y efectos** | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos de Valley (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
 | **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
-### La fase 3, por dónde empezar
-1. **Medir primero la cadena entera:** el Drive de hoy a 2x y a 4x con senos agudos, barridos, acordes y PM fuerte (los grupos `aliasing` y `modulacion` ya tienen casi todo). Con una sierra a
-   fondo se queda entre −45 y −34 dB en G7: ahí es donde hay que ganar para llegar a −55 en C8.
-2. **Dos filtros:** `Engine::Voice` lleva hoy un filtro para lo que va por «Filter» y un camino «Direct». Hace falta un segundo filtro y que la ruta de cada fuente elija Filter A, Filter B,
-   los dos o Direct. Las opciones de `oscARoute` solo se añaden al final. Al elegir una fuente, la ventana enseña por dónde va.
-3. **Saturación** aparte del Drive del filtro, con Drive, Bias, Tone, Dynamics, Mix y Output, y los graves protegidos. Comparar la asimétrica, la suave y el Fold a igual volumen, publicando el
-   ajuste. La continua que crea el Bias se quita con un paso alto por voz, no solo a la salida.
-4. **Modelos nuevos** (comb y formant) solo si las pruebas musicales lo piden.
-5. La latencia no puede cambiar con la nota puesta: si algo la añade, se declara siempre.
+### La fase 4, por dónde empezar
+1. **La matriz, primero:** a cada una de las dieciséis rutas le faltan Curve y Via (Bypass ya está). Son parámetros nuevos al final de la lista, con `routeParams` como hoy; la fila de Mod Matrix
+   tiene sitio a la derecha del destino. Con Via, una ruta se multiplica por otro origen: hay que decidir si el aro del mando enseña el recorrido máximo o el de ahora.
+2. **Secuenciador por pasos:** un origen nuevo, al final de `Source`. Mismo reloj que los LFO con Sync (`Clock`), por nota o con la canción.
+3. **LFO con el transporte:** hoy, con Sync y en marcha, siguen a la canción. Falta medir bucles, saltos y cambios de tempo dentro de Valley, y que no haya deriva.
+4. **Efectos:** los de Valley ya existen (`Source/Engine/Effects/`) y tienen su cara. Hay que decidir dónde viven: dentro de ORIGIN 2, para que vayan con el preset, o en la pista. Después de la suma de
+   voces, con orden libre y en paralelo. La latencia que añadan se declara entera y siempre la misma, estén encendidos o no; `Origin2::latencyInSamples()` es el único sitio.
+5. **La pestaña FX** sale cuando haga algo (§9).
 
 **Lo que hace falta de Alberto**
 - Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
@@ -349,8 +348,9 @@ De ORIGIN 2, además:
 - **La presión y el Slide (CC 74) con un controlador de verdad**, y la ventana en Windows con el ratón de Alberto.
 - **Lo fluida que va la ventana en su PC.** En la CI de Windows, que no tiene tarjeta gráfica y emula Direct2D con el procesador, cada fotograma cuesta de 14 a 32 ms, según la máquina que toque. Con tarjeta tiene que ser mucho
   menos, pero no está medido.
-- **Si los veinticinco presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
-- **La compensación de volumen de Bend y Asym, de oído.** Iguala la energía; que se note parejo lo dice quien escucha.
+- **Si los treinta y tres presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
+- **La compensación de volumen de Bend y Asym, y el Auto de la saturación, de oído.** Igualan la energía; que se note parejo lo dice quien escucha.
+- **Que la saturación suene cálida.** Está medido que añade cuerpo y no filo (§11). Si gusta, y si el punto de partida (Warm, 12 dB, hasta 2,5 kHz) es el bueno, lo dice Alberto.
 - **Oír una muestra antes de soltarla.** El encargo pide preescucha al arrastrar: hoy se suelta, suena y, si no gusta, Ctrl+Z. Va en la fase 5, con las muestras que viajan con el proyecto.
 
 Del resto:
@@ -511,3 +511,98 @@ momento de la onda, el bueno: en otros llegaban a −77 dBFS. Arreglado, y las d
 ### Lo que no llega a más
 - Bend y Asym conservan el volumen a medio recorrido (de −2,8 a +0,5 dB en las 19 tablas). A fondo, dos tablas de picos muy finos bajan hasta 17 dB: subirlas más pasaría del techo.
 - Con las muestras no hay preescucha antes de soltar (§8).
+
+---
+
+## 11. Fase 3: dos filtros y saturación
+
+Parte de `5313383`. Lo que hay detrás de los osciladores es nuevo: dos filtros, por dónde va cada fuente y una saturación aparte del Drive.
+
+| Archivo | Qué es |
+|---|---|
+| `Source/Engine/Origin2/OriginFilter.*` | La cadena de una voz: los dos filtros, sus Drive y la saturación. Sin JUCE |
+| `Source/UI/Origin2/OriginFilters.*` | Su panel: el camino de la señal, los mandos del sitio elegido y la pantalla de la saturación |
+
+ORIGIN 2 pasa de 279 a 300 parámetros y de 87 a 100 destinos. Lo guardado antes se abre igual, con lo nuevo apagado. El Cutoff de siempre se llama ahora «Filter 1 Cutoff», con el mismo id.
+
+### Contra lo pedido
+Motor suelto, 48 kHz, a 2x, de C2 a C8, salvo donde se dice otra cosa.
+
+| Criterio | Fase 2 | Ahora | Pedido |
+|---|---|---|---|
+| Aliasing en C8 con una sierra y el Drive a fondo (36 dB): el peor de siete modelos | −37 dB | −66 dB | −55 |
+| Lo mismo con el ladder resonando (2 kHz, Res 80) | −1 dB: más silbido que nota | −58 dB | −55 |
+| Dos ladder seguidos, a fondo · dos filtros y la saturación, todo a fondo | — | −74 · −66 dB | −55 |
+| La saturación sola, a fondo: Warm · Soft Clip · Fold | — | −68 · −70 · −60 dB, la peor nota | −55 |
+| Continua, con el Bias a fondo | — | −148 dB | −60 |
+| Cuerpo (100–350 Hz) frente a filo (3–8 kHz), a igual volumen, respecto a saturar todas las frecuencias | — | Warm, de +5 a +13 dB más, según la fuente | Más cuerpo que filo |
+| Dos filtros en serie y en paralelo, frente a multiplicar o sumar sus curvas | — | 0,36 y 0,15 dB | — |
+| Cuatro fuentes, cada una por un sitio: juntas y sumadas por separado | — | −112 dB de diferencia | — |
+| Encender algo con su Mix a cero | — | Idéntico, bit a bit | — |
+| Lo directo y lo filtrado llegan a la vez | — | −68 dB de diferencia hasta 18 kHz | — |
+| Retardo que declara | 9 muestras | 9, con lo que sea encendido y a 2x o 4x | Que no salte |
+| El peor clic de 128 cosas que se mueven o cambian con la nota puesta | −81 dBFS | −81 dBFS | −80 |
+| Mandos, orígenes y destinos que no cambian nada | 0 de 351 | 0 de 385 | 0 |
+| Seiscientos ajustes al azar | — | Sin NaN ni notas mudas | — |
+| Los 25 presets que ya había | — | A 0,06 LU y 0,5 dB de pico de como sonaban | Iguales |
+| CPU con 8 voces de tres osciladores y un ladder (un núcleo del servidor) | 3,1 % | **5,0 %** | — |
+
+### La ruta de antes y la de ahora
+La misma sierra con el Drive a 36 dB, en G7 y en C8. La referencia es el motor de la fase 2 a 192 kHz y 4x, que son 16x.
+
+| | Antes, 2x | Antes, 4x | Antes, 16x | **Ahora, 2x** | Ahora, 4x |
+|---|---|---|---|---|---|
+| SVF LP12 abierto | −45 · −42 | −59 · −57 | −96 · −89 | **−75 · −71** | −95 · −89 |
+| Ladder LP24 abierto | −40 · −37 | −46 · −44 | −65 · −61 | **−85 · −78** | −106 · −102 |
+| Ladder LP24 a 2 kHz, Res 80 | −15 · −1 | −20 · −9 | −34 · −30 | **−67 · −58** | −86 · −79 |
+| Ladder HP24, abajo | −44 · −40 | −57 · −55 | −84 · −85 | **−74 · −70** | −95 · −88 |
+
+Con el ladder, a 2x queda más limpio que el de antes a 16x. El sonido no cambia: respecto a esa referencia, donde el ladder satura se parece unos 15 dB más que el de antes, y en lo demás, lo mismo. El nivel
+se mueve menos de 0,15 dB; solo el Ladder HP24 con el Drive a fondo, 0,65.
+
+### De dónde salía el silbido, y cómo se ha quitado
+- **La cadena va al doble que los osciladores** (192 kHz con la tarjeta a 48). Sube con un filtro de 19 coeficientes, plano hasta 20 kHz. Con uno corto, lo que hay entre 28 y 48 kHz no se oye, pero su reflejo
+  llegaba al Drive y volvía: solo eso dejaba C8 en −57.
+- **El Drive** toma la media exacta de su curva en medios pasos, y suma cuatro con pesos 1-3-3-1.
+- **Lo que más pesa: el ladder satura otra vez.** Lo que el Drive le mandaba por encima de lo que se oye volvía doblado. Entre los dos va ahora un paso bajo de 30 kHz.
+- **El ladder**, en una pasada: cada etapa suma la media exacta de su curva, y la de la entrada se calcula ya con la muestra nueva. Dos pasadas dan lo mismo.
+- Cada etapa retrasa siempre lo mismo, encendida o no. Lo directo espera también. Por eso encender un filtro no mueve nada de sitio y lo que va en paralelo se suma en fase.
+
+### Por dónde va cada fuente
+- Cada oscilador y el Sub eligen: Filter 1, Filter 2, los dos (en paralelo) o Direct. En serie, lo que sale del 1 entra en el 2; en paralelo, se suman.
+- En la ventana, cada sitio lleva las letras de lo que le entra. Se arrastran de uno a otro (con Shift, a los dos). Al tocar un oscilador se marca su recorrido hasta la salida.
+- Cambiar de camino, de modelo o de serie a paralelo se cruza en 10 ms.
+- De serie solo está encendido el filtro 1 y todo va en serie, como antes: el segundo se enciende cuando hace falta.
+
+### Modelos nuevos
+Se añaden al final de la lista, y usan un mando más. Se quedan porque cada uno hace algo que los otros diez no pueden:
+- **SVF Morph 12:** de paso bajo a paso alto pasando por paso banda. A 0, 50 y 100 % es el LP12, el BP12 y el HP12, bit a bit.
+- **Formant:** las tres primeras resonancias de A, E, I, O y U (Peterson y Barney, 1952). Cutoff mueve la garganta entera; con él en 1 kHz, la voz es de hombre. Al elegirlo con el corte abierto, el corte va ahí.
+- **Comb + y Comb −:** una línea de retardo afinada, a 0,04 cents con Key Track al 100 %. El segundo solo da armónicos impares, como un tubo cerrado. Con un golpe corto de aire suena a cuerda.
+
+### La saturación
+Va detrás de los filtros, en cada voz: **sale lo limpio más lo que la curva añade, y eso, solo entre Protect y Tone.** Los graves y los agudos de la fuente no pasan por ella, así que no hay cruce de fase que cuidar.
+
+| Curva | Qué hace, a 24 dB y a igual volumen | |
+|---|---|---|
+| **Warm** (la de serie) | Asimétrica: armónicos pares e impares. En una sierra de La1, +0,9 dB de cuerpo; saturándolo todo, −4,0 | Es el punto de partida |
+| Soft Clip | La misma curva, simétrica: solo impares. +0,1 dB de cuerpo | Más dura en los medios |
+| Fold | Dobla la onda. Mueve la fundamental hasta 3,3 dB | La opción extrema, a propósito |
+
+- **El lado del Bias importa.** Hacia uno, las sierras ganan cuerpo; hacia el otro, lo pierden. Warm trae un poco del bueno. El cuerpo no sube siempre: en una sierra que ya es toda grave, baja 0,8 dB.
+- **Auto** iguala el volumen y enseña el ajuste («−13,1 dB»); se puede quitar. De 12 a 36 dB de Drive, el volumen se mueve 2,3 LU en el peor caso.
+- **Dynamics:** a 0 % satura siempre igual; a 100 %, según lo fuerte que suena la nota. Del más flojo al más fuerte, el tercer armónico cambia 0 dB o 31.
+- La continua del Bias se queda en el paso alto de Protect. La fundamental de los graves se mueve 1,4 dB como mucho (Warm y Soft Clip), y los picos no suben más de 3,8 dB.
+- En notas por encima de La4, el Fold cede: cada doblez trae agudos nuevos que ya no cabrían.
+
+### Fallos que han salido por el camino
+- **De la fase 2:** un oscilador granular con Ring sobre sí mismo podía dejar la voz muda para siempre (NaN), y con Ring al 100 % sobre sí mismo no sonaba. Arreglado; sale en los ajustes al azar.
+- **Al releer el código, con todo en verde:** Formant guarda seis números y tenía sitio para cinco, así que al cambiar de modelo ensuciaba el otro filtro (−79 dB); y la primera nota de la canción con un Comb
+  entraba suavizada. Las dos cosas tienen ahora su prueba, y las dos fallaban antes de arreglarlas.
+- **Memoria:** las líneas de los Comb pedían 4 MB por instrumento aunque no se usaran. Ahora se piden sin tocarlas y no ocupan hasta que suenan.
+
+### Lo que no llega a más
+- **Cuesta más.** Con un oscilador y un ladder, casi el doble; con tres osciladores, 1,6 veces. Juntar las voces de cuatro en cuatro, y no de dos en dos, haría el ladder 1,5 veces más rápido (medido suelto):
+  no se ha hecho, porque con una sola voz no ayuda.
+- El Fold a fondo se queda en −60 dB en C3 y C8: pasa, pero es lo más sucio.
+- El Comb no baja de 32 Hz.

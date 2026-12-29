@@ -1163,7 +1163,12 @@ void Canvas::tick()
 {
     shared.refresh();
     const bool heard = listener.read();
-    if (page == 0) static_cast<SynthPage&> (*pages[0]).tick (heard);
+    if (page == 0)
+    {
+        auto& synthPage = getSynthPage();
+        if (shared.carried != noSource) synthPage.getFilters().waitOver (synthPage.getFilters().getLocalPoint (this, carriedAt));
+        synthPage.tick (heard);
+    }
     else if (page == 1) static_cast<MatrixPage&> (*pages[1]).tick();
     else static_cast<SettingsPage&> (*pages[2]).tick();
     if (page != 0 && ! heard) listener.spectrum.fall (4.0f);
@@ -1255,6 +1260,8 @@ int Canvas::targetAt (juce::Point<int> p)
         if (auto* control = dynamic_cast<Control*> (c); control != nullptr && control->getDest() != noDest) return control->getDest();
         if (auto* f = dynamic_cast<FilterScreen*> (c)) return filterDest (f->getShown(), toCutoff);
         if (dynamic_cast<SaturationScreen*> (c) != nullptr) return toSatDrive;
+        // En el camino de la señal: a lo principal de cada sitio
+        if (auto* n = dynamic_cast<PathNode*> (c); n != nullptr && n->place != PathNode::straight) return n->place == PathNode::saturation ? (int) toSatDrive : filterDest (n->place, toCutoff);
     }
     return noDest;
 }

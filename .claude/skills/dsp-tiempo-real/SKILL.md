@@ -38,7 +38,13 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - **Sync:** el salto se redondea con las dos ondas de verdad, la que se corta y la que empieza, con su Fold y su ventana dentro. Con la recta que las une (BLEP de siempre) no llega a −60.
 - **Realimentación:** lo que vuelve se toma antes del Fold; en AM y Ring, con tope (1,22). Consigo mismo, la media de las dos últimas muestras.
 - **Lo que distorsiona** (tanh, fold, FM fuerte) va a 2x con medias bandas IIR (3,25 muestras de retardo, plano hasta 18 kHz). Interpolar en recta y promediar no sirve: −28 dB y pierde agudos.
-- **Drive:** la media exacta de la curva entre dos muestras (`Push`, en `OriginEngine.cpp`). Sin ella, −20 dB a fondo aun a 2x; con ella, −34 lo peor.
+- **Drive:** la media exacta de la curva entre dos muestras, en medios pasos con pesos 1-3-3-1, y al doble que los osciladores (`Chain::filter`, en `OriginFilter.cpp`). Sin la media, −20 dB a
+  fondo aun a 2x; con ella sola, −34; con todo, −66.
+- **Dos curvas seguidas:** entre una y otra, un paso bajo (30 kHz). Lo que la primera deja por encima de lo que se oye, la segunda lo devuelve doblado: era lo peor del ladder con Drive.
+- **Subir de frecuencia antes de saturar:** el filtro de subida tiene que quitar también lo que no se oye. Con 11 coeficientes, el reflejo de 28–48 kHz dejaba C8 en −57 dB; con 19, −71.
+- **Saturación que respeta el grave:** sumar a lo limpio solo lo que añade la curva, filtrado entre dos cortes. No hay cruce de fase, la continua se queda fuera y Mix a cero es idéntico.
+- **Retardo fijo:** cada etapa retrasa siempre lo mismo, encendida o no, y lo directo espera. Así nada salta al encender algo, y en paralelo se suma en fase.
+- **Un comb que entra con la nota puesta** deja pasar lo suyo poco a poco (10 ms): si no, el corte vuelve en cada vuelta (−48 dBFS). La nota que empieza entonces, no: entra entera.
 - **Techo de la salida:** que baje el volumen, no que recorte. Una curva fija por encima de −1 dBFS deja −27 dB de aliasing en cuanto una onda la toca.
 - **Filtros:** de retardo cero (TPT o ZDF). Un Chamberlin se queda en 0,12 × la frecuencia de muestreo. Coeficientes con `tan (pi * fc / fs)`, y corte limitado a 0,49 × fs.
 - **Continua:** una saturación asimétrica siempre la crea. Restar `tanh(bias)` solo arregla el reposo: hace falta un paso alto por debajo de 10 Hz.
@@ -53,6 +59,8 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - **Un sí o no que cambia una cuenta** (estar en un círculo, por ejemplo) también es un salto, aunque ningún mando se mueva: se pasa de un valor a otro en 10 ms.
 
 ## 5. Números
+- Los estados de cada modelo, con su tamaño comprobado al compilar (`static_assert`): Formant guardaba seis en sitio de cinco y ensuciaba al vecino. AddressSanitizer no ve eso, porque es dentro de la misma estructura; se encontró releyendo.
+- Memoria que casi nadie usa (líneas de retardo largas): `calloc` y sin tocarla. No ocupa hasta que suena (los Comb de ORIGIN 2 eran 4 MB por instrumento).
 - Denominadores, `sqrt`, `log` y `acos`, protegidos. Realimentación con tope y sin NaN: un solo NaN deja muda la voz para siempre.
 - Acumuladores largos y fases, en `double`. Los denormales ya los apaga el DAW; en un comparador aparte, no (cambian la cola de los efectos con realimentación).
 

@@ -174,7 +174,11 @@ void Chain::run (const ChainPlan& plan, const ChainMoves& a, float ka, const Cha
     const Line amp = line (a.amp, b.amp);
     const f4* out = last - 2;
     if (saturates) { saturate (plan, a.sat, b.sat, begin, last, out_, from, to, heat); out = out_; }
-    else for (auto* s : { &m.bent[0][0], &m.bent[1][0], m.low, m.high }) s[0] = s[1] = f4 (0.0f);
+    else
+    {
+        for (auto& bent : m.bent) for (auto& x : bent) x = f4 (0.0f);
+        for (auto* s : { m.low, m.high }) s[0] = s[1] = f4 (0.0f);
+    }
     f4 k = begin;
     for (int i = from; i < to; ++i, k = k + half) bus[i] += amp.at (k) * out[i];
 }
@@ -308,6 +312,7 @@ void Chain::core (int which, int model, f4* memory, const f4* in, f4* out, int n
         const Line size1 = line (p.levels[0], q.levels[0]), size2 = line (p.levels[1], q.levels[1]), size3 = line (p.levels[2], q.levels[2]);
         const f4 wide (formantDamping (0));             // más estrechos, no más flojos
         f4 s[6];
+        static_assert (std::size (s) <= ChainMemory<f4>::numPoles);
         std::copy_n (memory, 6, s);
         for (int i = 0; i < n; ++i, k = k + step)
         {

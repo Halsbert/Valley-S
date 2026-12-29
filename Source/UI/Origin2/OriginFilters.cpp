@@ -167,7 +167,17 @@ void PathNode::showMenu (int source)
 std::unique_ptr<juce::AccessibilityHandler> PathNode::createAccessibilityHandler()
 {
     if (place == straight) return createIgnoredAccessibilityHandler (*this);
-    return std::make_unique<juce::AccessibilityHandler> (*this, juce::AccessibilityRole::radioButton, juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [this] { if (onPick) onPick(); }));
+    struct Handler final  : public juce::AccessibilityHandler
+    {
+        explicit Handler (PathNode& n)  : AccessibilityHandler (n, juce::AccessibilityRole::radioButton, juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [&n] { if (n.onPick) n.onPick(); })), node (n) {}
+        juce::AccessibleState getCurrentState() const override
+        {
+            const auto state = AccessibilityHandler::getCurrentState().withCheckable();
+            return node.chosen && node.chosen() ? state.withChecked() : state;
+        }
+        PathNode& node;
+    };
+    return std::make_unique<Handler> (*this);
 }
 
 //==============================================================================
@@ -322,6 +332,7 @@ void SaturationScreen::mouseDown (const juce::MouseEvent& e)
     across = std::make_unique<Link> (shared.audio, shared.synth, held == shape ? (int) satBias : held == low ? (int) satProtect : (int) satTone);
     across->begin();
     startAcross = across->normalised();
+    startNote = across->value();
     if (held == shape)
     {
         upward = std::make_unique<Link> (shared.audio, shared.synth, satDrive);
@@ -336,14 +347,14 @@ void SaturationScreen::mouseDown (const juce::MouseEvent& e)
 void SaturationScreen::mouseDrag (const juce::MouseEvent& e)
 {
     if (across == nullptr) return;
-    if (e.mods.isShiftDown() != fine) { fine = ! fine; from = e.position; startAcross = across->normalised(); if (upward != nullptr) startUp = upward->normalised(); }
+    if (e.mods.isShiftDown() != fine) { fine = ! fine; from = e.position; startAcross = across->normalised(); startNote = across->value(); if (upward != nullptr) startUp = upward->normalised(); }
     const float k = fine ? 0.1f : 1.0f;
     if (held != shape)
     {
-        const auto r = bandArea();
-        const float x = fine ? hzToX (pitchToHz (across->value()), r.getX(), r.getWidth()) : e.position.x;
-        if (! fine) across->move (hzToPitch (xToHz (juce::jlimit (0.0f, 1.0f, (x - r.getX()) / r.getWidth()))));
-        else        across->moveNormalised (juce::jlimit (0.0f, 1.0f, startAcross + (e.position.x - from.x) / r.getWidth() * k));
+        // La línea va con el ratón: lo que anda por la pantalla son octavas, no el recorrido del mando
+        const float octaves = (e.position.x - from.x) / bandArea().getWidth() * std::log2 (1000.0f) * k;
+        const auto& spec = shared.synth.getSpecs()[(size_t) (held == low ? satProtect : satTone)];
+        across->move (juce::jlimit (spec.min, spec.max, startNote + 12.0f * octaves));
         return;
     }
     across->moveNormalised (juce::jlimit (0.0f, 1.0f, startAcross + (e.position.x - from.x) / 260.0f * k));
@@ -363,9 +374,9 @@ void SaturationScreen::mouseUp (const juce::MouseEvent&)
 //==============================================================================
 FilterPanel::FilterPanel (Shared& s)
     : shared (s), link (s, filterLink, "Filter Routing", { "Serial", "Parallel" }),
-      model (s, filterModel, "Filter Model"), curve (s, true),
+      model (s, filterModel, "Filter Model"), curve (s, true), morph (s, filterMorph, "Morph", 48, toFirstMorph),
       cutoff (s, filterCutoff, "Cutoff", toCutoff, 58.0f, true), resonance (s, filterRes, "Res", toRes, 38.0f, true), drive (s, filterDrive, "Drive", toDrive, 38.0f, true),
-      envAmount (s, filterEnv, "Env 2", toFilterEnv, 38.0f), keyTrack (s, filterKey, "Key Track", noDest, 38.0f), morph (s, filterMorph, "Morph", toFirstMorph, 38.0f, true), mix (s, filterMix, "Mix", toFilterMix, 38.0f),
+      envAmount (s, filterEnv, "Env 2", toFilterEnv, 38.0f), keyTrack (s, filterKey, "Key Track", noDest, 38.0f), mix (s, filterMix, "Mix", toFilterMix, 38.0f),
       type (s, satType, "Saturation Type", { "Warm", "Soft Clip", "Fold" }), bend (s), protect (s, satProtect, "Protect", 46), automatic (s, satAuto, "Saturation Auto Trim", "Auto"),
       satDriveKnob (s, satDrive, "Drive", toSatDrive, 58.0f, true), bias (s, satBias, "Bias", toSatBias, 38.0f), tone_ (s, satTone, "Tone", toSatTone, 38.0f), dynamics (s, satDynamics, "Dynamics", toSatDynamics, 38.0f),
       satMixKnob (s, satMix, "Mix", toSatMix, 38.0f), output (s, satOutput, "Output", toSatOutput, 38.0f)
@@ -394,11 +405,7 @@ FilterPanel::FilterPanel (Shared& s)
     envAmount.setTooltip ("How far ENV 2 moves the cutoff, in semitones");
     keyTrack.setTooltip ("At 100 % the cutoff follows the keyboard");
     mix.setTooltip ("Filtered against unfiltered");
-    morph.title = [this]
-    {
-        const int m = shared.choice (model.getIndex());
-        return juce::String (m == formant ? "Vowel" : isComb (m) ? "Damp" : "Morph");
-    };
+    morph.setBounds (654, 38, 128, 24);
     morph.words = [this] (float v)
     {
         if (shared.choice (model.getIndex()) != formant) return juce::String (juce::roundToInt (v)) + " %";
@@ -425,8 +432,11 @@ FilterPanel::FilterPanel (Shared& s)
     satMixKnob.setTitle ("Saturation Mix");
     satMixKnob.setTooltip ("Saturated against clean. Both arrive at the same time, so nothing cancels");
     output.setTitle ("Saturation Output");
-    satDriveKnob.setBounds (448, 66, 92, 124);
     int i = 0;
+    cutoff.setBounds (448, 66, 92, 124);
+    for (auto* k : { &resonance, &drive, &envAmount, &keyTrack, &mix }) k->setBounds (540 + 63 * i++, 78, 63, 103);
+    satDriveKnob.setBounds (448, 66, 92, 124);
+    i = 0;
     for (auto* k : { &bias, &tone_, &dynamics, &satMixKnob, &output }) k->setBounds (540 + 63 * i++, 78, 63, 103);
     show (0);
 }
@@ -499,6 +509,16 @@ void FilterPanel::carry (int source, juce::Point<int> at, bool dropped)
     }
     for (auto* n : nodes) n->tick();
     repaint();
+}
+
+/** Mientras se arrastra un LFO o una envolvente: parado un momento encima de un sitio que no se ve, se abre, para poder soltarlo en uno de sus mandos. */
+void FilterPanel::waitOver (juce::Point<int> p)
+{
+    const PathNode* over = nullptr;
+    for (auto* n : nodes) if (n->place != PathNode::straight && n->place != shown && n->getBounds().contains (p)) over = n;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (over != waiting) { waiting = over; waitingSince = now; }
+    else if (over != nullptr && now - waitingSince > 350) { show (over->place); waiting = nullptr; }
 }
 
 void FilterPanel::drawStill (juce::Image& image, juce::Graphics&, float scale, juce::Point<float> at) const
@@ -592,20 +612,14 @@ void FilterPanel::tick (Listener& listener, bool heard)
     const auto dim = [] (float alpha, std::initializer_list<juce::Component*> parts) { for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha); };
     if (shown < numFilters)
     {
-        // Los modelos que tienen algo más que mover enseñan un mando más
+        // Los modelos que tienen algo más que mover lo enseñan a su lado
         if (const int m = shared.choice (flt (shown, fltModel)); m != seenModel)
         {
             seenModel = m;
-            const bool more = hasMorph (m);
-            morph.setVisible (more);
-            keyTrack.title = [more] { return juce::String (more ? "Key" : "Key Track"); };
-            cutoff.setBounds (more ? 444 : 448, 66, more ? 88 : 92, 124);
-            int i = 0;
-            const int first = more ? 532 : 540, step = more ? 53 : 63;
-            for (auto* k : { &resonance, &drive, &envAmount, &keyTrack }) k->setBounds (first + step * i++, 78, step, 103);
-            if (more) morph.setBounds (first + step * i++, 78, step, 103);
-            mix.setBounds (first + step * i, 78, step, 103);
-            for (auto* k : { &keyTrack, &morph }) k->repaint();
+            morph.setVisible (hasMorph (m));
+            morph.setName (m == formant ? "Vowel" : isComb (m) ? "Damp" : "Morph");
+            morph.setTooltip (m == formant ? "From A to U: A, E, I, O, U" : isComb (m) ? "How fast the high end dies away, like a hand on the string" : "From lowpass to bandpass to highpass");
+            morph.repaint();
         }
         dim (shared.value (flt (shown, fltOn)) > 0.5f ? 1.0f : 0.42f, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &model });
         curve.tick (listener, heard);

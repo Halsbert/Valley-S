@@ -172,7 +172,7 @@ void Engine::prepare (double sampleRate)
     rate = sampleRate;
     chainPlan = {};
     chainPlan.lineLength = (int) (rate * 2 * maxOver / Chain::lowestComb) + 8;
-    combs.assign ((size_t) (chainPlan.lineLength * 2 * numFilters) * (voices.size() + 1), 0.0f);
+    combs.fit ((size_t) (chainPlan.lineLength * 2 * numFilters) * (voices.size() + 1));
     for (int d = 1; d < numDests; ++d)
         ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : Range::of (params()[(size_t) destParam (d)]);
     reset();
@@ -183,8 +183,8 @@ void Engine::reset()
     for (auto& v : voices) v = {};
     nobody = {};
     size_t line = 0;
-    for (size_t i = 0; ! combs.empty() && i <= voices.size(); ++i)
-        for (auto& l : (i < voices.size() ? voices[i] : nobody).lines) l.data = combs.data() + 2 * (size_t) chainPlan.lineLength * line++;
+    for (size_t i = 0; combs.data != nullptr && i <= voices.size(); ++i)
+        for (auto& l : (i < voices.size() ? voices[i] : nobody).lines) l.data = combs.data + 2 * (size_t) chainPlan.lineLength * line++;
     plans = {};
     was = {};
     settling.fill (0);
@@ -564,7 +564,11 @@ void Engine::begin (const float* p, const Clock& clock)
             c = { wanted, c.now, leave };
             for (auto& v : voices)
             {
-                if (isComb (wanted)) v.lines[(size_t) f].empty();
+                if (isComb (wanted))
+                {
+                    v.lines[(size_t) f].empty();
+                    if (calm || v.fresh) v.lines[(size_t) f].eased = CombLine::always;      // la nota que empieza ahora entra entera
+                }
                 auto& poles = v.chain.poles[f];
                 std::copy_n (poles[0], std::size (poles[0]), poles[1]);
                 for (auto& x : poles[0]) x = {};

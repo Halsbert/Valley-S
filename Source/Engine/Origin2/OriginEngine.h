@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 
 /*
     El motor de ORIGIN 2. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/motor_test.cpp).
@@ -242,7 +243,18 @@ namespace valley::origin2
         int limit = numVoices;
         float costFixed = 6, costPerHz = 0;
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
-        std::vector<float> combs;                               // las líneas de todas, para el corte más grave a la calidad más alta
+        /** Las líneas de los combs de todas las voces, para el corte más grave a la calidad más alta: 4 MB a 48 kHz. Con calloc, el sistema no las pone hasta que se
+            escribe en ellas, así que quien no usa un comb no las gasta. Un trozo nuevo cada 2,7 ms y línea: no se nota en el hilo de audio. */
+        struct Lines
+        {
+            Lines() = default;
+            Lines (const Lines&) = delete;
+            Lines& operator= (const Lines&) = delete;
+            ~Lines()                    { std::free (data); }
+            void fit (size_t n)         { if (n != size) { std::free (data); data = static_cast<float*> (std::calloc (n, sizeof (float))); size = data != nullptr ? n : 0; } }
+            float* data = nullptr;
+            size_t size = 0;
+        } combs;
         std::array<Channel, 17> channels;
         std::array<Key, 64> keys;
         int numKeys = 0;

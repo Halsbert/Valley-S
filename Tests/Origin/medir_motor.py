@@ -23,7 +23,9 @@ def check(ok, text):
 class Motor(Probe):
     """El motor suelto, o Valley con el instrumento nuevo."""
     def run(self, group, jobs, **extra):
-        for j in jobs: j.setdefault("type", "valleyOrigin2")
+        for j in jobs:
+            j.setdefault("type", "valleyOrigin2")
+            if not j["name"].isascii(): sys.exit(f"«{j['name']}»: cada trabajo es un archivo, y en Windows el motor suelto no los abre con acentos")
         if "ORIGIN" in os.path.basename(self.exe).upper().replace("VALLEY", ""):
             out = os.path.join(self.folder, group)
             os.makedirs(out, exist_ok=True)
@@ -301,11 +303,18 @@ def routing(p):
     for link in (0, 1):
         jobs.append(dict(name=f"todas{link}", seconds=1.5, set=dict(split, filterLink=link, **{k: 1 for k in every.values()}), midi=[on(0.02, 45)]))
         for k, ident in every.items(): jobs.append(dict(name=f"sola_{k}{link}", seconds=1.5, set=dict(split, filterLink=link, **{x: int(x == ident) for x in every.values()}), midi=[on(0.02, 45)]))
+    # Cambiar de modelo un filtro con la nota puesta no toca lo que lleva el otro
+    swaps = {(a, b): f"cambio{a}_{b}" for a in (0, 5, 11, 12) for b in (0, 5, 11, 12) if a != b}
+    for (a, b), tag in swaps.items():
+        for which in ("filterModel", "filter2Model"):
+            for k, ident in {"los dos": None, "A": "oscAOn", "B": "oscBOn"}.items():
+                s = dict(split, oscCOn=0, subOn=0, filterModel=a if which == "filterModel" else 0, filter2Model=a if which == "filter2Model" else 0, filterRes=60, **({"oscAOn": 1, "oscBOn": 1} if ident is None else {x: int(x == ident) for x in ("oscAOn", "oscBOn")}))
+                jobs.append(dict(name=f"{tag}{which}{k}", seconds=0.6, set=s, midi=[on(0.02, 45)], moves=[[0.3, which, b]]))
     # Encender cosas que no hacen nada no cambia nada: ni el nivel ni el momento
     plain = dict(BARE, oscAPos=50, filterOn=1, filterModel=4, filterCutoff=CUT(2000))
     idle = {"el segundo, sin mezcla": dict(filter2On=1, filter2Mix=0), "la saturación, sin mezcla": dict(satOn=1, satMix=0), "todo, sin mezcla": dict(filter2On=1, filter2Mix=0, satOn=1, satMix=0), "en paralelo, con el segundo apagado": dict(filterLink=1)}
     jobs.append(dict(name="tal cual", seconds=1.2, set=plain, midi=[on(0.02, 45)]))
-    jobs += [dict(name=k, seconds=1.2, set=dict(plain, **v), midi=[on(0.02, 45)]) for k, v in idle.items()]
+    jobs += [dict(name=f"quieto{i}", seconds=1.2, set=dict(plain, **v), midi=[on(0.02, 45)]) for i, v in enumerate(idle.values())]
     # Lo directo llega a la vez que lo filtrado: con los filtros apagados, los dos caminos son el mismo
     for q in (2, 4):
         for sr in (44100, 48000, 96000):
@@ -330,8 +339,10 @@ def routing(p):
     for link in (0, 1):
         d = apart(wav(f"todas{link}"), sum(wav(f"sola_{k}{link}") for k in every))
         print(f"  cuatro fuentes por sitios distintos {'en paralelo' if link else 'en serie'}: juntas son la suma de cada una a {d:.0f} dB" + check(d < -90, f"las fuentes se mezclan entre caminos: {d:.0f} dB"))
-    for k in idle:
-        d = apart(wav("tal cual"), wav(k))
+    worst = max((apart(wav(f"{tag}{which}los dos"), wav(f"{tag}{which}A") + wav(f"{tag}{which}B")), a, b, which) for (a, b), tag in swaps.items() for which in ("filterModel", "filter2Model"))
+    print(f"  cambiar el modelo de un filtro no toca lo que va por el otro: {worst[0]:.0f} dB la peor (de {worst[1]} a {worst[2]})" + check(worst[0] < -90, f"al cambiar de modelo un filtro se ensucia el otro: {worst}"))
+    for i, k in enumerate(idle):
+        d = apart(wav("tal cual"), wav(f"quieto{i}"))
         print(f"  {k}: {d:.0f} dB" + check(d < -100, f"cambia el sonido sin hacer nada: {k}, {d:.0f} dB"))
     # (pasado el ataque: la envolvente de lo filtrado va 60 µs por delante de la onda)
     worst = max((apart(wav(f"camino1_{q}_{sr}")[sr // 5:], wav(f"camino0_{q}_{sr}")[sr // 5:], 18000, sr), q, sr) for q in (2, 4) for sr in (44100, 48000, 96000))
@@ -515,12 +526,15 @@ def rested(p):
     print(f"  tras un silencio, la nota suena a {db(b / a):+.2f} dB de como suena sola" + check(abs(db(b / a)) < 0.05, f"el techo se acuerda de lo de antes: {db(b / a):+.2f} dB"))
 
     # Una nota en la primera muestra de la canción suena como cualquier otra, sin nada de lo que hubiera antes
-    mine = dict(BARE, filterOn=1, filterModel=5, filterCutoff=66, filterRes=40, filterDrive=12, oscBOn=1, oscBSemi=7)
-    _, wav = p.run("primera", [dict(name="lo_de_antes", seconds=0.3, set=dict(BARE, filterOn=1, filterModel=7, filterCutoff=100, volume=-20), midi=[on(0, 60)]),
-                               dict(name="en_cero", seconds=0.5, set=mine, midi=[on(0, 45)]), dict(name="luego", seconds=0.55, set=mine, midi=[on(0.05, 45)])])
     late = SR // 20
-    gap = float(db(np.abs(wav("en_cero")[:16000] - wav("luego")[late:late + 16000]).max()))
-    print(f"  una nota en la primera muestra y otra más tarde se diferencian en {gap:.0f} dBFS" + check(gap < -100, f"la primera nota de la canción sale distinta: {gap:.0f} dBFS"))
+    for name, mine in {"un filtro": dict(filterModel=5, filterCutoff=66, filterRes=40, filterDrive=12, oscBOn=1, oscBSemi=7),
+                       "un comb": dict(filterModel=12, filterCutoff=60, filterRes=90, filterKey=100),
+                       "dos en paralelo y saturación": dict(filterModel=11, filterCutoff=83, filterRes=60, filterLink=1, oscBOn=1, oscBRoute=2, filter2On=1, filter2Model=13, filter2Cutoff=62, filter2Res=70, satOn=1, satType=2, satDrive=20)}.items():
+        mine = dict(BARE, filterOn=1, **mine)
+        _, wav = p.run("primera", [dict(name="lo_de_antes", seconds=0.3, set=dict(BARE, filterOn=1, filterModel=7, filterCutoff=100, volume=-20), midi=[on(0, 60)]),
+                                   dict(name="en_cero", seconds=0.5, set=mine, midi=[on(0, 45)]), dict(name="luego", seconds=0.55, set=mine, midi=[on(0.05, 45)])])
+        gap = float(db(np.abs(wav("en_cero")[:16000] - wav("luego")[late:late + 16000]).max()))
+        print(f"  una nota en la primera muestra y otra más tarde, con {name}, se diferencian en {gap:.0f} dBFS" + check(gap < -100, f"la primera nota de la canción sale distinta, con {name}: {gap:.0f} dBFS"))
 
 
 def everything(p):
