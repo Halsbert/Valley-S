@@ -782,7 +782,7 @@ void Push::paintButton (juce::Graphics& g, bool over, bool down)
     {
         g.setColour (colour);
         g.setFont (font (g, textSize, on));
-        g.drawText (getButtonText(), r, juce::Justification::centred, false);
+        g.drawText (getButtonText(), toLeft ? r.withTrimmedLeft (10.0f) : r, toLeft ? juce::Justification::centredLeft : juce::Justification::centred, false);
     }
     if (hasKeyboardFocus (false)) focusRing (g, r);
 }

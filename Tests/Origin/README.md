@@ -52,12 +52,15 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `fuentes` | Harmonic (Tilt, Odd/Even, Stretch), las ocho texturas, Density, Seed y Unison | Tilt a 0,1 dB; pares, −80 dB; Density cambia menos de 3 dB el volumen; misma semilla, −120 dBFS; unison, ±1,5 dB y los lados a 1 dB |
 | `deriva` | El golpe repetido con Drift y Variance a cero, y la media de la afinación en 20 s con Drift | −120 dBFS; 1 cent |
 | `tope` | Lo que cuestan las peores combinaciones | Doce veces lo de ocho voces normales |
+| `banco` | Lo que se pide de cada uno de los seis sonidos del encargo (`docs/ORIGIN_2.md`, §13) | Los de esa tabla |
+| `variaciones` | 192 variaciones de los presets: volumen, picos, que sean distintas, que la semilla las repita y que cada candado guarde lo suyo | 7,5 dB; 0 dBFS; la misma semilla, bit a bit |
 | `cpu` | Coste de 1 a 16 voces: media, mediana y p99 | Solo informa |
 
 - `VALLEY_SELFTEST_SOLO=origin "Valley S" --selftest <carpeta>`: presets, guardar y abrir, deshacer, A/B, Compare, y los gestos de la ventana (arrastrar, Shift, escribir valores).
 - `presets_origin2.py <Origin_motor_test> <carpeta>`: escribe `Resources/Origin/Origin2Presets.json`. El volumen de cada preset sale de medirlo (los que no han
   cambiado conservan el suyo); los sonidos se cambian ahí, no en el JSON.
-- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno.
+- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno; con `5`, el banco de escucha y sus parejas A/B.
+- `muestras_libres.py <copia de VCSL>`: hace las dos grabaciones de fábrica (`Resources/Origin/Samples`), de dominio público (CC0).
 - `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
 - Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0],"tab":2}}` (`tab`: 0 y 1, los filtros; 2, la saturación; `set`, mandos por su id).
 

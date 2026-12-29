@@ -369,6 +369,42 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         s->loadPreset (patch, error_);
         say (soloFree && soloOff && error_.isEmpty() && s->getSampleIds().size() == 1 && Origin2::textureName (s->getTextureId (target)) == "Mi grabado", "un preset se lleva la muestra, y los Solo no se guardan");
 
+        // Dentro del archivo: en otro ordenador, donde no está, suena igual. (Aquí, con otro nombre: el almacén no lo conoce)
+        {
+            const auto file = folder.getChildFile ("Con muestra.origin"), moved = folder.getChildFile ("Con muestra, en otro sitio.origin");
+            juce::String lost;
+            const bool wrote = Presets::write (file, patch, "Con muestra", error) && error.isEmpty();
+            const auto id = s->getSampleIds()[0], other = "vprueba" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64());
+            auto& store = kick::SampleStore::get();
+            const auto original = store.load (id, {});
+            moved.replaceWithText (file.loadFileAsString().replace (id, other));
+            const bool absent = store.load (other, {}) == nullptr;
+            const auto back = Presets::read (moved, error);
+            const auto arrived = store.load (other, {});
+            float worst = 1;
+            if (original != nullptr && arrived != nullptr && original->L.size() == arrived->L.size() && original->R.size() == arrived->R.size() && original->sr == arrived->sr)
+            {
+                worst = 0;
+                for (size_t i = 0; i < original->L.size(); ++i) worst = juce::jmax (worst, std::abs (original->L[i] - arrived->L[i]));
+            }
+            say (wrote && absent && worst < 1.0e-6f && ! back.hasProperty ("samples"), fmt ("un preset lleva sus muestras dentro, y donde no están aparecen iguales (diferencia %.7f; el archivo, %d KB)", worst, (int) (file.getSize() / 1024)));
+
+            // Uno manipulado no mete nada raro
+            const auto fake = "vfalsa" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64());
+            auto broken = juce::JSON::parse (file).clone();
+            auto* sample = new juce::DynamicObject();
+            sample->setProperty ("rate", 1.0e12); sample->setProperty ("gain", -4); sample->setProperty ("flac", "AAAA");
+            auto* samples = new juce::DynamicObject();
+            samples->setProperty (juce::Identifier (fake), juce::var (sample));
+            broken.getDynamicObject()->setProperty ("samples", juce::var (samples));
+            broken.getDynamicObject()->setProperty ("textures", juce::Array<juce::var> { fake + "|x", "choir", "choir" });
+            moved.replaceWithText (juce::JSON::toString (broken));
+            const auto odd = Presets::read (moved, error);
+            say (odd.isObject() && store.load (fake, {}) == nullptr, "y uno con una muestra manipulada se abre sin ella");
+            const bool still = Presets::write (moved, odd, "Sin muestra", lost);
+            say (still && lost.contains ("1 sample was not found"), "al guardar sin tener una muestra, se dice");
+        }
+
         auto elsewhere = patch.clone();
         elsewhere.getDynamicObject()->setProperty ("textures", juce::Array<juce::var> { txt ("v0000|Otra grabación"), "choir", "una-que-no-existe" });
         s->loadPreset (elsewhere, error_);
@@ -390,6 +426,72 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         live.refreshSamples();
         say (finite && level (b, 200, 240) > 0.02f && live.getNumKept() == 0, fmt ("veinte muestras seguidas mientras suena: sin cortes, y al acabar quedan %d en memoria", live.getNumKept()));
         q->baseClassDeinitialise();
+    }
+
+    //--- Variaciones: de la misma semilla, la misma; siempre desde el original; y cada una, un paso de deshacer
+    {
+        auto& steps = audio.getEdit().getUndoManager();
+        s->loadPreset (Presets::factory()[1].patch, error_);
+        const auto original = values (*s);
+        const auto drawn = [&] { juce::String t; for (int o = 0; o < numOscs; ++o) t << s->getTableId (o) << " "; return t; };
+        const auto tables = drawn();
+        Recipe r;
+        r.seed = 7;
+        r.amount = 60;
+        s->vary (r);
+        const auto seven = values (*s);
+        const auto sevenTables = drawn();
+        const bool changed = seven != original && s->isVaried() && s->getRecipe().seed == 7;
+        steps.undo();
+        const bool undone = values (*s) == original && drawn() == tables && ! s->isVaried();
+        steps.redo();
+        const bool redone = values (*s) == seven && s->isVaried();
+        r.seed = 8;
+        s->vary (r);
+        const bool other = values (*s) != seven;
+        r.seed = 7;
+        s->vary (r);
+        const bool same_ = values (*s) == seven && drawn() == sevenTables;
+        say (changed && undone && redone && other && same_, fmt ("una variación se deshace de una vez, y su semilla la devuelve igual  (%d%d%d%d%d)", (int) changed, (int) undone, (int) redone, (int) other, (int) same_));
+        bool locked = seven[(size_t) volume] == original[(size_t) volume] && seven[(size_t) subLevel] == original[(size_t) subLevel] && seven[(size_t) subOctave] == original[(size_t) subOctave];
+        for (int o = 0; o < numOscs; ++o) for (int p : { (int) oscSemi, (int) oscFine, (int) oscLevel }) locked = locked && seven[(size_t) osc (o, p)] == original[(size_t) osc (o, p)];
+        say (locked, "con sus candados puestos, Sub, Tuning y Level no se mueven");
+        s->backToOriginal();
+        say (values (*s) == original && drawn() == tables && ! s->isVaried(), txt ("y Original devuelve el sonido del que salió"));
+
+        // Retocada, es otro sonido: la siguiente sale de él
+        s->vary (r);
+        s->setMany ({ { filterCutoff, 50.0f } }, "prueba");
+        const auto touched = values (*s);
+        const bool left = ! s->isVaried();
+        r.seed = 9;
+        s->vary (r);
+        s->backToOriginal();
+        say (left && values (*s) == touched, txt ("si se retoca una variación, la siguiente parte de lo retocado"));
+        s->loadPreset (Presets::factory()[0].patch, error_);
+    }
+
+    //--- Oír una muestra tal cual: suena sin tocar nada, calla al pararla y se puede cambiar mientras
+    {
+        auto p = loose();
+        auto& o = *fresh (p);
+        juce::String error;
+        o.setSample (0, tone (440.0, 3.0, "Para escuchar"), error);
+        o.finishLoading();
+        o.audition (0);
+        const auto a = play (o, {}, 40);
+        const bool on_ = o.isAuditioning();
+        o.setSample (0, tone (660.0, 3.0, "Otra"), error);
+        o.finishLoading();
+        o.audition (0);
+        const auto b = play (o, {}, 40);
+        for (int k = 0; k < 6; ++k) { o.refreshSamples(); play (o, {}, 2); }
+        o.stopAudition();
+        play (o, {}, 2);
+        const auto c = play (o, {}, 20);
+        const double first = pitchOf (a, 5, 40), second = pitchOf (b, 5, 40);
+        say (on_ && std::abs (first - 440.0) < 3.0 && std::abs (second - 660.0) < 4.0 && ! o.isAuditioning() && level (c, 0, 20) < 1.0e-6f, fmt ("una muestra se oye tal cual desde su botón (%.0f y %.0f Hz) y calla al pararla", first, second));
+        p->baseClassDeinitialise();
     }
 
     //--- La matriz mueve el sonido, y tocar

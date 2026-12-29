@@ -925,8 +925,8 @@ void StressTest::step()
         }
 
         auto& o = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (15);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros", "efectos", "dibujar" }[what]);
+        const int what = rnd.nextInt (17);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros", "efectos", "dibujar", "variar", "escuchar" }[what]);
         juce::String text;
         const auto& presets = origin2::Presets::factory();
 
@@ -953,6 +953,8 @@ void StressTest::step()
         else if (what == 5) o.chooseSlot (! o.isOnB());
         else if (what == 6) o.setQuality (rnd.nextInt (3));
         else if (what == 7) o.compare (! o.isComparing());
+        else if (what == 15) { if (o.isVaried() && rnd.nextBool()) o.backToOriginal(); else o.vary ({ (uint32_t) rnd.nextInt (1000) + 1, 100.0f * rnd.nextFloat(), (unsigned) rnd.nextInt (128) }); }
+        else if (what == 16) { if (rnd.nextInt (3) == 0) o.stopAudition(); else o.audition (rnd.nextInt (origin2::numOscs)); }
         else if (what == 9)
         {
             // Motor, quién modula a quién (también en círculo), Warp y unison de los tres a la vez

@@ -3,7 +3,7 @@
 #include "Engine/ClipAudio.h"
 #include "Engine/Effects/Effects.h"
 #include "Engine/Kick/Kickopotamus.h"
-#include "OriginEngine.h"
+#include "OriginVariation.h"
 
 /*
     ORIGIN 2, el instrumento: el motor de OriginEngine.h dentro de Valley. Su ventana está en UI/Origin2.
@@ -72,6 +72,10 @@ namespace valley::origin2
         /** El que suena, para dibujarlo: vacío mientras se prepara o si no está. */
         std::shared_ptr<const Texture> getTexture (int oscillator) const    { return shownTexture[(size_t) oscillator]; }
         bool isTextureMissing (int oscillator) const;
+        /** Oír el audio de un oscilador tal cual, sin el sinte: cuatro segundos como mucho. Si todavía se está preparando, en cuanto esté. */
+        void audition (int oscillator);
+        void stopAudition();
+        bool isAuditioning() const                              { return listening.load (std::memory_order_relaxed); }
         /** Vuelve a mirar qué muestras se pueden soltar (o si ha aparecido una que faltaba). */
         void refreshSamples()                                   { for (int o = 0; o < numOscs; ++o) refreshTexture (o); }
         /** Cuántas muestras suyas siguen en memoria (para las pruebas). */
@@ -109,6 +113,16 @@ namespace valley::origin2
         /** Si se ha tocado algo desde que se cargó. */
         bool isEdited() const;
 
+        // ── Variaciones: siempre salen del mismo original, así que con la misma receta sale lo mismo (OriginVariation.h)
+        Recipe getRecipe() const;
+        /** Cambia la receta sin tocar el sonido, para la próxima: no cuenta como cambio, ni se deshace. */
+        void setRecipe (const Recipe& r)                        { storeRecipe (r, nullptr); }
+        /** Si lo que suena es la última variación, sin retocar. */
+        bool isVaried() const;
+        /** Un paso de deshacer. Si lo que suena es una variación, sale del original de esa; si se ha retocado, de lo que hay. Tarda unas décimas. */
+        void vary (const Recipe&);
+        void backToOriginal();
+
         // ── A/B: dos sonidos en la misma pista. Compare: oír un momento el preset como estaba
         bool isOnB() const                                      { return (bool) state.getProperty (ids::onB, false); }
         void chooseSlot (bool b);
@@ -123,7 +137,8 @@ namespace valley::origin2
         struct ids
         {
             static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, texture[numOscs] { "oscATexture", "oscBTexture", "oscCTexture" }, quality { "originQuality" }, presetName { "originPreset" },
-                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, shapes { "originLfoShapes" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" };
+                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, shapes { "originLfoShapes" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" },
+                                                 recipe { "originRecipe" }, original { "originOriginal" }, variation { "originVariation" };
         };
 
     private:
@@ -135,6 +150,11 @@ namespace valley::origin2
         void refreshTable (int oscillator);
         void refreshTexture (int oscillator);
         void publishTexture (int oscillator, std::shared_ptr<const Texture>);
+
+        /** Lo que distingue un sonido de otro, en texto. */
+        static juce::String soundText (const juce::var& patch);
+        void storeRecipe (const Recipe&, juce::UndoManager*);
+        void renderAudition (float*, float*, int);
 
         Engine engine;
         Display view;
@@ -159,6 +179,16 @@ namespace valley::origin2
         struct Kept { std::shared_ptr<const Texture> texture; bool leaving = false; };
         std::vector<Kept> kept;
         std::array<std::atomic<const Texture*>, 16> leaving {};
+
+        // La escucha de una muestra: la interfaz la pide y el audio la coge; mientras suena, no se borra
+        std::atomic<const Texture*> heardNext { nullptr };
+        std::atomic<int> heardSerial { 0 };
+        std::atomic<bool> listening { false };
+        const Texture* heard = nullptr;
+        int heardSeen = 0, heardLeft = 0;
+        double heardAt = 0;
+        float heardGain = 0;
+        int waitingToHear = -1;
 
         struct Loader;
         juce::SharedResourcePointer<Loader> loader;
@@ -188,8 +218,12 @@ namespace valley::origin2
         static juce::File folder();
         static std::vector<Item> user();
         static constexpr const char* extension = ".origin";
-        /** Lee un archivo de preset. */
+        /** Lee un archivo de preset. Las muestras que traiga dentro pasan al almacén de Valley, y no se quedan en el sonido. */
         static juce::var read (const juce::File&, juce::String& error);
-        static bool write (const juce::File&, const juce::var& patch, const juce::String& name, juce::String& error);
+        /** Con las muestras que use, dentro (FLAC de 24 bits): así suena igual en otro ordenador. projectSamples: dónde más buscarlas. */
+        /** Aunque se guarde, `error` puede decir que faltaba alguna. */
+        static bool write (const juce::File&, const juce::var& patch, const juce::String& name, juce::String& error, const juce::File& projectSamples = {});
+        /** Por qué se puede buscar: lo que el sonido lleva de verdad («Granular», «Sub», «Mono»…), sacado de sus mandos. */
+        static juce::StringArray tagsOf (const juce::var& patch);
     };
 }

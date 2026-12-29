@@ -1,4 +1,5 @@
 #include "OriginEditor.h"
+#include "Engine/Kick/KickSamples.h"
 #include "UI/ComputerKeyboard.h"
 
 namespace valley::origin2::ui
@@ -1007,7 +1008,7 @@ PresetBar::PresetBar (Shared& s)
     name.textSize = 15.0f;
     previous.onClick = [this] { step (-1); };
     next.onClick = [this] { step (1); };
-    name.onClick = [this] { menu(); };
+    name.onClick = [this] { if (onBrowse) onBrowse(); };
 }
 
 void PresetBar::resized()
@@ -1036,48 +1037,23 @@ void PresetBar::load (const juce::var& patch)
     tick();
 }
 
-void PresetBar::menu()
+void PresetBar::load (const Presets::Item& item)
 {
-    juce::PopupMenu m;
-    const auto safe = juce::Component::SafePointer<PresetBar> (this);
-    const auto now = shared.synth.getPresetName();
-    std::vector<std::pair<juce::String, juce::PopupMenu>> groups;
-    for (auto& item : Presets::factory())
-    {
-        const auto pick = [safe, patch = item.patch] { if (safe != nullptr) safe->load (patch); };
-        if (item.category.isEmpty()) { m.addItem (item.name, true, item.name == now, pick); continue; }
-        auto it = std::find_if (groups.begin(), groups.end(), [&] (auto& g) { return g.first == item.category; });
-        if (it == groups.end()) it = groups.insert (groups.end(), { item.category, {} });
-        it->second.addItem (item.name, true, item.name == now, pick);
-    }
-    for (auto& [title, sub] : groups) m.addSubMenu (title, sub);
-    juce::PopupMenu mine;
-    for (auto& item : Presets::user())
-        mine.addItem (item.name, true, item.name == now, [safe, file = item.file]
-        {
-            juce::String error;
-            if (safe == nullptr) return;
-            if (const auto patch = Presets::read (file, error); ! patch.isVoid()) safe->load (patch); else safe->shared.say (error);
-        });
-    m.addSubMenu ("User", mine, mine.getNumItems() > 0);
-    m.addSeparator();
-    m.addItem ("Open Preset File...", [safe] { if (safe != nullptr) safe->open(); });
-    m.addItem ("Save As...", [safe] { if (safe != nullptr) safe->save(); });
-    m.addItem ("Show Preset Folder", [] { Presets::folder().createDirectory(); Presets::folder().revealToUser(); });
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (name).withMinimumWidth (name.getWidth()).withDeletionCheck (*this));
-}
-
-void PresetBar::step (int by)
-{
-    auto all = Presets::factory();
-    for (auto& u : Presets::user()) all.push_back (u);
-    if (all.empty()) return;
-    int at = 0;
-    for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name == shared.synth.getPresetName()) at = i;
-    const auto& item = all[(size_t) ((at + by + (int) all.size()) % (int) all.size())];
     juce::String error;
     const auto patch = item.file == juce::File() ? item.patch : Presets::read (item.file, error);
     if (patch.isVoid()) shared.say (error); else load (patch);
+}
+
+/** El de antes o el de después, de los que enseña el buscador. */
+void PresetBar::step (int by)
+{
+    if (! getList) return;
+    const auto& all = getList();
+    if (all.empty()) return;
+    const int n = (int) all.size();
+    int at = by > 0 ? -1 : n;
+    for (int i = 0; i < n; ++i) if (all[(size_t) i].name == shared.synth.getPresetName()) at = i;
+    load (Presets::Item (all[(size_t) ((at + by + n) % n)]));
 }
 
 void PresetBar::open()
@@ -1111,10 +1087,12 @@ void PresetBar::write (const juce::File& file, const juce::String& title, bool r
         return;
     }
     juce::String error;
-    if (! Presets::write (file, shared.synth.makePatch(), title, error)) { shared.say (error); return; }
+    auto& edit = shared.audio.getEdit();
+    if (! Presets::write (file, shared.synth.makePatch(), title, error, edit.editFileRetriever ? kick::SampleStore::projectSamples (edit.editFileRetriever()) : juce::File())) { shared.say (error); return; }
     shared.synth.getUndoManager()->beginNewTransaction ("Save ORIGIN 2 Preset");
     shared.synth.setPresetName (title);
-    shared.say ("Saved \"" + title + "\"");
+    shared.say (error.isNotEmpty() ? error : "Saved \"" + title + "\"");
+    if (onSaved) onSaved();
     tick();
 }
 
@@ -1124,7 +1102,7 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
       presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to go back to your sound; changes made in between are dropped (Undo brings them back)"),
       saveButton ("Save", "Save this sound as a preset"), undoButton ("Undo", "Undo", Icon::undo), redoButton ("Redo", "Redo", Icon::redo),
       mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), driftBox (shared, drift, "Drift", 34, toDrift), varianceBox (shared, variance, "Variance", 56), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
-      output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared, lfoTools), lfoEditor (shared, lfoTools), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
+      output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared, lfoTools), lfoEditor (shared, lfoTools), browser (shared), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
 {
     setTitle ("ORIGIN 2");
     setWantsKeyboardFocus (true);
@@ -1206,6 +1184,15 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     lfos.setBounds (658, 586, 658, 184);
     lfoEditor.setBounds (4, 90, 1092, 492);
     addChildComponent (lfoEditor);
+    browser.setBounds (4, 90, 1092, 492);
+    addChildComponent (browser);
+    browser.onClose = [this] { openBrowser (false); };
+    browser.onPick = [this] (const Presets::Item& i) { presets.load (i); };
+    browser.onOpenFile = [this] { presets.open(); };
+    browser.onSave = [this] { presets.save(); };
+    presets.onBrowse = [this] { openBrowser (! browser.isVisible()); };
+    presets.onSaved = [this] { browser.refresh(); };
+    presets.getList = [this]() -> const std::vector<Presets::Item>& { return browser.getShown(); };
     lfoEditor.onClose = [this] { openLfoEditor (false); };
     lfos.onExpand = [this] { openLfoEditor (! lfoEditor.isVisible()); };
     lfos.onShow = [this] (int l) { if (l < numLfos) lfoEditor.show (l); else openLfoEditor (false); };
@@ -1226,16 +1213,28 @@ Canvas::~Canvas()       { stopTimer(); }
 void Canvas::openLfoEditor (bool open)
 {
     if (open == lfoEditor.isVisible()) return;
-    if (open) lfoEditor.show (lfos.getShown());
+    if (open) { browser.setVisible (false); lfoEditor.show (lfos.getShown()); }
     lfoEditor.setVisible (open);
     pages[page]->setVisible (! open);
     if (open) lfoEditor.getScreen().grabKeyboardFocus();
     repaint();
 }
 
+/** Lo mismo con el buscador. El teclado se queda en la lista: con las letras se puede tocar lo que se elige. */
+void Canvas::openBrowser (bool open)
+{
+    if (open == browser.isVisible()) return;
+    if (open) { lfoEditor.setVisible (false); browser.refresh(); browser.tick(); }
+    browser.setVisible (open);
+    pages[page]->setVisible (! open);
+    if (open) browser.focusList(); else if (isShowing()) grabKeyboardFocus();
+    repaint();
+}
+
 void Canvas::showPage (int p)
 {
     lfoEditor.setVisible (false);
+    browser.setVisible (false);
     page = p;
     for (int i = 0; i < 4; ++i)
     {
@@ -1336,9 +1335,9 @@ void Canvas::tick()
 {
     shared.refresh();
     const bool heard = listener.read();
-    if (lfoEditor.isVisible())
+    if (lfoEditor.isVisible() || browser.isVisible())
     {
-        lfoEditor.tick();
+        if (browser.isVisible()) browser.tick(); else lfoEditor.tick();
         if (! heard) listener.spectrum.fall (4.0f);
     }
     else if (page == 0)
@@ -1395,6 +1394,7 @@ void Canvas::tick()
 bool Canvas::keyPressed (const juce::KeyPress& k)
 {
     const auto mods = k.getModifiers();
+    if (k == juce::KeyPress::escapeKey && browser.isVisible()) { openBrowser (false); return true; }
     if (k == juce::KeyPress::escapeKey && lfoEditor.isVisible()) { openLfoEditor (false); return true; }
     if (k == juce::KeyPress::spaceKey) { pressInValley (k); return true; }
     if (mods.isCommandDown() && ! mods.isAltDown())
@@ -1416,7 +1416,7 @@ int Canvas::dropAt (juce::Point<int> p) const
 
 void Canvas::audioOver (juce::Point<int> p, bool over)
 {
-    if (over && (page != 0 || lfoEditor.isVisible())) showPage (0);            // para que se vea dónde va a caer
+    if (over && (page != 0 || lfoEditor.isVisible() || browser.isVisible())) showPage (0);            // para que se vea dónde va a caer
     static_cast<SynthPage&> (*pages[0]).showDrop (over ? dropAt (p) : -1);
 }
 
@@ -1426,6 +1426,8 @@ bool Canvas::audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::St
     audioOver (p, false);
     if (! synth.setSample (o, piece, error)) return false;
     say ("\"" + Origin2::textureName (synth.getTextureId (o)) + "\" is now the grain source of OSC " + letterOf (o));
+    // Se oye una vez tal cual, si no hay nada sonando que tape
+    if (! audio.getEdit().getTransport().isPlaying()) synth.audition (o);
     return true;
 }
 
@@ -1455,6 +1457,7 @@ int Canvas::targetAt (juce::Point<int> p)
 
 void Canvas::carry (int source, juce::Point<int> at, bool dropped)
 {
+    if (browser.isVisible() && ! dropped) openBrowser (false);
     if (lfoEditor.isVisible() && ! dropped) openLfoEditor (false);          // para que se vean los mandos en los que soltar
     const int over = targetAt (at);
     const auto old = carriedAt;

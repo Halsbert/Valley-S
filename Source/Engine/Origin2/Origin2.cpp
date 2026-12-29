@@ -238,7 +238,7 @@ juce::StringArray Origin2::getSampleIds() const
     juce::StringArray list;
     const auto add = [&list] (const juce::String& id) { if (isSample (id)) list.addIfNotAlreadyThere (id.upToFirstOccurrenceOf ("|", false, false)); };
     for (int o = 0; o < numOscs; ++o) add (getTextureId (o));
-    for (auto* k : { &ids::otherSlot, &ids::beforeCompare, &ids::presetPatch })
+    for (auto* k : { &ids::otherSlot, &ids::beforeCompare, &ids::presetPatch, &ids::original })
         if (const auto text = state.getProperty (*k, {}).toString(); text.isNotEmpty())
         {
             const auto textures = juce::JSON::parse (text).getProperty ("textures", {});
@@ -308,6 +308,7 @@ void Origin2::publishTexture (int o, std::shared_ptr<const Texture> t)
     shownTexture[(size_t) o] = t;
     if (t != nullptr && Textures::indexOf (t->id) < 0 && std::none_of (kept.begin(), kept.end(), [&] (auto& k) { return k.texture == t; })) kept.push_back ({ t });
     wantedTexture[(size_t) o].store (t.get(), std::memory_order_release);
+    if (waitingToHear == o && t != nullptr) audition (o);
 
     // Las que ya nadie pide se apuntan para que el audio diga cuándo las ha soltado; las tachadas se borran
     for (size_t i = kept.size(); i-- > 0;)
@@ -325,6 +326,55 @@ void Origin2::publishTexture (int o, std::shared_ptr<const Texture> t)
             if (auto empty = std::find_if (leaving.begin(), leaving.end(), [] (auto& x) { return x.load() == nullptr; }); empty != leaving.end()) { empty->store (p, std::memory_order_release); k.leaving = true; }
         }
         else if (slot == leaving.end()) kept.erase (kept.begin() + (std::ptrdiff_t) i);
+    }
+}
+
+void Origin2::audition (int o)
+{
+    const auto t = shownTexture[(size_t) o];
+    waitingToHear = t == nullptr && ! isTextureMissing (o) ? o : -1;
+    if (t == nullptr) return;
+    heardNext.store (t.get(), std::memory_order_relaxed);
+    listening.store (true, std::memory_order_relaxed);
+    heardSerial.fetch_add (1, std::memory_order_release);
+}
+
+void Origin2::stopAudition()
+{
+    waitingToHear = -1;
+    heardNext.store (nullptr, std::memory_order_relaxed);
+    heardSerial.fetch_add (1, std::memory_order_release);
+}
+
+/** Suma lo que se está escuchando. Entra y sale en 5 ms. */
+void Origin2::renderAudition (float* L, float* R, int n)
+{
+    const float ramp = 1.0f / (float) (0.005 * rate);
+    for (int i = 0; i < n; ++i)
+    {
+        // Una petición nueva espera a que la de antes se haya apagado
+        const bool asked = heardSerial.load (std::memory_order_acquire) != heardSeen;
+        if (heard == nullptr || (asked && heardGain <= 0))
+        {
+            if (! asked) return;
+            heardSeen = heardSerial.load (std::memory_order_acquire);
+            heard = heardNext.load (std::memory_order_relaxed);
+            heardAt = 0;
+            heardGain = 0;
+            heardLeft = heard != nullptr && heard->sound != nullptr ? (int) (std::min (4.0, heard->sound->seconds()) * rate) : 0;
+            if (heardLeft <= 0) { heard = nullptr; listening.store (false, std::memory_order_relaxed); return; }
+        }
+        const auto& sound = *heard->sound;
+        heardGain = juce::jlimit (0.0f, 1.0f, heardGain + (asked || heardLeft <= (int) (0.005 * rate) ? -ramp : ramp));
+        const int at = juce::jmin ((int) heardAt, sound.length - 1);
+        const float t = (float) (heardAt - at);
+        // Va normalizada a 0 dB: a la mitad suena como el resto
+        const auto read = [&] (int c) { const float* x = sound.levels[0].data[c].data() + granite::Sound::pad + at; return 0.5f * heardGain * (x[0] + t * (x[1] - x[0])); };
+        const float left = read (0);
+        L[i] += left;
+        R[i] += sound.stereo ? read (1) : left;
+        heardAt += sound.sampleRate / rate;
+        if (--heardLeft <= 0 || heardAt >= sound.length) { heard = nullptr; heardGain = 0; if (! asked) listening.store (false, std::memory_order_relaxed); }
     }
 }
 
@@ -580,14 +630,17 @@ void Origin2::setPresetName (const juce::String& name)
     state.setProperty (ids::presetPatch, juce::JSON::toString (makePatch(), true), getUndoManager());
 }
 
+juce::String Origin2::soundText (const juce::var& p)
+{
+    juce::String text;
+    for (auto* part : { "params", "tables", "textures", "shapes" }) text << juce::JSON::toString (p.getProperty (part, {}), true);
+    return text;
+}
+
 bool Origin2::isEdited() const
 {
     const auto now_ = makePatch();
     const auto was = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
-    const auto text = [] (const juce::var& p)
-    {
-        return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true) + juce::JSON::toString (p.getProperty ("textures", {}), true) + juce::JSON::toString (p.getProperty ("shapes", {}), true);
-    };
     if (was.isVoid())
     {
         // Recién puesto: el sonido de serie
@@ -596,7 +649,73 @@ bool Origin2::isEdited() const
         for (int o = 0; o < numOscs; ++o) changed = changed || getTableId (o) != Factory::id (0) || getTextureId (o) != Textures::id (0);
         return changed;
     }
-    return text (now_) != text (was);
+    return soundText (now_) != soundText (was);
+}
+
+//==============================================================================
+Recipe Origin2::getRecipe() const
+{
+    Recipe r;
+    const auto parts = juce::StringArray::fromTokens (state.getProperty (ids::recipe, {}).toString(), " ", {});
+    if (parts.size() == 3)
+    {
+        r.seed = (uint32_t) juce::jlimit ((juce::int64) 1, (juce::int64) 999999, parts[0].getLargeIntValue());
+        r.amount = juce::jlimit (0.0f, 100.0f, parts[1].getFloatValue());
+        r.locks = (unsigned) parts[2].getIntValue() & ((1u << numLocks) - 1);
+    }
+    return r;
+}
+
+void Origin2::storeRecipe (const Recipe& r, juce::UndoManager* um)
+{
+    state.setProperty (ids::recipe, juce::String (r.seed) + " " + juce::String (juce::roundToInt (r.amount)) + " " + juce::String (r.locks), um);
+}
+
+bool Origin2::isVaried() const
+{
+    const auto key = state.getProperty (ids::variation, {}).toString();
+    return key.isNotEmpty() && key == juce::String::toHexString (soundText (makePatch()).hashCode64());
+}
+
+void Origin2::vary (const Recipe& recipe)
+{
+    auto* um = getUndoManager();
+    const auto original = isVaried() ? juce::JSON::parse (state.getProperty (ids::original, {}).toString()) : makePatch();
+    juce::String note;
+    // Primero el original, y encima lo que cambia: todo, en el mismo paso
+    applyPatch (original, "ORIGIN 2 Variation", note);
+
+    Sound s;
+    for (int i = 0; i < numParams; ++i) s.params[(size_t) i] = getParam (i).getCurrentExplicitValue();
+    std::array<std::shared_ptr<const Texture>, numOscs> alive;
+    for (int o = 0; o < numOscs; ++o)
+    {
+        s.tables[(size_t) o] = juce::jmax (0, Factory::indexOf (getTableId (o).toStdString()));
+        if (juce::roundToInt (s.params[(size_t) osc (o, oscEngine)]) == granular && s.params[(size_t) osc (o, oscOn)] > 0.5f)
+            if (const auto g = grains[(size_t) o]) alive[(size_t) o] = g->get();                // si se está preparando, se espera
+        s.textures[(size_t) o] = alive[(size_t) o].get();
+    }
+    for (int l = 0; l < numLfos; ++l) s.curves[(size_t) l] = getShape (l);
+
+    const auto next = variation (s, recipe);
+    std::vector<std::pair<int, float>> changed;
+    for (int i = 0; i < numParams; ++i) if (next.params[(size_t) i] != s.params[(size_t) i]) changed.push_back ({ i, next.params[(size_t) i] });
+    setMany (changed, {}, false);
+    for (int o = 0; o < numOscs; ++o) if (next.tables[(size_t) o] != s.tables[(size_t) o]) setTableId (o, Factory::id (next.tables[(size_t) o]));
+
+    storeRecipe (recipe, um);
+    state.setProperty (ids::original, juce::JSON::toString (original, true), um);
+    state.setProperty (ids::variation, juce::String::toHexString (soundText (makePatch()).hashCode64()), um);
+}
+
+void Origin2::backToOriginal()
+{
+    if (! isVaried()) return;
+    auto* um = getUndoManager();
+    juce::String note;
+    applyPatch (juce::JSON::parse (state.getProperty (ids::original, {}).toString()), "ORIGIN 2: Original", note);
+    state.removeProperty (ids::original, um);
+    state.removeProperty (ids::variation, um);
 }
 
 //==============================================================================
@@ -725,7 +844,7 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
         engine.setTexture (o, wantedTexture[(size_t) o].load (std::memory_order_acquire));
     }
     for (auto& x : leaving)
-        if (auto* t = x.load (std::memory_order_acquire); t != nullptr && ! engine.usesTexture (t)) x.compare_exchange_strong (t, nullptr);
+        if (auto* t = x.load (std::memory_order_acquire); t != nullptr && ! engine.usesTexture (t) && heard != t && heardSerial.load (std::memory_order_acquire) == heardSeen) x.compare_exchange_strong (t, nullptr);
     std::fill (L, L + n, 0.0f);
     std::fill (R, R + n, 0.0f);
 
@@ -737,6 +856,7 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
         engine.render (L + done, R + done, m, now.data(), { bi.bpm, bi.beat + done * bi.bpm / (60.0 * rate), bi.playing });
         done += m;
     }
+    renderAudition (L, R, n);
     blockPosition += n;
 }
 
@@ -790,33 +910,146 @@ std::vector<Presets::Item> Presets::user()
     return items;
 }
 
+namespace
+{
+    constexpr juce::int64 largestPreset = 96 * 1024 * 1024;         // tres muestras de un minuto en estéreo caben
+
+    /** Una muestra en un trozo de texto: FLAC de 24 bits, bajada si pasa de 0 dB, con su ganancia aparte. */
+    juce::var pack (const kick::Sample& s)
+    {
+        const int channels = s.R.empty() ? 1 : 2, n = (int) s.L.size();
+        float peak = 1;
+        for (auto* c : { &s.L, &s.R }) for (float x : *c) peak = juce::jmax (peak, std::abs (x));
+        juce::AudioBuffer<float> audio (channels, n);
+        for (int c = 0; c < channels; ++c) audio.copyFrom (c, 0, c == 0 ? s.L.data() : s.R.data(), n, 1.0f / peak);
+        juce::MemoryBlock block;
+        {
+            std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::MemoryOutputStream> (block, false);
+            juce::FlacAudioFormat flac;
+            // FLAC no admite cualquier frecuencia: la de verdad va al lado
+            auto writer = flac.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (channels).withBitsPerSample (24));
+            if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, n)) return {};
+        }
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("rate", s.sr);
+        o->setProperty ("gain", peak);
+        o->setProperty ("flac", juce::Base64::toBase64 (block.getData(), block.getSize()));
+        return juce::var (o);
+    }
+
+    /** Lo contrario, al almacén de Valley. Puede venir de cualquiera: lo que no tenga sentido no entra. */
+    bool unpack (const juce::String& id, const juce::var& packed)
+    {
+        const double rate = packed.getProperty ("rate", 0.0), gain = packed.getProperty ("gain", 1.0);
+        juce::MemoryOutputStream bytes;
+        if (! (rate >= 4000 && rate <= 400000 && gain >= 1 && gain < 1000) || ! juce::Base64::convertFromBase64 (bytes, packed.getProperty ("flac", {}).toString())) return false;
+        juce::FlacAudioFormat flac;
+        std::unique_ptr<juce::AudioFormatReader> reader (flac.createReaderFor (new juce::MemoryInputStream (bytes.getMemoryBlock(), true), true));
+        if (reader == nullptr || reader->lengthInSamples < 1 || reader->lengthInSamples > (juce::int64) (Origin2::maxSampleSeconds * rate) + 1 || reader->numChannels < 1 || reader->numChannels > 2) return false;
+        juce::AudioBuffer<float> audio ((int) reader->numChannels, (int) reader->lengthInSamples);
+        if (! reader->read (&audio, 0, audio.getNumSamples(), 0, true, true)) return false;
+        audio.applyGain ((float) gain);
+        const auto channel = [&] (int c) { return std::vector<float> (audio.getReadPointer (c), audio.getReadPointer (c) + audio.getNumSamples()); };
+        kick::SampleStore::get().add (id, channel (0), audio.getNumChannels() > 1 ? channel (1) : std::vector<float>(), rate, Origin2::maxSampleSeconds);
+        return true;
+    }
+
+    juce::StringArray samplesOf (const juce::var& patch)
+    {
+        juce::StringArray list;
+        const auto textures = patch.getProperty ("textures", {});
+        for (int i = 0; i < textures.size(); ++i)
+            if (const auto id = textures[i].toString(); Origin2::isSample (id) && ! id.startsWithChar ('|')) list.addIfNotAlreadyThere (id.upToFirstOccurrenceOf ("|", false, false));
+        return list;
+    }
+}
+
+juce::StringArray Presets::tagsOf (const juce::var& patch)
+{
+    const auto values = patch.getProperty ("params", {});
+    const auto of = [&] (int i) { const auto& s = params()[(size_t) i]; return (float) (double) values.getProperty (juce::Identifier (s.id), s.def); };
+    const auto option = [&] (int i) { return juce::roundToInt (of (i)); };
+    juce::StringArray tags;
+    for (int o = 0; o < numOscs; ++o)
+    {
+        if (of (osc (o, oscOn)) < 0.5f) continue;
+        static constexpr const char* engines[] = { "Wavetable", "Granular", "Harmonic" }, * const mods[] = { "", "PM", "FM", "AM", "Ring", "Sync" };
+        tags.addIfNotAlreadyThere (engines[juce::jlimit (0, 2, option (osc (o, oscEngine)))]);
+        if (const int m = option (osc (o, oscModType)); m > 0 && m < numModTypes && of (osc (o, oscModAmount)) != 0) tags.addIfNotAlreadyThere (mods[m]);
+        if (of (osc (o, oscUnison)) > 1.5f) tags.addIfNotAlreadyThere ("Unison");
+        if (of (osc (o, oscFold)) > 0) tags.addIfNotAlreadyThere ("Fold");
+    }
+    if (of (subOn) > 0.5f) tags.add ("Sub");
+    if (const int m = option (mode); m != poly) tags.add (m == mono ? "Mono" : "Legato");
+    for (int f = 0; f < numFilters; ++f)
+        if (of (flt (f, fltOn)) > 0.5f)
+        {
+            const int m = option (flt (f, fltModel));
+            tags.addIfNotAlreadyThere (m <= ladderHigh24 ? "Ladder" : m == formant ? "Formant" : isComb (m) ? "Comb" : "SVF");
+        }
+    if (of (satOn) > 0.5f) tags.add ("Saturated");
+    for (int r = 0; r < numRoutes; ++r)
+        if (of (route (r, routeOn)) > 0.5f && option (route (r, routeDest)) != noDest)
+        {
+            const int from = option (route (r, routeSource));
+            if (from >= fromLfo && from < fromEnv) tags.addIfNotAlreadyThere ("LFO");
+            if (from == fromSeq) tags.addIfNotAlreadyThere ("Sequencer");
+            if (from == fromPressure || from == fromSlide) tags.addIfNotAlreadyThere ("MPE");
+        }
+    static constexpr const char* fxTags[] = { "Drive", "EQ", "Multiband", "Chorus", "Phaser", "Delay", "Reverb" };
+    for (int k = 0; k < numFx; ++k) if (of (fxp (fxOnParam[k])) > 0.5f) tags.add (fxTags[k]);
+    return tags;
+}
+
 juce::var Presets::read (const juce::File& f, juce::String& error)
 {
     error = {};
     if (! f.existsAsFile())                         { error = f.getFileName() + " could not be found."; return {}; }
-    if (f.getSize() > 4 * 1024 * 1024)              { error = f.getFileName() + " is too large to be a preset."; return {}; }
+    if (f.getSize() > largestPreset)                 { error = f.getFileName() + " is too large to be a preset."; return {}; }
     juce::var patch;
     if (juce::JSON::parse (f.loadFileAsString(), patch).failed() || patch.getProperty ("format", {}).toString() != patchFormat)
     {
         error = f.getFileName() + " is not an ORIGIN 2 preset.";
         return {};
     }
+    // Las muestras que falten aquí, de dentro del archivo
+    const auto samples = patch.getProperty ("samples", {});
+    for (auto& id : samplesOf (patch))
+        if (samples.hasProperty (juce::Identifier (id)) && kick::SampleStore::get().load (id, {}) == nullptr) unpack (id, samples[juce::Identifier (id)]);
     // El nombre es el del archivo: si alguien lo cambia fuera, manda ese
-    if (auto* o = patch.getDynamicObject()) o->setProperty ("name", f.getFileNameWithoutExtension());
+    if (auto* o = patch.getDynamicObject())
+    {
+        o->setProperty ("name", f.getFileNameWithoutExtension());
+        o->removeProperty ("samples");
+    }
     return patch;
 }
 
-bool Presets::write (const juce::File& f, const juce::var& patch, const juce::String& name, juce::String& error)
+bool Presets::write (const juce::File& f, const juce::var& patch, const juce::String& name, juce::String& error, const juce::File& projectSamples)
 {
     error = {};
+    juce::StringArray absent;
     auto copy = patch.clone();
-    if (auto* o = copy.getDynamicObject()) o->setProperty ("name", name);
+    if (auto* o = copy.getDynamicObject())
+    {
+        o->setProperty ("name", name);
+        auto* samples = new juce::DynamicObject();
+        const juce::var held (samples);
+        for (auto& id : samplesOf (patch))
+        {
+            const auto s = kick::SampleStore::get().load (id, projectSamples);
+            const auto packed = s != nullptr ? pack (*s) : juce::var();
+            if (packed.isObject()) samples->setProperty (juce::Identifier (id), packed); else absent.add (id);
+        }
+        if (samples->getProperties().size() > 0) o->setProperty ("samples", held);
+    }
     // replaceWithText escribe aparte y cambia el nombre al final: si se corta a medias, el de antes sigue entero
     if (f.getParentDirectory().createDirectory().failed() || ! f.replaceWithText (juce::JSON::toString (copy), false, false, "\n"))
     {
         error = f.getFullPathName() + " could not be written.";
         return false;
     }
+    if (! absent.isEmpty()) error = "Saved, but " + juce::String (absent.size()) + (absent.size() == 1 ? " sample was" : " samples were") + " not found and could not go inside the preset.";
     return true;
 }
 }

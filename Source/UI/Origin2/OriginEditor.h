@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OriginBrowser.h"
 #include "OriginEffects.h"
 #include "OriginFilters.h"
 #include "OriginLfoEditor.h"
@@ -184,12 +185,14 @@ namespace valley::origin2::ui
         /** Da true si el nombre ha cambiado. */
         bool tick();
         void save();
+        void open();
+        void load (const Presets::Item&);
+        void step (int by);
+        std::function<void()> onBrowse, onSaved;
+        std::function<const std::vector<Presets::Item>&()> getList;
 
     private:
-        void menu();
-        void step (int by);
         void load (const juce::var&);
-        void open();
         void write (const juce::File&, const juce::String& name, bool replace);
         Shared& shared;
         Push previous, next, name;
@@ -217,6 +220,9 @@ namespace valley::origin2::ui
         EnvPanel& getEnvelopes()                                { return envelopes; }
         LfoEditor& getLfoEditor()                               { return lfoEditor; }
         void openLfoEditor (bool);
+        Browser& getBrowser()                                   { return browser; }
+        void openBrowser (bool);
+        PresetBar& getPresets()                                 { return presets; }
         LfoPanel& getLfos()                                     { return lfos; }
         SynthPage& getSynthPage()                               { return static_cast<SynthPage&> (*pages[0]); }
 
@@ -257,6 +263,7 @@ namespace valley::origin2::ui
         LfoTools lfoTools;
         LfoPanel lfos;
         LfoEditor lfoEditor;
+        Browser browser;
         Keys keys;
         Wheel pitchWheel, modWheel;
 

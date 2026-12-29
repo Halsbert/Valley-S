@@ -35,11 +35,15 @@ namespace
 
 //==============================================================================
 GrainScreen::GrainScreen (Shared& s, int o, bool big)
-    : shared (s), oscillator (o), large (big), name ("Grain Source", "Choose what the grains are cut from, or load a sample"),
+    : shared (s), oscillator (o), large (big), name ("Grain Source", "Choose what the grains are cut from, or load a sample"), hear ("Listen", "Hear this audio as it is, without the synth", Icon::play),
       position (s, osc (o, oscPosition), "Pos", toPosition + o), size (s, osc (o, grainSize), "Size", toGrainSize + o), density (s, osc (o, grainDensity), "Density", toDensity + o),
       spray (s, osc (o, grainSpray), "Spray", toSpray + o), jitter (s, osc (o, grainJitter), "Jitter"), pitch (s, osc (o, grainPitch), "Pitch", toGrainPitch + o), shape (s, osc (o, grainShape), "Shape"),
       freeze (s, osc (o, grainFreeze), "Freeze")
 {
+    hear.flat = hear.onScreen = true;
+    hear.onClick = [this] { if (shared.synth.isAuditioning()) shared.synth.stopAudition(); else shared.synth.audition (oscillator); };
+    hear.setTitle ("Listen to OSC " + letterOf (o) + " Sample");
+    addAndMakeVisible (hear);
     name.flat = name.onScreen = true;
     name.textSize = 12.5f;
     name.setTitle ("OSC " + letterOf (o) + " Grain Source");
@@ -79,8 +83,8 @@ void GrainScreen::resized()
     pitch.setBounds (167, y, 80, 17);
     shape.setBounds (5, y, 1, 17);
     freeze.setBounds (w - 62, y, 57, 17);
-    if (large) name.setBounds (w - 246, 6, 236, 22);
-    else       name.setBounds (246, 3, w - 251, 19);
+    if (large) { hear.setBounds (w - 270, 6, 22, 22); name.setBounds (w - 246, 6, 236, 22); }
+    else       { hear.setBounds (246, 3, 18, 19); name.setBounds (265, 3, w - 270, 19); }
 }
 
 void GrainScreen::paint (juce::Graphics& g)
@@ -155,6 +159,10 @@ void GrainScreen::tick()
     if (audio == nullptr) drawn = nullptr;
     if (const auto text = Origin2::textureName (synth.getTextureId (oscillator)); name.getButtonText() != text) name.setButtonText (text);
 
+    const bool playing = synth.isAuditioning();
+    if (const auto wanted = playing ? Icon::stop : Icon::play; hear.icon != wanted) { hear.icon = wanted; hear.repaint(); }
+    hear.setEnabled (! lost);
+
     const float now = shared.value (osc (oscillator, oscPosition)) * 0.01f, wide = liveValue (shared, osc (oscillator, grainSpray), toSpray + oscillator);
     if (std::abs (now - at) > 1.0e-4f || std::abs (wide - spread) > 0.5f) { at = now; spread = wide; changed = true; }
 
@@ -212,6 +220,7 @@ void GrainScreen::openMenu()
             safe->shared.synth.setTextureId (safe->oscillator, Textures::id (i));
         });
     m.addSeparator();
+    if (missing) m.addItem ("Locate Missing Sample...", [safe] { if (safe != nullptr) safe->load(); });
     m.addItem ("Load Sample...", [safe] { if (safe != nullptr) safe->load(); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (name).withDeletionCheck (*this));
 }

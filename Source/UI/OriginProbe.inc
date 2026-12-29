@@ -121,6 +121,12 @@ struct OriginProbe
                 else std::cout << "  no existe la forma " << text << std::endl;
             }
 
+        if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("variation"))
+        {
+            const auto wanted = job["variation"];
+            o->vary ({ (uint32_t) (int) wanted.getProperty ("seed", 1), (float) (double) wanted.getProperty ("amount", 30.0), (unsigned) (int) wanted.getProperty ("locks", (int) (origin2::lockSub | origin2::lockTuning | origin2::lockLevel)) });
+        }
+
         if (auto* curves = job.getProperty ("curves", {}).getDynamicObject())
             for (auto& c : curves->getProperties())
                 if (const int i = indexOf (*synth, c.name.toString()); i >= 0)

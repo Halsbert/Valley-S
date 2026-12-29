@@ -8,8 +8,8 @@
 #include <vector>
 
 /*
-    El audio del que salen los granos de ORIGIN 2. Las texturas de fábrica se hacen con cuentas propias la primera vez que se piden:
-    no hay ninguna grabación dentro del programa. Sin JUCE.
+    El audio del que salen los granos de ORIGIN 2. Las ocho primeras texturas de fábrica se hacen con cuentas propias la primera vez que se
+    piden; las dos últimas son grabaciones libres. Sin JUCE.
 */
 namespace valley::origin2
 {
