@@ -37,9 +37,9 @@ PathNode::PathNode (Shared& s, Place p, std::function<void()> pick)  : place (p)
         power = std::make_unique<Switch> (s, place == saturation ? (int) satOn : flt (place, fltOn), juce::String (names[place]) + " On");
         addAndMakeVisible (*power);
     }
-    setTooltip (place == saturation ? "Harmonics between the lows and the highs, which pass untouched. Click to edit it"
+    setTooltip (place == saturation ? "Adds harmonics between two frequencies; the lows and the highs pass untouched. Click to edit it"
               : place == straight   ? "Sources that skip the filters and the saturation. Drag a letter here to send it straight out"
-                                    : "The letters are the sources that come in here. Drag one to another box to change its way. Click to edit this filter");
+                                    : "The letters are the sources that enter this filter. Drag one to another box to reroute it. Click to edit the filter");
 }
 
 void PathNode::resized()        { if (power != nullptr) power->setBounds (2, (getHeight() - 20) / 2, 20, 20); }
@@ -417,7 +417,7 @@ FilterPanel::FilterPanel (Shared& s)
         addAndMakeVisible (n);
     }
     link.setBounds (732, 7, 118, 22);
-    link.setTooltip ("Serial: what comes out of Filter 1 goes into Filter 2. Parallel: each one on its own, and both are added together");
+    link.setTooltip ("Serial: Filter 1 feeds Filter 2. Parallel: each filter works on its own and both are mixed");
     addAndMakeVisible (link);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &type, &bend, &protect, &automatic, &satDriveKnob, &bias, &tone_, &dynamics, &satMixKnob, &output }) addChildComponent (c);
@@ -429,7 +429,7 @@ FilterPanel::FilterPanel (Shared& s)
     model.onPick = [this] (int i) { pickModel (i); };
     envAmount.setTooltip ("How far ENV 2 moves the cutoff, in semitones");
     keyTrack.setTooltip ("At 100 % the cutoff follows the keyboard");
-    mix.setTooltip ("Filtered against unfiltered");
+    mix.setTooltip ("Blends filtered and unfiltered");
     morph.setBounds (654, 38, 128, 24);
     morph.words = [this] (float v)
     {
@@ -442,20 +442,20 @@ FilterPanel::FilterPanel (Shared& s)
     };
 
     type.setBounds (452, 38, 176, 23);
-    type.setTooltip ("Warm: asymmetric, adds even harmonics too. Soft Clip: symmetric, only odd ones. Fold: the wave turns back on itself");
+    type.setTooltip ("Warm: asymmetric, adds even and odd harmonics. Soft Clip: symmetric, odd harmonics only. Fold: the wave folds back on itself");
     protect.setBounds (638, 38, 112, 23);
-    protect.setTooltip ("Below this frequency the sound stays clean. All the way down, the saturation takes in the lows too");
+    protect.setTooltip ("Below this frequency the sound stays clean. Turn it all the way down to saturate the lows too");
     automatic.setBounds (758, 38, 42, 23);
     automatic.setTooltip ("Keeps the volume the same while you turn up Drive. The number is the gain it is applying");
     satDriveKnob.setTitle ("Saturation Drive");
     bias.setTitle ("Saturation Bias");
-    bias.setTooltip ("Pushes the wave to one side of the curve: more even harmonics, and a thinner pulse when driven hard");
+    bias.setTooltip ("Pushes the wave to one side of the curve: more even harmonics");
     tone_.setTitle ("Saturation Tone");
     tone_.setTooltip ("Highest frequency the saturation adds. What the source already had above it passes untouched");
     dynamics.setTitle ("Saturation Dynamics");
     dynamics.setTooltip ("0 %: always the same saturation. 100 %: it follows the note, so soft notes and tails clean up");
     satMixKnob.setTitle ("Saturation Mix");
-    satMixKnob.setTooltip ("Saturated against clean. Both arrive at the same time, so nothing cancels");
+    satMixKnob.setTooltip ("Blends saturated and clean. They are time-aligned, so nothing cancels");
     output.setTitle ("Saturation Output");
     int i = 0;
     cutoff.setBounds (448, 66, 92, 124);
