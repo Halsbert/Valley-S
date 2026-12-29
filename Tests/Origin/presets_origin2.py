@@ -103,7 +103,7 @@ PRESETS = [
 
     ("Tine Box", "Keys", "Two sines and a tine. Strike harder and it barks", ("basic", "basic", "basic"), {"Bark": 25, "Tine": 45},
      [("Velocity", "A Mod Amount", 26), ("ENV 3", "A Mod Amount", 12), ("Macro 1", "A Mod Amount", 30), ("Macro 2", "C Level", 30), ("ENV 4", "C Level", 34), ("LFO 1", "A Pan", 16)],
-     dict(oscAPos=0, oscAModType=PM, oscAModFrom=B, oscAModAmt=6, oscBOn=1, oscBPos=0, oscBLevel=-60, oscCOn=1, oscCPos=0, oscCSemi=43, oscCFine=20, oscCLevel=-54, oscCRand=100, drift=8, variance=14, velocity=75,
+     dict(oscAPos=0, oscAModType=PM, oscAModFrom=B, oscAModAmt=6, oscBOn=1, oscBPos=0, oscBLevel=-60, oscCOn=1, oscCPos=0, oscCSemi=43, oscCFine=20, oscCLevel=-54, oscCRand=100, drift=8, variance=14, velocity=75, less=4,      # en acordes fuertes suma mucho pico
           **ladder("Ladder LP12", 7500, 0, 3), **env(1, 1, 2400, 0, 320), **env(3, 0, 900, 0, 300), **env(4, 0, 110, 0, 120), **running(1, 4.2, Trigger=1)), CHORD),
     ("Bent Bars", "Keys", "Struck metal. Macro 1 pulls its partials out of tune", ("basic", "basic"), {"Metal": 40, "Strike": 35},
      [("Macro 1", "A Stretch", 42), ("Macro 2", "A Tilt", 26), ("ENV 3", "A Tilt", 24), ("Velocity", "A Tilt", 10)],
@@ -136,7 +136,7 @@ PRESETS = [
 
 def build(p):
     name, category, about, tables, macros, routes, values, _ = p
-    values = {k: v for k, v in values.items() if not k.startswith("texture")}
+    values = {k: v for k, v in values.items() if not k.startswith("texture") and k != "less"}
     textures = [p[6].get("texture" + o, TEXTURES[0]) for o in "ABC"]
     for i, (label, amount) in enumerate(macros.items(), 1):
         if amount: values[f"macro{i}"] = amount
@@ -179,7 +179,7 @@ if __name__ == "__main__":
             if turn == 2: print(f"  {x['name']:14s} {loud:6.1f} LUFS · pico {peak:6.1f} dBFS · volumen {x['params'].get('volume', -6):+.1f} dB · {colour(y)}")
             elif x["name"] not in kept:
                 goal = {"Bass": -17, "Pluck": -20, "Texture": -18}.get(x["category"], -16)       # un pluck suena más seguido que en esta frase
-                x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -3.5 - peak), -40, 6)), 1)
+                x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -3.5 - peak) - (PRESETS[i][6].get("less", 0) if turn == 1 else 0), -40, 6)), 1)
     with open(out, "w", encoding="utf8", newline="\n") as f:
         f.write("[\n" + ",\n".join("  " + json.dumps(x, ensure_ascii=False) for x in patches) + "\n]\n")
     print(f"{len(patches)} presets en {os.path.normpath(out)}")

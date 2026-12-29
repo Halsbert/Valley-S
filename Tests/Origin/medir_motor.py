@@ -310,6 +310,14 @@ def rested(p):
     a, b = (np.abs(wav(n)[int(1.0 * SR):int(1.05 * SR)]).max() for n in ("solo", "tras"))
     print(f"  tras un silencio, la nota suena a {db(b / a):+.2f} dB de como suena sola" + check(abs(db(b / a)) < 0.05, f"el techo se acuerda de lo de antes: {db(b / a):+.2f} dB"))
 
+    # Una nota en la primera muestra de la canción suena como cualquier otra, sin nada de lo que hubiera antes
+    mine = dict(BARE, filterOn=1, filterModel=5, filterCutoff=66, filterRes=40, filterDrive=12, oscBOn=1, oscBSemi=7)
+    _, wav = p.run("primera", [dict(name="lo_de_antes", seconds=0.3, set=dict(BARE, filterOn=1, filterModel=7, filterCutoff=100, volume=-20), midi=[on(0, 60)]),
+                               dict(name="en_cero", seconds=0.5, set=mine, midi=[on(0, 45)]), dict(name="luego", seconds=0.55, set=mine, midi=[on(0.05, 45)])])
+    late = SR // 20
+    gap = float(db(np.abs(wav("en_cero")[:16000] - wav("luego")[late:late + 16000]).max()))
+    print(f"  una nota en la primera muestra y otra más tarde se diferencian en {gap:.0f} dBFS" + check(gap < -100, f"la primera nota de la canción sale distinta: {gap:.0f} dBFS"))
+
 
 def everything(p):
     """Nada de adorno: cada mando, cada origen y cada destino de la matriz cambian el sonido."""

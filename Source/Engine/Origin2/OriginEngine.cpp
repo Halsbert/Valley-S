@@ -519,6 +519,7 @@ void Engine::begin (const float* p, const Clock& clock)
 
     planOscillators (p);
 
+    const bool calm = fresh;                    // recién preparado, o en silencio: lo que cambie entra ya puesto
     if (fresh) for (int i : slowParams) lately[(size_t) i] = ahead[(size_t) i] = p[i];
     fresh = false;
     gliding = std::any_of (slowParams.begin(), slowParams.end(), [&] (int i) { return lately[(size_t) i] != p[i] || ahead[(size_t) i] != p[i]; });
@@ -531,11 +532,11 @@ void Engine::begin (const float* p, const Clock& clock)
             freeOffset[(size_t) l] = 0;         // con la canción, manda la canción
         }
 
-    if (const int wanted = choice (p[filterModel]); wanted != model && modelFade >= 1)
+    if (const int wanted = choice (p[filterModel]); wanted != model && (modelFade >= 1 || calm))
     {
         oldModel = model;
         model = wanted;
-        modelFade = active > 0 ? 0.0f : 1.0f;
+        modelFade = active > 0 && ! calm ? 0.0f : 1.0f;             // si no, una nota en la primera muestra de la canción empezaba con el filtro de antes
         for (auto& v : voices) { v.filters[1] = v.filters[0]; v.filters[0] = {}; }
     }
 }
