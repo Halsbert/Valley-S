@@ -2,6 +2,7 @@
 // El motor y el reparto se miden aparte, con sus límites: Tests/Chameleon.
 #include "SelfTestArrange.h"
 #include "Chameleon/Chameleon.h"
+#include "Chameleon/ChameleonLibrary.h"
 #include "ClipAudio.h"
 #include "Kick/KickSamples.h"
 #include "UI/Chameleon/ChameleonEditor.h"
@@ -67,6 +68,36 @@ namespace
         return { juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
                  juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, from, now, clicks, at != from };
     }
+    /** Un servidor web de andar por casa: da los archivos de una carpeta. Lo que lleve «falla» en el nombre, la primera vez no. */
+    struct Server final  : public juce::Thread
+    {
+        explicit Server (juce::File f)  : juce::Thread ("Servidor de prueba"), folder (std::move (f))   { ready = listener.createListener (0, "127.0.0.1"); startThread(); }
+        ~Server() override                              { signalThreadShouldExit(); listener.close(); stopThread (4000); }
+        juce::String address() const                    { return "http://127.0.0.1:" + juce::String (listener.getBoundPort()) + "/"; }
+        void run() override
+        {
+            while (! threadShouldExit())
+            {
+                std::unique_ptr<juce::StreamingSocket> s (listener.waitForNextConnection());
+                if (s == nullptr) return;
+                juce::String request;
+                char c;
+                while (! request.endsWith ("\r\n\r\n") && request.length() < 4000 && s->read (&c, 1, true) == 1) request << juce::String::charToString ((juce::juce_wchar) (unsigned char) c);
+                const auto path = juce::URL::removeEscapeChars (request.fromFirstOccurrenceOf ("GET /", false, false).upToFirstOccurrenceOf (" HTTP", false, false));
+                ++requests;
+                juce::MemoryBlock data;
+                const auto file = folder.getChildFile (path);
+                const bool good = file.existsAsFile() && ! (path.contains ("falla") && failed++ == 0) && file.loadFileAsData (data);
+                const auto head = juce::String (good ? "HTTP/1.1 200 OK" : "HTTP/1.1 503 No") + "\r\nContent-Length: " + juce::String (data.getSize()) + "\r\nConnection: close\r\n\r\n";
+                s->write (head.toRawUTF8(), (int) head.getNumBytesAsUTF8());
+                if (data.getSize() > 0) s->write (data.getData(), (int) data.getSize());
+            }
+        }
+        juce::File folder;
+        juce::StreamingSocket listener;
+        bool ready = false;
+        std::atomic<int> requests { 0 }, failed { 0 };
+    };
     void dragOn (juce::Component& c, juce::Point<float> from, juce::Point<float> to)
     {
         c.mouseDown (mouse (c, from, from));
@@ -251,6 +282,127 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         say (done && r.error.isNotEmpty(), "una carpeta sin audio se dice: " + r.error);
     }
 
+    //--- Un SFZ, con sus cambios de articulación, y el bucle que trae el archivo
+    const auto shelf = files.getChildFile ("Estante");
+    {
+        const auto wavs = shelf.getChildFile ("Muestras #1");
+        wavs.createDirectory();
+        for (auto [name, note] : { std::pair { "Largo Do", 60 }, { "Corto Do (falla)", 60 }, { "Largo Sol", 67 } }) { const auto t = tone (note, 1.0, {}, note == 60 ? 0.4 : 0.3); clipaudio::writeWav (wavs.getChildFile (juce::String (name) + ".wav"), t.left, {}, t.sampleRate); }
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> out (wavs.getChildFile ("Con bucle.wav").createOutputStream());
+            const auto t = tone (72, 0.5, {});
+            const std::unordered_map<juce::String, juce::String> loop { { "NumSampleLoops", "1" }, { "Loop0Start", "4000" }, { "Loop0End", "15999" }, { "Loop0Type", "0" } };
+            if (auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (44100).withNumChannels (1).withBitsPerSample (16).withMetadataValues (loop)))
+            {
+                const float* const data[] { t.left.data() };
+                writer->writeFromFloatArrays (data, 1, (int) t.left.size());
+            }
+        }
+        shelf.getChildFile ("Mapa.txt").replaceWithText ("<region> sample=Largo Sol.wav lokey=64 hikey=71 pitch_keycenter=67\n<region> sample=Con bucle.wav key=72\n");
+        shelf.getChildFile ("Prueba.sfz").replaceWithText (txt ("// Una prueba\n<control> default_path=Muestras #1\\\n<global> sw_lokey=24 sw_hikey=25 sw_default=24 cutoff=500\n<group> sw_last=24 sw_label=Largo\n<region> sample=Largo Do.wav lokey=48 hikey=63 pitch_keycenter=60\n#include \"Mapa.txt\"\n"
+                                                                 "<group> sw_last=25 sw_label=Corto\n<region> sample=Corto Do (falla).wav lokey=48 hikey=71 pitch_keycenter=60 ampeg_release=0.01 volume=-6\n"));
+        Chameleon::ImportResult r;
+        bool done = false;
+        s->open (shelf.getChildFile ("Prueba.sfz"), [&] (Chameleon::ImportResult x) { r = x; done = true; });
+        waitFor ([&] { return done; }, 8000);
+        say (r.error.isEmpty() && r.program.zones.size() == 4 && r.unreadable == 0 && r.program.switchNames.size() == 2 && r.note.contains ("cutoff"), txt ("un SFZ se abre, y dice lo que no hace: ") + r.note + r.error);
+        s->getParam (ampS).setParameter (10.0f, juce::sendNotificationSync);
+        const auto was = s->getProgram();
+        s->apply (r);
+        const bool clean = s->getParam (ampS).getCurrentValue() == 100.0f;
+        um->undo();
+        say (clean && s->getProgram() == was && std::abs (s->getParam (ampS).getCurrentValue() - 10.0f) < 0.01f, "un instrumento ya hecho entra con los mandos de serie, y se deshace de una vez");
+        um->redo();
+        waitFor ([&] { return s->getNumLoading() == 0; }, 8000);
+        const auto sound = [&] (int note) { return play (*s, { stop(), on (1, note) }, 50); };
+        const auto a = sound (62);
+        play (*s, { on (0, 25), off (1, 25) }, 4);
+        const auto b = sound (62);
+        play (*s, { on (0, 24), off (1, 24) }, 4);
+        say (std::abs (pitchOf (a, 10, 50) - 62) < 0.05 && std::abs (pitchOf (b, 10, 50) - 62) < 0.05 && std::abs (a.getMagnitude (0, 9000, 8000) / b.getMagnitude (0, 9000, 8000) - 1.995f) < 0.06f && std::abs (pitchOf (sound (69), 10, 50) - 69) < 0.05, txt ("cada tecla y cada articulación, lo suyo"));
+        const auto looped = play (*s, { stop(), on (1, 72) }, 150);
+        const auto& z = s->getProgram().zones[2];
+        say (z.loop == Loop::forward && z.loopStart == 4000 && z.loopEnd == 16000 && looped.getMagnitude (0, 140 * 512, 5000) > 0.2f, "y el bucle que trae el WAV");
+        say (Program::read (s->getProgram().text()) == s->getProgram(), "y se guarda entero");
+
+        // Guardar y abrir un instrumento
+        s->getParam (cutoff).setParameter (1234.0f, juce::sendNotificationSync);
+        const auto before = s->getProgram();
+        const auto file = files.getChildFile ("Mis cosas").getChildFile (juce::String ("Prueba guardada") + Chameleon::extension);
+        const bool saved = s->save (file, error);
+        s->clearProgram();
+        s->getParam (cutoff).setParameter (20000.0f, juce::sendNotificationSync);
+        const bool loaded = s->load (file, error);
+        waitFor ([&] { return s->getNumLoading() == 0; }, 8000);
+        auto now = s->getProgram();
+        now.name = before.name;
+        now.samples = before.samples;
+        now.folder = before.folder;
+        say (saved && loaded && now == before && s->getNumMissing() == 0 && std::abs (s->getParam (cutoff).getCurrentValue() - 1234.0f) < 1.0f && file.getParentDirectory().getChildFile ("Prueba guardada Samples").getNumberOfChildFiles (juce::File::findFiles) == 4, "un instrumento guardado vuelve igual, con sus muestras al lado" + error);
+        um->undo();
+        say (s->getProgram().isEmpty() && s->getParam (cutoff).getCurrentValue() > 19000.0f, "y cargarlo se deshace de una vez, mandos incluidos");
+        say (! s->load (shelf.getChildFile ("Mapa.txt"), error) && error.isNotEmpty(), "otro archivo no entra: " + error);
+        s->getParam (cutoff).setParameter (20000.0f, juce::sendNotificationSync);
+
+        // Dos articulaciones en una carpeta, a la vez
+        done = false;
+        library.getChildFile ("sus").createDirectory();
+        for (auto& f : files.getChildFile ("Otro sitio").findChildFiles (juce::File::findFiles, false, "*.wav")) f.copyFileTo (library.getChildFile ("sus").getChildFile (f.getFileName()));
+        library.getChildFile ("roto.wav").deleteFile();
+        s->import ({ library }, Chameleon::allArticulations, [&] (Chameleon::ImportResult x) { r = x; done = true; });
+        waitFor ([&] { return done; }, 15000);
+        s->apply (r);
+        waitFor ([&] { return s->getNumLoading() == 0; }, 8000);
+        const int first = r.program.switches.low;
+        const auto held = sound (60);
+        play (*s, { on (0, first + 1), off (1, first + 1) }, 4);
+        const auto brief = sound (60);
+        say (r.canSwitch && r.program.switchNames.size() == 2 && r.program.zones.size() == 25 && first >= 0 && held.getMagnitude (0, 40 * 512, 5000) > 0.05f && brief.getMagnitude (0, 5120, 3000) > 0.05f && brief.getMagnitude (0, 40 * 512, 5000) < 1.0e-4f,
+             fmt ("una carpeta con dos articulaciones, con teclas para cambiar (desde %s)", fx::noteName (first).toRawUTF8()));
+    }
+
+    //--- La biblioteca: bajar uno, con un fallo por el camino
+    {
+        const auto& all = Library::catalogue();
+        std::set<juce::String> paths;
+        bool fine = true;
+        for (auto& i : all) { fine = fine && i.files > 0 && i.name.isNotEmpty() && i.base.startsWith ("https://raw.githubusercontent.com/") && i.path.endsWith (".sfz") && i.local.isAChildOf (Chameleon::libraryFolder()); paths.insert (i.set + "/" + i.path); }
+        say (fine && all.size() > 250 && paths.size() == all.size() && Library::groups().size() >= 8, fmt ("el catálogo trae %d instrumentos", (int) all.size()));
+
+        Server server (shelf);
+        LibraryItem item;
+        item.name = "Prueba";
+        item.set = "Autoprueba";
+        item.path = "Prueba.sfz";
+        item.base = server.address();
+        item.files = 4;
+        item.local = Chameleon::libraryFolder().getChildFile (item.set).getChildFile (item.path);
+        const auto here = Chameleon::libraryFolder().getChildFile (item.set);
+        here.deleteRecursively();
+        Library library_;
+        auto d = library_.start (item);
+        const bool came = waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        bool same = true;
+        for (auto* n : { "Prueba.sfz", "Mapa.txt", "Muestras #1/Largo Do.wav", "Muestras #1/Corto Do (falla).wav", "Muestras #1/Largo Sol.wav", "Muestras #1/Con bucle.wav" }) same = same && here.getChildFile (n).hasIdenticalContentTo (shelf.getChildFile (n));
+        say (server.ready && came && d->state.load() == Library::Download::done && same && server.failed.load() > 1, fmt ("se baja entero, y si algo falla se vuelve a pedir (%d de %d)  ", d->finished.load(), d->total.load()) + d->error);
+        const int asked = server.requests.load();
+        here.getChildFile ("Muestras #1/Largo Sol.wav").deleteFile();
+        here.getChildFile ("Prueba.sfz").deleteFile();
+        d = library_.start (item);
+        waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        say (d->state.load() == Library::Download::done && server.requests.load() - asked == 3, fmt ("lo que ya está no se vuelve a bajar (%d peticiones)", server.requests.load() - asked));
+        item.path = "../../fuera.sfz";
+        d = library_.start (item);
+        waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        say (d->state.load() == Library::Download::failed, "y nada se sale de su carpeta");
+        item.path = "No existe.sfz";
+        d = library_.start (item);
+        waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        say (d->state.load() == Library::Download::failed && d->error.isNotEmpty(), txt ("si no hay conexión, se dice: ") + d->error);
+        here.deleteRecursively();
+    }
+
     //--- Cambiar de instrumento sin parar mientras suena
     {
         const auto full = s->getProgram();
@@ -311,7 +463,7 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         canvas.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
         const int left = (int) s->getProgram().zones.size();
         um->undo();
-        say (left == 19 && s->getProgram().zones.size() == 20, "Suprimir quita la zona elegida");
+        say (left == (int) was.zones.size() - 1 && s->getProgram() == was, "Suprimir quita la zona elegida");
 
         picture (canvas, folder.getChildFile ("chameleon_instrumento.png"));
         s->getParam (filterOn).setParameter (0.0f, juce::sendNotificationSync);
@@ -377,13 +529,23 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         std::cout << "  ..    Chameleon, la ventana entera: " << (juce::Time::getMillisecondCounterHiRes() - t) / 5 << " ms por dibujo" << std::endl;
         picture (canvas, folder.getChildFile ("chameleon_200.png"), 2.0f);
 
+        canvas.showLibrary (true);
+        auto& panel = canvas.getLibrary();
+        const int everything = panel.getNumShown();
+        panel.pick ("Bowed Strings");
+        const int strings = panel.getNumShown();
+        canvas.tick();
+        picture (canvas, folder.getChildFile ("chameleon_biblioteca.png"));
+        say (everything > 250 && strings > 20 && strings < 60, fmt ("la biblioteca, por familias (%d, y %d de cuerda)", everything, strings));
+        canvas.showLibrary (false);
+
         auto rack = ui::createRackView (audio, *s);
         rack->setSize (760, 196);
         picture (*rack, folder.getChildFile ("chameleon_fila.png"));
     }
 
     //--- Una librería de verdad, si se dice dónde está
-    if (const juce::File real (juce::SystemStats::getEnvironmentVariable ("VALLEY_CHAMELEON_LIBRERIA", {})); real.isDirectory())
+    if (const juce::File real (juce::SystemStats::getEnvironmentVariable ("VALLEY_CHAMELEON_LIBRERIA", {})); real.exists())
     {
         ui::Canvas canvas (audio, *s);
         canvas.setVisible (true);

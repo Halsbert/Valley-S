@@ -5,6 +5,7 @@
 #include "Engine/Kick/Kickopotamus.h"
 #include "ChameleonEngine.h"
 #include "ChameleonImport.h"
+#include "ChameleonSfz.h"
 
 /*
     Chameleon: el sampler de Valley. El motor está en ChameleonEngine.h; aquí, el instrumento: qué muestras lleva, de dónde salen y cómo se guardan.
@@ -39,6 +40,8 @@ namespace valley::chameleon
         std::vector<int> slices;                                // dónde empieza cada corte
         std::vector<Ref> samples;
         std::vector<Zone> zones;
+        Switches switches;                                      // las teclas que cambian de articulación
+        std::map<int, juce::String> switchNames;
 
         bool isEmpty() const                { return samples.empty(); }
         bool operator== (const Program&) const = default;
@@ -84,7 +87,7 @@ namespace valley::chameleon
 
         const Program& getProgram() const                       { return shown; }
         /** Un paso de deshacer. */
-        void setProgram (const Program&, const juce::String& undoName);
+        void setProgram (const Program&, const juce::String& undoName, bool newStep = true);
         /** Mientras se arrastra algo: se oye y se ve, pero no se guarda. Acaba con setProgram o cancelPreview. */
         void preview (const Program&);
         void cancelPreview();
@@ -96,12 +99,21 @@ namespace valley::chameleon
         void clearProgram();
 
         /** Lo que ha salido de repartir unos archivos. */
-        struct ImportResult { Program program; juce::StringArray stems; std::vector<int> files; int chosen = 0, unreadable = 0; bool pitched = false; int layers = 1, takes = 1; juce::String error; };
+        struct ImportResult { Program program; juce::StringArray stems; std::vector<int> files; int chosen = 0, unreadable = 0; bool pitched = false; int layers = 1, takes = 1; juce::String error, note; bool canSwitch = false, asMade = false; };
+        static constexpr int allArticulations = 9999;           // todas, con teclas para cambiar de una a otra
         /** Reparte archivos y carpetas por el teclado, aparte: escucharlos lleva un rato. done llega al hilo de la interfaz. */
         void import (const juce::Array<juce::File>&, int articulation, std::function<void (ImportResult)> done);
         bool isImporting() const                                { return importing != nullptr; }
+        /** Lo mismo, con un SFZ. */
+        void open (const juce::File& sfz, std::function<void (ImportResult)> done)    { import ({ sfz }, 0, std::move (done)); }
         /** Pone lo repartido. Si es corto, lo mete en el proyecto. */
-        void apply (const ImportResult&);
+        void apply (const ImportResult&, bool newStep = true);
+
+        // ── Instrumentos guardados: las muestras y todos los mandos, en un archivo .chameleon y una carpeta a su lado
+        static constexpr const char* extension = ".chameleon";
+        static juce::File libraryFolder();
+        bool save (const juce::File&, juce::String& error);
+        bool load (const juce::File&, juce::String& error);
 
         // ── Las muestras
         std::shared_ptr<const Sample> getSample (int index) const;
@@ -137,6 +149,7 @@ namespace valley::chameleon
         struct Loader;
         void refresh (const Program&);
         void collect();
+        void setAll (const std::vector<float>&);
         void build();
         void publish (std::shared_ptr<const Map>);
         void tidy();

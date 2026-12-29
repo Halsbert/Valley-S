@@ -20,7 +20,7 @@ namespace
     juce::String signedText (double v, int places, const char* unit)     { return (v > 0.04 ? "+" : "") + (places > 0 ? juce::String (v, places) : juce::String (juce::roundToInt (v))) + unit; }
 }
 
-Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared), wave (shared), map (shared), envelope (shared), filter (shared), lfoView (shared), keep (&s)
+Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared), wave (shared), map (shared), envelope (shared), filter (shared), lfoView (shared), library (shared, [this] (const juce::File& f) { openFile (f); }), keep (&s)
 {
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
@@ -35,9 +35,23 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
     quickTab->setTooltip ("One sample: play it, loop it or slice it");
     mapTab->setTooltip ("Many samples mapped across keys and velocities");
     openButton = &add<Push> ("Open...", [this] { showMenu(); });
-    articulation = &add<Choice> ("Articulation", [this] { juce::StringArray l; for (int i = 0; i < lastResult.stems.size(); ++i) l.add (lastResult.stems[i].isEmpty() ? juce::String ("Main") : lastResult.stems[i] + "  (" + juce::String (lastResult.files[(size_t) i]) + ")"); return l; },
-                                 [this] { return lastResult.chosen; }, [this] (int i) { import (lastImport, i); });
+    libraryButton = &add<Push> ("Library", [this] { showLibrary (! library.isVisible()); });
+    libraryButton->lit = [this] { return library.isVisible(); };
+    libraryButton->setTooltip ("Free instruments to download, and your own");
+    articulation = &add<Choice> ("Articulation", [this] { juce::StringArray l; for (int i = 0; i < lastResult.stems.size(); ++i) l.add (lastResult.stems[i].isEmpty() ? juce::String ("Main") : lastResult.stems[i] + (lastResult.files[(size_t) i] > 0 ? "  (" + juce::String (lastResult.files[(size_t) i]) + ")" : juce::String())); if (lastResult.canSwitch) l.add ("All, with Key Switches"); return l; },
+                                 [this] { return lastResult.chosen == Chameleon::allArticulations ? lastResult.stems.size() : lastResult.chosen; }, [this] (int i) { import (lastImport, i >= lastResult.stems.size() ? Chameleon::allArticulations : i); });
     articulation->setTooltip ("This folder has more than one way of playing the instrument: pick which one to map");
+
+    switches = &add<Choice> ("Key Switch", [this] { juce::StringArray l; for (auto& [k, n] : shared.program().switchNames) l.add (fx::noteName (k) + "  " + (n.isEmpty() ? juce::String ("-") : n)); return l; },
+                             [this] { int i = 0; const int now = shared.synth.getView().switchNow.load(); for (auto& [k, n] : shared.program().switchNames) { if (k == now) return i; ++i; } return -1; },
+                             [this] (int i)
+                             {
+                                 auto it = shared.program().switchNames.begin();
+                                 std::advance (it, i);
+                                 sendLiveMidi (shared.audio, juce::MidiMessage::noteOn (1, it->first, 0.8f));
+                                 sendLiveMidi (shared.audio, juce::MidiMessage::noteOff (1, it->first));
+                             });
+    switches->setTooltip ("The way the instrument is played. The keys marked in gold on the keyboard change it");
 
     // ── Zonas
     const auto zoneField = [this] (const juce::String& name, double low, double high, double per, std::function<double (const Zone&)> get, std::function<void (Zone&, double)> set, double plain = 0) -> Field&
@@ -249,6 +263,8 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
         pickOne (routeVia, "Via", 88);
     }
 
+    addChildComponent (library);
+    library.setBounds (8, top, width - 16, voiceY + voiceHeight - top);
     setSize (width, height);
     layoutStrips();
     startTimerHz (30);
@@ -265,9 +281,12 @@ void Canvas::layoutStrips()
     animal.setBounds (12, 4, 88, 44);
     quickTab->setBounds (330, 13, 84, 26);
     mapTab->setBounds (418, 13, 96, 26);
-    openButton->setBounds (522, 13, 76, 26);
-    articulation->setBounds (606, 5, 210, 36);
+    openButton->setBounds (522, 13, 70, 26);
+    libraryButton->setBounds (596, 13, 74, 26);
+    articulation->setBounds (680, 5, 190, 36);
     articulation->setVisible (! quick && lastResult.stems.size() > 1);
+    switches->setBounds (articulation->isVisible() ? 878 : 680, 5, 150, 36);
+    switches->setVisible (! quick && ! shared.program().switchNames.empty());
 
     map.onlyKeys = quick;
     if (quick)
@@ -333,7 +352,7 @@ void Canvas::paint (juce::Graphics& g)
     g.drawText (p.name.isNotEmpty() ? p.name : juce::String ("Sampler"), 106, 28, 218, 18, juce::Justification::centredLeft, true);
 
     const bool talking = message.isNotEmpty();
-    const int left = articulation->isVisible() ? 826 : 612;
+    const int left = switches->isVisible() ? switches->getRight() + 8 : articulation->isVisible() ? 878 : 680;
     g.setColour (talking ? tone::gold : tone::soft);
     g.setFont (font (12.5f));
     g.drawFittedText (talking ? message : status(), left, 10, width - left - 12, 32, juce::Justification::centredRight, 2, 0.8f);
@@ -367,7 +386,8 @@ void Canvas::tick()
 {
     const auto& p = shared.program();
     if (p.quick != wasQuick || (p.quick && (p.play == Program::Play::slice) != wasSlicing) || lfoNotes[lfoShown]->isVisible() != (shared.value (lfo (lfoShown, lfoSync)) > 0.5f)
-         || articulation->isVisible() != (! p.quick && lastResult.stems.size() > 1)) layoutStrips();
+         || articulation->isVisible() != (! p.quick && lastResult.stems.size() > 1) || switches->isVisible() != (! p.quick && ! p.switchNames.empty())) layoutStrips();
+    if (library.isVisible()) library.tick();
     if (message.isNotEmpty() && juce::Time::getMillisecondCounter() > until) { message = {}; repaint (0, 0, width, top); }
     if (const auto now = p.name + status(); now != lastStatus) { lastStatus = now; repaint (0, 0, width, top); }
     const bool any = shared.zone() != nullptr;
@@ -482,18 +502,170 @@ void Canvas::import (const juce::Array<juce::File>& files, int which)
         juce::String t = juce::String ((int) r.program.zones.size()) + (r.program.zones.size() == 1 ? " sample mapped" : " samples mapped") + (r.pitched ? " by note" : ", one sound per key from C1");
         if (r.layers > 1) t << ", " << r.layers << " velocity layers";
         if (r.takes > 1) t << ", " << r.takes << " round robins";
+        if (! r.program.switchNames.empty()) t << ", " << (int) r.program.switchNames.size() << " key switches";
         if (r.unreadable > 0) t << ". " << r.unreadable << " could not be read";
+        if (r.note.isNotEmpty()) t << ". " << r.note;
         c.say (t);
         c.layoutStrips();
     });
 }
 
+void Canvas::openFile (const juce::File& f)
+{
+    if (! f.hasFileExtension (Chameleon::extension)) { import ({ f }); return; }
+    juce::String error;
+    lastResult = {};
+    say (shared.synth.load (f, error) ? "\"" + f.getFileNameWithoutExtension() + "\" loaded" : error);
+    shared.choose (0);
+    layoutStrips();
+}
+
+void Canvas::showLibrary (bool on)
+{
+    library.setVisible (on);
+    if (on) { library.refresh(); library.toFront (false); }
+    repaint();
+}
+
+//==============================================================================
+LibraryPanel::LibraryPanel (Shared& s, std::function<void (const juce::File&)> l)  : shared (s), load (std::move (l))
+{
+    setTitle ("Library");
+    auto names = juce::StringArray { "All", "Installed", "My Instruments" };
+    names.addArray (Library::groups());
+    for (auto& n : names)
+    {
+        auto* b = buttons.add (new Push (n, [this, n] { pick (n); }));
+        b->lit = [this, n] { return chosen == n; };
+        addAndMakeVisible (b);
+    }
+    list.setModel (this);
+    list.setRowHeight (30);
+    list.setColour (juce::ListBox::backgroundColourId, tone::deep);
+    list.setWantsKeyboardFocus (false);
+    addAndMakeVisible (list);
+    search.setTextToShowWhenEmpty ("Search", tone::soft);
+    search.setFont (font (13.5f));
+    search.setColour (juce::TextEditor::backgroundColourId, tone::deep);
+    search.setColour (juce::TextEditor::textColourId, tone::ink);
+    search.setColour (juce::TextEditor::outlineColourId, tone::line);
+    search.setColour (juce::TextEditor::focusedOutlineColourId, tone::leaf);
+    search.onTextChange = [this] { refresh(); };
+    search.onEscapeKey = [this] { search.clear(); if (auto* p = getParentComponent()) p->grabKeyboardFocus(); };
+    addAndMakeVisible (search);
+}
+
+void LibraryPanel::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    auto left = r.removeFromLeft (190);
+    search.setBounds (left.removeFromTop (28));
+    left.removeFromTop (8);
+    for (int i = 0; i < buttons.size(); ++i) { buttons[i]->setBounds (left.removeFromTop (27).withTrimmedBottom (3)); if (i == 2) left.removeFromTop (8); }
+    r.removeFromLeft (10);
+    r.removeFromBottom (22);
+    list.setBounds (r);
+}
+
+void LibraryPanel::paint (juce::Graphics& g)
+{
+    panel (g, getLocalBounds().toFloat());
+    g.setColour (tone::soft);
+    g.setFont (font (11.5f));
+    g.drawFittedText ("Click to play. What is not here yet is downloaded from its GitHub page to Documents/" + appFolderName() + "/Chameleon. VCSL, VSCO 2 CE and Virtuosity Drums by Versilian Studios (CC0); Splendid Grand Piano by AKAI (public domain).",
+                      getLocalBounds().reduced (12).removeFromBottom (18).withTrimmedLeft (200), juce::Justification::centredLeft, 1, 0.7f);
+}
+
+void LibraryPanel::refresh()
+{
+    shown.clear();
+    const auto words = juce::StringArray::fromTokens (search.getText().toLowerCase(), " ", {});
+    const auto fits = [&words] (const LibraryItem& i) { const auto t = (i.name + " " + i.group + " " + i.set).toLowerCase(); return std::all_of (words.begin(), words.end(), [&t] (auto& w) { return t.contains (w); }); };
+    if (chosen == "All" || chosen == "Installed" || chosen == "My Instruments") for (auto& i : Library::own()) if (fits (i)) shown.push_back (i);
+    if (chosen != "My Instruments")
+        for (auto& i : Library::catalogue())
+            if (fits (i) && (chosen == "All" || (chosen == "Installed" ? i.isHere() : i.group == chosen))) shown.push_back (i);
+    list.updateContent();
+    list.repaint();
+    repaint();
+}
+
+void LibraryPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool)
+{
+    if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
+    const auto& i = shown[(size_t) row];
+    const bool here = i.isHere(), now = playing == i.local.getFullPathName();
+    if (row % 2 == 1) { g.setColour (tone::panel.withAlpha (0.55f)); g.fillRect (0, 0, w, h); }
+    if (now) { g.setColour (tone::leaf.withAlpha (0.18f)); g.fillRect (0, 0, w, h); }
+    g.setColour (here ? tone::ink : tone::soft);
+    g.setFont (font (13.5f, now));
+    g.drawText (i.name, 12, 0, 400, h, juce::Justification::centredLeft, true);
+    g.setColour (tone::soft);
+    g.setFont (font (12.0f));
+    g.drawText (i.own ? juce::String ("My Instruments") : i.group, 420, 0, 170, h, juce::Justification::centredLeft, true);
+    g.drawText (i.set, 594, 0, 130, h, juce::Justification::centredLeft, true);
+    if (! i.own) g.drawText (juce::String (juce::jmax (1, juce::roundToInt ((double) i.bytes / (1024.0 * 1024.0)))) + " MB", 728, 0, 64, h, juce::Justification::centredRight, false);
+    const juce::Rectangle<float> tag ((float) w - 128, 5, 112, (float) h - 10);
+    const auto d = i.own ? nullptr : library.find (i);
+    const int state = d != nullptr ? d->state.load() : -1;
+    if (state == Library::Download::waiting || state == Library::Download::running)
+    {
+        g.setColour (tone::line);
+        g.fillRoundedRectangle (tag, 4);
+        g.setColour (tone::sky);
+        g.fillRoundedRectangle (tag.withWidth (juce::jmax (6.0f, tag.getWidth() * (float) d->finished.load() / (float) juce::jmax (1, d->total.load()))), 4);
+        g.setColour (tone::ink);
+        g.drawText (state == Library::Download::waiting ? juce::String ("Waiting") : juce::String (d->finished.load()) + " / " + juce::String (d->total.load()) + "  x", tag, juce::Justification::centred, false);
+        return;
+    }
+    if (here) return;
+    g.setColour (state == Library::Download::failed ? tone::coral : tone::line);
+    g.drawRoundedRectangle (tag, 4, 1.2f);
+    g.setColour (tone::ink);
+    g.drawText (state == Library::Download::failed ? "Try Again" : "Download", tag, juce::Justification::centred, false);
+}
+
+void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu()) { press (row); return; }
+    if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
+    juce::PopupMenu m;
+    const auto file = shown[(size_t) row].local;
+    m.addItem ("Show in Folder", file.existsAsFile(), false, [file] { file.revealToUser(); });
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+}
+
+void LibraryPanel::press (int row)
+{
+    if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
+    const auto i = shown[(size_t) row];
+    if (i.isHere()) { playing = i.local.getFullPathName(); last.reset(); load (i.local); list.repaint(); return; }
+    if (i.own) { refresh(); return; }
+    if (auto d = library.find (i); d != nullptr && d->state.load() <= Library::Download::running) { d->stop.store (true); shared.say ("Download cancelled"); return; }
+    last = library.start (i);
+    list.repaint();
+}
+
+void LibraryPanel::tick()
+{
+    double sum = 0;
+    for (auto& i : shown) if (! i.own) if (auto d = library.find (i)) sum += d->finished.load() + 1000.0 * d->state.load();
+    if (sum != seen) { seen = sum; list.repaint(); }
+    if (last == nullptr || last->state.load() <= Library::Download::running) return;
+    const auto d = std::exchange (last, nullptr);
+    if (d->state.load() == Library::Download::done) { playing = d->item.local.getFullPathName(); load (d->item.local); }
+    else if (d->error.isNotEmpty() && d->state.load() == Library::Download::failed) shared.say (d->error);
+    refresh();
+}
+
+//==============================================================================
 void Canvas::showMenu()
 {
     juce::PopupMenu m;
     auto& s = shared.synth;
     m.addItem (1, "Open Samples...");
     m.addItem (2, "Open Folder...");
+    m.addItem (6, "Save Instrument...", ! shared.program().isEmpty());
     m.addSeparator();
     m.addItem (3, "Copy Samples into Project (" + juce::String (juce::jmax (1, juce::roundToInt (s.getMegabytes()))) + " MB in memory)", s.hasExternal() && s.getNumLoading() == 0);
     m.addItem (4, "Locate Missing Samples...", s.getNumMissing() > 0);
@@ -504,9 +676,24 @@ void Canvas::showMenu()
         if (safe == nullptr || r == 0) return;
         auto& c = *safe;
         if (r == 3) { c.shared.synth.embed(); c.say ("The samples now travel with the project"); return; }
+        if (r == 6)
+        {
+            const auto name = juce::File::createLegalFileName (c.shared.program().name.isNotEmpty() ? c.shared.program().name : juce::String ("Instrument"));
+            Chameleon::libraryFolder().createDirectory();
+            c.chooser = std::make_unique<juce::FileChooser> ("Save Instrument", Chameleon::libraryFolder().getChildFile (name + Chameleon::extension), juce::String ("*") + Chameleon::extension);
+            c.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe] (const juce::FileChooser& f)
+            {
+                if (safe == nullptr || f.getResult() == juce::File()) return;
+                juce::String error;
+                const auto file = f.getResult().withFileExtension (Chameleon::extension);
+                safe->say (safe->shared.synth.save (file, error) ? "Saved as \"" + file.getFileNameWithoutExtension() + "\"" : error);
+                safe->library.refresh();
+            });
+            return;
+        }
         if (r == 5) { c.shared.synth.clearProgram(); c.layoutStrips(); return; }
         using F = juce::FileBrowserComponent;
-        c.chooser = std::make_unique<juce::FileChooser> (r == 1 ? "Open Samples" : r == 2 ? "Open Folder" : "Folder with the Missing Samples", juce::File::getSpecialLocation (juce::File::userMusicDirectory), r == 1 ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg" : "");
+        c.chooser = std::make_unique<juce::FileChooser> (r == 1 ? "Open Samples" : r == 2 ? "Open Folder" : "Folder with the Missing Samples", juce::File::getSpecialLocation (juce::File::userMusicDirectory), r == 1 ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.sfz;*.chameleon" : "");
         c.chooser->launchAsync (F::openMode | (r == 1 ? F::canSelectFiles | F::canSelectMultipleItems : F::canSelectDirectories), [safe, r] (const juce::FileChooser& f)
         {
             const auto files = f.getResults();
@@ -546,14 +733,15 @@ bool Canvas::audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::St
 
 bool Canvas::isInterestedInFileDrag (const juce::StringArray& files)
 {
-    return std::any_of (files.begin(), files.end(), [] (auto& f) { return juce::File (f).isDirectory() || AudioEngine::isAudioFile (juce::File (f)); });
+    return std::any_of (files.begin(), files.end(), [] (auto& f) { return juce::File (f).isDirectory() || juce::File (f).hasFileExtension ("sfz;chameleon") || AudioEngine::isAudioFile (juce::File (f)); });
 }
 
 void Canvas::filesDropped (const juce::StringArray& names, int x, int y)
 {
     audioOver ({}, false);
     juce::Array<juce::File> files;
-    for (auto& n : names) if (const juce::File f (n); f.isDirectory() || AudioEngine::isAudioFile (f)) files.add (f);
+    for (auto& n : names) if (const juce::File f (n); f.isDirectory() || f.hasFileExtension ("sfz;chameleon") || AudioEngine::isAudioFile (f)) files.add (f);
+    if (files.size() == 1 && files[0].hasFileExtension ("sfz;chameleon")) { openFile (files[0]); return; }
     if (files.size() == 1 && ! files[0].isDirectory())
     {
         audiodrop::dropFiles (*this, { files[0].getFullPathName() }, [x, y] (int) { return juce::Point<int> (x, y); });

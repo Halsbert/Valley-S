@@ -36,7 +36,7 @@ namespace valley::chameleon
         static constexpr int maxHeads = 24;
         struct Head { std::atomic<int> zone { -1 }; std::atomic<float> position { 0 }, level { 0 }; };      // position, en muestras de la original
         std::array<Head, maxHeads> heads;
-        std::atomic<int> numVoices { 0 }, lastNote { -1 };
+        std::atomic<int> numVoices { 0 }, lastNote { -1 }, switchNow { -1 };
         std::atomic<float> lastVelocity { 0 }, lfo[numLfos] {}, cutoff { 0 }, peak { 0 };
         std::atomic<uint64_t> keys[2] {};                                                                   // las teclas pulsadas
         std::atomic<unsigned> strikes { 0 };                                                                // cuántas notas han empezado
@@ -128,6 +128,8 @@ namespace valley::chameleon
         int numHeld = 0;
         std::array<bool, 128 * 16> down {}, sounding {};            // pulsadas de verdad, y las que aguanta el pedal
         std::array<float, 128 * 16> struck {};                      // con qué fuerza
+        std::array<int64_t, 128 * 16> struckAt {};                  // y cuándo
+        int64_t elapsed = 0;
         std::array<bool, 16> pedal {};
         std::array<float, 17> bend {}, wheel {}, press {}, slide {}, expression {};
         std::array<float, 128> notePress {};
@@ -138,7 +140,7 @@ namespace valley::chameleon
         uint32_t rng = 0x2545f491;
         Transport transport;
         double beatNow = 0;
-        int lastNote = -1;
+        int lastNote = -1, switchNow = -1;
         float lastVelocity = 0, peak = 0, seenCutoff = 0;
         unsigned strikes = 0;
         float out = 1, outGoal = -1, outMove = 0;                   // Volume

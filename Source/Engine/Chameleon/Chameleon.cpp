@@ -105,6 +105,7 @@ namespace
         real ("t", z.tune, 0);                      real ("kt", z.keyTrack, plain.keyTrack);    real ("g", z.gain, 0);          real ("p", z.pan, 0);   real ("vt", z.velTrack, plain.velTrack);
         put ("a", z.start, 0);                      put ("b", z.end, 0);                        put ("l", (int) z.loop, 0);     put ("la", z.loopStart, 0);     put ("lb", z.loopEnd, 0);       put ("x", z.crossfade, 0);
         put ("rev", z.reverse, false);              put ("one", z.oneShot, false);              put ("gr", z.group, 0);         put ("off", z.offBy, 0);
+        put ("sw", z.switchKey, -1);                real ("rd", z.fall, 0);
         put ("sp", z.seqPosition, 1);               put ("sl", z.seqLength, 1);                 real ("lr", z.lowRandom, 0);    real ("hr", z.highRandom, 1);   put ("tr", (int) z.trigger, 0);
         real ("ea", z.attack, -1);                  real ("eh", z.hold, -1);                    real ("ed", z.decay, -1);       real ("es", z.sustain, -1);     real ("er", z.release, -1);
         return o;
@@ -125,6 +126,7 @@ namespace
         z.reverse = v.getProperty ("rev", false);   z.oneShot = v.getProperty ("one", false);   z.group = whole ("gr", 0, 0, 100000);       z.offBy = whole ("off", 0, 0, 100000);
         z.seqPosition = whole ("sp", 1, 1, 128);    z.seqLength = whole ("sl", 1, 1, 128);      z.lowRandom = real ("lr", 0, 0, 1);         z.highRandom = real ("hr", 1, 0, 1);
         z.trigger = (Trigger) whole ("tr", 0, 0, 3);
+        z.switchKey = whole ("sw", -1, -1, 127);  z.fall = real ("rd", 0, 0, 200);
         z.attack = real ("ea", -1, -1, 100000);     z.hold = real ("eh", -1, -1, 100000);       z.decay = real ("ed", -1, -1, 100000);      z.sustain = real ("es", -1, -1, 1);  z.release = real ("er", -1, -1, 100000);
         return z;
     }
@@ -148,6 +150,13 @@ juce::String Program::text() const
         juce::Array<juce::var> list;
         for (int s : slices) list.add (s);
         o->setProperty ("slices", list);
+    }
+    if (switches != Switches())
+    {
+        o->setProperty ("switches", juce::Array<juce::var> { switches.low, switches.high, switches.start });
+        auto* names = new juce::DynamicObject();
+        for (auto& [k, n] : switchNames) names->setProperty (juce::String (k), n);
+        o->setProperty ("switchNames", names);
     }
     juce::Array<juce::var> refs, spots;
     for (auto& r : samples)
@@ -182,6 +191,12 @@ Program Program::read (const juce::String& s)
     for (int i = 0; i < refs.size(); ++i) p.samples.push_back ({ refs[i].getProperty ("id", {}).toString(), refs[i].getProperty ("path", {}).toString(), refs[i].getProperty ("name", {}).toString() });
     for (int i = 0; i < spots.size(); ++i)
         if (auto z = zoneFrom (spots[i]); z.sample >= 0 && z.sample < (int) p.samples.size()) p.zones.push_back (z);
+    if (const auto sw = v.getProperty ("switches", {}); sw.size() == 3)
+    {
+        p.switches = { juce::jlimit (-1, 127, (int) sw[0]), juce::jlimit (-1, 127, (int) sw[1]), juce::jlimit (-1, 127, (int) sw[2]) };
+        if (auto* names = v.getProperty ("switchNames", {}).getDynamicObject())
+            for (auto& n : names->getProperties()) p.switchNames[juce::jlimit (0, 127, n.name.toString().getIntValue())] = n.value.toString();
+    }
     if (p.quick && (p.zones.size() != 1 || p.samples.size() != 1)) p.quick = false;
     return p;
 }
@@ -316,11 +331,11 @@ juce::File Chameleon::projectFolder() const
     return edit.editFileRetriever ? kick::SampleStore::projectSamples (edit.editFileRetriever()) : juce::File();
 }
 
-void Chameleon::setProgram (const Program& p, const juce::String& undoName)
+void Chameleon::setProgram (const Program& p, const juce::String& undoName, bool newStep)
 {
     const auto text = p.text();
     if (text == state[programKey].toString()) { refresh (p); return; }
-    if (auto* um = getUndoManager()) um->beginNewTransaction (undoName);
+    if (auto* um = getUndoManager(); um != nullptr && newStep) um->beginNewTransaction (undoName);
     state.setProperty (programKey, text, getUndoManager());
 }
 
@@ -402,7 +417,7 @@ void Chameleon::build()
     std::vector<std::shared_ptr<const Sample>> samples;
     for (auto& s : slots) samples.push_back (s->done.load (std::memory_order_acquire) ? s->sample : nullptr);
     const int length = ! samples.empty() && samples.front() != nullptr ? samples.front()->length : 0;
-    publish (Map::make (samples, shown.expanded (length)));
+    publish (Map::make (samples, shown.expanded (length), shown.quick ? Switches() : shown.switches));
 }
 
 void Chameleon::finishLoading()
@@ -576,6 +591,94 @@ std::vector<int> Chameleon::findSlices (int divisions, float sensitivity) const
 }
 
 //==============================================================================
+namespace
+{
+    /** El bucle que trae un WAV o un AIFF. false si no trae ninguno. */
+    bool loopIn (const juce::AudioFormatReader& reader, Zone& z)
+    {
+        const auto& m = reader.metadataValues;
+        if (m.getValue ("NumSampleLoops", "0").getIntValue() < 1 && ! m.containsKey ("Loop0Start")) return false;
+        const auto a = m.getValue ("Loop0Start", "-1").getLargeIntValue(), b = m.getValue ("Loop0End", "-1").getLargeIntValue();
+        if (a < 0 || b <= a + 8 || b >= reader.lengthInSamples) return false;
+        z.loop = m.getValue ("Loop0Type", "0").getIntValue() == 1 ? Loop::alternate : z.loop == Loop::sustain ? Loop::sustain : Loop::forward;
+        z.loopStart = (int) a;
+        z.loopEnd = (int) b + 1;
+        return true;
+    }
+
+    /** Un SFZ, listo para tocar. */
+    Chameleon::ImportResult fromSfz (const juce::File& file, juce::AudioFormatManager& formats, const std::atomic<bool>& stop)
+    {
+        Chameleon::ImportResult result;
+        const auto folder = file.getParentDirectory();
+        const auto read = [&folder] (const std::string& name, std::string& text)
+        {
+            const auto f = folder.getChildFile (juce::String::fromUTF8 (name.c_str()));
+            if (! f.existsAsFile() || f.getSize() > 40000000) return false;
+            juce::MemoryBlock data;
+            if (! f.loadFileAsData (data)) return false;
+            text.assign (static_cast<const char*> (data.getData()), data.getSize());
+            // Los hechos en Windows pueden venir en Latin-1
+            if (! juce::CharPointer_UTF8::isValidString (text.c_str(), (int) text.size()))
+            {
+                juce::String s;
+                for (char c : text) s += (juce::juce_wchar) (unsigned char) c;
+                text = s.toStdString();
+            }
+            return true;
+        };
+        auto sfz = readSfz (file.getFileName().toStdString(), read);
+        result.error = juce::String::fromUTF8 (sfz.error.c_str());
+        result.pitched = result.asMade = true;
+        auto& p = result.program;
+        p.quick = false;
+        p.name = file.getFileNameWithoutExtension();
+        p.folder = folder.getFullPathName();
+        p.switches = sfz.switches;
+        for (auto& [k, n] : sfz.switchNames) p.switchNames[k] = juce::String::fromUTF8 (n.c_str());
+
+        std::vector<int> index (sfz.samples.size(), -1);
+        std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;
+        int missing = 0;
+        for (size_t i = 0; i < sfz.samples.size() && ! stop.load(); ++i)
+        {
+            const auto path = juce::String::fromUTF8 (sfz.samples[i].path.c_str());
+            const auto f = juce::File::isAbsolutePath (path) ? juce::File (path) : folder.getChildFile (path);
+            std::unique_ptr<juce::AudioFormatReader> reader (f.existsAsFile() ? formats.createReaderFor (f) : nullptr);
+            if (reader == nullptr) ++missing;
+            // Las que faltan también se apuntan: así se pueden buscar después
+            index[i] = (int) p.samples.size();
+            p.samples.push_back ({ {}, f.isAChildOf (folder) ? f.getRelativePathFrom (folder) : f.getFullPathName(), f.getFileNameWithoutExtension() });
+            // Solo la cabecera: con 1700 archivos abiertos a la vez, Windows se queja
+            for (size_t k = 0; k < sfz.zones.size(); ++k)
+            {
+                auto& z = sfz.zones[k];
+                if (z.sample != (int) i || reader == nullptr) continue;
+                if (z.crossfade > 0) z.crossfade = (int) (z.crossfade * reader->sampleRate / 48000.0);
+                if (sfz.loopFromFile[k]) loopIn (*reader, z);
+            }
+        }
+        for (auto z : sfz.zones) { z.sample = index[(size_t) z.sample]; if (z.sample >= 0) p.zones.push_back (z); }
+        for (int k = 0; k < 128; ++k)
+        {
+            std::set<int> layers;
+            for (auto& z : p.zones) { if (z.lowKey <= k && z.highKey >= k) layers.insert (z.lowVel); result.takes = juce::jmax (result.takes, z.seqLength); }
+            result.layers = juce::jmax (result.layers, (int) layers.size());
+            if (p.zones.size() > 3000) break;
+        }
+        result.unreadable = missing;
+        if (missing > 0 && missing == (int) sfz.samples.size()) result.error = "The samples of this SFZ are not where it says.";
+        if (! sfz.ignored.empty())
+        {
+            juce::StringArray names;
+            for (auto& i : sfz.ignored) names.add (juce::String (i));
+            result.note = "Not supported here: " + names.joinIntoString (", ");
+        }
+        return result;
+    }
+}
+
+//==============================================================================
 void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation, std::function<void (ImportResult)> done)
 {
     if (importing != nullptr) importing->store (true);
@@ -583,17 +686,44 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
     loader->listening.addJob ([dropped, articulation, done, stop, safe = juce::WeakReference<Chameleon> (this)]
     {
         ImportResult result;
-        result.chosen = articulation;
-        juce::Array<juce::File> files;
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        juce::Array<juce::File> files, sfz;
         constexpr int most = 4000;
         for (auto& f : dropped)
         {
             if (f.isDirectory())
             {
                 for (const auto& e : juce::RangedDirectoryIterator (f, true, "*", juce::File::findFiles))
+                {
+                    if (e.getFile().hasFileExtension ("sfz") && sfz.size() < 300) sfz.add (e.getFile());
                     if (! stop->load() && files.size() < most && AudioEngine::isAudioFile (e.getFile()) && ! e.getFile().getFileName().startsWith ("._")) files.add (e.getFile());
+                }
             }
+            else if (f.hasFileExtension ("sfz")) sfz.add (f);
             else if (AudioEngine::isAudioFile (f)) files.add (f);
+        }
+        const auto deliver = [&]
+        {
+            result.chosen = articulation;
+            juce::MessageManager::callAsync ([result, done, stop, safe]
+            {
+                auto* c = safe.get();
+                if (c == nullptr || stop->load() || c->importing != stop) return;
+                c->importing.reset();
+                if (done) done (result);
+            });
+        };
+
+        // Con un SFZ ya está repartido por quien la hizo; si hay varios, se elige como las articulaciones
+        if (! sfz.isEmpty())
+        {
+            std::sort (sfz.begin(), sfz.end(), [] (auto& a, auto& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
+            const int which = juce::jlimit (0, sfz.size() - 1, articulation);
+            result = fromSfz (sfz[which], formats, *stop);
+            if (sfz.size() > 1) for (auto& f : sfz) { result.stems.add (f.getFileNameWithoutExtension()); result.files.push_back (0); }
+            deliver();
+            return;
         }
         std::sort (files.begin(), files.end(), [] (auto& a, auto& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
 
@@ -603,9 +733,8 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
         std::vector<ImportFile> names;
         for (auto& f : files) names.push_back ({ f.getRelativePathFrom (base).replaceCharacter ('\\', '/').toStdString(), -1 });
 
-        juce::AudioFormatManager formats;
-        formats.registerBasicFormats();
-        for (int i : toListen (names, articulation))
+        const bool every = articulation == allArticulations;
+        for (int i : every ? toListenAll (names) : toListen (names, articulation))
         {
             if (stop->load()) break;
             AudioPiece piece;
@@ -614,7 +743,10 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
         }
         if (! stop->load())
         {
-            const auto r = arrange (names, articulation);
+            const auto r = every ? arrangeAll (names) : arrange (names, articulation);
+            result.canSwitch = r.whole > 1;
+            result.program.switches = r.switches;
+            for (auto& [k, n] : r.switchNames) result.program.switchNames[k] = juce::String::fromUTF8 (n.c_str());
             result.pitched = r.pitched;
             result.layers = r.layers;
             result.takes = r.takes;
@@ -625,6 +757,7 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
             p.folder = base.getFullPathName();
             p.name = base.getFileName();
             std::map<int, int> index;
+            std::map<int, Zone> loops;                          // el bucle que traiga cada archivo
             for (auto z : r.zones)
             {
                 if (index.count (z.sample) == 0)
@@ -635,24 +768,20 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
                     if (reader == nullptr || reader->lengthInSamples < 16) { ++result.unreadable; index[z.sample] = -1; continue; }
                     index[z.sample] = (int) p.samples.size();
                     p.samples.push_back ({ {}, f.getRelativePathFrom (base), f.getFileNameWithoutExtension() });
+                    if (r.pitched) loopIn (*reader, loops[z.sample]);
                 }
                 if (index[z.sample] < 0) continue;
+                if (const auto& own = loops[z.sample]; own.loop != Loop::off) { z.loop = own.loop; z.loopStart = own.loopStart; z.loopEnd = own.loopEnd; }
                 z.sample = index[z.sample];
                 p.zones.push_back (z);
             }
             if (p.zones.empty()) result.error = files.isEmpty() ? "No audio files found." : "None of the files could be read.";
         }
-        juce::MessageManager::callAsync ([result, done, stop, safe]
-        {
-            auto* c = safe.get();
-            if (c == nullptr || stop->load() || c->importing != stop) return;
-            c->importing.reset();
-            if (done) done (result);
-        });
+        deliver();
     });
 }
 
-void Chameleon::apply (const ImportResult& r)
+void Chameleon::apply (const ImportResult& r, bool newStep)
 {
     if (r.program.zones.empty()) return;
     auto p = r.program;
@@ -672,7 +801,102 @@ void Chameleon::apply (const ImportResult& r)
         }
         if (std::all_of (p.samples.begin(), p.samples.end(), [] (auto& x) { return x.path.isEmpty(); })) p.folder = {};
     }
-    setProgram (p, "Chameleon Instrument");
+    if (r.asMade && newStep)
+    {
+        // Un instrumento ya hecho suena como lo hicieron, no con el filtro del de antes
+        if (auto* um = getUndoManager()) um->beginNewTransaction ("Chameleon Instrument");
+        std::vector<float> plain;
+        for (auto& spec : getSpecs()) plain.push_back (spec.def);
+        setAll (plain);
+        newStep = false;
+    }
+    setProgram (p, "Chameleon Instrument", newStep);
+}
+
+//==============================================================================
+juce::File Chameleon::libraryFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (appFolderName()).getChildFile ("Chameleon");
+}
+
+bool Chameleon::save (const juce::File& file, juce::String& error)
+{
+    error = {};
+    if (shown.isEmpty()) { error = "There are no samples to save."; return false; }
+    if (getNumLoading() > 0) finishLoading();
+    auto p = shown;
+    p.name = file.getFileNameWithoutExtension();
+    const auto beside = file.getParentDirectory().getChildFile (p.name + " Samples");
+    if (file.getParentDirectory().createDirectory().failed()) { error = "The folder could not be created."; return false; }
+    // Las que van dentro del proyecto, a una carpeta a su lado; las de una librería, donde están
+    std::set<juce::String> taken;
+    for (size_t i = 0; i < p.samples.size(); ++i)
+    {
+        auto& ref = p.samples[i];
+        if (ref.id.isEmpty()) { ref.path = p.fileOf (ref).getFullPathName(); continue; }
+        const auto raw = kick::SampleStore::get().load (ref.id, projectFolder());
+        if (raw == nullptr) { error = "\"" + ref.name + "\" is missing."; return false; }
+        auto name = juce::File::createLegalFileName (ref.name.isNotEmpty() ? ref.name : "Sample " + juce::String ((int) i + 1)).trim();
+        for (int n = 2; ! taken.insert (name.toLowerCase()).second; ++n) name = juce::File::createLegalFileName (ref.name).trim() + " " + juce::String (n);
+        const auto to = beside.getChildFile (name + ".wav");
+        if (beside.createDirectory().failed() || ! clipaudio::writeWav (to, raw->L, raw->R, raw->sr)) { error = to.getFullPathName() + " could not be written."; return false; }
+        ref.id = {};
+        ref.path = to.getRelativePathFrom (file.getParentDirectory()).replaceCharacter ('\\', '/');
+    }
+    p.folder = {};
+    auto* o = new juce::DynamicObject();
+    const juce::var all (o);
+    o->setProperty ("format", "chameleon-instrument");
+    o->setProperty ("version", 1);
+    o->setProperty ("program", juce::JSON::parse (p.text()));
+    auto* values = new juce::DynamicObject();
+    for (int i = 0; i < numParams; ++i) values->setProperty (getSpecs()[(size_t) i].id, getParam (i).getCurrentExplicitValue());
+    o->setProperty ("params", values);
+    if (! file.replaceWithText (juce::JSON::toString (all), false, false, "\n")) { error = file.getFullPathName() + " could not be written."; return false; }
+    return true;
+}
+
+/** Todos los mandos a la vez, dentro del paso de deshacer que esté abierto. */
+void Chameleon::setAll (const std::vector<float>& to)
+{
+    struct Values final  : public juce::UndoableAction
+    {
+        te::Plugin::Ptr keep; Chameleon* c = nullptr; std::vector<float> before, after;
+        void put (const std::vector<float>& x) { for (int i = 0; i < numParams; ++i) c->getParam (i).setParameter (x[(size_t) i], juce::sendNotificationSync); }
+        bool perform() override { put (after); return true; }
+        bool undo() override    { put (before); return true; }
+    };
+    auto values = std::make_unique<Values>();
+    values->keep = this;
+    values->c = this;
+    values->after = to;
+    for (int i = 0; i < numParams; ++i) values->before.push_back (getParam (i).getCurrentExplicitValue());
+    if (auto* um = getUndoManager()) um->perform (values.release());
+    else values->perform();
+}
+
+bool Chameleon::load (const juce::File& file, juce::String& error)
+{
+    error = {};
+    juce::var v;
+    if (file.getSize() > 40000000 || juce::JSON::parse (file.loadFileAsString(), v).failed() || v.getProperty ("format", {}).toString() != "chameleon-instrument") { error = file.getFileName() + " is not a Chameleon instrument."; return false; }
+    auto p = Program::read (juce::JSON::toString (v.getProperty ("program", {}), true));
+    if (p.isEmpty()) { error = file.getFileName() + " has no samples."; return false; }
+    p.name = file.getFileNameWithoutExtension();
+    p.folder = file.getParentDirectory().getFullPathName();
+    ImportResult r;
+    r.program = p;
+    if (auto* um = getUndoManager()) um->beginNewTransaction ("Load Instrument");
+    std::vector<float> values;
+    const auto params = v.getProperty ("params", {});
+    for (auto& spec : getSpecs())
+    {
+        const auto x = (float) (double) params.getProperty (spec.id, spec.def);
+        values.push_back (std::isfinite (x) ? juce::jlimit (spec.min, spec.max, x) : spec.def);
+    }
+    setAll (values);
+    apply (r, false);
+    return true;
 }
 
 int Chameleon::locate (const juce::File& folder)

@@ -248,12 +248,14 @@ void Engine::reset()
     bend.fill (0.0f);
     clock = 0;
     inChunk = 0;
+    elapsed = 0;
     rng = 0x2545f491;
     lastNote = -1;
     beatNow = 0;
     outGoal = -1;
     peak = 0;
     for (int i = 0; i < numLfos; ++i) { freePhase[i] = 0; freeTo[i] = 0; }
+    if (map != nullptr) switchNow = map->switches.start;
     if (map != nullptr) std::fill (map->turns.begin(), map->turns.end(), 0u);
 }
 
@@ -291,6 +293,8 @@ namespace
 
 void Engine::setMap (const Map* m)
 {
+    // La articulación puesta se queda, si el mapa nuevo también la tiene
+    if (m != nullptr && ! std::any_of (m->zones.begin(), m->zones.end(), [this] (const Zone& z) { return z.switchKey >= 0 && z.switchKey == switchNow; })) switchNow = m->switches.start;
     map = m;
     for (auto& v : voices)
     {
@@ -372,6 +376,7 @@ int Engine::startLayers (int note, int channel, float velocity, Trigger why, flo
     {
         const int index = map->byKey[(size_t) i];
         const auto& z = map->zones[(size_t) index];
+        if (z.switchKey >= 0 && z.switchKey != switchNow) continue;
         if (z.trigger != why || vel < z.lowVel || vel > z.highVel || chance < z.lowRandom || (chance >= z.highRandom && z.highRandom < 1.0f)) continue;
         if (z.seqLength > 1 && (int) (map->turns[(size_t) index]++ % (unsigned) z.seqLength) != z.seqPosition - 1) continue;
         const auto* s = map->samples[(size_t) z.sample].get();
@@ -412,6 +417,7 @@ int Engine::startLayers (int note, int channel, float velocity, Trigger why, flo
         v.random = random;
         v.rng = seed;
         v.gain = gainOf (z, note, velocity, p[velAmount] * 0.01f);
+        if (why == Trigger::release && z.fall > 0) v.gain *= decibels (-z.fall * (float) ((double) (elapsed - struckAt[(size_t) (note + 128 * (channel - 1))]) / rate));
         v.pitchGoal = (float) note;
         v.pitch = glideFrom >= 0 ? glideFrom : v.pitchGoal;
         if (why == Trigger::release) v.zone.oneShot = true;
@@ -468,10 +474,13 @@ void Engine::noteOn (int note, int channel, float velocity, const float* p)
 {
     const auto id = (size_t) (note + 128 * (channel - 1));
     if (down[id]) noteOff (note, channel, p);
+    if (map != nullptr && note >= map->switches.low && note <= map->switches.high && map->switches.low >= 0
+         && std::any_of (map->zones.begin(), map->zones.end(), [note] (const Zone& z) { return z.switchKey == note; })) switchNow = note;
     const bool others = std::any_of (down.begin(), down.end(), [] (bool b) { return b; });
     const int mode = (int) std::lround (p[voiceMode]);
     down[id] = sounding[id] = true;
     struck[id] = velocity;
+    struckAt[id] = elapsed;
     ++strikes;
     lastNote = note;
     lastVelocity = velocity;
@@ -894,6 +903,7 @@ void Engine::render (float* L, float* R, int n, const float* p, const Transport&
         for (int i = 0; i < m; ++i) peak = std::max (peak, std::max (std::abs (L[done + i]), std::abs (R[done + i])));
         done += m;
         inChunk = (inChunk + m) % chunk;
+        elapsed += m;
     }
 }
 
@@ -917,6 +927,7 @@ void Engine::publish (Display& d)
     d.lastNote.store (lastNote, relaxed);
     d.lastVelocity.store (lastVelocity, relaxed);
     d.strikes.store (strikes, relaxed);
+    d.switchNow.store (switchNow, relaxed);
     d.cutoff.store (newest != nullptr ? seenCutoff : 0.0f, relaxed);
     for (int l = 0; l < numLfos; ++l) d.lfo[l].store (newest != nullptr ? newest->lfoValue[l] : freeTo[l], relaxed);
     d.peak.store (std::max (peak, d.peak.load (relaxed) * 0.9f), relaxed);

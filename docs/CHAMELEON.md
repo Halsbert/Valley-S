@@ -9,7 +9,7 @@ Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick 
 - **Sonido:** tres envolventes, seis filtros, dos LFO, matriz de ocho rutas con Via, Mono, Legato y Glide.
 
 ## Decisiones
-- **Motor propio** (`Source/Engine/Chameleon/`, sin JUCE), no el de ORIGIN 2: un piano con pedal necesita muchas voces, y las de ORIGIN 2 cuestan unas cinco veces más. No añade retardo. Su filtro es un SVF lineal, más sencillo que los de ORIGIN 2, y sin Drive.
+- **Motor propio** (`Source/Engine/Chameleon/`, sin JUCE), no el de ORIGIN 2: un piano con pedal necesita muchas voces, y las de ORIGIN 2 cuestan unas cuatro o cinco veces más. No añade retardo. Su filtro es un SVF lineal, más sencillo que los de ORIGIN 2, y sin Drive.
 - **El motor solo sabe de zonas.** La vista rápida es un mapa de una zona, y los cortes, de una por corte.
 - **Un mapa no cambia:** se hace otro y se cambia entero. Las voces siguen con lo suyo, y una muestra no se borra mientras alguna la lea (`Sample::inUse`).
 - **Lo corto (hasta 120 s en total) viaja con el proyecto**; una librería se queda en su carpeta y se guarda la ruta. En el menú: copiarla dentro, o buscar las que falten.
@@ -23,9 +23,14 @@ Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick 
 - Repartidas bien también, de VCSL y VSCO 2 CE: arpa, copas de cristal, caja, violines, tuba y contrabajo.
 - Gestos, con ratón simulado. **Nada escuchado todavía.**
 
-## Pendiente (fase 2)
-1. Abrir SFZ.
-2. Guardar y cargar instrumentos (presets).
-3. Paquetes de librerías libres (VCSL, VSCO 2 CE, Splendid, Virtuosity Drums), aparte del programa.
-4. Ver si merece la pena el editor de LFO y los efectos de ORIGIN 2 aquí dentro (la pista ya tiene los suyos).
-5. Después: leer del disco las librerías muy grandes.
+## SFZ, biblioteca e instrumentos guardados (fase 2)
+- **SFZ:** teclas, fuerza, cruces, tomas, bucles (también el que trae el WAV), afinación, envolvente de volumen, grupos, sonidos de soltar, cambios de articulación por tecla, `#include`, `#define` y mandos MIDI donde están de serie. No hace: filtros por zona, curvas de fuerza, anchura ni lo que se mueve con un mando MIDI. Lo que no hace, lo dice al abrirlo. De los 258 SFZ de VCSL y VSCO 2 CE, ninguno pide nada que falte.
+- **Biblioteca:** 256 instrumentos libres (179 de VCSL, 75 de VSCO 2 CE, Splendid Grand Piano y Virtuosity Drums; todos CC0 o de dominio público). Se baja cada uno de su GitHub al pulsarlo, a Documentos/Valley S/Chameleon, de una versión fija. El catálogo sale de `Tests/Chameleon/catalogo.py`. Fuera quedan los cuatro del salterio de VCSL: su SFZ pide archivos que no están.
+- **Varias articulaciones en una carpeta:** se elige una, o todas con teclas para cambiar.
+- **Instrumentos guardados:** un `.chameleon` con todos los mandos y, a su lado, una carpeta con las muestras que iban en el proyecto.
+- Los pianos grandes ocupan mucha memoria: el Steinway de VCSL son 543 MB en el disco y más en memoria.
+
+## Pendiente
+1. Que Alberto lo escuche y lo pruebe con su teclado y su tarjeta, y que baje algún instrumento (la descarga de verdad, por HTTPS, solo se puede probar en Windows; aquí, con un servidor local).
+2. El editor de LFO de ORIGIN 2 aquí dentro. Los efectos de ORIGIN 2 no: la pista ya tiene los suyos.
+3. Leer del disco las librerías muy grandes, en vez de cargarlas enteras.

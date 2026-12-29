@@ -2,6 +2,8 @@
 
 #include "ChameleonMap.h"
 
+#include <map>
+
 /*
     Poner cada grabación en su sitio: qué nota es, con qué fuerza se tocó, qué toma, y dónde empieza cada golpe de un ritmo. Sin JUCE.
 */
@@ -39,9 +41,15 @@ namespace valley::chameleon
         std::vector<int> files;                 // cuántos tiene cada una
         bool pitched = false;                   // falso: una muestra por tecla, desde C1 (36)
         int layers = 1, takes = 1;              // las que más tiene una tecla
+        Switches switches;                      // con todas las articulaciones a la vez
+        std::map<int, std::string> switchNames;
+        int whole = 0;                          // cuántas de las primeras son formas de tocar; las demás, ruidos y sonidos de soltar
     };
     /** Reparte los archivos por el teclado. chosen: qué articulación (su sitio en stems). Los que se quedan fuera no salen en zones. */
     Imported arrange (const std::vector<ImportFile>&, int chosen = 0);
+    /** Todas las articulaciones en el mismo instrumento, cada una con su tecla de cambio, fuera de donde se toca. */
+    Imported arrangeAll (const std::vector<ImportFile>&);
+    std::vector<int> toListenAll (const std::vector<ImportFile>&);
     /** Cuáles conviene escuchar para saber la nota: todos si los nombres no la dicen, unos pocos si la dicen (para saber si su C4 es 60 o es 72). */
     std::vector<int> toListen (const std::vector<ImportFile>&, int chosen = 0);
 

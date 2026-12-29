@@ -117,9 +117,10 @@ std::shared_ptr<Sample> Sample::make (const std::vector<float>& left, const std:
 }
 
 //==============================================================================
-std::shared_ptr<const Map> Map::make (std::vector<std::shared_ptr<const Sample>> samples, std::vector<Zone> zones)
+std::shared_ptr<const Map> Map::make (std::vector<std::shared_ptr<const Sample>> samples, std::vector<Zone> zones, Switches switches)
 {
     auto m = std::make_shared<Map>();
+    m->switches = switches;
     m->samples = std::move (samples);
 
     for (auto z : zones)

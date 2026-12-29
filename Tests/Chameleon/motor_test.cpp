@@ -1,6 +1,7 @@
 // Prueba del motor de Chameleon, sin Valley: ver Tests/Chameleon/README.md
 #include "Engine/Chameleon/ChameleonEngine.h"
 #include "Engine/Chameleon/ChameleonImport.h"
+#include "Engine/Chameleon/ChameleonSfz.h"
 
 #include <algorithm>
 #include <chrono>
@@ -10,6 +11,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <functional>
 #include <random>
 
@@ -295,7 +298,10 @@ void zones()
     auto q = p; q[ampR] = 3;
     const auto o = once (m, { on (0, 60), off (4000, 60) }, 8000, q);
     say (std::abs (o.L[3000] - 0.1) < 1e-6 && std::abs (o.L[5000] - 0.5) < 1e-4, "un sonido de soltar suena al soltar");
-    const auto ped = once (m, { { 0, { Midi::sustain, 0, 1, 0, 1 } }, on (10, 60), off (1000, 60), { 4000, { Midi::sustain, 0, 1, 0, 0 } } }, 8000, q);
+    up.fall = 24;
+    m = Map::make (five, { one (0, 0, 127), up });
+    say (std::abs (dB (once (m, { on (0, 60), off (24000, 60) }, 28000, q).L[26000] / 0.5) + 12) < 0.1, "y más flojo cuanto más se ha aguantado la nota");
+    const auto ped = once (Map::make (five, { one (0, 0, 127), [&] { auto x = up; x.fall = 0; return x; }() }), { { 0, { Midi::sustain, 0, 1, 0, 1 } }, on (10, 60), off (1000, 60), { 4000, { Midi::sustain, 0, 1, 0, 0 } } }, 8000, q);
     say (std::abs (ped.L[3000] - 0.1) < 1e-6 && std::abs (ped.L[5000] - 0.5) < 1e-4, "con el pedal, al levantarlo");
 
     p[velAmount] = 100;
@@ -583,6 +589,66 @@ void importing()
     say (alike > 0.99 && std::abs (turns - std::round (turns)) < 0.01, "el final de un bucle se arrima a una vuelta entera (%.4f)", alike);
 }
 
+void sfz()
+{
+    std::puts ("· SFZ");
+    std::map<std::string, std::string> files;
+    files["Piano.sfz"] = R"(//*** Un piano de mentira
+/* y un comentario
+   de dos líneas <region> sample=no.wav */
+#define $EXT flac
+#define $KEY 60
+#define $KEYUP 72
+<control> default_path=Samples\Sus\ set_hdcc72=0.5 note_offset=0
+<global> ampeg_release=0.2 ampeg_release_oncc72=1 volume=-3 cutoff=300
+<group> lovel=1 hivel=63 group_volume=-6
+<region> sample=Soft C4.$EXT lokey=c4 hikey=eb4 pitch_keycenter=$KEY tune=-12
+<region> sample=Soft C5.$EXT key=$KEYUP transpose=1 // la de arriba
+<group> lovel=64 loop_mode=loop_sustain loop_start=100 loop_end=199
+<region>
+sample=Hard C4.$EXT
+key=60
+seq_length=2 seq_position=2
+#include "extra/mas.txt"
+)";
+    files["extra/mas.txt"] = "<region> sample=..\\Release/up.wav key=60 trigger=release hicc1=64\r\n<region> sample=*sine key=50\n<region> sample=cc.wav key=50 locc20=1\n<region> sample=ok.wav key=50 hicc20=0 <region> sample=off.wav key=50 end=-1";
+    const auto read = [&files] (const std::string& n, std::string& t) { const auto it = files.find (n); if (it == files.end()) return false; t = it->second; return true; };
+    auto r = readSfz ("Piano.sfz", read);
+    const auto& z = r.zones;
+    bool good = r.error.empty() && z.size() == 5 && r.samples.size() == 5 && r.skipped == 3;
+    good = good && r.samples[0].path == "Samples/Sus/Soft C4.flac" && z[0].lowKey == 60 && z[0].highKey == 63 && z[0].root == 60 && z[0].tune == -12 && z[0].highVel == 63 && std::abs (z[0].gain + 9) < 1e-6 && std::abs (z[0].release - 700) < 0.1 && r.loopFromFile[0];
+    good = good && r.samples[1].path == "Samples/Sus/Soft C5.flac" && z[1].lowKey == 72 && z[1].highKey == 72 && z[1].root == 72 && z[1].tune == 100;
+    good = good && z[2].lowVel == 64 && z[2].highVel == 127 && z[2].loop == Loop::sustain && z[2].loopStart == 100 && z[2].loopEnd == 200 && z[2].seqPosition == 2 && std::abs (z[2].gain + 3) < 1e-6 && ! r.loopFromFile[2];
+    good = good && r.samples[3].path == "Samples/Sus/../Release/up.wav" && z[3].trigger == Trigger::release && r.samples[4].path == "Samples/Sus/ok.wav" && z[4].lowKey == 50;
+    say (good, "comentarios, #define, #include, niveles, notas con nombre, mandos MIDI y nombres con espacios (%d zonas, %d fuera)", (int) z.size(), r.skipped);
+    say (r.ignored.count ("cutoff") == 1 && r.ignored.size() <= 2, "y dice lo que no hace");
+
+    files["ks.sfz"] = "<global> sw_lokey=24 sw_hikey=26 sw_default=24 <group> sw_last=24 sw_label=Sustain <region> sample=a.wav lokey=40 <group> sw_last=c#1 sw_label=Short notes <region> sample=b.wav lokey=40 <region> sample=siempre.wav key=41 sw_last=26 lorand=0 hirand=0.5";
+    r = readSfz ("ks.sfz", read);
+    say (r.switches == Switches { 24, 26, 24 } && r.switchNames[25] == "Short notes" && r.zones.size() == 3 && r.zones[1].switchKey == 25 && r.zones[2].highRandom == 0.5f, "cambios de articulación por tecla");
+    auto p = plain();
+    p[velAmount] = 0;
+    std::vector<std::shared_ptr<const Sample>> two { sampleOf (48000, 48000, [] (double) { return 0.1; }, 1), sampleOf (48000, 48000, [] (double) { return 0.2; }, 1), sampleOf (48000, 48000, [] (double) { return 0.3; }, 1) };
+    for (auto& q : r.zones) q.keyTrack = 0;
+    const auto m = Map::make (two, r.zones, r.switches);
+    const auto o = once (m, { on (0, 60), off (2000, 60), on (6000, 25), off (6100, 25), on (8000, 60) }, 12000, p);
+    say (std::abs (o.L[1000] - 0.1) < 1e-6 && o.L[7000] == 0 && std::abs (o.L[10000] - 0.2) < 1e-6, "y al tocarlas cambian lo que suena, sin sonar ellas");
+
+    // Textos rotos: nada se cae
+    std::mt19937 rng (8);
+    int alive = 0;
+    const std::string bits[] { "<region>", "<group", ">", "sample=", "a b.wav ", "key=", "c4 ", "#define $A ", "$A", "#include \"x\"", "/*", "//", "\n", "=", "lokey=-1 ", "hikey=999 ", "loop_end=99999999999 ", "$", "sw_last=q ", "<control>default_path=", "\\", " " };
+    for (int i = 0; i < 4000; ++i)
+    {
+        std::string text;
+        for (int k = (int) (rng() % 40); k > 0; --k) text += bits[rng() % std::size (bits)];
+        files["x"] = text;
+        const auto broken = readSfz ("x", read);
+        for (auto& q : broken.zones) alive += q.lowKey >= 0 && q.highKey <= 127 && q.lowKey <= q.highKey;
+    }
+    say (alive > 50 && ! readSfz ("no está.sfz", read).error.empty(), "4000 textos rotos no lo tiran (%d zonas buenas)", alive);
+}
+
 void cost()
 {
     std::puts ("· Lo que cuesta (en este ordenador)");
@@ -674,11 +740,23 @@ int folder (const std::string& path)
 }
 }
 
+int showSfz (const std::string& path)
+{
+    const std::filesystem::path file (path);
+    const auto r = readSfz (file.filename().string(), [&] (const std::string& n, std::string& t) { std::ifstream f (file.parent_path() / n, std::ios::binary); if (! f) return false; t.assign (std::istreambuf_iterator<char> (f), {}); return true; });
+    std::string ignored;
+    for (auto& i : r.ignored) ignored += " " + i;
+    std::printf ("%-60s %4d zonas %4d muestras %3d fuera; cambios %d–%d (%d); no hace:%s %s\n", file.filename().string().c_str(), (int) r.zones.size(), (int) r.samples.size(), r.skipped, r.switches.low, r.switches.high, (int) r.switchNames.size(), ignored.c_str(), r.error.c_str());
+    if (std::getenv ("LISTA")) for (auto& s : r.samples) std::puts (s.path.c_str());
+    return r.error.empty() ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
+    if (argc > 2 && std::string (argv[1]) == "--sfz") { int bad = 0; for (int i = 2; i < argc; ++i) bad += showSfz (argv[i]); return bad; }
     if (argc > 2 && std::string (argv[1]) == "--carpeta") return folder (argv[2]);
     const std::string only = argc > 1 ? argv[1] : "";
-    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "voces", robust }, { "importar", importing }, { "coste", cost } };
+    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "voces", robust }, { "importar", importing }, { "sfz", sfz }, { "coste", cost } };
     for (auto& [name, run] : all) if (only.empty() || only == name) run();
     std::puts (wrong == 0 ? "== MOTOR DE CHAMELEON BIEN ==" : "== HAY FALLOS ==");
     return wrong == 0 ? 0 : 1;

@@ -247,6 +247,16 @@ NameParts readName (const std::string& fileName)
 //==============================================================================
 namespace
 {
+    /** Lo que suena al soltar una tecla, los ruidos del pedal… */
+    bool aside (const std::string& stem)
+    {
+        const auto l = lower (stem);
+        for (auto* w : { "release", "noise", "pedal", "blower", "decay" }) if (l.find (w) != std::string::npos) return true;
+        std::string word;
+        for (char c : l + " ") { if (std::isalpha ((unsigned char) c)) word += c; else { if (word == "rel" || word == "off" || word == "pedoff") return true; word.clear(); } }
+        return false;
+    }
+
     struct Read
     {
         std::vector<NameParts> parts;
@@ -302,14 +312,6 @@ namespace
         for (auto& p : r.parts) ++all[p.stem];
         std::vector<std::pair<std::string, int>> sorted (all.begin(), all.end());
         // Lo que suena al soltar y los ruidos del pedal, al final, aunque sean más
-        const auto aside = [] (const std::string& stem)
-        {
-            const auto l = lower (stem);
-            for (auto* w : { "release", "noise", "pedal", "blower", "decay" }) if (l.find (w) != std::string::npos) return true;
-            std::string word;
-            for (char c : l + " ") { if (std::isalpha ((unsigned char) c)) word += c; else { if (word == "rel" || word == "off" || word == "pedoff") return true; word.clear(); } }
-            return false;
-        };
         std::stable_sort (sorted.begin(), sorted.end(), [&] (auto& a, auto& b) { const bool x = aside (a.first), y = aside (b.first); return x != y ? y : a.second > b.second; });
         for (auto& s : sorted) { r.stems.push_back (s.first); r.count.push_back (s.second); }
         return r;
@@ -399,7 +401,7 @@ Imported arrange (const std::vector<ImportFile>& files, int chosen)
     if (result.pitched)
     {
         const bool grouped = r.named;                                               // las articulaciones solo se separan si el nombre dice la nota
-        if (grouped) { result.stems = r.stems; result.files = r.count; }
+        if (grouped) { result.stems = r.stems; result.files = r.count; result.whole = (int) std::count_if (r.stems.begin(), r.stems.end(), [] (auto& x) { return ! aside (x); }); }
         chosen = std::clamp (chosen, 0, std::max (0, (int) r.stems.size() - 1));
 
         std::map<int, std::vector<std::pair<int, const NameParts*>>> keys;
@@ -444,6 +446,55 @@ Imported arrange (const std::vector<ImportFile>& files, int chosen)
     {
         const auto& here = sounds[order[(size_t) k]];
         stack (result.zones, here, first + k, first + k, first + k, std::vector<float> (here.size(), 0.0f), result);
+    }
+    return result;
+}
+
+namespace
+{
+    int playable (const std::vector<ImportFile>& files)
+    {
+        const auto r = readAll (files);
+        return ! r.named ? 0 : std::min (12, (int) std::count_if (r.stems.begin(), r.stems.end(), [] (auto& x) { return ! aside (x); }));
+    }
+}
+
+std::vector<int> toListenAll (const std::vector<ImportFile>& files)
+{
+    std::vector<int> all;
+    for (int k = 0; k < playable (files); ++k) for (int i : toListen (files, k)) all.push_back (i);
+    return all;
+}
+
+Imported arrangeAll (const std::vector<ImportFile>& files)
+{
+    const int n = playable (files);
+    auto result = arrange (files, 0);
+    if (n < 2) return result;
+    std::vector<Imported> parts;
+    int low = 127, high = 0;
+    for (int k = 0; k < n; ++k)
+    {
+        parts.push_back (arrange (files, k));
+        for (auto& z : parts.back().zones) { low = std::min (low, z.root); high = std::max (high, z.root); }
+    }
+    // Desde un Do, dos semitonos o más por debajo de lo más grave; si no cabe, por encima de lo más agudo
+    int first = (low - 2 - n) / 12 * 12;
+    if (low - 2 - n < 0) first = std::min (128 - n, (high + 3 + 11) / 12 * 12);
+    result.zones.clear();
+    result.switches = { first, first + n - 1, first };
+    for (int k = 0; k < n; ++k)
+    {
+        result.switchNames[first + k] = parts[(size_t) k].stems[(size_t) k];
+        result.layers = std::max (result.layers, parts[(size_t) k].layers);
+        result.takes = std::max (result.takes, parts[(size_t) k].takes);
+        for (auto z : parts[(size_t) k].zones)
+        {
+            z.switchKey = first + k;
+            if (first < low) z.lowKey = std::max (z.lowKey, first + n);
+            else z.highKey = std::min (z.highKey, first - 1);
+            if (z.lowKey <= z.highKey) result.zones.push_back (z);
+        }
     }
     return result;
 }

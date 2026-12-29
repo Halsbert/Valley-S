@@ -1,0 +1,1828 @@
+{
+"sets":[
+{
+"name":"VCSL",
+"by":"Versilian Studios",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sgossner/VCSL/1c8769679c4bda22cd7d8f493dc4c248623b1ceb/",
+"items":[
+{
+"name":"Agogo Bells",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Agogo Bells.sfz",
+"files":5,
+"bytes":1376084
+},
+{
+"name":"Anvil",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Anvil.sfz",
+"files":9,
+"bytes":2798932
+},
+{
+"name":"Balafon - Hard Mallet",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Balafon - Hard Mallet.sfz",
+"files":18,
+"bytes":3353168
+},
+{
+"name":"Balafon - Keyswitch",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Balafon - Keyswitch.sfz",
+"files":54,
+"bytes":9552624
+},
+{
+"name":"Balafon - Soft Mallet",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Balafon - Soft Mallet.sfz",
+"files":18,
+"bytes":2971632
+},
+{
+"name":"Balafon - Traditional Mallet",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Balafon - Traditional Mallet.sfz",
+"files":18,
+"bytes":3227824
+},
+{
+"name":"Ball Whistle",
+"group":"Drums & Percussion",
+"path":"Aerophones/Edge-blown Aerophones/Ball Whistle.sfz",
+"files":2,
+"bytes":554332
+},
+{
+"name":"Baroque Alto Recorder - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Alto Recorder - Keyswitch.sfz",
+"files":36,
+"bytes":56302512
+},
+{
+"name":"Baroque Alto Recorder - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Alto Recorder - Staccato.sfz",
+"files":12,
+"bytes":1016640
+},
+{
+"name":"Baroque Alto Recorder - Sustain",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Alto Recorder - Sustain.sfz",
+"files":12,
+"bytes":29440840
+},
+{
+"name":"Baroque Alto Recorder - SusVib",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Alto Recorder - SusVib.sfz",
+"files":12,
+"bytes":25845032
+},
+{
+"name":"Baroque Bass Recorder - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Bass Recorder - Keyswitch.sfz",
+"files":41,
+"bytes":27280924
+},
+{
+"name":"Baroque Bass Recorder - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Bass Recorder - Staccato.sfz",
+"files":15,
+"bytes":1298008
+},
+{
+"name":"Baroque Bass Recorder - Sustain",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Bass Recorder - Sustain.sfz",
+"files":12,
+"bytes":13830452
+},
+{
+"name":"Baroque Bass Recorder - SusVib",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Bass Recorder - SusVib.sfz",
+"files":14,
+"bytes":12152464
+},
+{
+"name":"Baroque Soprano Recorder - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder - Keyswitch.sfz",
+"files":25,
+"bytes":30983584
+},
+{
+"name":"Baroque Soprano Recorder - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder - Staccato.sfz",
+"files":12,
+"bytes":1084720
+},
+{
+"name":"Baroque Soprano Recorder - Sustain",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder - Sustain.sfz",
+"files":13,
+"bytes":29898864
+},
+{
+"name":"Baroque Tenor Recorder - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder - Keyswitch.sfz",
+"files":39,
+"bytes":36542160
+},
+{
+"name":"Baroque Tenor Recorder - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder - Staccato.sfz",
+"files":12,
+"bytes":1149960
+},
+{
+"name":"Baroque Tenor Recorder - Sustain",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder - Sustain.sfz",
+"files":13,
+"bytes":20661888
+},
+{
+"name":"Baroque Tenor Recorder - SusVib",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder - SusVib.sfz",
+"files":14,
+"bytes":14730312
+},
+{
+"name":"Bass Drum 1",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Bass Drum 1.sfz",
+"files":8,
+"bytes":4607336
+},
+{
+"name":"Bass Drum 2",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Bass Drum 2.sfz",
+"files":30,
+"bytes":54763444
+},
+{
+"name":"Bass Drum 3 - Legacy",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Bass Drum 3 - Legacy.sfz",
+"files":39,
+"bytes":60800966
+},
+{
+"name":"Bell Tree - Individual",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Bell Tree - Individual.sfz",
+"files":6,
+"bytes":4649700
+},
+{
+"name":"Bell Tree - Keyswitch",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Bell Tree - Keyswitch.sfz",
+"files":16,
+"bytes":14273178
+},
+{
+"name":"Bell Tree - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Bell Tree - Legacy.sfz",
+"files":5,
+"bytes":4863662
+},
+{
+"name":"Bell Tree - Stroke",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Bell Tree - Stroke.sfz",
+"files":5,
+"bytes":4759816
+},
+{
+"name":"Bongos",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Bongos.sfz",
+"files":28,
+"bytes":6776368
+},
+{
+"name":"Brake Drum",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Brake Drum.sfz",
+"files":17,
+"bytes":7315120
+},
+{
+"name":"Cabasa",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Cabasa.sfz",
+"files":6,
+"bytes":1017124
+},
+{
+"name":"Cajon",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Cajon.sfz",
+"files":18,
+"bytes":4220340
+},
+{
+"name":"Claps",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Claps.sfz",
+"files":10,
+"bytes":1238360
+},
+{
+"name":"Clash Cymbals 1",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Clash Cymbals 1.sfz",
+"files":10,
+"bytes":14710528
+},
+{
+"name":"Clash Cymbals 2",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Clash Cymbals 2.sfz",
+"files":5,
+"bytes":11232990
+},
+{
+"name":"Claves",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Claves.sfz",
+"files":6,
+"bytes":1155156
+},
+{
+"name":"Concert Harp",
+"group":"Plucked Strings",
+"path":"Chordophones/Composite Chordophones/Concert Harp.sfz",
+"files":45,
+"bytes":76694972
+},
+{
+"name":"Conga",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Conga.sfz",
+"files":34,
+"bytes":4872696
+},
+{
+"name":"Cowbells",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Cowbells.sfz",
+"files":13,
+"bytes":2737192
+},
+{
+"name":"Dan Tranh - FX",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - FX.sfz",
+"files":7,
+"bytes":5901926
+},
+{
+"name":"Dan Tranh - Gliss",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - Gliss.sfz",
+"files":12,
+"bytes":14208876
+},
+{
+"name":"Dan Tranh - Keyswitch",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - Keyswitch.sfz",
+"files":115,
+"bytes":100963649
+},
+{
+"name":"Dan Tranh - Normal",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - Normal.sfz",
+"files":48,
+"bytes":35339346
+},
+{
+"name":"Dan Tranh - Tremolo",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - Tremolo.sfz",
+"files":16,
+"bytes":25498385
+},
+{
+"name":"Dan Tranh - Vibrato",
+"group":"Plucked Strings",
+"path":"Chordophones/Zithers/Dan Tranh - Vibrato.sfz",
+"files":32,
+"bytes":20015116
+},
+{
+"name":"Darbuka",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Darbuka.sfz",
+"files":20,
+"bytes":2512276
+},
+{
+"name":"Didgeridoo",
+"group":"Brass",
+"path":"Aerophones/Lip Aerophones/Didgeridoo.sfz",
+"files":12,
+"bytes":27334440
+},
+{
+"name":"Finger Cymbals",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Finger Cymbals.sfz",
+"files":1,
+"bytes":1678354
+},
+{
+"name":"Flexatone",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Flexatone.sfz",
+"files":8,
+"bytes":11447162
+},
+{
+"name":"Folk Harp",
+"group":"Plucked Strings",
+"path":"Chordophones/Composite Chordophones/Folk Harp.sfz",
+"files":58,
+"bytes":83187048
+},
+{
+"name":"Frame Drum",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Frame Drum.sfz",
+"files":18,
+"bytes":6446376
+},
+{
+"name":"Glockenspiel",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Glockenspiel.sfz",
+"files":18,
+"bytes":17189468
+},
+{
+"name":"Gong 1",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Gong 1.sfz",
+"files":7,
+"bytes":30702306
+},
+{
+"name":"Gong 2",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Gong 2.sfz",
+"files":6,
+"bytes":2493238
+},
+{
+"name":"Grand Piano, Kawai",
+"group":"Pianos & Keys",
+"path":"Chordophones/Zithers/Grand Piano, Kawai.sfz",
+"files":222,
+"bytes":455943628
+},
+{
+"name":"Grand Piano, Kawai - Legacy",
+"group":"Pianos & Keys",
+"path":"Chordophones/Zithers/Grand Piano, Kawai - Legacy.sfz",
+"files":126,
+"bytes":201914740
+},
+{
+"name":"Grand Piano, Steinway B",
+"group":"Pianos & Keys",
+"path":"Chordophones/Zithers/Grand Piano, Steinway B.sfz",
+"files":225,
+"bytes":569640714
+},
+{
+"name":"Guiro",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Guiro.sfz",
+"files":5,
+"bytes":1495776
+},
+{
+"name":"Guiro - Keyswitch",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Guiro - Keyswitch.sfz",
+"files":14,
+"bytes":2900154
+},
+{
+"name":"Guiro - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Guiro - Legacy.sfz",
+"files":9,
+"bytes":1404378
+},
+{
+"name":"Hand Bells, Nepalese",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Hand Bells, Nepalese.sfz",
+"files":3,
+"bytes":1722846
+},
+{
+"name":"Hand Chimes",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Hand Chimes.sfz",
+"files":19,
+"bytes":42942234
+},
+{
+"name":"Harmonica-Hohner-Special20-C - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C - Keyswitch.sfz",
+"files":58,
+"bytes":22333512
+},
+{
+"name":"Harmonica-Hohner-Special20-C - Normal",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C - Normal.sfz",
+"files":18,
+"bytes":6091954
+},
+{
+"name":"Harmonica-Hohner-Special20-C - Soft",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C - Soft.sfz",
+"files":20,
+"bytes":7658672
+},
+{
+"name":"Harmonica-Hohner-Special20-C - Vib",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C - Vib.sfz",
+"files":20,
+"bytes":8582886
+},
+{
+"name":"Harmonica-Hohner-Special20-F - Accented",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - Accented.sfz",
+"files":20,
+"bytes":8053658
+},
+{
+"name":"Harmonica-Hohner-Special20-F - HandVib",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - HandVib.sfz",
+"files":20,
+"bytes":8184526
+},
+{
+"name":"Harmonica-Hohner-Special20-F - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - Keyswitch.sfz",
+"files":94,
+"bytes":33643474
+},
+{
+"name":"Harmonica-Hohner-Special20-F - Normal",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - Normal.sfz",
+"files":16,
+"bytes":7289706
+},
+{
+"name":"Harmonica-Hohner-Special20-F - Stac",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - Stac.sfz",
+"files":20,
+"bytes":1676396
+},
+{
+"name":"Harmonica-Hohner-Special20-F - Vib",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Special20-F - Vib.sfz",
+"files":18,
+"bytes":8439188
+},
+{
+"name":"Harmonica-Hohner-Super64 - Accented",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Super64 - Accented.sfz",
+"files":26,
+"bytes":8765460
+},
+{
+"name":"Harmonica-Hohner-Super64 - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Super64 - Keyswitch.sfz",
+"files":78,
+"bytes":28924908
+},
+{
+"name":"Harmonica-Hohner-Super64 - Normal",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Super64 - Normal.sfz",
+"files":26,
+"bytes":9356550
+},
+{
+"name":"Harmonica-Hohner-Super64 - Vib",
+"group":"Woodwinds",
+"path":"Aerophones/Free Aerophones/Harmonica-Hohner-Super64 - Vib.sfz",
+"files":26,
+"bytes":10802898
+},
+{
+"name":"Harpsichord, English - Keyswitch",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, English - Keyswitch.sfz",
+"files":107,
+"bytes":90713902
+},
+{
+"name":"Harpsichord, English - Lute",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, English - Lute.sfz",
+"files":53,
+"bytes":32285350
+},
+{
+"name":"Harpsichord, English - Normal",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, English - Normal.sfz",
+"files":54,
+"bytes":58428552
+},
+{
+"name":"Harpsichord, Flemish - 4'",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Flemish - 4'.sfz",
+"files":52,
+"bytes":52158224
+},
+{
+"name":"Harpsichord, Flemish - 8'",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Flemish - 8'.sfz",
+"files":56,
+"bytes":74024866
+},
+{
+"name":"Harpsichord, Flemish - Full",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Flemish - Full.sfz",
+"files":108,
+"bytes":126183090
+},
+{
+"name":"Harpsichord, Flemish - Keyswitch",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Flemish - Keyswitch.sfz",
+"files":108,
+"bytes":126183090
+},
+{
+"name":"Harpsichord, French",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, French.sfz",
+"files":58,
+"bytes":97149524
+},
+{
+"name":"Harpsichord, Italian",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Italian.sfz",
+"files":63,
+"bytes":74940220
+},
+{
+"name":"Harpsichord, Unk",
+"group":"Harpsichords & Organs",
+"path":"Chordophones/Zithers/Harpsichord, Unk.sfz",
+"files":122,
+"bytes":163382110
+},
+{
+"name":"Hi-Hat Cymbal",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Hi-Hat Cymbal.sfz",
+"files":15,
+"bytes":5817376
+},
+{
+"name":"Kalimba, Kenya",
+"group":"Mallets & Bells",
+"path":"Idiophones/Plucked Idiophones/Kalimba, Kenya.sfz",
+"files":15,
+"bytes":22303536
+},
+{
+"name":"Kalimba, Tanzania",
+"group":"Mallets & Bells",
+"path":"Idiophones/Plucked Idiophones/Kalimba, Tanzania.sfz",
+"files":27,
+"bytes":24183456
+},
+{
+"name":"Legacy Snares - drum1",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Snares - drum1.sfz",
+"files":40,
+"bytes":5187706
+},
+{
+"name":"Legacy Snares - drum2",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Snares - drum2.sfz",
+"files":36,
+"bytes":4970286
+},
+{
+"name":"Legacy Snares - drum3_marching",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Snares - drum3_marching.sfz",
+"files":17,
+"bytes":2324480
+},
+{
+"name":"Legacy Snares - Keyswitch",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Snares - Keyswitch.sfz",
+"files":108,
+"bytes":13149654
+},
+{
+"name":"Legacy Snares - OldSnare",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Snares - OldSnare.sfz",
+"files":15,
+"bytes":667182
+},
+{
+"name":"Legacy Toms",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Legacy Toms.sfz",
+"files":41,
+"bytes":19657094
+},
+{
+"name":"Marimba",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Marimba.sfz",
+"files":30,
+"bytes":32026662
+},
+{
+"name":"Mark Trees",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Mark Trees.sfz",
+"files":6,
+"bytes":19727466
+},
+{
+"name":"Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B",
+"group":"Mallets & Bells",
+"path":"Idiophones/Plucked Idiophones/Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B.sfz",
+"files":24,
+"bytes":25104426
+},
+{
+"name":"Mbira Mavembe (Gandanga), Zimbabwe, Low G",
+"group":"Mallets & Bells",
+"path":"Idiophones/Plucked Idiophones/Mbira Mavembe (Gandanga), Zimbabwe, Low G.sfz",
+"files":24,
+"bytes":37811268
+},
+{
+"name":"Nyunga Nyunga, Mozambique, Low F",
+"group":"Mallets & Bells",
+"path":"Idiophones/Plucked Idiophones/Nyunga Nyunga, Mozambique, Low F.sfz",
+"files":19,
+"bytes":19786318
+},
+{
+"name":"Ocarina, Small - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Keyswitch.sfz",
+"files":23,
+"bytes":43704040
+},
+{
+"name":"Ocarina, Small - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Staccato.sfz",
+"files":13,
+"bytes":957824
+},
+{
+"name":"Ocarina, Small - Sustain",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Sustain.sfz",
+"files":10,
+"bytes":42746216
+},
+{
+"name":"Ocarina, Typical - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - Keyswitch.sfz",
+"files":42,
+"bytes":44618964
+},
+{
+"name":"Ocarina, Typical - Sus",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - Sus.sfz",
+"files":22,
+"bytes":21235196
+},
+{
+"name":"Ocarina, Typical - SusVib",
+"group":"Woodwinds",
+"path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - SusVib.sfz",
+"files":20,
+"bytes":23383768
+},
+{
+"name":"Ocean Drum",
+"group":"Drums & Percussion",
+"path":"Membranophones/Other Membranophones/Ocean Drum.sfz",
+"files":3,
+"bytes":15085512
+},
+{
+"name":"Pipe Organ - Keyswitch",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Pipe Organ - Keyswitch.sfz",
+"files":64,
+"bytes":138519112
+},
+{
+"name":"Pipe Organ - Loud",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Pipe Organ - Loud.sfz",
+"files":21,
+"bytes":45490690
+},
+{
+"name":"Pipe Organ - Loud Pedal",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Pipe Organ - Loud Pedal.sfz",
+"files":11,
+"bytes":24870078
+},
+{
+"name":"Pipe Organ - Quiet",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Pipe Organ - Quiet.sfz",
+"files":21,
+"bytes":44867298
+},
+{
+"name":"Pipe Organ - Quiet Pedal",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Pipe Organ - Quiet Pedal.sfz",
+"files":11,
+"bytes":23291046
+},
+{
+"name":"Ratchet",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Ratchet.sfz",
+"files":8,
+"bytes":7212640
+},
+{
+"name":"Renaissance Organ - 4'",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Renaissance Organ - 4'.sfz",
+"files":27,
+"bytes":46605738
+},
+{
+"name":"Renaissance Organ - 4'+8'",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Renaissance Organ - 4'+8'.sfz",
+"files":54,
+"bytes":103332306
+},
+{
+"name":"Renaissance Organ - 8'",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Renaissance Organ - 8'.sfz",
+"files":27,
+"bytes":56726568
+},
+{
+"name":"Renaissance Organ - Full",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Renaissance Organ - Full.sfz",
+"files":27,
+"bytes":42149556
+},
+{
+"name":"Renaissance Organ - Keyswitch",
+"group":"Harpsichords & Organs",
+"path":"Aerophones/Edge-blown Aerophones/Renaissance Organ - Keyswitch.sfz",
+"files":81,
+"bytes":145481862
+},
+{
+"name":"Saxello - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Saxello - Keyswitch.sfz",
+"files":39,
+"bytes":40335630
+},
+{
+"name":"Saxello - Non-Vibrato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Saxello - Non-Vibrato.sfz",
+"files":16,
+"bytes":23851760
+},
+{
+"name":"Saxello - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Saxello - Staccato.sfz",
+"files":15,
+"bytes":2103150
+},
+{
+"name":"Saxello - Vibrato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Saxello - Vibrato.sfz",
+"files":8,
+"bytes":14380720
+},
+{
+"name":"Shaker - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Shaker - Legacy.sfz",
+"files":2,
+"bytes":79744
+},
+{
+"name":"Shaker, Large",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Shaker, Large.sfz",
+"files":6,
+"bytes":1433472
+},
+{
+"name":"Shaker, Small",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Shaker, Small.sfz",
+"files":16,
+"bytes":1815004
+},
+{
+"name":"Siren",
+"group":"Drums & Percussion",
+"path":"Aerophones/Free Aerophones/Siren.sfz",
+"files":5,
+"bytes":5923740
+},
+{
+"name":"Slapstick",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Slapstick.sfz",
+"files":5,
+"bytes":851948
+},
+{
+"name":"Sleigh Bells",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Sleigh Bells.sfz",
+"files":6,
+"bytes":4685996
+},
+{
+"name":"Slit Drum",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Slit Drum.sfz",
+"files":6,
+"bytes":1471964
+},
+{
+"name":"Snare Drum, Modern 1",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Snare Drum, Modern 1.sfz",
+"files":29,
+"bytes":14343060
+},
+{
+"name":"Snare Drum, Modern 2",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Snare Drum, Modern 2.sfz",
+"files":24,
+"bytes":8333900
+},
+{
+"name":"Snare Drum, Modern 3",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Snare Drum, Modern 3.sfz",
+"files":19,
+"bytes":7750396
+},
+{
+"name":"Snare Drum, Rope Tension",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Snare Drum, Rope Tension.sfz",
+"files":32,
+"bytes":16921102
+},
+{
+"name":"Strumstick",
+"group":"Plucked Strings",
+"path":"Chordophones/Composite Chordophones/Strumstick.sfz",
+"files":57,
+"bytes":89522826
+},
+{
+"name":"Suspended Cymbal 1",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Suspended Cymbal 1.sfz",
+"files":22,
+"bytes":49972496
+},
+{
+"name":"Suspended Cymbal 2",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Suspended Cymbal 2.sfz",
+"files":23,
+"bytes":49095030
+},
+{
+"name":"Tambourine 1",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Tambourine 1.sfz",
+"files":7,
+"bytes":6548092
+},
+{
+"name":"Tambourine 2",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Tambourine 2.sfz",
+"files":7,
+"bytes":6253256
+},
+{
+"name":"Tambourine 3 - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Tambourine 3 - Legacy.sfz",
+"files":4,
+"bytes":472756
+},
+{
+"name":"Tambourine 4 - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Tambourine 4 - Legacy.sfz",
+"files":6,
+"bytes":2425890
+},
+{
+"name":"Tambourine 5 - Legacy",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Tambourine 5 - Legacy.sfz",
+"files":9,
+"bytes":3745806
+},
+{
+"name":"Tenor Saxophone - Keyswitch",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Tenor Saxophone - Keyswitch.sfz",
+"files":105,
+"bytes":140308422
+},
+{
+"name":"Tenor Saxophone - Non-Vibrato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Tenor Saxophone - Non-Vibrato.sfz",
+"files":46,
+"bytes":100095362
+},
+{
+"name":"Tenor Saxophone - Staccato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Tenor Saxophone - Staccato.sfz",
+"files":40,
+"bytes":6436862
+},
+{
+"name":"Tenor Saxophone - Vibrato",
+"group":"Woodwinds",
+"path":"Aerophones/Reed Aerophones/Tenor Saxophone - Vibrato.sfz",
+"files":19,
+"bytes":33776198
+},
+{
+"name":"Timpani 1 - Hit",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 1 - Hit.sfz",
+"files":30,
+"bytes":42789680
+},
+{
+"name":"Timpani 1 - Keyswitch",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 1 - Keyswitch.sfz",
+"files":40,
+"bytes":81613964
+},
+{
+"name":"Timpani 1 - Roll",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 1 - Roll.sfz",
+"files":10,
+"bytes":38824284
+},
+{
+"name":"Timpani 2 - All Samples",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 2 - All Samples.sfz",
+"files":204,
+"bytes":291818196
+},
+{
+"name":"Timpani 2 - Keyswitch",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 2 - Keyswitch.sfz",
+"files":204,
+"bytes":291818196
+},
+{
+"name":"Timpani 2 - Scale",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Timpani 2 - Scale.sfz",
+"files":54,
+"bytes":93763878
+},
+{
+"name":"Tom 1",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Tom 1.sfz",
+"files":22,
+"bytes":14245128
+},
+{
+"name":"Tom 2",
+"group":"Drums & Percussion",
+"path":"Membranophones/Struck Membranophones/Tom 2.sfz",
+"files":22,
+"bytes":13995036
+},
+{
+"name":"Train Whistle, Toy",
+"group":"Drums & Percussion",
+"path":"Aerophones/Edge-blown Aerophones/Train Whistle, Toy.sfz",
+"files":6,
+"bytes":1965332
+},
+{
+"name":"Triangles",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Triangles.sfz",
+"files":37,
+"bytes":32538400
+},
+{
+"name":"Tubular Bells 1",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Tubular Bells 1.sfz",
+"files":18,
+"bytes":65494450
+},
+{
+"name":"Tubular Bells 2",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Tubular Bells 2.sfz",
+"files":22,
+"bytes":75496208
+},
+{
+"name":"Tubular Bells 3 - Legacy",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Tubular Bells 3 - Legacy.sfz",
+"files":18,
+"bytes":2497253
+},
+{
+"name":"Tubular Glockenspiel",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Tubular Glockenspiel.sfz",
+"files":25,
+"bytes":14368618
+},
+{
+"name":"TX81Z - Clavisynth",
+"group":"Pianos & Keys",
+"path":"Electrophones/TX81Z - Clavisynth.sfz",
+"files":57,
+"bytes":30814812
+},
+{
+"name":"TX81Z - FM Piano",
+"group":"Pianos & Keys",
+"path":"Electrophones/TX81Z - FM Piano.sfz",
+"files":66,
+"bytes":67573368
+},
+{
+"name":"TX81Z - Keyswitch",
+"group":"Pianos & Keys",
+"path":"Electrophones/TX81Z - Keyswitch.sfz",
+"files":189,
+"bytes":134461113
+},
+{
+"name":"TX81Z - Piano 1",
+"group":"Pianos & Keys",
+"path":"Electrophones/TX81Z - Piano 1.sfz",
+"files":66,
+"bytes":36072933
+},
+{
+"name":"Upright Piano, Knight",
+"group":"Pianos & Keys",
+"path":"Chordophones/Zithers/Upright Piano, Knight.sfz",
+"files":135,
+"bytes":411267714
+},
+{
+"name":"Upright Piano, Yamaha",
+"group":"Pianos & Keys",
+"path":"Chordophones/Zithers/Upright Piano, Yamaha.sfz",
+"files":138,
+"bytes":240419220
+},
+{
+"name":"Vibraphone - Bowed",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Vibraphone - Bowed.sfz",
+"files":6,
+"bytes":15363160
+},
+{
+"name":"Vibraphone - Hard Mallets",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Vibraphone - Hard Mallets.sfz",
+"files":22,
+"bytes":42058820
+},
+{
+"name":"Vibraphone - Keyswitch",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Vibraphone - Keyswitch.sfz",
+"files":50,
+"bytes":99488896
+},
+{
+"name":"Vibraphone - Soft Mallets",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Vibraphone - Soft Mallets.sfz",
+"files":22,
+"bytes":42066916
+},
+{
+"name":"Vibraslap",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Vibraslap.sfz",
+"files":4,
+"bytes":3071854
+},
+{
+"name":"Wine Glasses - Fast",
+"group":"Mallets & Bells",
+"path":"Idiophones/Friction Idiophones/Wine Glasses - Fast.sfz",
+"files":8,
+"bytes":23544424
+},
+{
+"name":"Wine Glasses - Keyswitch",
+"group":"Mallets & Bells",
+"path":"Idiophones/Friction Idiophones/Wine Glasses - Keyswitch.sfz",
+"files":16,
+"bytes":43720826
+},
+{
+"name":"Wine Glasses - Slow",
+"group":"Mallets & Bells",
+"path":"Idiophones/Friction Idiophones/Wine Glasses - Slow.sfz",
+"files":8,
+"bytes":20176402
+},
+{
+"name":"Woodblock",
+"group":"Drums & Percussion",
+"path":"Idiophones/Struck Idiophones/Woodblock.sfz",
+"files":10,
+"bytes":2448454
+},
+{
+"name":"Xylophone - Hard Mallets",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Xylophone - Hard Mallets.sfz",
+"files":15,
+"bytes":7867302
+},
+{
+"name":"Xylophone - Keyswitch",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Xylophone - Keyswitch.sfz",
+"files":47,
+"bytes":25912248
+},
+{
+"name":"Xylophone - Medium Mallets",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Xylophone - Medium Mallets.sfz",
+"files":16,
+"bytes":8261424
+},
+{
+"name":"Xylophone - Soft Mallets",
+"group":"Mallets & Bells",
+"path":"Idiophones/Struck Idiophones/Xylophone - Soft Mallets.sfz",
+"files":16,
+"bytes":9783522
+}
+]
+},
+{
+"name":"VSCO 2 CE",
+"by":"Versilian Studios",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sgossner/VSCO-2-CE/6dd651d55dde97fd4028699be9d4481f26917891/",
+"items":[
+{
+"name":"Bassoon Stac",
+"group":"Woodwinds",
+"path":"BassoonStac.sfz",
+"files":46,
+"bytes":5715996
+},
+{
+"name":"Bassoon Sus",
+"group":"Woodwinds",
+"path":"BassoonSus.sfz",
+"files":25,
+"bytes":35210204
+},
+{
+"name":"Bassoon Vib",
+"group":"Woodwinds",
+"path":"BassoonVib.sfz",
+"files":21,
+"bytes":28429228
+},
+{
+"name":"Cello Ensemble - Keyswitch",
+"group":"Bowed Strings",
+"path":"CelloEns-KS.sfz",
+"files":156,
+"bytes":186079566
+},
+{
+"name":"Cello Ensemble Pizz",
+"group":"Bowed Strings",
+"path":"CelloEnsPizz.sfz",
+"files":52,
+"bytes":34849130
+},
+{
+"name":"Cello Ensemble Spic",
+"group":"Bowed Strings",
+"path":"CelloEnsSpic.sfz",
+"files":52,
+"bytes":26160320
+},
+{
+"name":"Cello Ensemble Sus Vib",
+"group":"Bowed Strings",
+"path":"CelloEnsSusVib.sfz",
+"files":27,
+"bytes":72584478
+},
+{
+"name":"Cello Ensemble Sus Vib - Quiet",
+"group":"Bowed Strings",
+"path":"CelloEnsSusVib-Quiet.sfz",
+"files":14,
+"bytes":31961836
+},
+{
+"name":"Cello Ensemble Trem",
+"group":"Bowed Strings",
+"path":"CelloEnsTrem.sfz",
+"files":25,
+"bytes":52485638
+},
+{
+"name":"Clarinet - Keyswitch",
+"group":"Woodwinds",
+"path":"Clarinet-KS.sfz",
+"files":97,
+"bytes":66052016
+},
+{
+"name":"Clarinet Stac",
+"group":"Woodwinds",
+"path":"ClarinetStac.sfz",
+"files":64,
+"bytes":6704188
+},
+{
+"name":"Clarinet Sus",
+"group":"Woodwinds",
+"path":"ClarinetSus.sfz",
+"files":33,
+"bytes":59347828
+},
+{
+"name":"Contrabass - Keyswitch",
+"group":"Bowed Strings",
+"path":"Contrabass-KS.sfz",
+"files":152,
+"bytes":155825556
+},
+{
+"name":"Contrabass Pizz",
+"group":"Bowed Strings",
+"path":"ContrabassPizz.sfz",
+"files":40,
+"bytes":20800256
+},
+{
+"name":"Contrabass Spic",
+"group":"Bowed Strings",
+"path":"ContrabassSpic.sfz",
+"files":42,
+"bytes":12966552
+},
+{
+"name":"Contrabass Sus NV",
+"group":"Bowed Strings",
+"path":"ContrabassSusNV.sfz",
+"files":28,
+"bytes":52793500
+},
+{
+"name":"Contrabass Sus Vib",
+"group":"Bowed Strings",
+"path":"ContrabassSusVB.sfz",
+"files":26,
+"bytes":47957640
+},
+{
+"name":"Contrabass Sus Vib - Quiet",
+"group":"Bowed Strings",
+"path":"ContrabassSusVB-Quiet.sfz",
+"files":13,
+"bytes":21864676
+},
+{
+"name":"Contrabass Trem",
+"group":"Bowed Strings",
+"path":"ContrabassTrem.sfz",
+"files":16,
+"bytes":21307608
+},
+{
+"name":"Flute - Keyswitch",
+"group":"Woodwinds",
+"path":"Flute-KS.sfz",
+"files":94,
+"bytes":120476610
+},
+{
+"name":"Flute Exp Vib",
+"group":"Woodwinds",
+"path":"FluteExpVib.sfz",
+"files":14,
+"bytes":36158184
+},
+{
+"name":"Flute Stac",
+"group":"Woodwinds",
+"path":"FluteStac.sfz",
+"files":48,
+"bytes":10150482
+},
+{
+"name":"Flute Sus NV",
+"group":"Woodwinds",
+"path":"FluteSusNV.sfz",
+"files":19,
+"bytes":49000614
+},
+{
+"name":"Flute Sus Vib",
+"group":"Woodwinds",
+"path":"FluteSusVib.sfz",
+"files":13,
+"bytes":25167330
+},
+{
+"name":"French Horn Mute",
+"group":"Brass",
+"path":"FHornMute.sfz",
+"files":17,
+"bytes":20280260
+},
+{
+"name":"French Horn Stac",
+"group":"Brass",
+"path":"FHornStac.sfz",
+"files":54,
+"bytes":13192748
+},
+{
+"name":"French Horn Sus",
+"group":"Brass",
+"path":"FHornSus.sfz",
+"files":29,
+"bytes":50632480
+},
+{
+"name":"Glockenspiel",
+"group":"Mallets & Bells",
+"path":"Glockenspiel.sfz",
+"files":6,
+"bytes":6376184
+},
+{
+"name":"GM Style Perc",
+"group":"Drums & Percussion",
+"path":"GM-StylePerc.sfz",
+"files":184,
+"bytes":154678582
+},
+{
+"name":"Harp",
+"group":"Plucked Strings",
+"path":"Harp.sfz",
+"files":23,
+"bytes":35312492
+},
+{
+"name":"Marimba",
+"group":"Mallets & Bells",
+"path":"Marimba.sfz",
+"files":10,
+"bytes":11774066
+},
+{
+"name":"Oboe Stac",
+"group":"Woodwinds",
+"path":"OboeStac.sfz",
+"files":51,
+"bytes":7079972
+},
+{
+"name":"Oboe Sus NV",
+"group":"Woodwinds",
+"path":"OboeSusNV.sfz",
+"files":18,
+"bytes":34857760
+},
+{
+"name":"Oboe Sus Vib",
+"group":"Woodwinds",
+"path":"OboeSusVib.sfz",
+"files":18,
+"bytes":24022748
+},
+{
+"name":"Organ Loud",
+"group":"Harpsichords & Organs",
+"path":"OrganLoud.sfz",
+"files":21,
+"bytes":45490690
+},
+{
+"name":"Organ Loud Pedal",
+"group":"Harpsichords & Organs",
+"path":"OrganLoudPedal.sfz",
+"files":11,
+"bytes":24870078
+},
+{
+"name":"Organ Quiet",
+"group":"Harpsichords & Organs",
+"path":"OrganQuiet.sfz",
+"files":21,
+"bytes":44867298
+},
+{
+"name":"Organ Quiet Pedal",
+"group":"Harpsichords & Organs",
+"path":"OrganQuietPedal.sfz",
+"files":11,
+"bytes":23291046
+},
+{
+"name":"Piccolo Stac",
+"group":"Woodwinds",
+"path":"PiccoloStac.sfz",
+"files":5,
+"bytes":610066
+},
+{
+"name":"Piccolo Sus",
+"group":"Woodwinds",
+"path":"PiccoloSus.sfz",
+"files":5,
+"bytes":11866078
+},
+{
+"name":"Solo Violin - Keyswitch",
+"group":"Bowed Strings",
+"path":"SViolin-KS.sfz",
+"files":161,
+"bytes":135467164
+},
+{
+"name":"Solo Violin Pizz",
+"group":"Bowed Strings",
+"path":"SViolinPizz.sfz",
+"files":44,
+"bytes":13717932
+},
+{
+"name":"Solo Violin Spic",
+"group":"Bowed Strings",
+"path":"SViolinSpic.sfz",
+"files":60,
+"bytes":13434440
+},
+{
+"name":"Solo Violin Trem",
+"group":"Bowed Strings",
+"path":"SViolinTrem.sfz",
+"files":27,
+"bytes":33959580
+},
+{
+"name":"Solo Violin Vib",
+"group":"Bowed Strings",
+"path":"SViolinVib.sfz",
+"files":30,
+"bytes":74355212
+},
+{
+"name":"Solo Violin Vib - Quiet",
+"group":"Bowed Strings",
+"path":"SViolinVib-Quiet.sfz",
+"files":15,
+"bytes":38957330
+},
+{
+"name":"Timpani",
+"group":"Drums & Percussion",
+"path":"Timpani.sfz",
+"files":28,
+"bytes":36024552
+},
+{
+"name":"Timpani Rolls",
+"group":"Drums & Percussion",
+"path":"TimpaniRolls.sfz",
+"files":10,
+"bytes":39202196
+},
+{
+"name":"Trombone Stac",
+"group":"Brass",
+"path":"TromboneStac.sfz",
+"files":55,
+"bytes":13122072
+},
+{
+"name":"Trombone Sus",
+"group":"Brass",
+"path":"TromboneSus.sfz",
+"files":31,
+"bytes":60140376
+},
+{
+"name":"Trombone Vib",
+"group":"Brass",
+"path":"TromboneVib.sfz",
+"files":12,
+"bytes":12033908
+},
+{
+"name":"Trumpet Harmon Mute Sus",
+"group":"Brass",
+"path":"TrumpetHarmonMuteSus.sfz",
+"files":16,
+"bytes":18496720
+},
+{
+"name":"Trumpet Stac",
+"group":"Brass",
+"path":"TrumpetStac.sfz",
+"files":66,
+"bytes":14634652
+},
+{
+"name":"Trumpet Straight Mute Sus",
+"group":"Brass",
+"path":"TrumpetStraightMuteSus.sfz",
+"files":16,
+"bytes":24448420
+},
+{
+"name":"Trumpet Sus",
+"group":"Brass",
+"path":"TrumpetSus.sfz",
+"files":20,
+"bytes":40543376
+},
+{
+"name":"Trumpet Sus Vib",
+"group":"Brass",
+"path":"TrumpetSusVib.sfz",
+"files":22,
+"bytes":21590948
+},
+{
+"name":"Tuba - Keyswitch",
+"group":"Brass",
+"path":"Tuba-KS.sfz",
+"files":87,
+"bytes":40575744
+},
+{
+"name":"Tuba Stac",
+"group":"Brass",
+"path":"TubaStac.sfz",
+"files":64,
+"bytes":9336092
+},
+{
+"name":"Tuba Sus",
+"group":"Brass",
+"path":"TubaSus.sfz",
+"files":23,
+"bytes":31239652
+},
+{
+"name":"Tubular Bells",
+"group":"Mallets & Bells",
+"path":"TubularBells.sfz",
+"files":4,
+"bytes":16027084
+},
+{
+"name":"Upright Piano",
+"group":"Pianos & Keys",
+"path":"UprightPiano.sfz",
+"files":69,
+"bytes":253636638
+},
+{
+"name":"Upright Piano No. 1",
+"group":"Pianos & Keys",
+"path":"VSUpright1.sfz",
+"files":79,
+"bytes":155073798
+},
+{
+"name":"Viola Ensemble - Keyswitch",
+"group":"Bowed Strings",
+"path":"ViolaEns-KS.sfz",
+"files":144,
+"bytes":143126342
+},
+{
+"name":"Viola Ensemble Pizz",
+"group":"Bowed Strings",
+"path":"ViolaEnsPizz.sfz",
+"files":46,
+"bytes":15044210
+},
+{
+"name":"Viola Ensemble Spic",
+"group":"Bowed Strings",
+"path":"ViolaEnsSpic.sfz",
+"files":48,
+"bytes":10078728
+},
+{
+"name":"Viola Ensemble Sus Vib",
+"group":"Bowed Strings",
+"path":"ViolaEnsSusVib.sfz",
+"files":26,
+"bytes":71702776
+},
+{
+"name":"Viola Ensemble Sus Vib - Quiet",
+"group":"Bowed Strings",
+"path":"ViolaEnsSusVib-Quiet.sfz",
+"files":13,
+"bytes":31321790
+},
+{
+"name":"Viola Ensemble Trem",
+"group":"Bowed Strings",
+"path":"ViolaEnsTrem.sfz",
+"files":24,
+"bytes":46300628
+},
+{
+"name":"Violin Ensemble - Keyswitch",
+"group":"Bowed Strings",
+"path":"ViolinEns-KS.sfz",
+"files":131,
+"bytes":99434300
+},
+{
+"name":"Violin Ensemble Pizz",
+"group":"Bowed Strings",
+"path":"ViolinEnsPizz.sfz",
+"files":44,
+"bytes":9013828
+},
+{
+"name":"Violin Ensemble Spic",
+"group":"Bowed Strings",
+"path":"ViolinEnsSpic.sfz",
+"files":44,
+"bytes":9265696
+},
+{
+"name":"Violin Ensemble Sus Vib",
+"group":"Bowed Strings",
+"path":"ViolinEnsSusVib.sfz",
+"files":22,
+"bytes":45962344
+},
+{
+"name":"Violin Ensemble Sus Vib - Quiet",
+"group":"Bowed Strings",
+"path":"ViolinEnsSusVib-Quiet.sfz",
+"files":11,
+"bytes":23055436
+},
+{
+"name":"Violin Ensemble Trem",
+"group":"Bowed Strings",
+"path":"ViolinEnsTrem.sfz",
+"files":21,
+"bytes":35192432
+},
+{
+"name":"Xylophone",
+"group":"Mallets & Bells",
+"path":"Xylophone.sfz",
+"files":8,
+"bytes":4539030
+}
+]
+},
+{
+"name":"Splendid Grand Piano",
+"by":"AKAI",
+"license":"Public Domain",
+"base":"https://raw.githubusercontent.com/sfzinstruments/SplendidGrandPiano/1c595d827b7fd7f0be3134aaed0f90b3662a09cf/",
+"items":[
+{
+"name":"Splendid Grand Piano",
+"group":"Pianos & Keys",
+"path":"Splendid Grand Piano.sfz",
+"files":226,
+"bytes":76828674
+}
+]
+},
+{
+"name":"Virtuosity Drums",
+"by":"Versilian Studios",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/",
+"items":[
+{
+"name":"Virtuosity Drums - Basic Kit",
+"group":"Drums & Percussion",
+"path":"Programs/01-basic-kit.sfz",
+"files":1659,
+"bytes":442411669
+}
+]
+}
+]
+}

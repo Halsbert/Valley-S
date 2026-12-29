@@ -1,9 +1,42 @@
 #pragma once
 
 #include "ChameleonControls.h"
+#include "Engine/Chameleon/ChameleonLibrary.h"
 
 namespace valley::chameleon::ui
 {
+    /** La biblioteca: a la izquierda, las familias; a la derecha, los instrumentos. Un clic lo toca; si no está, lo baja. */
+    class LibraryPanel  : public juce::Component, private juce::ListBoxModel
+    {
+    public:
+        LibraryPanel (Shared&, std::function<void (const juce::File&)> load);
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void tick();
+        void refresh();
+        int getNumShown() const                                 { return (int) shown.size(); }
+        void pick (const juce::String& group)                   { chosen = group; refresh(); }
+        const LibraryItem& getItem (int i) const                { return shown[(size_t) i]; }
+        void press (int row);
+        Library& getLibrary()                                   { return library; }
+
+    private:
+        int getNumRows() override                               { return (int) shown.size(); }
+        void paintListBoxItem (int, juce::Graphics&, int, int, bool) override;
+        void listBoxItemClicked (int, const juce::MouseEvent&) override;
+        juce::String getNameForRow (int row) override           { return juce::isPositiveAndBelow (row, (int) shown.size()) ? shown[(size_t) row].name : juce::String(); }
+        Shared& shared;
+        std::function<void (const juce::File&)> load;
+        Library library;
+        juce::ListBox list;
+        juce::TextEditor search;
+        juce::OwnedArray<Push> buttons;
+        std::vector<LibraryItem> shown;
+        juce::String chosen { "All" }, playing;
+        std::shared_ptr<Library::Download> last;                // lo último pedido: al llegar, suena
+        double seen = -1;
+    };
+
     /** La ventana entera, a tamaño fijo: el editor la escala. */
     class Canvas  : public juce::Component, public AudioDropTarget, public juce::FileDragAndDropTarget, private juce::Timer
     {
@@ -33,6 +66,10 @@ namespace valley::chameleon::ui
         Shared& getShared()                                     { return shared; }
         WaveView& getWave()                                     { return wave; }
         KeyMap& getMap()                                        { return map; }
+        LibraryPanel& getLibrary()                              { return library; }
+        void showLibrary (bool);
+        /** Abre un SFZ, un .chameleon o una carpeta. */
+        void openFile (const juce::File&);
         juce::String getMessage() const                         { return message; }
 
     private:
@@ -59,12 +96,13 @@ namespace valley::chameleon::ui
         EnvView envelope;
         FilterView filter;
         LfoView lfoView;
+        LibraryPanel library;
         std::vector<juce::Component*> quickStrip, sliceStrip, zoneStrip, voiceStrip, loopFields;
         std::vector<Knob*> envKnobs[3], lfoKnobs[2];
         std::vector<Push*> envTabs, lfoTabs;
-        Choice *articulation = nullptr, *lfoShapes[2] {}, *lfoNotes[2] {}, *lfoTriggers[2] {};
+        Choice *articulation = nullptr, *switches = nullptr, *lfoShapes[2] {}, *lfoNotes[2] {}, *lfoTriggers[2] {};
         Toggle* lfoSyncs[2] {};
-        Push *quickTab = nullptr, *mapTab = nullptr, *openButton = nullptr;
+        Push *quickTab = nullptr, *mapTab = nullptr, *openButton = nullptr, *libraryButton = nullptr;
         int env = 0, lfoShown = 0;
         float drawnSum = -1;
         bool dropping = false, wasQuick = true, wasSlicing = false;

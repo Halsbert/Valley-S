@@ -767,6 +767,13 @@ void KeyMap::paint (juce::Graphics& g)
             g.drawText (fx::noteName (n), juce::Rectangle<float> (x + 1.5f, k.getBottom() - 12.0f, 30.0f, 11.0f), juce::Justification::centredLeft, false);
         }
     }
+    // Las teclas que cambian de articulación; la puesta, entera
+    for (auto& [n, name] : program.switchNames)
+    {
+        const bool now = view.switchNow.load() == n;
+        g.setColour (tone::gold.withAlpha (now ? 1.0f : 0.55f));
+        g.fillRect (k.getX() + w * (float) n + 0.5f, now ? k.getY() : k.getBottom() - 16.0f, w - 1.0f, now ? k.getHeight() : 16.0f);
+    }
     if (z != nullptr && ! (program.quick && program.play == Program::Play::slice))
     {
         const float x = k.getX() + w * ((float) z->root + 0.5f);
