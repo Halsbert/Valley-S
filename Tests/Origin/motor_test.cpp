@@ -1,4 +1,4 @@
-// El motor de ORIGIN 2 suelto, sin abrir Valley: toca lo que diga un archivo de trabajos y guarda el audio en crudo
+// El motor de ORIGIN suelto, sin abrir Valley: toca lo que diga un archivo de trabajos y guarda el audio en crudo
 // (float32 estéreo), igual que `--origin-probe`. Las cuentas las hace Tests/Origin/medir_motor.py.
 //     Origin_motor_test trabajos.json carpeta
 #include "../../Source/Engine/Origin2/OriginVariation.h"

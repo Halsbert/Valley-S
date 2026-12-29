@@ -1,4 +1,4 @@
-// Autopruebas de ORIGIN 2 dentro de Valley: parámetros, presets, tablas, A/B, deshacer, guardar, exportar, notas y la ventana.
+// Autopruebas de ORIGIN dentro de Valley: parámetros, presets, tablas, A/B, deshacer, guardar, exportar, notas y la ventana.
 // El sonido del motor se mide aparte, con sus límites: Tests/Origin/medir_motor.py.
 #include "SelfTestArrange.h"
 #include "ClipAudio.h"
@@ -102,8 +102,8 @@ namespace
 
 void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTestCheck& check)
 {
-    std::cout << "  ..    ORIGIN 2" << std::endl;
-    const auto say = [&] (bool ok, const juce::String& what)    { check (ok, "ORIGIN 2: " + what); };
+    std::cout << "  ..    ORIGIN" << std::endl;
+    const auto say = [&] (bool ok, const juce::String& what)    { check (ok, "ORIGIN: " + what); };
 
     //--- Los parámetros y los valores escritos a mano
     const auto specs = makeSpecs();
@@ -196,7 +196,7 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
 
         const auto junk = folder.getChildFile ("no_es_un_preset.origin");
         junk.replaceWithText ("{ \"format\": \"otra cosa\" }");
-        const bool rejected = Presets::read (junk, error).isVoid() && error.contains ("not an ORIGIN 2 preset");
+        const bool rejected = Presets::read (junk, error).isVoid() && error.contains ("not an ORIGIN preset");
         junk.replaceWithText ("esto no es JSON {{{");
         const bool broken = Presets::read (junk, error).isVoid() && error.isNotEmpty();
         auto newer = patch.clone();
@@ -299,6 +299,24 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         const auto after = render (*track, folder.getChildFile ("origin2.wav"), 2.0);
         say (before.getNumSamples() > 90000 && before.getMagnitude (0, before.getNumSamples()) > 0.05f && apart (before, after) < 1.0e-5f,
              fmt ("y exporta lo mismo, con su automatización (diferencia %.7f)", apart (before, after)));
+
+        // Uno con el primer ORIGIN, que se borró: se abre, conserva las notas, no suena y dice en qué pista
+        const auto old = folder.getChildFile (juce::String ("origin antiguo") + projectExtension);
+        old.replaceWithText (file.loadFileAsString().replace ("valleyOrigin2", "valleyOrigin"));
+        const auto title = track->getName();
+        int notes = 0;
+        keep = nullptr;
+        s = nullptr;
+        const bool openedOld = audio.openProject (old);
+        const auto lost = audio.getTracksWithRemovedInstrument();
+        for (auto* t : audio.getTracks())
+            if (t->getName() == title)
+                for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) notes += m->getSequence().getNumNotes();
+        const bool again = audio.openProject (file);
+        for (auto* t : audio.getTracks()) if (auto* found = dynamic_cast<Origin2*> (AudioEngine::getInstrumentOf (*t))) { s = found; track = t; }
+        say (openedOld && again && s != nullptr && lost.size() == 1 && lost[0] == title && notes > 0 && audio.getTracksWithRemovedInstrument().isEmpty(), fmt ("un proyecto con el primer ORIGIN se abre con sus notas (%d) y dice en qué pista falta", notes));
+        if (s == nullptr) return;
+        keep = s;
         say (s->getParam (filterCutoff).getCurve().getNumPoints() == 2, "la curva de Cutoff sigue en su sitio");
     }
 

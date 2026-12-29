@@ -14,9 +14,7 @@ namespace valley
 {
     void startSelfTest (const juce::File&);
     void stopSelfTest();
-    std::shared_ptr<void> validateOrigin(AudioEngine&,VirtualAudioDriver&,std::function<void(bool)>);
     int runOriginProbe (AudioEngine&, const juce::File& jobs, const juce::File& folder);
-    bool openOriginEditor (juce::Component&, int preset);
 
     class MainWindow  : public juce::DocumentWindow
     {
@@ -241,23 +239,6 @@ namespace valley
                 return;
             }
 
-            if (commandLine.contains ("--origin-test"))
-            {
-                createAudio (commandLine);
-                if (!driver)
-                {
-                    setApplicationReturnValue (1);
-                    quit();
-                    return;
-                }
-                originTest = validateOrigin (*audio, *driver, [this] (bool ok)
-                {
-                    setApplicationReturnValue (ok ? 0 : 1);
-                    quit();
-                });
-                return;
-            }
-
             // Prueba de estrés: Valley S.exe --stress [segundos] [--seed N] [--virtual [búfer]] [--sin-ventana]
             if (commandLine.contains ("--stress"))
             {
@@ -449,22 +430,21 @@ namespace valley
                 return;
             }
 
-            // Para ver ORIGIN funcionando (y hacer capturas): Valley S.exe --demo-origin [número de preset] [--sin-ventana] [--virtual]
-            // Pista con ORIGIN, una frase con notas ligadas, cortas y saltos de octava en bucle, y su ventana abierta. Con --demo-origin2, lo mismo con ORIGIN 2
+            // Para ver ORIGIN funcionando (y hacer capturas): Valley S.exe --demo-origin [número de preset] [--sin-ventana] [--virtual] (también --demo-origin2)
+            // Pista con ORIGIN, una frase con notas ligadas, cortas y saltos de octava en bucle, y su ventana abierta
             if (commandLine.contains ("--demo-origin"))
             {
                 createAudio (commandLine);
                 window = std::make_unique<MainWindow> (*audio);
-                const bool second = commandLine.contains ("--demo-origin2");
-                const auto args = argsAfter (commandLine, second ? "--demo-origin2" : "--demo-origin");
+                const auto args = argsAfter (commandLine, commandLine.contains ("--demo-origin2") ? "--demo-origin2" : "--demo-origin");
                 const int preset = args.size() > 0 ? args[0].getIntValue() : 1;
                 const bool open = ! commandLine.contains ("--sin-ventana");
 
-                juce::Timer::callAfterDelay (1500, [this, preset, open, second]
+                juce::Timer::callAfterDelay (1500, [this, preset, open]
                 {
                     audio->setBpm (140.0);
                     auto* t = audio->addInstrumentTrack();
-                    te::Plugin::Ptr synth (t == nullptr ? nullptr : audio->setNativeInstrument (*t, second ? origin2::Origin2::xmlTypeName : "valleyOrigin"));
+                    te::Plugin::Ptr synth (t == nullptr ? nullptr : audio->setNativeInstrument (*t, origin2::Origin2::xmlTypeName));
                     if (synth == nullptr)
                         return;
 
@@ -485,13 +465,7 @@ namespace valley
                         const auto& all = origin2::Presets::factory();
                         o->loadPreset (all[(size_t) juce::jlimit (1, (int) all.size(), preset) - 1].patch, note);
                         if (open) juce::Timer::callAfterDelay (1500, [synth] { synth->showWindowExplicitly(); });
-                        return;
                     }
-                    juce::Timer::callAfterDelay (1500, [this, preset, open]
-                    {
-                        if (open && window != nullptr && ! openOriginEditor (*window, preset))
-                            std::cout << "No encuentro ORIGIN en la fila de dispositivos" << std::endl;
-                    });
                 });
                 return;
             }
@@ -594,7 +568,6 @@ namespace valley
 
         void shutdown() override
         {
-            originTest.reset();
             stopSelfTest();
             stress.reset();
             benchmark.reset();
@@ -617,7 +590,6 @@ namespace valley
 
     private:
         std::unique_ptr<AudioEngine> audio;
-        std::shared_ptr<void> originTest;
         std::unique_ptr<VirtualAudioDriver> driver;
         std::unique_ptr<Benchmark> benchmark;
         std::unique_ptr<StressTest> stress;

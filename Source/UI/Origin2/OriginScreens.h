@@ -2,7 +2,7 @@
 
 #include "OriginControls.h"
 
-/** Las pantallas de ORIGIN 2. Cada trazo sale de un parámetro o de la señal: en ámbar lo que se puede mover, en blanco lo que se mide. */
+/** Las pantallas de ORIGIN. Cada trazo sale de un parámetro o de la señal: en ámbar lo que se puede mover, en blanco lo que se mide. */
 namespace valley::origin2::ui
 {
     /** Las últimas muestras que han salido del instrumento: para el espectro y para no perder ningún pico. */

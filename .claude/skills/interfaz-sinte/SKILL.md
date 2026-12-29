@@ -16,7 +16,7 @@ La ventana, la fila de dispositivos y la automatización editan **la misma insta
 - Arrastrar, Shift para ajuste fino, doble clic al valor inicial, rueda, y **escribir el valor** con su unidad («1.2k», «-3 dB», «1/8T»).
 - Clic derecho: valor inicial, automatizar y, si tiene modulación, silenciar, invertir y quitar.
 - **Un gesto = un paso de deshacer.** `beginNewTransaction` al empezar, y `audio.begin/endParameterGesture` alrededor. Si mueve varios parámetros, una sola transacción.
-- Deshacer tiene que devolver lo que suena **y** lo que se guarda: `medir.py … deshacer` lo comprueba.
+- Deshacer tiene que devolver lo que suena **y** lo que se guarda: la autoprueba lo comprueba.
 - La rueda y las flechas son un gesto largo: Tracktion abre un paso nuevo a los 350 ms y el proyecto se queda con el valor de después. `faces::Link` ya lo impide; si no lo usas, `te::Edit::UndoTransactionInhibitor`.
 - Se refleja lo que cambie desde fuera (automatización, deshacer, otra ventana), salvo mientras se arrastra.
 

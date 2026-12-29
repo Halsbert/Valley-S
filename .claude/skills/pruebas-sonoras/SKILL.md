@@ -8,9 +8,9 @@ description: Medir y comparar sonido en Valley S. con pruebas que se repiten (al
 Medir no es escuchar. Las medidas dicen si algo está roto o es distinto; **si suena mejor lo decide Alberto**. No digas que algo supera a otro sintetizador sin haber medido los dos.
 
 ## 1. Herramientas
-- `Tests/Origin/medir.py` + `--origin-probe`: toca ORIGIN de verdad, sin tarjeta, y analiza el audio. Con `--rapido`, compara con la referencia.
+- `Tests/Origin/medir_motor.py` + `--origin-probe`: toca ORIGIN de verdad, sin tarjeta, y analiza el audio.
 - Motores copiados de una página (Kickopotamus, Suricaja, Percuspín, Grillo): su comparador en `Tests/*/README.md`.
-- `--selftest`, `--stress`, `--benchmark-gui`: todo el DAW. `--origin-test --virtual 128`: ORIGIN dentro del DAW (no falla si hay bloques tarde: lee `late=`).
+- `--selftest`, `--stress`, `--benchmark-gui`: todo el DAW.
 
 ## 2. Qué medir según lo que cambie
 

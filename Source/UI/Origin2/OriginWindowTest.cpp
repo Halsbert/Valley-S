@@ -4,7 +4,7 @@
 
 #include <set>
 
-/** La ventana de ORIGIN 2 sin nadie delante: capturas con sonido y gestos hechos con un ratón simulado. */
+/** La ventana de ORIGIN sin nadie delante: capturas con sonido y gestos hechos con un ratón simulado. */
 namespace valley::origin2::ui
 {
 namespace
@@ -607,9 +607,21 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             const auto isDrawn = [&] { return juce::roundToInt (value (lfo (1, lfoShape))) == drawn; };
             const auto near = [] (float a, float b) { return std::abs (a - b) < 0.012f; };
             const auto twiceOn = [&] (LfoScreen& s, juce::Point<float> at) { s.mouseDown (mouse.event (s, at, at, false, 2)); s.mouseUp (mouse.event (s, at, at, false, 2)); canvas.tick(); };
-            bool moved = false, whole = false;
+            bool moved = false, whole = false, loose = false;
+            auto* snap = find<Push> (canvas, "Snap to Grid");
+            const auto turnSnap = [&] (bool on) { if (snap != nullptr && snap->lit != on) { snap->onClick(); canvas.tick(); } };
             if (small != nullptr)
             {
+                // Sin Snap, el punto se queda donde se suelta
+                turnSnap (false);
+                const auto from_ = small->pointAt (1);
+                mouse.drag (*small, from_, from_.translated (0.15f * (small->pointAt (2).x - small->pointAt (1).x), 0));
+                canvas.tick();
+                loose = isDrawn() && std::abs (now().points[1].x - 0.325f) < 0.01f;
+                undo.undo();
+                canvas.tick();
+                turnSnap (true);
+
                 // Un triángulo: el pico, a la rejilla de al lado
                 const auto at = small->pointAt (1);
                 mouse.drag (*small, at, at.translated (small->pointAt (2).x - small->pointAt (1).x, 0).withX (at.x + 0.25f * (small->pointAt (2).x - at.x)));
@@ -619,6 +631,7 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
                 canvas.tick();
                 whole = ! isDrawn();
             }
+            say (snap != nullptr && loose, "ventana: sin Snap, un punto se queda donde se suelta");
             say (moved && whole, txt ("ventana: mover el pico de un triángulo lo convierte en dibujado y cae en la rejilla; se deshace de una vez"));
 
             canvas.openLfoEditor (true);

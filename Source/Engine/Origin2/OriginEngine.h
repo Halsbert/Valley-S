@@ -9,7 +9,7 @@
 #include <cstdlib>
 
 /*
-    El motor de ORIGIN 2. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/motor_test.cpp).
+    El motor de ORIGIN. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/motor_test.cpp).
 
     Cada voz va entera al doble de la frecuencia (o al cuádruple), y sus filtros y su saturación, al doble de eso (OriginFilter.h). Se
     suman las voces y se baja una sola vez con filtros de media banda. Los moduladores se calculan cada 16 muestras de cada voz y todo lo que mueven va

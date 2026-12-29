@@ -1078,6 +1078,16 @@ bool AudioEngine::openProject (const juce::File& file)
     return true;
 }
 
+juce::StringArray AudioEngine::getTracksWithRemovedInstrument() const
+{
+    juce::StringArray names;
+    if (edit == nullptr) return names;
+    for (auto* t : te::getAudioTracks (*edit))
+        for (const auto& child : t->state)
+            if (child.hasType (te::IDs::PLUGIN) && child[te::IDs::type].toString() == "valleyOrigin") names.addIfNotAlreadyThere (t->getName());
+    return names;
+}
+
 bool AudioEngine::saveProject (std::function<void (bool)> onDone)
 {
     if (edit == nullptr || untitled)

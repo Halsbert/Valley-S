@@ -6,9 +6,9 @@
 #include "OriginVariation.h"
 
 /*
-    ORIGIN 2, el instrumento: el motor de OriginEngine.h dentro de Valley. Su ventana está en UI/Origin2.
+    ORIGIN, el instrumento: el motor de OriginEngine.h dentro de Valley. Su ventana está en UI/Origin2.
 
-    Va aparte del ORIGIN de siempre («valleyOrigin»), que se queda como está para que los proyectos guardados suenen igual.
+    Por dentro sigue siendo «origin2» («valleyOrigin2» en los proyectos): fue el segundo, y el primero («valleyOrigin») se borró el 29-12-2026.
     Los parámetros salen de OriginParams.cpp y se guardan por su id. Las tablas de onda, el audio de los granos, el A/B y el preset
     cargado van en el estado del instrumento, así que también viajan con el proyecto y se deshacen.
 */
@@ -23,7 +23,7 @@ namespace valley::origin2
     {
     public:
         static constexpr const char* xmlTypeName = "valleyOrigin2";
-        static const char* getPluginName()                      { return "ORIGIN 2"; }
+        static const char* getPluginName()                      { return "ORIGIN"; }
 
         explicit Origin2 (te::PluginCreationInfo);
         ~Origin2() override;
@@ -104,7 +104,7 @@ namespace valley::origin2
         // ── Presets
         /** El sonido entero: solo lo que no está como de serie. */
         juce::var makePatch() const;
-        /** Pone ese sonido en un solo paso de deshacer. false si no es un sonido de ORIGIN 2; `note` cuenta lo que no se ha podido poner. */
+        /** Pone ese sonido en un solo paso de deshacer. false si no es un sonido de ORIGIN; `note` cuenta lo que no se ha podido poner. */
         bool applyPatch (const juce::var&, const juce::String& undoName, juce::String& note);
         /** Lo mismo, y se queda como el preset cargado (el nombre y a qué se vuelve con Compare). */
         bool loadPreset (const juce::var&, juce::String& note);

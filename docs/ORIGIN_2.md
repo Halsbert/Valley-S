@@ -1,5 +1,8 @@
 # ORIGIN 2: diagnóstico, herramientas y plan
 
+> **Desde el 29-12-2026 ORIGIN 2 se llama ORIGIN a secas**, y el primero está borrado (encargo de Alberto). Aquí se conserva «ORIGIN 2» porque el texto compara los dos; las
+> medidas y los archivos del antiguo (§1 a §4) son historia, y siguen en Git (`cbd1338`). Queda una parte de su motor dentro de Granite Keys, que ya no se ofrece pero se sigue abriendo.
+
 ORIGIN es el sintetizador nativo de Valley S. (`Source/Engine/Effects/Origin*.inc`, identificador `valleyOrigin`). Este documento es el
 primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramientas se usan y cuáles no; y el plan por fases.
 
@@ -657,7 +660,7 @@ Añadido después, a petición de Alberto, que echaba de menos el de Serum 2. La
 
 - **Puntos:** doble clic los pone y los quita. Dos en el mismo sitio son un salto en seco. Al tocar un seno o una sierra se convierte en dibujo con los puntos justos (el seno, con cuatro curvas: a un 4 % como mucho del de verdad).
 - **Curvas:** un tirador en mitad de cada tramo. Hacia arriba abomba siempre hacia arriba; con Alt, todos a la vez. Partir un tramo no cambia la forma: la curva se reparte.
-- **Rejilla:** columnas y filas por separado, con imán. Alt hace lo contrario; Shift, fino.
+- **Rejilla:** columnas y filas por separado (**Grid** y **Rows**, también en el panel pequeño). Los puntos van libres; con **Snap** se pegan a ella. Alt hace lo contrario; Shift, fino. Se recuerda para la próxima vez.
 - **Varios a la vez:** se eligen de un barrido y se mueven juntos. Copiar, pegar (también en otro LFO), duplicar, borrar y las flechas.
 - **Pinceles:** a mano, escalón, rampas, pico y puerta, uno por columna. **Formas:** veinte de fábrica, y las propias, en `Documentos/Valley S/ORIGIN/LFO Shapes`.
 - **Punto de bucle:** la primera vuelta va entera, como una envolvente, y después repite desde ahí. Solo si el LFO empieza con la nota.

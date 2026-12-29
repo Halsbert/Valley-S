@@ -2,7 +2,7 @@
 
 #include "OriginScreens.h"
 
-/** Los tres osciladores en la ventana de ORIGIN 2: la pantalla de cada motor y el panel con sus mandos. */
+/** Los tres osciladores en la ventana de ORIGIN: la pantalla de cada motor y el panel con sus mandos. */
 namespace valley::origin2::ui
 {
     /** El audio del que salen los granos: la onda, desde dónde se cogen y los que están sonando. */

@@ -175,7 +175,7 @@ target_sources(ValleyS PRIVATE
     Source/UI/Origin2/OriginLfoEditor.cpp
     Source/UI/Origin2/OriginFilters.cpp
     Source/UI/Origin2/OriginBrowser.cpp Source/UI/Origin2/OriginEditor.cpp
-    Source/UI/Origin2/OriginWindowTest.cpp
+    Source/UI/Origin2/OriginWindowTest.cpp Source/UI/Origin2/OriginProbe.cpp
     Source/UI/Chameleon/ChameleonControls.cpp
     Source/UI/Chameleon/ChameleonEditor.cpp
     Source/UI/Faces/CompressorFace.cpp
@@ -367,7 +367,7 @@ endif()
 option(VALLEY_BUILD_ORIGIN_TESTS "Compilar las pruebas sueltas de ORIGIN" ON)
 
 if (VALLEY_BUILD_ORIGIN_TESTS)
-    foreach (test forge slices motor)
+    foreach (test motor)
         add_executable(Origin_${test}_test Tests/Origin/${test}_test.cpp)
 
         if (MSVC)
@@ -375,7 +375,7 @@ if (VALLEY_BUILD_ORIGIN_TESTS)
         endif()
     endforeach()
 
-    # El motor de ORIGIN 2, sin JUCE ni Tracktion
+    # El motor de ORIGIN, sin JUCE ni Tracktion
     target_sources(Origin_motor_test PRIVATE Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginVariation.cpp Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginFx.cpp Source/Engine/Origin2/OriginOscillator.cpp Source/Engine/Origin2/OriginParams.cpp
         Source/Engine/Origin2/OriginTables.cpp Source/Engine/Origin2/OriginTextures.cpp Source/Engine/Granite/GraniteEngine.cpp)
     target_include_directories(Origin_motor_test PRIVATE libs/tracktion_engine/modules/3rd_party/choc)

@@ -1120,6 +1120,12 @@ void MainComponent::onProjectChanged()
     browser.refresh();
     transportBar.refreshFromProject();
     menuItemsChanged();
+
+    if (const auto lost = audio.getTracksWithRemovedInstrument(); ! lost.isEmpty())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Instrument No Longer Available",
+            "This project uses the first version of ORIGIN, which has been removed from Valley S. These tracks keep their notes but have lost that instrument:\n\n"
+                + lost.joinIntoString ("\n") + "\n\nChoose another instrument for them, such as the current ORIGIN.",
+            {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
 }
 
 }

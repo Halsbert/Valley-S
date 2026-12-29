@@ -46,7 +46,7 @@ LfoScreen::LfoScreen (Shared& s, LfoTools& t, bool big)  : shared (s), tools (t)
 {
     seen.fill (-1);
     setWantsKeyboardFocus (true);
-    setTooltip ("Double-click to add or remove a point. Drag the small circles to bend a line. Drag across to select several points. Alt ignores the grid. Right-click for more");
+    setTooltip ("Double-click to add or remove a point. Drag the small circles to bend a line. Drag across to select several points. Turn Snap on to stick to the grid, or hold Alt. Right-click for more");
 }
 
 void LfoScreen::show (int l)
@@ -627,8 +627,27 @@ void LfoScreen::tick()
 }
 
 //==============================================================================
+void LfoTools::read (const juce::String& saved)
+{
+    const auto parts = juce::StringArray::fromTokens (saved, " ", {});
+    if (parts.size() != 3) return;
+    across = juce::jlimit (1, 32, parts[0].getIntValue());
+    levels = juce::jlimit (1, 24, parts[1].getIntValue());
+    snap = parts[2].getIntValue() != 0;
+}
+
+void gridMenu (juce::Component& parent, Push& button, LfoTools& tools, bool columns)
+{
+    juce::PopupMenu m;
+    int& value = columns ? tools.across : tools.levels;
+    for (int n : { 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32 })
+        if (columns || n <= 24)
+            m.addItem (juce::String (n) + (columns ? (n == 1 ? " column" : " columns") : (n == 1 ? " row" : " rows")), true, value == n, [safe = juce::Component::SafePointer<juce::Component> (&parent), &value, n] { if (safe != nullptr) value = n; });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button).withDeletionCheck (parent));
+}
+
 LfoEditor::LfoEditor (Shared& s, LfoTools& t)
-    : shared (s), tools (t), screen_ (s, t, true), across ("Grid", "How many columns the grid has"), levels ("Levels", "How many rows the grid has"), snap ("Snap", "Points and brushes stick to the grid. Hold Alt to do the opposite"),
+    : shared (s), tools (t), screen_ (s, t, true), across ("Grid", "How many columns the grid has"), levels ("Levels", "How many rows the grid has"), snap ("Snap", "Points and brushes stick to the grid. Off, they go anywhere. Hold Alt to do the opposite"),
       mirror ("Flip H", "Flip the shape horizontally"), invert ("Flip V", "Flip the shape vertically"), twice ("Double", "Fit the shape twice in the same cycle. With points selected, repeats them to the right"),
       shapes ("Shapes", "Factory shapes and the ones you save"), saveShape ("Save", "Save this shape to use it in any sound"), close ("Close Editor", "Back to the page", Icon::shrink),
       delay (s, lfo (0, lfoDelay), "Delay", 40), rise (s, lfo (0, lfoRise), "Rise", 32)
@@ -667,17 +686,8 @@ LfoEditor::LfoEditor (Shared& s, LfoTools& t)
     screen_.setBounds (8, 44, 1074, 408);
     addAndMakeVisible (screen_);
 
-    const auto menu = [this] (Push& button, std::vector<int> options, int LfoTools::*value, const char* unit)
-    {
-        button.onClick = [this, &button, options, value, unit]
-        {
-            juce::PopupMenu m;
-            for (int n : options) m.addItem (juce::String (n) + unit, true, tools.*value == n, [this, value, n] { tools.*value = n; tick(); });
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button).withDeletionCheck (*this));
-        };
-    };
-    menu (across, { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32 }, &LfoTools::across, " columns");
-    menu (levels, { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24 }, &LfoTools::levels, " rows");
+    across.onClick = [this] { gridMenu (*this, across, tools, true); };
+    levels.onClick = [this] { gridMenu (*this, levels, tools, false); };
     snap.onClick = [this] { tools.snap = ! tools.snap; tick(); };
     mirror.onClick = [this] { screen_.flipAcross(); };
     invert.onClick = [this] { screen_.flipUp(); };
@@ -711,7 +721,7 @@ void LfoEditor::paint (juce::Graphics& g)
         t.addTransform (juce::AffineTransform::scale (scale));
         t.setColour (tone::soft);
         t.setFont (font (t, 12.5f));
-        t.drawText ("Double-click: add or remove a point.  Small circles: bend.  Alt: ignore the grid.  Shift: fine.  Right-click a point: loop from there.", juce::Rectangle<float> (38.0f, 458.0f, 780.0f, 25.0f), juce::Justification::centredLeft, false);
+        t.drawText ("Double-click: add or remove a point.  Small circles: bend.  Alt: the opposite of Snap.  Shift: fine.  Right-click a point: loop from there.", juce::Rectangle<float> (38.0f, 458.0f, 780.0f, 25.0f), juce::Justification::centredLeft, false);
     });
     g.setColour (tone::text);
     g.setFont (font (g, 15.0f, true));

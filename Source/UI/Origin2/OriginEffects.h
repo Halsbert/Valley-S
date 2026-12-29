@@ -2,7 +2,7 @@
 
 #include "OriginScreens.h"
 
-/** La página FX de ORIGIN 2: arriba, el camino por los siete efectos en sus dos carriles; debajo, la pantalla y los mandos del elegido. */
+/** La página FX de ORIGIN: arriba, el camino por los siete efectos en sus dos carriles; debajo, la pantalla y los mandos del elegido. */
 namespace valley::origin2::ui
 {
     /** A dónde va un modulador que se suelta encima de un efecto. */

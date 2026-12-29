@@ -527,7 +527,7 @@ SettingsPage::SettingsPage (Shared& s, std::function<void (float)> onSize)
     {
         b->onClick = [this, q]
         {
-            shared.synth.getUndoManager()->beginNewTransaction ("ORIGIN 2 Quality");
+            shared.synth.getUndoManager()->beginNewTransaction ("ORIGIN Quality");
             shared.synth.setQuality (q);
             tick();
         };
@@ -657,10 +657,11 @@ void EnvPanel::tick()
 }
 
 //==============================================================================
-LfoPanel::LfoPanel (Shared& s, LfoTools& tools)
-    : shared (s), screen (s, tools, false), shape (s, lfo (0, lfoShape), "Shape"), division (s, lfo (0, lfoBeats), "Rate"), sync (s, lfo (0, lfoSync), "Sync", "Sync"),
+LfoPanel::LfoPanel (Shared& s, LfoTools& t)
+    : shared (s), tools (t), screen (s, t, false), shape (s, lfo (0, lfoShape), "Shape"), division (s, lfo (0, lfoBeats), "Rate"), sync (s, lfo (0, lfoSync), "Sync", "Sync"),
       rate (s, lfo (0, lfoHz), "Rate", 0), phase (s, lfo (0, lfoPhase), "Phase", 0), soft (s, lfo (0, lfoSmooth), "Smooth", 0), depth (s, route (0, routeAmount), "Depth", 0),
-      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free", "Once" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Uni" }), target ("Destination", "Where this LFO goes"), expand ("Open LFO Editor", "Edit this LFO in a large view, with brushes, a grid and saved shapes", Icon::expand),
+      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free", "Once" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Uni" }), target ("Destination", "Where this LFO goes"), expand ("Open LFO Editor", "Edit this LFO in a large view, with brushes and saved shapes", Icon::expand),
+      across ("LFO Grid", "How many columns the grid has"), levels ("LFO Rows", "How many rows the grid has"), snap ("Snap to Grid", "On, points stick to the grid. Off, they go anywhere. Hold Alt to do the opposite"),
       steps (s), stepRate (s, seqBeats, "Sequencer Rate"), length (s, seqLength, "Sequencer Length", 0), glideTime (s, seqGlide, "Sequencer Glide", 0), swing (s, seqSwing, "Sequencer Swing", 0),
       stepTrigger (s, seqTrigger, "Sequencer Trigger", { "Note", "Song" }), patterns ("Patterns", "Start from a pattern")
 {
@@ -698,6 +699,15 @@ LfoPanel::LfoPanel (Shared& s, LfoTools& tools)
     target.onClick = [this] { openTargets(); };
     depth.words = [this] (float) { return current < 0 ? txt ("—") : fx::Effect::format (depth.spec(), depth.real()); };
     for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &depth, &trigger, &polarity, &target, &expand }) addAndMakeVisible (c);
+    for (auto* b : { &across, &levels, &snap }) { b->textSize = 12.0f; addAndMakeVisible (b); }
+    snap.setButtonText ("Snap");
+    across.onClick = [this] { gridMenu (*this, across, tools, true); };
+    levels.onClick = [this] { gridMenu (*this, levels, tools, false); };
+    snap.onClick = [this] { tools.snap = ! tools.snap; tick(); };
+    across.setBounds (432, 153, 72, 24);
+    levels.setBounds (508, 153, 72, 24);
+    snap.setBounds (584, 153, 66, 24);
+    depth.setTooltip ("How much this LFO moves its destination");
     expand.flat = true;
     expand.onClick = [this] { if (onExpand) onExpand(); };
     expand.setBounds (626, 6, 24, 24);
@@ -718,8 +728,8 @@ LfoPanel::LfoPanel (Shared& s, LfoTools& tools)
     soft.setBounds (590, 68, 60, 24);
     trigger.setBounds (432, 96, 120, 24);
     polarity.setBounds (558, 96, 92, 24);
-    target.setBounds (484, 125, 166, 24);
-    depth.setBounds (538, 153, 112, 24);
+    target.setBounds (466, 125, 116, 24);
+    depth.setBounds (586, 125, 64, 24);
     pick (0);
 }
 
@@ -728,7 +738,7 @@ void LfoPanel::pick (int l)
     which = l;
     current = -1;
     const bool sequence = l == numLfos;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &trigger, &polarity, &expand }) c->setVisible (! sequence);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &trigger, &polarity, &expand, &across, &levels, &snap }) c->setVisible (! sequence);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &steps, &stepRate, &length, &glideTime, &swing, &stepTrigger, &patterns }) c->setVisible (sequence);
     for (auto* t : tabs) t->repaint();
     repaint();
@@ -773,8 +783,7 @@ void LfoPanel::paint (juce::Graphics& g)
         label ("Swing", 542, 68, 48);
         label ("Start", 432, 96, 38);
     }
-    label ("Dest", 432, 125, 50);
-    label ("Depth", 494, 153, 42);
+    label ("Dest", 432, 125, 34);
 }
 
 /** Puntos de partida, en un paso de deshacer. */
@@ -830,6 +839,9 @@ void LfoPanel::tick()
         const bool synced = shared.value (lfo (which, lfoSync)) > 0.5f;
         division.setVisible (synced);
         rate.setVisible (! synced);
+        if (const auto a = "Grid " + juce::String (tools.across); across.getButtonText() != a) across.setButtonText (a);
+        if (const auto a = "Rows " + juce::String (tools.levels); levels.getButtonText() != a) levels.setButtonText (a);
+        if (snap.lit != tools.snap) { snap.lit = tools.snap; snap.repaint(); }
     }
     else steps.tick();
 
@@ -1058,7 +1070,7 @@ void PresetBar::step (int by)
 
 void PresetBar::open()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Open ORIGIN 2 Preset", Presets::folder(), juce::String ("*") + Presets::extension);
+    chooser = std::make_unique<juce::FileChooser> ("Open ORIGIN Preset", Presets::folder(), juce::String ("*") + Presets::extension);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<PresetBar> (this)] (const juce::FileChooser& c)
     {
         if (safe == nullptr || c.getResult() == juce::File()) return;
@@ -1089,7 +1101,7 @@ void PresetBar::write (const juce::File& file, const juce::String& title, bool r
     juce::String error;
     auto& edit = shared.audio.getEdit();
     if (! Presets::write (file, shared.synth.makePatch(), title, error, edit.editFileRetriever ? kick::SampleStore::projectSamples (edit.editFileRetriever()) : juce::File())) { shared.say (error); return; }
-    shared.synth.getUndoManager()->beginNewTransaction ("Save ORIGIN 2 Preset");
+    shared.synth.getUndoManager()->beginNewTransaction ("Save ORIGIN Preset");
     shared.synth.setPresetName (title);
     shared.say (error.isNotEmpty() ? error : "Saved \"" + title + "\"");
     if (onSaved) onSaved();
@@ -1097,6 +1109,8 @@ void PresetBar::write (const juce::File& file, const juce::String& title, bool r
 }
 
 //==============================================================================
+static constexpr const char* lfoGridKey = "origin2LfoGrid";
+
 Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     : audio (a), synth (s), keep (&s), shared (a, s), listener (s),
       presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to go back to your sound; changes made in between are dropped (Undo brings them back)"),
@@ -1104,9 +1118,10 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
       mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), driftBox (shared, drift, "Drift", 34, toDrift), varianceBox (shared, variance, "Variance", 56), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
       output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared, lfoTools), lfoEditor (shared, lfoTools), browser (shared), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
 {
-    setTitle ("ORIGIN 2");
+    setTitle ("ORIGIN");
     setWantsKeyboardFocus (true);
     shared.canvas = this;
+    lfoTools.read (savedTools = audio.getSettings().getValue (lfoGridKey));
     shared.onMessage = [this] (const juce::String& t) { say (t); };
     shared.onCarry = [this] (int source, juce::Point<int> at, bool dropped) { carry (source, at, dropped); };
     shared.refresh();
@@ -1275,7 +1290,7 @@ void Canvas::paint (juce::Graphics& g)
         t.fillRect (138.0f, 15.0f, 1.0f, 20.0f);
         t.setColour (tone::text);
         t.setFont (font (t, 20.0f).withExtraKerningFactor (0.14f));
-        t.drawText ("ORIGIN 2", juce::Rectangle<float> (152, 11, 160, 28), juce::Justification::centredLeft, false);
+        t.drawText ("ORIGIN", juce::Rectangle<float> (152, 11, 160, 28), juce::Justification::centredLeft, false);
 
         words (t, "Macros", { 1100, 97, 142, 20 }, juce::Justification::centred, 13.5f);
     });
@@ -1382,6 +1397,7 @@ void Canvas::tick()
     if (slowly++ % 6 == 0)
     {
         top = presets.tick() || top;
+        if (const auto t = lfoTools.text(); t != savedTools) audio.getSettings().setValue (lfoGridKey, savedTools = t);
         for (auto [b, on] : { std::pair { &slotA, ! synth.isOnB() }, { &slotB, synth.isOnB() }, { &compare, synth.isComparing() } })
             if (b->lit != on) { b->lit = on; b->repaint(); }
         auto& um = audio.getEdit().getUndoManager();

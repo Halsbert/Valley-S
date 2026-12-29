@@ -33,7 +33,7 @@ namespace valley
     /** Autoprueba: Granite (los parámetros de Granulator III, su motor medido, la muestra y Capturar). */
     void runGraniteTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 
-    /** Autoprueba: ORIGIN 2 (parámetros, presets, A/B, deshacer, guardar, exportar, notas) y los gestos de su ventana. */
+    /** Autoprueba: ORIGIN (parámetros, presets, A/B, deshacer, guardar, exportar, notas) y los gestos de su ventana. */
     /** Autoprueba: Chameleon (muestras, carpetas, guardar, exportar y su ventana). */
     void runChameleonTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
     void runOrigin2Tests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);

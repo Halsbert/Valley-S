@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Los presets de fábrica de ORIGIN 2, escritos con unidades de verdad. Los deja en Resources/Origin/Origin2Presets.json.
+"""Los presets de fábrica de ORIGIN, escritos con unidades de verdad. Los deja en Resources/Origin/Origin2Presets.json.
 
     python Tests/Origin/presets_origin2.py <Origin_motor_test> <carpeta>
 

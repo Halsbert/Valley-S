@@ -1,5 +1,4 @@
-> **Desde el 28-12-2026, ORIGIN lo lleva Claude entero** (rama `propuesta/origin-2`, plan en `docs/ORIGIN_2.md`). Mientras dure, no toques `Source/UI/Origin*.inc`,
-> `Source/UI/Origin2/`, `Source/Engine/Origin2/`, `Source/Engine/Effects/Origin*` ni la parte de ORIGIN de `Source/UI/DeviceRack.cpp`. Si ves algo que cambiar ahí, apúntalo en «Peticiones para Claude».
+> **Desde el 28-12-2026, ORIGIN lo lleva Claude entero** (rama `propuesta/origin-2`, plan en `docs/ORIGIN_2.md`). Mientras dure, no toques `Source/UI/Origin2/`, `Source/Engine/Origin2/` ni la parte de ORIGIN de `Source/UI/DeviceRack.cpp`. Si ves algo que cambiar ahí, apúntalo en «Peticiones para Claude».
 
 # Tareas para ChatGPT (noche del 20 de diciembre de 2026)
 

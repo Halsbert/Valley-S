@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mide el motor de ORIGIN 2 y lo compara con los límites de docs/ORIGIN_2.md, §7. Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o sale con 1.
+"""Mide el motor de ORIGIN y lo compara con los límites de docs/ORIGIN_2.md, §7. Acaba en `== MOTOR DE ORIGIN BIEN ==` o sale con 1.
 
     python Tests/Origin/medir_motor.py <Origin_motor_test o Valley S> <carpeta> [grupo ...]
 
@@ -990,5 +990,5 @@ if __name__ == "__main__":
     motor = Motor(args[0], args[1])
     for g in args[2:] or GROUPS: GROUPS[g](motor)
     for t in problems: print("NO LLEGA:", t)
-    print("== MOTOR DE ORIGIN 2 BIEN ==" if not problems else f"== {len(problems)} COSAS POR DEBAJO DE LO PEDIDO ==")
+    print("== MOTOR DE ORIGIN BIEN ==" if not problems else f"== {len(problems)} COSAS POR DEBAJO DE LO PEDIDO ==")
     sys.exit(1 if problems else 0)

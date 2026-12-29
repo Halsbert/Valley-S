@@ -1,4 +1,4 @@
-#include "OriginLayout.h"
+#include "GraniteKeysLayout.h"
 #include "Effects.h"
 #include "Estuario.h"
 #include "Engine/Kick/Kickopotamus.h"
@@ -1084,7 +1084,7 @@ namespace
         juce::SmoothedValue<float> gain { 1.0f };
     };
 
-#include "Origin.inc"
+#include "GraniteKeys.inc"
 #include "Atelier.inc"
 #include "Estuario.inc"
 #include "MixEffects.inc"
@@ -1582,7 +1582,6 @@ const std::vector<EffectType>& getEffectTypes()
 
 void registerEffects (te::Engine& e)
 {
-    registerOne<Origin> (e);
     registerOne<GraniteKeys> (e);      // este y Granite (el efecto) ya no se ofrecen: los sustituye el instrumento Granite, pero los proyectos que los llevan se siguen abriendo
     registerOne<Rift> (e);
     registerOne<Morph> (e);

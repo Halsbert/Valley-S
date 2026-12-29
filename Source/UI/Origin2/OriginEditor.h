@@ -127,6 +127,7 @@ namespace valley::origin2::ui
         void openPatterns();
         int source() const                      { return which < numLfos ? fromLfo + which : (int) fromSeq; }
         Shared& shared;
+        LfoTools& tools;
         int which = 0, current = -1;                        // current: la ruta que mueve Depth
         juce::OwnedArray<Tab> tabs;
         LfoScreen screen;
@@ -134,7 +135,7 @@ namespace valley::origin2::ui
         Switch sync;
         Box rate, phase, soft, depth;
         Segments trigger, polarity;
-        Push target, expand;
+        Push target, expand, across, levels, snap;
         // El secuenciador
         SeqScreen steps;
         Choice stepRate;
@@ -261,6 +262,7 @@ namespace valley::origin2::ui
         OutputMeter meter;
         EnvPanel envelopes;
         LfoTools lfoTools;
+        juce::String savedTools;
         LfoPanel lfos;
         LfoEditor lfoEditor;
         Browser browser;

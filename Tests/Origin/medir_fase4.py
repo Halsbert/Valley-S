@@ -1,4 +1,4 @@
-"""Lo de la fase 4 de ORIGIN 2: matriz con Curve y Via, transporte, secuenciador, Follower, LFO dibujados y efectos. Lo usa medir_motor.py; sus límites tampoco se aflojan."""
+"""Lo de la fase 4 de ORIGIN: matriz con Curve y Via, transporte, secuenciador, Follower, LFO dibujados y efectos. Lo usa medir_motor.py; sus límites tampoco se aflojan."""
 import numpy as np
 from scipy import signal
 

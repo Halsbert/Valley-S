@@ -3,7 +3,7 @@
 #include "OriginEngine.h"
 
 /*
-    Variaciones de un sonido de ORIGIN 2. Sin JUCE.
+    Variaciones de un sonido de ORIGIN. Sin JUCE.
 
     Salen siempre del mismo sonido de partida: con el mismo, la misma cantidad, los mismos candados y la misma semilla sale lo mismo, en cualquier ordenador.
     El azar de cada mando sale de la semilla y de su id, así que poner un candado no cambia lo que les pasa a los demás.

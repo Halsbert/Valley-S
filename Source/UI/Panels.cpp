@@ -1187,7 +1187,7 @@ int BrowserPanel::countFor (Category c)
 {
     switch (c)
     {
-        case Category::instruments:  return 9 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, ORIGIN 2, Chameleon, Granite, Kickopotamus, Suricaja, Percuspín y Grillo
+        case Category::instruments:  return 8 + audio.getExternalPlugins (true).size();   // los de Valley S.: el sinte, ORIGIN, Chameleon, Granite, Kickopotamus, Suricaja, Percuspín y Grillo
         case Category::effects:      return (int) fx::getEffectTypes().size();
         case Category::plugins:      return audio.getExternalPlugins (false).size() + audio.getExternalPlugins (true).size();
         case Category::samples:      return samplesScanned ? sampleCache.size() : -1;
@@ -1250,8 +1250,7 @@ void BrowserPanel::rebuildItems()
                 items.add (synth);
 
             struct Native { const char* type; const char* name; const char* detail; };
-            for (auto [type, name, detail] : { Native { "valleyOrigin", "ORIGIN", "Valley S · Hybrid Synthesizer" },
-                                               Native { origin2::Origin2::xmlTypeName, origin2::Origin2::getPluginName(), "Valley S · Wavetable synthesizer (in development)" },
+            for (auto [type, name, detail] : { Native { origin2::Origin2::xmlTypeName, origin2::Origin2::getPluginName(), "Valley S · Wavetable, granular and harmonic synthesizer" },
                                                Native { chameleon::Chameleon::xmlTypeName, "Chameleon", "Valley S · Sampler: one sample or whole instruments" },
                                                Native { granite::Granite::xmlTypeName, "Granite", "Valley S · Granular synthesizer for your samples" } })
             {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Audio para escuchar ORIGIN 2, con el MIDI de cada frase, y una comparación con el ORIGIN de siempre al mismo volumen.
+"""Audio para escuchar ORIGIN, con el MIDI de cada frase.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas y el filtro; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -9,7 +9,7 @@ import json, os, struct, sys
 import numpy as np
 from scipy.io import wavfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from medir import CLEAN, Probe, SR, db, lufs, own_table
+from medir import Probe, SR, db, lufs
 from medir_motor import BARE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,12 +139,12 @@ def play(p, out, phrases, group, title, first):
 def main(exe, out, phase=0):
     os.makedirs(out, exist_ok=True)
     p = Probe(exe, os.path.join(out, "_"))
-    if phase in (0, 1): play(p, out, FIRST, "frases", "ORIGIN 2 - tablas y filtro.wav", 1); compare(p, out)
-    if phase in (0, 2): play(p, out, SECOND, "frases2", "ORIGIN 2 - fuentes nuevas.wav", len(FIRST) + 1)
-    if phase in (0, 3): play(p, out, THIRD, "frases3", "ORIGIN 2 - filtros y saturacion.wav", len(FIRST) + len(SECOND) + 1); curves(p, out)
+    if phase in (0, 1): play(p, out, FIRST, "frases", "ORIGIN - tablas y filtro.wav", 1)
+    if phase in (0, 2): play(p, out, SECOND, "frases2", "ORIGIN - fuentes nuevas.wav", len(FIRST) + 1)
+    if phase in (0, 3): play(p, out, THIRD, "frases3", "ORIGIN - filtros y saturacion.wav", len(FIRST) + len(SECOND) + 1); curves(p, out)
 
-    if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN 2 - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
-    if phase in (0, 5): play(p, out, BANK, "banco", "ORIGIN 2 - banco de escucha.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + 1); states(p, out)
+    if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
+    if phase in (0, 5): play(p, out, BANK, "banco", "ORIGIN - banco de escucha.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + 1); states(p, out)
 
 
 def states(p, out):
@@ -202,31 +202,6 @@ def curves(p, out):
             pieces += [x, np.zeros((SR // 4, 2))]; at += len(x) / SR + 0.25
     y = np.concatenate(pieces)
     save(os.path.join(out, "Saturacion - las tres curvas.wav"), y * min(1, 0.89 / np.abs(y).max()))
-
-
-def compare(p, out):
-    # Lo mismo en los dos: una sierra que sube, el filtro abriéndose y un acorde de senos. Cada pareja, al mismo volumen
-    up = [n for i, k in enumerate((60, 67, 72, 79, 84, 91, 96, 103)) for n in ([i * 0.45 + 0.05, 0x90, k, 100], [i * 0.45 + 0.47, 0x80, k, 0])]
-    hold, chord = [[0.05, 0x90, 45, 100], [4.0, 0x80, 45, 0]], [e for k in (57, 61, 64) for e in ([0.05, 0x90, k, 100], [3.0, 0x80, k, 0])]
-    sweep = [(t, 100 * (160 ** (t / 3.6))) for t in np.arange(0, 3.7, 0.02)]
-    old = dict(CLEAN, attack=2, release=60)
-    pairs = [
-        ("sierra que sube, con el filtro abierto", 3.9, up, dict(set=dict(old, oscAmode=6, oscAlevel=60), file=own_table(p)), dict(set=dict(BARE))),
-        ("filtro ladder abriéndose de 100 Hz a 16 kHz, con resonancia", 4.2, hold, dict(set=dict(old, oscAmode=0, oscAshape=100, oscAlevel=60, filterModel=1, res=70, cut=100), moves=[[float(t), "cut", float(f)] for t, f in sweep]),
-         dict(set=dict(BARE, filterOn=1, filterRes=55, filterCutoff=43.3), moves=[[float(t), "filterCutoff", float(69 + 12 * np.log2(f / 440))] for t, f in sweep])),
-        ("acorde de tres senos, con algo de Drive", 3.3, chord, dict(set=dict(old, oscAmode=1, oscAlevel=90, drive=20)), dict(set=dict(BARE, oscAPos=0, filterOn=1, filterDrive=3))),
-    ]
-    jobs = [dict(name=f"{side}{i}", type=kind, seconds=s, midi=m, **job) for i, (_, s, m, a, b) in enumerate(pairs) for side, kind, job in (("antes", "valleyOrigin", a), ("ahora", "valleyOrigin2", b))]
-    _, wav = p.run("comparacion", jobs)
-    pieces, at = [], 0.0
-    for i, (what, *_ ) in enumerate(pairs):
-        for side in ("antes", "ahora"):
-            x = wav(f"{side}{i}")
-            x = x * 10 ** ((-18 - lufs(x, SR)) / 20)
-            x = x * min(1, 0.89 / np.abs(x).max())
-            print(f"  {int(at // 60)}:{int(at % 60):02d}  {'ORIGIN  ' if side == 'antes' else 'ORIGIN 2'}  {what}")
-            pieces += [x, np.zeros((SR // 2, 2))]; at += len(x) / SR + 0.5
-    save(os.path.join(out, "ORIGIN y ORIGIN 2.wav"), np.concatenate(pieces))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
 #include <vector>
 
 /*
-    Los parámetros de ORIGIN 2. Lo que se guarda en los proyectos es el id de cada uno, así que:
+    Los parámetros de ORIGIN. Lo que se guarda en los proyectos es el id de cada uno, así que:
       - un id no cambia nunca y no se reutiliza;
       - las opciones (modelos, orígenes, destinos…) se guardan por su número: solo se añade al final.
     El orden de los índices sí puede cambiar: por eso en el código no hay números, solo nombres.

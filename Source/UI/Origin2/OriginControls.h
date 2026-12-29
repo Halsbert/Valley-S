@@ -2,7 +2,7 @@
 
 #include "OriginStyle.h"
 
-/** Los mandos de la ventana de ORIGIN 2. Todos hacen lo mismo: se arrastran (con Shift, fino), doble clic al valor de serie, se escribe
+/** Los mandos de la ventana de ORIGIN. Todos hacen lo mismo: se arrastran (con Shift, fino), doble clic al valor de serie, se escribe
     el valor con su unidad, van con el teclado, y un gesto es un paso de deshacer. Los que se pueden modular enseñan sus rutas y se
     ajustan desde el propio aro. */
 namespace valley::origin2::ui

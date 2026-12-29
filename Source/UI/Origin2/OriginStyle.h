@@ -3,7 +3,7 @@
 #include "Engine/Origin2/Origin2.h"
 #include "UI/Faces/Panel.h"
 
-/** Los colores, la letra, los materiales y los iconos de la ventana de ORIGIN 2: marfil y metal satinado, pantallas de grafito,
+/** Los colores, la letra, los materiales y los iconos de la ventana de ORIGIN: marfil y metal satinado, pantallas de grafito,
     trazos blancos, y ámbar solo para lo que se edita. Todo se calcula aquí; no hay imágenes. */
 namespace valley::origin2::ui
 {

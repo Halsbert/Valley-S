@@ -2,7 +2,7 @@
 
 #include "OriginControls.h"
 
-/** El buscador de presets de ORIGIN 2, y las variaciones del sonido. Ocupa la página, como el LFO en grande. */
+/** El buscador de presets de ORIGIN, y las variaciones del sonido. Ocupa la página, como el LFO en grande. */
 namespace valley::origin2::ui
 {
     class Browser  : public juce::Component, private juce::ListBoxModel

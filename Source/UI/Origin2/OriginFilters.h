@@ -2,7 +2,7 @@
 
 #include "OriginScreens.h"
 
-/** Lo que hay detrás de los osciladores en la ventana de ORIGIN 2: el camino de la señal, los dos filtros y la saturación. */
+/** Lo que hay detrás de los osciladores en la ventana de ORIGIN: el camino de la señal, los dos filtros y la saturación. */
 namespace valley::origin2::ui
 {
     /** Las cuatro fuentes, por su letra: A, B, C y el sub. */

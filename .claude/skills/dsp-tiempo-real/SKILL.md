@@ -65,7 +65,7 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 
 ## 5. Números
 - Los estados de cada modelo, con su tamaño comprobado al compilar (`static_assert`): Formant guardaba seis en sitio de cinco y ensuciaba al vecino. AddressSanitizer no ve eso, porque es dentro de la misma estructura; se encontró releyendo.
-- Memoria que casi nadie usa (líneas de retardo largas): `calloc` y sin tocarla. No ocupa hasta que suena (los Comb de ORIGIN 2 eran 4 MB por instrumento).
+- Memoria que casi nadie usa (líneas de retardo largas): `calloc` y sin tocarla. No ocupa hasta que suena (los Comb de ORIGIN eran 4 MB por instrumento).
 - Denominadores, `sqrt`, `log` y `acos`, protegidos. Realimentación con tope y sin NaN: un solo NaN deja muda la voz para siempre.
 - Acumuladores largos y fases, en `double`. Los denormales ya los apaga el DAW; en un comparador aparte, no (cambian la cola de los efectos con realimentación).
 
@@ -76,7 +76,7 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - Se leen con `value (i)`: ya llegan suavizados, y con automatización cada 32 muestras.
 
 ## 7. Antes de dar por bueno
-1. `Tests/Origin/medir.py … --rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==`, o el cambio está explicado. Si es ORIGIN 2, `medir_motor.py`, **con todos los grupos y después del último cambio**, suelto y dentro de Valley.
+1. Si es ORIGIN, `Tests/Origin/medir_motor.py`, **con todos los grupos y después del último cambio**, suelto y dentro de Valley.
    Un clic se mide en varios momentos de la onda: en uno solo puede salir bien por suerte.
 2. Sanitizadores (órdenes en `Tests/Origin/README.md`): RealtimeSanitizer, AddressSanitizer y UBSan, a cero.
 3. Estrés: `--stress 90 --virtual`, y otra vez con `VALLEY_ESTRES_MAS=<lo que has tocado>`.

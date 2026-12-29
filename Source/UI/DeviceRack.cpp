@@ -1,6 +1,4 @@
-#include "Engine/Effects/OriginForge.h"
-#include "Engine/Effects/OriginSlices.h"
-#include "Engine/Effects/OriginLayout.h"
+#include "Engine/Effects/GraniteKeysLayout.h"
 #include "DeviceRack.h"
 #include "AudioDrop.h"
 #include "Engine/Effects/Estuario.h"
@@ -20,15 +18,12 @@
 #include "Faces/Face.h"
 #include "Chameleon/ChameleonView.h"
 #include "Origin2/OriginView.h"
-#include "Origin2/OriginWindowTest.h"
 #include "KickView.h"
 #include "PercuView.h"
 #include "GrilloView.h"
 
 namespace valley
 {
-struct OriginValidation;
-struct OriginProbe;
 namespace
 {
     //==============================================================================
@@ -648,7 +643,7 @@ namespace
             {
                 x = a; y = b; caption = txt (text);
             };
-            if (id == "ORIGIN" || id == "Granite Keys")
+            if (id == "Granite Keys")
             {
                 constexpr int axisX[] = {1,10,16,22,24,30,37,42,49};
                 constexpr int axisY[] = {2,7,13,19,25,33,38,43,50};
@@ -932,7 +927,7 @@ namespace
                 for (int f : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
                     tickAt (logX ((float) f), f < 1000 ? juce::String (f) : juce::String (f/1000)+"k");
             }
-            if (fxp && (id == "ORIGIN" || id == "Granite Keys" || fxp->displayState().scopePos.load() != 0))
+            if (fxp && (id == "Granite Keys" || fxp->displayState().scopePos.load() != 0))
             {
                 const auto& d = fxp->displayState();
                 const auto pos = (d.scopePos.load (std::memory_order_acquire)+3u) >> 2;
@@ -1535,7 +1530,6 @@ namespace
     };
 
     /** Parámetros del instrumento que se muestran como mandos. */
-#include "OriginEditor.inc"
     const std::pair<const char*, const char*> instrumentParams[] = {
         { "filterFreq",      "Cutoff" },
         { "filterResonance", "Resonance" },
@@ -1703,7 +1697,7 @@ struct DeviceRack::Box  : public juce::Component
         }
         else if (auto* instrument = dynamic_cast<fx::Effect*> (&p); instrument != nullptr && face == nullptr && dynamic_cast<origin2::Origin2*> (&p) == nullptr && dynamic_cast<chameleon::Chameleon*> (&p) == nullptr)
         {
-            for (int i = 0; i < origin::performance; ++i)
+            for (int i = 0; i < gkeys::performance; ++i)
             {
                 auto& spec = instrument->getSpecs()[(size_t) i];
                 addAndMakeVisible (controls.add (new ParamControl (owner.audio, &instrument->getParam (i), spec.name, &spec)));
@@ -1722,21 +1716,11 @@ struct DeviceRack::Box  : public juce::Component
                 owner.layoutBoxes();
             };
             addAndMakeVisible (pages);
-            expandOrigin.setTooltip(txt("Open editor in a separate window"));
-            addAndMakeVisible (expandOrigin);
-            expandOrigin.onClick=[this,instrument]
-            {
-                if (!originWindow) originWindow=std::make_unique<OriginWindow>(owner.audio,*instrument,presets,owner.computerKeyboard);
-                if(auto* track=owner.audio.getSelectedTrack())
-                    originWindow->setName(instrument->getName()+"  /  "+track->getName()+"  /  Valley S");
-                originWindow->setVisible(true);
-                originWindow->toFront(true);
-            };
             addAndMakeVisible (loadSound);
             loadSound.setTooltip (txt ("Sample or wavetable with 2048 samples per cycle. Up to 20 s."));
             loadSound.onClick = [this]
             {
-                chooser = std::make_unique<juce::FileChooser> (txt ("ORIGIN Source"), juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
+                chooser = std::make_unique<juce::FileChooser> (txt ("Granite Keys Source"), juce::File{}, "*.wav;*.aif;*.aiff;*.flac");
                 chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                     [safe=juce::Component::SafePointer<Box> (this)] (const juce::FileChooser& dialog)
                     {
@@ -1761,216 +1745,6 @@ struct DeviceRack::Box  : public juce::Component
                         safe->pages.setSelectedId(first/6+1);
                     });
             };
-            presets.addItemList (juce::StringArray { "Nerve", "Basalt", "Amber", "Orbit", "Threshold", "Pollen", "Jaw", "Sine", "Magma", "Riverbank", "Bronze", "Ash", "Cell", "Iris", "Clay", "Vault", "Copper", "Sap", "Cedar", "Forge", "Caldera", "Tide", "Mycelium", "Fault", "Silk", "Core", "Crucible", "Orbital", "Stratum", txt("Patina"), "Dune" },1);
-            presets.setTextWhenNothingSelected ("Preset");
-            presets.onChange = [this, instrument]
-            {
-                int id=presets.getSelectedId();
-                if (id<=0) return;
-                instrument->getUndoManager()->beginNewTransaction ("Origin");
-                auto set=[&] (int i,float v) { instrument->getParam(i).setParameter (v,juce::sendNotificationSync); };
-                for (int i=0;i<origin::end;++i)
-                    if(i<origin::tuning || i>=origin::spectrum) set(i,instrument->getSpecs()[size_t(i)].def);
-                set(6,0);set(12,0);set(18,1);set(35,-24);
-                switch(id)
-                {
-                    case 29: case 30: case 31:
-                    {
-                        const bool bass=id==29;
-                        const bool hit=id==30;
-                        const int body=origin::body;
-                        set(body,bass?115:165);
-                        set(body+1,bass?2:-2);
-                        set(body+3,bass?68:(hit?52:31));
-                        set(body+4,hit?67:38);
-                        set(body+5,bass?29:(hit?17:4));
-                        set(body+6,bass?2100:3800);
-                        set(body+7,hit?24:8);
-                        set(body+8,bass?-6:-3);
-                        set(body+9,90);
-                        set(body+11,-1);
-                        set(0,bass?82:27);
-                        set(35,bass?-24:-12);
-                        set(24,bass?1100:(hit?3700:1750));
-                        set(25,bass?37:16);
-                        set(3,bass?6:34);
-                        set(30,bass?4:(hit?1:520));
-                        set(31,hit?580:1400);
-                        set(32,hit?4:78);
-                        set(33,bass?160:(hit?780:3500));
-                        set(origin::reactor,bass?75:(hit?64:24));
-                        set(origin::reactor+1,bass?46:33);
-                        set(origin::operators+6,hit?2.73f:2);
-                        set(origin::operators+11,hit?270:0);
-                        set(origin::links+1,bass?66:39);
-                        set(134,1);set(135,28);set(136,bass?34:9);
-                        set(137,13);set(138,0);set(139,42);
-                        set(103,bass?1:8);
-                        if(bass){set(54,2);set(55,63);}
-                        break;
-                    }
-                    case 26: case 27: case 28:
-                    {
-                        const int rx=origin::reactor;
-                        const int op=origin::operators;
-                        const int grid=origin::links;
-                        const bool bass=id==26;
-                        set(rx,92);set(rx+1,bass?42:26);set(rx+2,24);set(rx+3,bass?27:13);
-                        set(rx+4,bass?16:6);set(rx+5,bass?2:(id==27?0:1));
-                        set(0,bass?73:7);set(35,bass?-24:-12);set(2,bass?44:12);
-                        set(24,bass?1200:3850);set(25,27);set(26,bass?32:11);
-                        set(3,bass?9:48);set(29,0);set(37,8);set(38,0);
-                        set(30,bass?4:(id==27?1:450));set(32,86);set(33,bass?250:3100);
-                        set(op+6,bass?1:2.01f);set(op+12,bass?2:3.47f);
-                        set(op+18,1);set(op+19,7);set(op+21,bass?21:48);
-                        set(op+24,3);set(op+30,1.5f);set(op+36,2);set(op+42,4.01f);
-                        set(grid+1,56);set(grid+10,47);set(grid+18,19);set(grid+28,44);
-                        set(grid+37,-30);set(grid+46,27);set(grid+55,29);set(grid+63,20);
-                        set(134,1);set(135,28);set(136,bass?32:15);
-                        set(137,13);set(138,28);set(139,24);
-                        set(140,25);set(141,0);set(142,54);
-                        set(103,bass?1:8);
-                        if(bass){set(54,2);set(55,83);set(170,21);}
-                        if(id==27)
-                        {
-                            set(op+5,4100);set(op+11,870);set(op+17,440);
-                            set(op+23,3300);set(op+29,1760);set(32,14);set(31,2200);
-                        }
-                        if(id==28)
-                        {
-                            set(origin::organism,74);set(origin::organism+6,6);
-                            set(143,30);set(144,28);set(145,16);set(171,25);
-                            set(op+10,1300);set(op+28,2100);
-                        }
-                        break;
-                    }
-                    case 23: case 24: case 25:
-                    {
-                        const int org=origin::organism;
-                        const bool bass=id==24;
-                        set(org,88); set(org+1,bass?3.7f:.72f); set(org+2,57);
-                        set(org+3,bass?182:870); set(org+4,62); set(org+5,bass?85:32);
-                        set(org+6,bass?4:11); set(org+7,bass?66:48);
-                        set(6,7); set(12,0); set(18,1); set(10,48); set(16,54);
-                        set(0,bass?65:10); set(35,bass?-24:-12); set(13,44); set(19,22);
-                        set(24,bass?870:1600); set(25,41); set(26,bass?45:17); set(28,16);
-                        set(30,bass?6:420); set(32,84); set(33,bass?315:2800);
-                        set(3,bass?10:48); set(37,0); set(38,0); set(46,0);
-                        set(134,29); set(135,4); set(136,64);
-                        set(137,30); set(138,3); set(139,bass?53:21);
-                        set(140,31); set(141,2); set(142,46);
-                        set(143,25); set(144,12); set(145,46);
-                        if(bass){set(54,2);set(55,74);set(170,33);set(2,52);}
-                        else {set(60,2);set(61,9);set(171,22);set(146,30);set(147,10);set(148,39);}
-                        if(id==25)
-                        {
-                            set(org+1,.36f); set(org+6,7); set(org+7,27);
-                            set(origin::matter,69); set(origin::matter+1,3);
-                            set(origin::matter+7,24); set(origin::matter+8,46);
-                            set(149,29); set(150,26); set(151,38);
-                        }
-                        break;
-                    }
-                    case 19: case 20: case 21: case 22:
-                    {
-                        const int m=origin::matter;
-                        set(m,100);set(m+1,id-19);set(0,0);set(2,7);set(3,27);
-                        set(24,5600);set(25,8);set(26,12);set(29,0);set(30,1);
-                        set(32,100);set(33,2900);set(34,0);set(35,-12);set(37,0);
-                        set(134,25);set(135,26);set(136,52);
-                        set(137,13);set(138,27);set(139,45);
-                        if(id==19){set(m+2,3200);set(m+3,24);set(m+4,18);set(m+5,58);set(m+10,1);set(170,19);}
-                        if(id==20){set(m+2,5400);set(m+3,16);set(m+4,32);set(m+5,65);set(m+6,63);set(33,4100);set(3,45);set(171,16);}
-                        if(id==21){set(m,90);set(m+2,1650);set(m+4,23);set(m+5,39);set(m+11,26);set(35,-24);set(26,52);set(3,9);set(0,36);set(31,630);set(32,0);set(33,740);set(24,1850);}
-                        if(id==22){set(m,93);set(m+2,4700);set(m+4,24);set(m+5,32);set(m+6,9);set(m+7,37);set(m+8,49);set(6,7);set(12,1);set(30,470);set(33,4800);set(3,53);set(171,22);set(140,1);set(141,26);set(142,16);set(36,8);}
-                        break;
-                    }
-                    case 15: case 16: case 17: case 18:
-                    {
-                        const bool bass=id==15 || id==18;
-                        set(6,7);set(12,7);set(18,1);
-                        set(0,bass?67:6);set(35,bass?-24:(id==17?0:-12));
-                        set(10,32);set(16,54);set(13,36);set(15,6);set(19,17);
-                        set(56,60);set(58,34);set(28,0);set(38,0);set(29,0);
-                        set(24,bass?1340:3900);set(2,19);set(3,bass?12:58);
-                        set(103,bass?2:8);set(107,bass?3:6);
-                        set(134,1);set(135,4);set(136,38);
-                        set(137,2);set(138,5);set(139,-33);
-                        set(140,13);set(141,0);set(142,42);
-                        set(143,25);set(144,4);set(145,53);
-                        for(int h=1;h<=origin::harmonics;++h)
-                        {
-                            float low=80.f/h;
-                            float high=75.f/h;
-                            if(h%2==0) low*=.17f;
-                            const float centre=id==15?6.f:(id==16?4.f:(id==17?9.f:11.f));
-                            high+=53.f*std::exp(-.65f*(h-centre)*(h-centre));
-                            if(h==3)low+=27;
-                            if(h==7 && id==16)low+=19;
-                            set(origin::spectrum+h-1,low);
-                            set(origin::spectrum+origin::harmonics+h-1,high);
-                        }
-                        if(id==15){set(54,2);set(55,98);set(170,28);set(324,2);set(57,12);}
-                        if(id==16){set(30,620);set(33,3200);set(171,43);set(172,31);set(60,2);set(61,9);}
-                        if(id==17){set(30,3);set(31,540);set(32,12);set(33,970);set(172,29);set(134,9);set(86,1);set(87,414);set(88,0);set(136,65);}
-                        if(id==18){set(102,5);set(103,1);set(2,74);set(49,720);set(50,72);set(51,1);set(35,-24);set(20,19);set(28,26);}
-                        break;
-                    }
-                    case 9:
-                        set(54,2); set(55,112); set(56,72); set(57,21); set(60,2); set(61,14);
-                        set(20,19); set(28,38); set(2,47); set(324,1); set(325,1); set(170,27);
-                        set(134,1);set(135,0);set(136,35);set(137,13);set(138,3);set(139,65);
-                        break;
-                    case 10:
-                        set(35,-12);set(0,12);set(56,69);set(58,100);set(60,4);set(66,2);
-                        set(15,4);set(30,415);set(33,2800);set(3,68);set(171,43);set(172,27);
-                        set(24,1760);set(103,8);set(134,1);set(135,4);set(136,38);
-                        set(137,2);set(138,10);set(139,45);set(107,4);set(182,29);
-                        break;
-                    case 11:
-                        set(35,0);set(0,7);set(6,1);set(12,3);set(20,28);set(19,66);
-                        set(32,13);set(33,860);set(3,56);set(172,32);set(178,26);
-                        set(134,9);set(135,3);set(136,72);set(86,2);set(87,260);set(88,0);
-                        set(314,3);set(315,3);set(318,12);set(317,1);set(321,2);
-                        break;
-                    case 12:
-                        set(6,4);set(12,4);set(18,3);set(35,-12);set(0,24);set(56,82);
-                        set(30,690);set(33,3300);set(3,81);set(171,50);set(182,40);set(107,4);
-                        set(134,2);set(135,4);set(136,55);set(137,1);set(138,13);set(139,30);
-                        break;
-                    case 13:
-                        set(6,1);set(12,2);set(14,12);set(20,24);set(19,64);set(56,55);
-                        set(2,79);set(49,520);set(50,78);set(51,1);set(63,5);set(64,22);
-                        set(102,5);set(103,2);set(134,1);set(135,3);set(136,54);
-                        set(137,1);set(138,13);set(139,-28);set(140,25);set(141,14);set(142,50);
-                        for(int j=0;j<16;++j) set(186+j,float((j*37)%120-60));
-                        break;
-                    case 14:
-                        set(35,0);set(0,0);set(6,0);set(12,1);set(56,51);set(54,2);
-                        set(55,94);set(24,2320);set(30,14);set(33,490);set(40,-50);set(3,37);
-                        set(172,32);set(325,2);set(324,2);set(322,5);set(171,26);
-                        break;
-                    case 1:
-                        set(2,62); set(36,1); set(28,39); set(20,19); set(19,58);
-                        set(12,3); set(14,12); set(16,65); set(39,70);
-                        break;
-                    case 2: set(0,83);set(15,21);set(24,575);set(2,14);set(28,4);set(36,4);break;
-                    case 3: set(35,0);set(0,0);set(40,-50);set(20,19);set(32,23);set(33,640);set(3,43);break;
-                    case 4: set(35,0);set(6,1);set(0,0);set(20,28);set(32,5);set(33,1400);set(3,66);set(24,3800);break;
-                    case 5: set(35,-12);set(0,23);set(6,4);set(12,3);set(30,670);set(33,2700);set(36,8);set(3,75);break;
-                    case 6: set(35,0);set(6,4);set(12,4);set(18,4);set(0,0);set(3,50);set(30,165);set(33,1550);break;
-                    case 7:
-                        set(2,88); set(36,.5f); set(28,46); set(25,60); set(38,-30);
-                        set(20,24); set(19,64); set(6,1); set(12,2); set(14,12);
-                        set(49,620); set(50,81); set(51,1); set(24,1450);
-                        break;
-                    case 8: set(6,1);for(int i:{0,2,3,4,13,19,26,28,29,38,53}) set(i,0);set(35,0);set(24,9500);break;
-                }
-                instrument->state.setProperty("originSoundName",presets.getText(),instrument->getUndoManager());
-                presets.setSelectedId(0,juce::dontSendNotification);
-                for(auto* control:controls) control->sync(true);
-            };
-            addAndMakeVisible (presets);
         }
         else if (face == nullptr)
         {
@@ -2028,7 +1802,7 @@ struct DeviceRack::Box  : public juce::Component
                 kickViewWidth = 700;
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
-                open.setTooltip (txt ("Open ORIGIN 2 editor"));
+                open.setTooltip (txt ("Open ORIGIN editor"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2237,8 +2011,6 @@ struct DeviceRack::Box  : public juce::Component
 
         pages.setVisible (! folded && pages.getNumItems() > 0);
         loadSound.setVisible (pages.isVisible());
-        expandOrigin.setVisible(pages.isVisible());
-        presets.setVisible (pages.isVisible());
         if (folded)
         {
             if (effect)
@@ -2288,9 +2060,7 @@ struct DeviceRack::Box  : public juce::Component
         if (pages.getNumItems() > 0)
         {
             pages.setBounds (bar.removeFromRight (104));
-            presets.setBounds (bar.removeFromRight (98));
             loadSound.setBounds (bar.removeFromRight (54));
-            expandOrigin.setBounds(bar.removeFromRight(62));
         }
         title.setBounds (bar);
 
@@ -2369,9 +2139,7 @@ struct DeviceRack::Box  : public juce::Component
     te::ExternalPlugin* external = nullptr;
     Skin landscape {};
     juce::TextButton detail { "Detail" };
-    juce::ComboBox pages, presets;
-    juce::TextButton expandOrigin {"Open"};
-    std::unique_ptr<OriginWindow> originWindow;
+    juce::ComboBox pages;                           // las páginas de Granite Keys
     juce::TextButton loadSound { "Audio" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Label title, info;
@@ -2446,7 +2214,6 @@ DeviceRack::~DeviceRack()
 void DeviceRack::clear()
 {
     reverbs.clear();
-    floatingInstruments.clear();
     boxes.clear();
 }
 
@@ -2469,18 +2236,8 @@ te::PluginList* DeviceRack::getTargetList()
 
 void DeviceRack::rebuild()
 {
-    // Keep the controls and preset callback alive with their floating editor.
-    for(int i=boxes.size();--i>=0;)
-    {
-        auto* box=boxes[i];
-        if(box->originWindow && box->originWindow->isVisible())
-        {
-            content.removeChildComponent(box);
-            floatingInstruments.add(boxes.removeAndReturn(i));
-        }
-    }
     boxes.clear();
-    pruneFloatingInstruments();
+    pruneWindows();
     backButton.setVisible (master);
 
     auto* list = getTargetList();
@@ -2504,18 +2261,7 @@ void DeviceRack::rebuild()
     {
         if (! master && track != nullptr)
             if (auto* inst = AudioEngine::getInstrumentOf (*track))
-            {
-                Box* existing=nullptr;
-                for(int i=0;i<floatingInstruments.size();++i)
-                {
-                    if(floatingInstruments[i]->plugin.get()==inst)
-                    {
-                        existing=floatingInstruments.removeAndReturn(i);
-                        break;
-                    }
-                }
-                content.addAndMakeVisible(boxes.add(existing?existing:new Box(*this,*inst,false)));
-            }
+                content.addAndMakeVisible (boxes.add (new Box (*this, *inst, false)));
 
         for (auto* e : AudioEngine::getEffects (*list))
             content.addAndMakeVisible (boxes.add (new Box (*this, *e, true)));
@@ -2527,7 +2273,7 @@ void DeviceRack::rebuild()
 
 namespace
 {
-    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997, originItem = 996, graniteItem = 995, origin2Item = 990, chameleonItem = 989;
+    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997, graniteItem = 995, origin2Item = 990, chameleonItem = 989;
 
     /** Plugins agrupados por fabricante (ids externalBase + índice). */
     juce::PopupMenu externalMenu (const juce::Array<juce::PluginDescription>& list)
@@ -2632,7 +2378,6 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     juce::PopupMenu m;
     auto instruments = audio.getExternalPlugins (true);
     m.addItem (valleySynthItem, txt ("Valley S Synth"));
-    m.addItem (originItem, "ORIGIN");
     m.addItem (origin2Item, origin2::Origin2::getPluginName());
     m.addItem (chameleonItem, "Chameleon (Sampler)");
     m.addItem (graniteItem, "Granite");
@@ -2669,8 +2414,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
 
         if (r == valleySynthItem)
             p = audio.setInstrument (*t, nullptr);
-        else if (r == originItem || r == graniteItem)
-            p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : granite::Granite::xmlTypeName);
+        else if (r == graniteItem)
+            p = audio.setNativeInstrument (*t, granite::Granite::xmlTypeName);
         else if (r == origin2Item)
             p = audio.setNativeInstrument (*t, origin2::Origin2::xmlTypeName);
         else if (r == chameleonItem)
@@ -2739,7 +2484,7 @@ void DeviceRack::resized()
     layoutBoxes();
 }
 
-void DeviceRack::pruneFloatingInstruments()
+void DeviceRack::pruneWindows()
 {
     if (! reverbs.isEmpty())
     {
@@ -2750,22 +2495,11 @@ void DeviceRack::pruneFloatingInstruments()
             if (! w->isVisible() || ! plugins.contains (w->keep.get())) reverbs.remove (i);
         }
     }
-    if(floatingInstruments.isEmpty())return;
-    const auto tracks=audio.getTracks();
-    for(int i=floatingInstruments.size();--i>=0;)
-    {
-        auto* box=floatingInstruments[i];
-        const bool present=std::any_of(tracks.begin(),tracks.end(),[box](auto* track)
-        {
-            return AudioEngine::getInstrumentOf(*track)==box->plugin.get();
-        });
-        if(!present || !box->originWindow->isVisible())floatingInstruments.remove(i);
-    }
 }
 
 void DeviceRack::timerCallback()
 {
-    pruneFloatingInstruments();
+    pruneWindows();
     if (! isShowing())
         return;
 
@@ -2805,6 +2539,4 @@ void DeviceRack::timerCallback()
             b->sync();
 }
 
-#include "OriginValidation.inc"
-#include "OriginProbe.inc"
 }

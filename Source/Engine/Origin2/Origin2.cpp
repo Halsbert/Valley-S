@@ -268,9 +268,9 @@ bool Origin2::setSample (int o, const AudioPiece& piece, juce::String& error)
     }
     const auto id = piece.makeId();
     if (! kick::SampleStore::get().add (id, piece.left, piece.right, piece.sampleRate, maxSampleSeconds))
-        juce::Logger::writeToLog (txt ("ORIGIN 2: could not save sample to ") + kick::SampleStore::get().getFolder().getFullPathName());
+        juce::Logger::writeToLog (txt ("ORIGIN: could not save sample to ") + kick::SampleStore::get().getFolder().getFullPathName());
 
-    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("ORIGIN 2 Sample"));
+    if (auto* um = getUndoManager()) um->beginNewTransaction (txt ("ORIGIN Sample"));
     setMany ({ { osc (o, oscOn), 1.0f }, { osc (o, oscEngine), (float) granular } }, {}, false);
     setTextureId (o, id + "|" + piece.name.removeCharacters ("|\r\n").trim().substring (0, 60));
     return true;
@@ -557,7 +557,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
     note = {};
     if (patch.getProperty ("format", {}).toString() != patchFormat)
     {
-        note = txt ("This is not an ORIGIN 2 preset.");
+        note = txt ("This is not an ORIGIN preset.");
         return false;
     }
     const auto values = patch.getProperty ("params", {}), tables = patch.getProperty ("tables", {}), textures = patch.getProperty ("textures", {});
@@ -615,7 +615,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
 
 bool Origin2::loadPreset (const juce::var& patch, juce::String& note)
 {
-    if (! applyPatch (patch, txt ("Load ORIGIN 2 Preset"), note)) return false;
+    if (! applyPatch (patch, txt ("Load ORIGIN Preset"), note)) return false;
     auto* um = getUndoManager();
     setMany ({ { osc (0, oscSolo), 0.0f }, { osc (1, oscSolo), 0.0f }, { osc (2, oscSolo), 0.0f }, { (int) subSolo, 0.0f } }, {}, false);
     state.removeProperty (ids::beforeCompare, um);
@@ -683,7 +683,7 @@ void Origin2::vary (const Recipe& recipe)
     const auto original = isVaried() ? juce::JSON::parse (state.getProperty (ids::original, {}).toString()) : makePatch();
     juce::String note;
     // Primero el original, y encima lo que cambia: todo, en el mismo paso
-    applyPatch (original, "ORIGIN 2 Variation", note);
+    applyPatch (original, "ORIGIN Variation", note);
 
     Sound s;
     for (int i = 0; i < numParams; ++i) s.params[(size_t) i] = getParam (i).getCurrentExplicitValue();
@@ -713,7 +713,7 @@ void Origin2::backToOriginal()
     if (! isVaried()) return;
     auto* um = getUndoManager();
     juce::String note;
-    applyPatch (juce::JSON::parse (state.getProperty (ids::original, {}).toString()), "ORIGIN 2: Original", note);
+    applyPatch (juce::JSON::parse (state.getProperty (ids::original, {}).toString()), "ORIGIN: Original", note);
     state.removeProperty (ids::original, um);
     state.removeProperty (ids::variation, um);
 }
@@ -735,7 +735,7 @@ void Origin2::chooseSlot (bool b)
     const auto there = juce::JSON::parse (state.getProperty (ids::otherSlot, {}).toString());
     juce::String note;
     // La primera vez el otro lado está vacío: empieza con una copia de este
-    applyPatch (there.isVoid() ? juce::JSON::parse (here) : there, b ? "ORIGIN 2: B" : "ORIGIN 2: A", note);
+    applyPatch (there.isVoid() ? juce::JSON::parse (here) : there, b ? "ORIGIN: B" : "ORIGIN: A", note);
     if (! there.isVoid())
     {
         const auto loaded = there.getProperty ("loaded", {}).toString();
@@ -751,7 +751,7 @@ void Origin2::chooseSlot (bool b)
 void Origin2::copyToOtherSlot()
 {
     auto* um = getUndoManager();
-    if (um != nullptr) um->beginNewTransaction (isOnB() ? "ORIGIN 2: Copy B to A" : "ORIGIN 2: Copy A to B");
+    if (um != nullptr) um->beginNewTransaction (isOnB() ? "ORIGIN: Copy B to A" : "ORIGIN: Copy A to B");
     state.setProperty (ids::otherSlot, makeSlot(), um);
 }
 
@@ -1009,7 +1009,7 @@ juce::var Presets::read (const juce::File& f, juce::String& error)
     juce::var patch;
     if (juce::JSON::parse (f.loadFileAsString(), patch).failed() || patch.getProperty ("format", {}).toString() != patchFormat)
     {
-        error = f.getFileName() + " is not an ORIGIN 2 preset.";
+        error = f.getFileName() + " is not an ORIGIN preset.";
         return {};
     }
     // Las muestras que falten aquí, de dentro del archivo

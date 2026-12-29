@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\compilar.log"
-          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test Origin_motor_test Chameleon_motor_test --parallel 2>&1 | Tee-Object -FilePath $log
+          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_motor_test Chameleon_motor_test --parallel 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           # Los errores, como aviso en la página de la compilación (se leen sin abrir el registro)
           if ($code -ne 0) {
@@ -148,48 +148,25 @@ jobs:
           if-no-files-found: error
           retention-days: 3   # solo los de los últimos días: el espacio gratuito es pequeño
 
-      - name: Validar ORIGIN con automatización, presets y comparación A/B
-        shell: pwsh
-        timeout-minutes: 8
-        run: |
-          $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
-          $failed = $false
-          foreach ($size in 128,256,512) {
-            $env:VALLEY_PERFIL = "OriginValidation$size"
-            $log = "$env:RUNNER_TEMP\origin-$size.log"
-            $err = "$env:RUNNER_TEMP\origin-$size.err"
-            $p = Start-Process -FilePath $exe.FullName -ArgumentList "--origin-test","--virtual","$size" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err
-            Get-Content $log
-            Get-Content $err
-            if ($p.ExitCode -ne 0 -or -not (Select-String -Path $log -SimpleMatch "ORIGIN_OK" -Quiet)) { $failed = $true }
-          }
-          if ($failed) { throw "Falló la prueba de ORIGIN" }
-
       - name: Preparar Python (para medir ORIGIN)
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
 
-      - name: ORIGIN suena y responde como la referencia (parámetros, presets, proyectos antiguos, deshacer…)
+      - name: ORIGIN y Chameleon, dentro de sus límites; y un proyecto antiguo con Granite Keys
         shell: pwsh
         timeout-minutes: 10
         run: |
-          foreach ($test in "Origin_forge_test", "Origin_slices_test") {
-            $exe = Get-ChildItem build -Recurse -Filter "$test.exe" | Select-Object -First 1
-            & $exe.FullName
-            if ($LASTEXITCODE -ne 0) { Write-Error "Ha fallado $test"; exit 1 }
-          }
           python -m pip install --quiet --disable-pip-version-check numpy==2.5.3 scipy==1.18.1
           if ($LASTEXITCODE -ne 0) { Write-Error "No se han podido instalar numpy y scipy"; exit 1 }
           $env:PYTHONUTF8 = "1"
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
-          # El coste (cpu) solo se apunta en el registro: no hace fallar la prueba
-          python Tests/Origin/medir.py $exe.FullName "$env:RUNNER_TEMP\origin" inventario afinacion continua presets proyectos deshacer azar cpu --rapido
-          if ($LASTEXITCODE -ne 0) { Write-Error "ORIGIN ya no suena o no responde como la referencia (Tests/Origin/README.md)"; exit 1 }
-          # ORIGIN 2: el motor suelto, con todos los límites
+          python Tests/Origin/medir.py $exe.FullName "$env:RUNNER_TEMP\origin"
+          if ($LASTEXITCODE -ne 0) { Write-Error "Granite Keys ya no suena como la referencia (Tests/Origin/README.md)"; exit 1 }
+          # ORIGIN: el motor suelto, con todos los límites
           $motor = Get-ChildItem build -Recurse -Filter "Origin_motor_test.exe" | Select-Object -First 1
           python Tests/Origin/medir_motor.py $motor.FullName "$env:RUNNER_TEMP\motor"
-          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de ORIGIN 2 no llega a lo pedido (docs/ORIGIN_2.md)"; exit 1 }
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de ORIGIN no llega a lo pedido (docs/ORIGIN_2.md)"; exit 1 }
           # Chameleon, el sampler: su motor suelto
           $sampler = Get-ChildItem build -Recurse -Filter "Chameleon_motor_test.exe" | Select-Object -First 1
           & $sampler.FullName

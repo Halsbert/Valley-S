@@ -39,7 +39,7 @@ static void expand (std::vector<ParamSpec>& s)
         add(choice("modClock","Clock",{"Beats","Hz"},0),i);
         add(p("modOffset","Phase",0,100,0,Unit::percent),i);
     }
-    for(int i=0;i<origin::slotCount;++i)
+    for(int i=0;i<gkeys::slotCount;++i)
     {
         add(choice("routeIn","Source",{"Off","LFO 1","LFO 2","LFO 3","LFO 4","LFO 5","LFO 6","LFO 7","LFO 8",
             "ENV 1","ENV 2","ENV 3","ENV 4","Macro 1","Macro 2","Macro 3","Macro 4","Macro 5","Macro 6","Macro 7","Macro 8",
@@ -81,7 +81,7 @@ static void expand (std::vector<ParamSpec>& s)
     s.push_back(choice("satQuality","Saturation",{"1x","2x","4x"},0));
     for(int i=0;i<128;++i) add(p("keyTune","Cents",-9600,9600,0,Unit::plain),i);
     for(int frame=0;frame<2;++frame)
-        for(int i=0;i<origin::harmonics;++i)
+        for(int i=0;i<gkeys::harmonics;++i)
         {
             const float gain=frame==0 ? (i%2==0?92.f/(i+1):0.f) : 85.f/(i+1);
             add(p(frame==0?"spectralA":"spectralB",frame==0?"Partial A":"Partial B",
@@ -148,7 +148,7 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
         float source[32] {};
         for(int i=0;i<8;++i)
         {
-            const float* cfg=a+origin::lfos+i*4;
+            const float* cfg=a+gkeys::lfos+i*4;
             const double speed=(cfg[2]>.5f?cfg[1]:bpm/(60*cfg[1]))*std::exp2(3*m.depth[17+i]);
             m.phase[i]+=16*speed/rate;
             if(m.phase[i]>=1) { m.phase[i]-=1;m.random[i]=m.nextRandom(); }
@@ -166,18 +166,18 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
                 case 3: out=t<.5?1.f:-1.f; break;
                 case 4: out=m.random[i]; break;
                 default:{
-                    const auto* curve=a+origin::curves+16*i;
+                    const auto* curve=a+gkeys::curves+16*i;
                     const double u=(once?15:16)*t;
                     int k=std::min(15,int(u));
                     out=.01f*(curve[k]+float(u-k)*(curve[(k+1)%16]-curve[k]));
                 }
             }
             source[1+i]=out;
-            source[13+i]=a[origin::macros+i]*.01f;
+            source[13+i]=a[gkeys::macros+i]*.01f;
         }
         for(int i=0;i<4;++i)
         {
-            const float* e=a+origin::envelopes+4*i;
+            const float* e=a+gkeys::envelopes+4*i;
             if(v.released) m.env[i]*=float(std::exp(-16*6900/(rate*e[3])));
             else if(v.age*1000<e[0]) m.env[i]=float(v.age*1000/e[0]);
             else m.env[i]=float(e[2]*.01+(1-e[2]*.01)*std::exp(-4*(v.age*1000-e[0])/e[1]));
@@ -187,14 +187,14 @@ void modulate (Voice& v,const Channel& c,const float* a,double bpm)
         source[23]=c.pressure;source[24]=c.slide;source[25]=c.wheel;
         source[26]=m.envelope;source[27]=m.voiceRandom;source[28]=v.amp;
         for(int i=0;i<3;++i) source[29+i]=v.orgOutput[i];
-        std::fill_n(m.target,origin::destinations,0.f);
-        for(int i=0;i<origin::slotCount;++i)
+        std::fill_n(m.target,gkeys::destinations,0.f);
+        for(int i=0;i<gkeys::slotCount;++i)
         {
-            auto* slot=a+origin::routes+3*i;
+            auto* slot=a+gkeys::routes+3*i;
             m.target[int(slot[1])]+=source[int(slot[0])]*slot[2]*.01f;
         }
         for(auto& d:m.target) d=std::clamp(d,-1.f,1.f);
     }
     m.clock=(m.clock+1)%16;
-    for(int i=0;i<origin::destinations;++i) m.depth[i]+=.16f*(m.target[i]-m.depth[i]);
+    for(int i=0;i<gkeys::destinations;++i) m.depth[i]+=.16f*(m.target[i]-m.depth[i]);
 }

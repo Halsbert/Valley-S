@@ -1,4 +1,4 @@
-"""El banco de escucha del encargo (fase 5 de ORIGIN 2): lo que se pide de cada uno de los seis sonidos y se puede medir. Lo usa medir_motor.py."""
+"""El banco de escucha del encargo (fase 5 de ORIGIN): lo que se pide de cada uno de los seis sonidos y se puede medir. Lo usa medir_motor.py."""
 import json, os
 import numpy as np
 

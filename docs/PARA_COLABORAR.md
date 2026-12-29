@@ -26,7 +26,7 @@ Source/
       MixEffects.inc    EQ Eight, compresores, Delay, Saturator, Transient
     Kick/               Kickopotamus: el motor de Bombo en C++ (KickCore, KickEngines, KickFx, KickRender) y el instrumento
     Grillo/             Grillo: su motor en C++ (GrilloEngine, GrilloVoice, GrilloFx…), la biblioteca de muestras y el instrumento
-    Origin2/            ORIGIN 2: el motor (OriginEngine, OriginOscillator, OriginFilter, OriginFx, OriginTables, OriginTextures, OriginParams; sin JUCE) y el instrumento (Origin2)
+    Origin2/            ORIGIN: el motor (OriginEngine, OriginOscillator, OriginFilter, OriginFx, OriginTables, OriginTextures, OriginParams; sin JUCE) y el instrumento (Origin2)
     Stretch/            Warp propio: Beats, Tones, Texture y Complex Pro
       TracktionStretchHook.h   Enganche al TimeStretcher de Tracktion (lo inserta cmake/PatchTracktion.cmake)
       ComplexPro.cpp    Vocoder de fase (PGHI) con conservación de formantes
@@ -37,14 +37,14 @@ Source/
     ParameterBox.*      Desplegable que elige qué parámetro se automatiza (por submenús en los instrumentos con catálogo)
     GrilloView.cpp      Grillo en la fila de dispositivos
     GrilloEditor.cpp    Ventana de Grillo: Grillo.html dentro de Valley (WebPage.h: lo común a las dos ventanas)
-    Origin2/            Ventana de ORIGIN 2: mandos (OriginControls), pantallas (OriginScreens), fuentes (OriginSources), filtros y saturación (OriginFilters), efectos (OriginEffects) y páginas (OriginEditor)
+    Origin2/            Ventana de ORIGIN: mandos (OriginControls), pantallas (OriginScreens), fuentes (OriginSources), filtros y saturación (OriginFilters), efectos (OriginEffects) y páginas (OriginEditor)
 Resources/Kick/         Bombo.html (tal cual), KickBridge.js (lo conecta con Valley) y los presets desempaquetados
 Resources/Grillo/       Grillo.html (tal cual), GrilloBridge.js (lo conecta con Valley) y su proyecto de demostración
-Resources/Origin/       Presets de ORIGIN 2 (salen de Tests/Origin/presets_origin2.py)
+Resources/Origin/       Presets de ORIGIN (salen de Tests/Origin/presets_origin2.py)
 Tests/TestPlugin/       Plugin VST3 de prueba (ganancia con 10 ms de latencia)
 Tests/Kick/             Comparador del motor de Kickopotamus con el JavaScript de Bombo
 Tests/Grillo/           Comparador del motor de Grillo con el JavaScript original
-Tests/Origin/           Medidas de los dos ORIGIN, proyectos antiguos de prueba, presets y audios de ORIGIN 2
+Tests/Origin/           Medidas de ORIGIN, un proyecto con Granite Keys, presets y audios de ORIGIN
 cmake/PatchTracktion.cmake   Parches que se aplican a Tracktion al configurar
 libs/tracktion_engine   Submódulo (incluye JUCE)
 ```

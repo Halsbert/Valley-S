@@ -6,7 +6,7 @@ struct Resonator
     {
         float x=0, y=0, re=0, im=0, send=0, feed=0, rubGain=0, audible=0;
     };
-    Mode partial[origin::modes] {};
+    Mode partial[gkeys::modes] {};
     int tick=0;
     float mix=0, rub=0;
     unsigned seed=0;
@@ -30,10 +30,10 @@ struct Resonator
             const double hardness=std::clamp(cfg[5]*.01+mod[27]+.32*(velocity-.65),0.,1.);
             const double fundamental=hz*std::exp2((cfg[9]+cfg[11]*plunge)/12.);
             plunge*=std::exp(-32./(.019*sr));
-            for(int i=0;i<origin::modes;++i)
+            for(int i=0;i<gkeys::modes;++i)
             {
                 auto& m=partial[i];
-                const double ratio=origin::ratios[type][i]*std::sqrt(1.+.000016*cfg[10]*i*(i+2));
+                const double ratio=gkeys::ratios[type][i]*std::sqrt(1.+.000016*cfg[10]*i*(i+2));
                 const double f=ratio*fundamental/sr;
                 if(f>=.49){m={};continue;}
                 const double decay=std::exp(-6907.75528*(1.+cfg[3]*.01*(ratio-1.))/(sr*cfg[2]));

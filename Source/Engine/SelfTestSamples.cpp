@@ -747,7 +747,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
                 hand.drag (start + juce::Point<float> (40.0f, 0.0f));
                 hand.drag (over);
                 pump (200);
-                picture (*editor, folder.getChildFile ("arrastrar_ORIGIN 2_ventana.png"));
+                picture (*editor, folder.getChildFile ("arrastrar_ORIGIN_ventana.png"));
                 hand.up (over);
                 pump (200);
                 say (synth->getTextureId (2).startsWith (other.makeId()) && ! synth->getTextureId (1).startsWith (other.makeId()), name + "soltado en su ventana, encima de OSC C");

@@ -24,7 +24,7 @@ struct ReactorConfig
         for(int i=0;i<8;++i)
         {
             auto& op=ops[i];
-            const auto* p=params+origin::operators+6*i;
+            const auto* p=params+gkeys::operators+6*i;
             op.ratio=p[0]*std::exp2(p[1]/1200.);
             op.level=.01f*p[2];
             op.out=.01f*p[3];
@@ -33,10 +33,10 @@ struct ReactorConfig
             op.release=p[5]>0?float(std::exp(-6907.755/(sr*p[5]))):1.f;
             for(int j=0;j<8;++j)
             {
-                const float weight=params[origin::links+8*i+j];
+                const float weight=params[gkeys::links+8*i+j];
                 if(weight==0)continue;
                 op.inputs[op.count]=j;
-                op.weights[op.count++]=weight*.01f*(i==j?params[origin::reactor+2]*.01f:1.f);
+                op.weights[op.count++]=weight*.01f*(i==j?params[gkeys::reactor+2]*.01f:1.f);
             }
         }
     }

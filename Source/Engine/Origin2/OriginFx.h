@@ -9,7 +9,7 @@
 #include <cstdlib>
 
 /*
-    Los efectos de ORIGIN 2, detrás de la suma de las voces y a la frecuencia de la tarjeta. Sin JUCE.
+    Los efectos de ORIGIN, detrás de la suma de las voces y a la frecuencia de la tarjeta. Sin JUCE.
 
     Dos caminos: el A es el del sonido; el B parte de lo mismo, pasa por lo suyo y se suma (compresión o distorsión en paralelo, un envío a la reverb…).
     Cada efecto está en un sitio de la fila y en uno de los dos caminos.

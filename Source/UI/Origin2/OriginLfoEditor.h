@@ -2,7 +2,7 @@
 
 #include "OriginScreens.h"
 
-/** El editor de los LFO de ORIGIN 2: puntos libres y curvas, en su hueco de abajo o en grande. */
+/** El editor de los LFO de ORIGIN: puntos libres y curvas, en su hueco de abajo o en grande. */
 namespace valley::origin2::ui
 {
     /** La herramienta y la rejilla. Las comparten la pantalla pequeña y la grande. */
@@ -10,8 +10,14 @@ namespace valley::origin2::ui
     {
         enum Tool { points, freehand, step, rampUp, rampDown, bump, gate, numTools };
         int tool = points, across = 8, levels = 4;
-        bool snap = true;
+        bool snap = false;                  // los puntos van libres: la rejilla se ve, y solo tira de ellos si se pide
+
+        /** Lo último que se eligió vale para todas las ventanas. */
+        juce::String text() const               { return juce::String (across) + " " + juce::String (levels) + " " + juce::String (snap ? 1 : 0); }
+        void read (const juce::String&);
     };
+    /** El menú de columnas o de filas. */
+    void gridMenu (juce::Component& parent, Push& button, LfoTools&, bool columns);
 
     /** Un ciclo del LFO y por dónde va. Se edita encima, sea cual sea la forma: al tocar una de las de siempre se convierte en dibujada. */
     class LfoScreen  : public juce::Component, public juce::SettableTooltipClient

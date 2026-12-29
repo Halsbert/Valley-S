@@ -445,7 +445,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 }, { "chameleon", 5 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 }, { "chameleon", 5 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -806,59 +806,16 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (9);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN", "ORIGIN 2", "Chameleon" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (8);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN", "Chameleon" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
                                                          : which == 2 ? grillo::Grillo::xmlTypeName
                                                          : which == 3 ? kick::Suricaja::xmlTypeName
                                                          : which == 5 ? granite::Granite::xmlTypeName
-                                                         : which == 8 ? chameleon::Chameleon::xmlTypeName
-                                                         : which == 7 ? origin2::Origin2::xmlTypeName
-                                                         : which == 6 ? "valleyOrigin" : percu::Percuspin::xmlTypeName);
-    }
-    else if (op == "origin")
-    {
-        juce::Array<fx::Effect*> all;
-        for (auto* tr : audio.getTracks())
-            if (auto* p = AudioEngine::getInstrumentOf (*tr); p != nullptr && p->getPluginType() == "valleyOrigin")
-                if (auto* e = dynamic_cast<fx::Effect*> (p)) all.add (e);
-
-        if (all.isEmpty() || (all.size() < 3 && rnd.nextInt (8) == 0))
-        {
-            if (t == nullptr || AudioEngine::getInstrumentOf (*t) == nullptr) return;
-            note (op + " (poner): " + t->getName());
-            audio.setNativeInstrument (*t, "valleyOrigin");
-            return;
-        }
-
-        auto& synth = *all[rnd.nextInt (all.size())];
-        const auto& specs = synth.getSpecs();
-        const auto set = [&] (const char* id, float value)
-        {
-            for (int i = 0; i < (int) specs.size(); ++i)
-                if (specs[(size_t) i].id == id)
-                    synth.getParam (i).setParameter (value, juce::sendNotificationSync);
-        };
-        const int what = rnd.nextInt (7);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "motores", "modo de teclado", "cargar audio", "quitar audio", "grabar su salida" }[what]);
-
-        // Un preset cambia los 652 parámetros a la vez, así que también se prueba de golpe
-        if (what == 0)
-            for (int i = 0; i < 12; ++i) synth.getParam (rnd.nextInt ((int) specs.size())).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
-        else if (what == 1)
-            for (int i = 0; i < (int) specs.size(); ++i)
-            {
-                if (rnd.nextInt (4) == 0) synth.getParam (i).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
-                else                      synth.getParam (i).setParameter (specs[(size_t) i].def, juce::sendNotificationSync);
-            }
-        else if (what == 2)
-            for (auto* id : { "oscAmode", "oscBmode", "oscCmode" }) set (id, (float) rnd.nextInt (8));
-        else if (what == 3) { set ("keyboardMode", (float) rnd.nextInt (3)); set ("arpMode", rnd.nextBool() ? 0.0f : (float) rnd.nextInt (5)); }
-        else if (what == 4) synth.importSource (toneFile);
-        else if (what == 5) synth.clearOriginSource();
-        else                synth.recordOriginTake();
+                                                         : which == 7 ? chameleon::Chameleon::xmlTypeName
+                                                         : which == 6 ? origin2::Origin2::xmlTypeName : percu::Percuspin::xmlTypeName);
     }
     else if (op == "chameleon")
     {
@@ -940,7 +897,7 @@ void StressTest::step()
                 const auto& s = o.getSpecs()[(size_t) i];
                 values.push_back ({ i, rnd.nextInt (3) == 0 ? s.min + (s.max - s.min) * rnd.nextFloat() : s.def });
             }
-            o.setMany (values, "ORIGIN 2");
+            o.setMany (values, "ORIGIN");
         }
         else if (what == 2) o.loadPreset (presets[(size_t) rnd.nextInt ((int) presets.size())].patch, text);
         else if (what == 3) o.setTableId (rnd.nextInt (origin2::numOscs), origin2::Factory::id (rnd.nextInt (origin2::Factory::count())));
@@ -948,7 +905,7 @@ void StressTest::step()
         {
             const int r = rnd.nextInt (origin2::numRoutes);
             o.setMany ({ { origin2::route (r, origin2::routeSource), (float) rnd.nextInt (origin2::numSources) }, { origin2::route (r, origin2::routeDest), (float) rnd.nextInt (origin2::numDests) },
-                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f } }, "ORIGIN 2");
+                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f } }, "ORIGIN");
         }
         else if (what == 5) o.chooseSlot (! o.isOnB());
         else if (what == 6) o.setQuality (rnd.nextInt (3));
@@ -962,7 +919,7 @@ void StressTest::step()
             for (int i = 0; i < origin2::numOscs; ++i)
                 for (auto [param, options] : { std::pair { origin2::oscEngine, 3 }, { origin2::oscModType, 6 }, { origin2::oscModSource, 4 }, { origin2::oscWarp, 4 }, { origin2::oscOn, 2 }, { origin2::oscUnison, origin2::maxUnison } })
                     values.push_back ({ origin2::osc (i, param), (float) (rnd.nextInt (options) + (param == origin2::oscUnison ? 1 : 0)) });
-            o.setMany (values, "ORIGIN 2");
+            o.setMany (values, "ORIGIN");
         }
         else if (what == 12)
         {
@@ -973,7 +930,7 @@ void StressTest::step()
             for (int f = 0; f < origin2::numFilters; ++f)
                 for (auto [param, value] : { std::pair { origin2::fltOn, (float) rnd.nextInt (2) }, { origin2::fltModel, (float) rnd.nextInt (origin2::numFilterModels) }, { origin2::fltRes, 100.0f * rnd.nextFloat() }, { origin2::fltDrive, 36.0f * rnd.nextFloat() } })
                     values.push_back ({ origin2::flt (f, param), value });
-            o.setMany (values, "ORIGIN 2");
+            o.setMany (values, "ORIGIN");
         }
         else if (what == 13)
         {
@@ -984,7 +941,7 @@ void StressTest::step()
                 const auto& s = o.getSpecs()[(size_t) origin2::fxp (i)];
                 if (rnd.nextInt (3) == 0) values.push_back ({ origin2::fxp (i), s.choices.isEmpty() && s.unit != valley::fx::Unit::toggle ? s.min + (s.max - s.min) * rnd.nextFloat() : (float) rnd.nextInt ((int) (s.max - s.min) + 1) + s.min });
             }
-            o.setMany (values, "ORIGIN 2");
+            o.setMany (values, "ORIGIN");
         }
         else if (what == 14)
         {
@@ -1002,7 +959,7 @@ void StressTest::step()
                                                         { origin2::route (r, origin2::routeSource), (float) (rnd.nextBool() ? (int) origin2::fromSeq : (int) origin2::fromFollower) }, { origin2::route (r, origin2::routeDest), (float) rnd.nextInt (origin2::numDests) },
                                                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeCurve), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeVia), (float) rnd.nextInt (origin2::numSources) } };
             for (int i = 0; i < origin2::numSteps; ++i) values.push_back ({ origin2::seqStep0 + i, 200.0f * rnd.nextFloat() - 100.0f });
-            o.setMany (values, "ORIGIN 2");
+            o.setMany (values, "ORIGIN");
         }
         else if (what == 10) o.setTextureId (rnd.nextInt (origin2::numOscs), origin2::Textures::id (rnd.nextInt (origin2::Textures::count())));
         else if (what == 11)
@@ -1013,7 +970,7 @@ void StressTest::step()
             const float turn = 0.01f + 0.1f * rnd.nextFloat();
             for (int i = 2000 + rnd.nextInt (90000), k = 0; k < i; ++k) piece.left.push_back (0.4f * std::sin (turn * (float) k) + 0.1f * rnd.nextFloat());
             const int which = rnd.nextInt (origin2::numOscs);
-            if (o.setSample (which, piece, text)) o.setMany ({ { origin2::osc (which, origin2::oscEngine), (float) origin2::granular }, { origin2::osc (which, origin2::oscOn), 1.0f } }, "ORIGIN 2");
+            if (o.setSample (which, piece, text)) o.setMany ({ { origin2::osc (which, origin2::oscEngine), (float) origin2::granular }, { origin2::osc (which, origin2::oscOn), 1.0f } }, "ORIGIN");
         }
         else if (o.windowState->isWindowShowing()) o.windowState->closeWindowExplicitly();
         else o.showWindowExplicitly();

@@ -1,6 +1,6 @@
 # Chameleon, el sampler
 
-Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick Sampler), para tocar una muestra o montar instrumentos con muchas. Rama `propuesta/chameleon`, que sale de la de ORIGIN 2. `main`, cuando él lo diga.
+Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick Sampler), para tocar una muestra o montar instrumentos con muchas. Rama `propuesta/chameleon`, que sale de la de ORIGIN. `main`, cuando él lo diga.
 
 ## Qué hace
 - **Quick:** una muestra. Se suelta, busca su nota y se toca. Classic, One-Shot o Slice (cortes por golpes o en partes iguales, uno por tecla desde C1). Principio, final, bucle con cruce y del revés.
@@ -9,7 +9,7 @@ Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick 
 - **Sonido:** tres envolventes, seis filtros, dos LFO, matriz de ocho rutas con Via, Mono, Legato y Glide.
 
 ## Decisiones
-- **Motor propio** (`Source/Engine/Chameleon/`, sin JUCE), no el de ORIGIN 2: un piano con pedal necesita muchas voces, y las de ORIGIN 2 cuestan unas cuatro o cinco veces más. No añade retardo. Su filtro es un SVF lineal, más sencillo que los de ORIGIN 2, y sin Drive.
+- **Motor propio** (`Source/Engine/Chameleon/`, sin JUCE), no el de ORIGIN: un piano con pedal necesita muchas voces, y las de ORIGIN cuestan unas cuatro o cinco veces más. No añade retardo. Su filtro es un SVF lineal, más sencillo que los de ORIGIN, y sin Drive.
 - **El motor solo sabe de zonas.** La vista rápida es un mapa de una zona, y los cortes, de una por corte.
 - **Un mapa no cambia:** se hace otro y se cambia entero. Las voces siguen con lo suyo, y una muestra no se borra mientras alguna la lea (`Sample::inUse`).
 - **Lo corto (hasta 120 s en total) viaja con el proyecto**; una librería se queda en su carpeta y se guarda la ruta. En el menú: copiarla dentro, o buscar las que falten.
@@ -32,5 +32,5 @@ Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick 
 
 ## Pendiente
 1. Que Alberto lo escuche y lo pruebe con su teclado y su tarjeta, y que baje algún instrumento (la descarga de verdad, por HTTPS, solo se puede probar en Windows; aquí, con un servidor local).
-2. El editor de LFO de ORIGIN 2 aquí dentro. Los efectos de ORIGIN 2 no: la pista ya tiene los suyos.
+2. El editor de LFO de ORIGIN aquí dentro. Los efectos de ORIGIN no: la pista ya tiene los suyos.
 3. Leer del disco las librerías muy grandes, en vez de cargarlas enteras.

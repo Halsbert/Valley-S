@@ -55,6 +55,8 @@ namespace valley
         bool isUntitled() const                         { return untitled; }
         bool hasUnsavedChanges() const;
         juce::String getProjectName() const;
+        /** Las pistas del proyecto abierto cuyo instrumento ya no existe en Valley (el primer ORIGIN, borrado): sus notas siguen, pero no suenan. */
+        juce::StringArray getTracksWithRemovedInstrument() const;
         juce::File getProjectsFolder() const;
 
         // Proyectos recientes, autoguardado y recuperación

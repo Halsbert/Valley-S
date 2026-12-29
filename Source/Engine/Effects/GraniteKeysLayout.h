@@ -1,5 +1,5 @@
 #pragma once
-namespace valley::origin
+namespace valley::gkeys
 {
     // Append only. The first 54 IDs belong to the initial rack.
     constexpr int performance=54, stack=60, macros=78, envelopes=86, lfos=102;
@@ -8,7 +8,7 @@ namespace valley::origin
     constexpr int points=16, slotCount=12;
 }
 
-namespace valley::origin
+namespace valley::gkeys
 {
     // First twelve modes, normalised to the fundamental. The final row is synthetic.
     constexpr int modes=12;

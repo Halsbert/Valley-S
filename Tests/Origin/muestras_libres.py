@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Las dos grabaciones que lleva ORIGIN 2 dentro, hechas con VCSL (Versilian Studios, CC0 1.0: https://github.com/sgossner/VCSL).
+"""Las dos grabaciones que lleva ORIGIN dentro, hechas con VCSL (Versilian Studios, CC0 1.0: https://github.com/sgossner/VCSL).
 
     python Tests/Origin/muestras_libres.py <carpeta de VCSL>
 

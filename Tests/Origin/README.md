@@ -1,31 +1,14 @@
-# ORIGIN: medir el motor y comprobar que los proyectos antiguos suenan igual
+# ORIGIN: medir el motor
 
-`medir.py` toca ORIGIN de verdad, bloque a bloque y sin tarjeta, y analiza el audio. El programa solo toca y guarda
-(`--origin-probe`, en `Source/UI/OriginProbe.inc`); las cuentas están en Python. Necesita `numpy` 2 y `scipy`.
+`medir_motor.py` toca ORIGIN y analiza el audio: el motor suelto, o el instrumento de verdad dentro de Valley, bloque a bloque y sin tarjeta
+(`--origin-probe`, en `Source/UI/Origin2/OriginProbe.cpp`). Necesita `numpy` 2 y `scipy`.
 
-    python Tests/Origin/medir.py "<Valley S>" <carpeta> --rapido      # un minuto: lo que no puede cambiar
-    python Tests/Origin/medir.py "<Valley S>" <carpeta>               # todo, unos seis minutos
-    python Tests/Origin/medir.py "<Valley S>" <carpeta> aliasing clics
+En los archivos, los identificadores y las opciones sigue llamándose «origin2»: fue el segundo. El primero se borró el 29-12-2026.
 
-Con `--rapido` acaba en `== ORIGIN COMO LA REFERENCIA ==` o dice qué ha cambiado y sale con 1. La CI de Windows lo pasa en cada subida.
-
-| Grupo | Qué mide | Contra la referencia |
-|---|---|---|
-| `inventario` | Parámetros, presets, tiempo de carga y memoria | Ids, orden, recorridos y opciones: idénticos (`parametros.tsv`). Se puede añadir al final |
-| `afinacion` | Error en cents de 6 motores, de C1 a C8 | Menos de 0,1 cents |
-| `continua` | Continua, repetibilidad y tamaño de bloque | Mismo audio con 64, 128, 256, 441 y 512 |
-| `presets` | Los 31, con la misma frase: LUFS, cinco bandas, anchura, continua y cola | ±0,1 dB, ±0,35 s de cola |
-| `proyectos` | Ocho proyectos guardados con la versión del 28-12-2026 | Mismos valores y curvas; exportación a ±0,1 dB |
-| `deshacer` | Ocho gestos de la ventana: mando, opción, preset, A/B, azar, dibujar | Vuelve lo que suena y lo que se guarda |
-| `azar` | Todos los mandos al azar, a tres frecuencias | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
-| `aliasing`, `filtros`, `clics` | Lo que dice su nombre (`docs/ORIGIN_2.md`, §3) | Solo informan |
-| `cpu` | Coste de cada pieza: media, mediana, p99 y máximo | Solo informa |
-
-## ORIGIN 2
     python Tests/Origin/medir_motor.py build/Origin_motor_test <carpeta> [grupos]     # el motor suelto: tres minutos, sin compilar Valley
     python Tests/Origin/medir_motor.py "<Valley S>" <carpeta> [grupos]                # el instrumento entero, con los mismos trabajos y límites
 
-Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los límites son los de `docs/ORIGIN_2.md`, §7, y no se aflojan para que pase.
+Acaba en `== MOTOR DE ORIGIN BIEN ==` o dice qué no llega y sale con 1. Los límites son los de `docs/ORIGIN_2.md`, §7, y no se aflojan para que pase.
 
 | Grupo | Qué mide | Límite |
 |---|---|---|
@@ -59,23 +42,19 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 - `VALLEY_SELFTEST_SOLO=origin "Valley S" --selftest <carpeta>`: presets, guardar y abrir, deshacer, A/B, Compare, y los gestos de la ventana (arrastrar, Shift, escribir valores).
 - `presets_origin2.py <Origin_motor_test> <carpeta>`: escribe `Resources/Origin/Origin2Presets.json`. El volumen de cada preset sale de medirlo (los que no han
   cambiado conservan el suyo); los sonidos se cambian ahí, no en el JSON.
-- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno; con `5`, el banco de escucha y sus parejas A/B.
+- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI). Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno; con `5`, el banco de escucha y sus parejas A/B.
 - `muestras_libres.py <copia de VCSL>`: hace las dos grabaciones de fábrica (`Resources/Origin/Samples`), de dominio público (CC0).
 - `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
 - Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0],"tab":2}}` (`tab`: 0 y 1, los filtros; 2, la saturación; `set`, mandos por su id).
 
-## Los proyectos antiguos
-`proyectos/*.valleys` se guardaron con el motor de antes de ORIGIN 2: automatización, rutas, muestra externa, Granite Keys, A/B, Legato con afinación propia,
-arpegio y todo encendido. **No se vuelven a crear ni se editan:** si uno deja de sonar igual, el fallo está en el cambio. La ruta de la muestra se guarda como
-`@MUESTRA@` y se pone al vuelo.
+## Granite Keys
+Un instrumento antiguo que ya no se ofrece, pero que los proyectos que lo llevan siguen abriendo. Lleva lo que queda del primer motor de ORIGIN
+(`Source/Engine/Effects/GraniteKeys*.inc`).
 
-## Cambiar la referencia
-`--guardar` reescribe `parametros.tsv` y `referencia.json`. Solo cuando el cambio de sonido es a propósito, con todos los grupos, y explicándolo en el commit.
+    python Tests/Origin/medir.py "<Valley S>" <carpeta>
+
+Abre `proyectos/granite-keys.valleys`, lo exporta y lo compara con `referencia.json`: los mismos valores y ±0,1 dB. Acaba en `== GRANITE KEYS COMO LA REFERENCIA ==`.
+**El proyecto y la referencia no se vuelven a crear:** si deja de sonar igual, el fallo está en el cambio.
 
 ## Otras pruebas
-- `forge_test.cpp` y `slices_test.cpp`: las tablas del Forge y los trozos de Resample, sueltos (CMake: `Origin_forge_test` y `Origin_slices_test`).
 - `sanitizar.sh <compilación con Ninja> <rtsan|asan> <carpeta>`: con los sanitizadores, en Linux. Tiene que dar 0 avisos.
-- `"Valley S" --origin-test --virtual 128`: ORIGIN dentro del DAW, con automatización, cambios de preset y reabrir. **No falla si hay bloques tarde:** mira `late=`.
-- `VALLEY_ESTRES_MAS=origin "Valley S" --stress 90 --virtual`: estrés apretando ORIGIN.
-- `"Valley S" --demo-origin [preset] --virtual`: lo abre sonando, con su ventana.
-- Capturas de todas las páginas: un trabajo con `{"jobs":[],"captures":{"preset":1,"sizes":[[1280,850,1.0]]}}`.

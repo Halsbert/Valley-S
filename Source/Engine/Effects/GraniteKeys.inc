@@ -1,10 +1,11 @@
-// Included in Effects.cpp. Audio memory is reserved on initialisation.
-class Origin : public Effect
+// Granite Keys, un instrumento que ya no se ofrece: lo sustituye Granite. Se queda para que los proyectos que lo llevan suenen igual.
+// Es lo que queda del primer ORIGIN (borrado el 29-12-2026): nació de su motor. Se incluye en Effects.cpp. Audio memory is reserved on initialisation.
+class GraniteKeys final : public Effect
 {
 struct Movement
 {
     double phase[8] {};
-    float env[4] {}, random[8] {}, target[origin::destinations] {}, depth[origin::destinations] {};
+    float env[4] {}, random[8] {}, target[gkeys::destinations] {}, depth[gkeys::destinations] {};
     float envelope=0, voiceRandom=0;
     int clock=0;
     bool used=false;
@@ -15,10 +16,10 @@ struct Movement
         return float(seed)/2147483648.f-1;
     }
 };
-    #include "OriginOrganism.inc"
+    #include "GraniteKeysOrganism.inc"
     Organism commonMotion;
-    #include "OriginMatter.inc"
-    #include "OriginReactor.inc"
+    #include "GraniteKeysMatter.inc"
+    #include "GraniteKeysReactor.inc"
     struct Voice
     {
         int note = -1, channel = 0;
@@ -33,7 +34,7 @@ struct Movement
         double pitch=0;
         double age = 0, phase[3][16] {}, sub = 0, lfo = 0;
     };
-    #include "OriginReactorRender.inc"
+    #include "GraniteKeysReactorRender.inc"
     struct Channel { float wheel = 0, bend = 0, pressure = 0, slide = 0; bool pedal = false; };
     std::array<Voice, 16> voices {};
     std::array<Channel, 17> channels {};
@@ -53,16 +54,15 @@ struct Movement
     const Source* current=nullptr;
     void reload()
     {
-        take.resize(4*192000);
         const auto path=state.getProperty ("originFile").toString();
         if (juce::File::isAbsolutePath (path)) importSource (juce::File (path));
     }
     std::vector<float> delay[2];
     int head = 0;
 
-    #include "OriginMod.inc"
-    #include "OriginColour.inc"
-    #include "OriginBody.inc"
+    #include "GraniteKeysMod.inc"
+    #include "GraniteKeysColour.inc"
+    #include "GraniteKeysBody.inc"
     static std::vector<ParamSpec> settings (bool grains)
     {
         std::vector<ParamSpec> s {
@@ -123,66 +123,9 @@ struct Movement
         return s;
     }
 public:
-    VALLEY_EFFECT_NAMES ("ORIGIN","valleyOrigin")
-    explicit Origin (te::PluginCreationInfo info, bool grains=false) : Effect (info,settings (grains)) { reload(); }
+    VALLEY_EFFECT_NAMES ("Granite Keys","valleyGraniteKeys")
+    explicit GraniteKeys (te::PluginCreationInfo info) : Effect (info,settings (true)) { reload(); }
 
-    // The message thread arms capture; only the audio thread fills the fixed buffer.
-    std::atomic<int> takeState {0};
-    std::vector<float> take;
-    size_t takeHead=0;
-    int takeRate=48000;
-    void recordOriginTake() override
-    {
-        if(takeState.load()!=1 && takeState.load()!=2) takeState.store(1);
-    }
-    int originTakeState() const override { return takeState.load(); }
-    bool copyOriginTake(std::vector<float>& result,int& sr) override
-    {
-        if(takeState.load()!=3)return false;
-        sr=takeRate;
-        result.assign(take.begin(),take.begin()+int(takeHead));
-        return true;
-    }
-    // Estimate pitched partials from a Hann-windowed region off the audio thread.
-    bool originSpectrum (float* out,double hz,double location) override
-    {
-        if(imported.data.empty() || hz<=0) return false;
-        const int length=int(imported.data.size());
-        const int window=std::min(length,std::clamp(int(10*imported.sr/hz),512,16384));
-        if(window<32) return false;
-        const int start=int(std::clamp(location,0.,1.)*(length-window));
-        const auto* samples=imported.data.data()+start;
-        double mean=0;
-        for(int j=0;j<window;++j) mean+=samples[j];
-        mean/=window;
-        float peak=0;
-        for(int i=0;i<origin::harmonics;++i)
-        {
-            double real=0,imag=0;
-            const double stepAngle=twoPi*hz*(i+1)/imported.sr;
-            if(stepAngle<twoPi*.495)
-                for(int j=0;j<window;++j)
-                {
-                    const double x=(samples[j]-mean)*(.5-.5*std::cos(twoPi*j/(window-1)));
-                    real+=x*std::cos(j*stepAngle);
-                    imag-=x*std::sin(j*stepAngle);
-                }
-            out[i]=float(std::hypot(real,imag));
-            peak=std::max(peak,out[i]);
-        }
-        if(peak<window*1.e-6f) return false;
-        for(int i=0;i<origin::harmonics;++i) out[i]*=100.f/peak;
-        return true;
-    }
-    void clearOriginSource() override
-    {
-        Source old;
-        {
-            const juce::SpinLock::ScopedLockType guard(sourceGuard);
-            std::swap(imported,old);
-        }
-        state.removeProperty("originFile",nullptr);
-    }
     bool importSource (const juce::File& file) override
     {
         if (!file.existsAsFile()) return false;
@@ -360,18 +303,18 @@ private:
     struct SpectralBank
     {
         static constexpr int length=2048;
-        std::array<float,origin::harmonics> saved {};
-        std::array<std::array<float,length+1>,origin::harmonics+1> cycles {};
+        std::array<float,gkeys::harmonics> saved {};
+        std::array<std::array<float,length+1>,gkeys::harmonics+1> cycles {};
         void update(const float* weights,const float* sine)
         {
             if(std::equal(saved.begin(),saved.end(),weights))return;
-            for(int h=1;h<=origin::harmonics;++h)
+            for(int h=1;h<=gkeys::harmonics;++h)
             {
                 const float amplitude=weights[h-1];
                 for(int j=0;j<=length;++j)
                     cycles[h][j]=cycles[h-1][j]+amplitude*sine[(2*j*h)&4095];
             }
-            std::copy_n(weights,origin::harmonics,saved.begin());
+            std::copy_n(weights,gkeys::harmonics,saved.begin());
         }
         float sample(int partials,int index,float blend) const noexcept
         {
@@ -385,11 +328,11 @@ private:
         const double pos=std::min(phase,.999999999999)*SpectralBank::length;
         const int j=int(pos);
         const float fraction=float(pos-j);
-        const int count=inc*origin::harmonics<=.44?origin::harmonics:int(.44/inc);
+        const int count=inc*gkeys::harmonics<=.44?gkeys::harmonics:int(.44/inc);
         const float left=banks[0].sample(count,j,fraction);
         const float right=banks[1].sample(count,j,fraction);
         float result=left+morph*(right-left);
-        for(int h=count;h<origin::harmonics && (h+1)*inc<.49;++h)
+        for(int h=count;h<gkeys::harmonics && (h+1)*inc<.49;++h)
         {
             const float amplitude=banks[0].saved[h]+morph*(banks[1].saved[h]-banks[0].saved[h]);
             const double angle=phase*(h+1);
@@ -400,7 +343,7 @@ private:
     float wave (Voice& v,int osc,int layer,double f,double mod,double morph,double lfo,const float* a)
     {
         const int base=6+osc*6;
-        const int group=origin::stack+osc*6;
+        const int group=gkeys::stack+osc*6;
         const double inc=std::min (.44,f/rate);
         double& phase=v.phase[osc][layer];
         phase+=inc; phase-=std::floor (phase);
@@ -472,15 +415,15 @@ private:
     {
         const juce::SpinLock::ScopedTryLockType guard (sourceGuard);
         current=guard.isLocked() && !imported.data.empty()?&imported:nullptr;
-        float a[origin::end];
-        for (int i=0;i<origin::end;++i) a[i]=value(i);
+        float a[gkeys::end];
+        for (int i=0;i<gkeys::end;++i) a[i]=value(i);
         for(int frame=0;frame<2;++frame)
         {
-            float* weights=a+origin::spectrum+frame*origin::harmonics;
+            float* weights=a+gkeys::spectrum+frame*gkeys::harmonics;
             float power=0;
-            for(int i=0;i<origin::harmonics;++i) power+=weights[i]*weights[i];
+            for(int i=0;i<gkeys::harmonics;++i) power+=weights[i]*weights[i];
             const float scale=.93f/std::sqrt(std::max(10000.f,power));
-            for(int i=0;i<origin::harmonics;++i) weights[i]*=scale;
+            for(int i=0;i<gkeys::harmonics;++i) weights[i]*=scale;
             if(a[6]==7 || a[12]==7 || a[18]==7) banks[frame].update(weights,sineTable.data());
         }
         if (mode!=int(a[54]) || arpMode!=int(a[314]))
@@ -488,22 +431,22 @@ private:
             resetKeys();mode=int(a[54]);arpMode=int(a[314]);
         }
         const double glide=a[55]>0?1-std::exp(-4600/(rate*a[55])):1;
-        const float* fx=a+origin::effects;
+        const float* fx=a+gkeys::effects;
         const double echoTime=rate*60*fx[3]/std::clamp(bi.bpm,30.,320.);
-        bodyStage.configure(a+origin::body,rate);
+        bodyStage.configure(a+gkeys::body,rate);
         const bool activeFX=fx[0]+fx[1]+fx[2]+fx[6]+fx[8]+fx[10]+fx[12]>0;
-        const float* org=a+origin::organism;
+        const float* org=a+gkeys::organism;
         const float orgSlew=float(1.-std::exp(-140./rate));
         ReactorConfig reactorConfig;
         reactorConfig.prepare(a,rate);
-        const float* rx=a+origin::reactor;
+        const float* rx=a+gkeys::reactor;
         bool matrix=false;
-        for(int slot=0;slot<origin::slotCount;++slot) matrix|=a[origin::routes+slot*3]!=0;
+        for(int slot=0;slot<gkeys::slotCount;++slot) matrix|=a[gkeys::routes+slot*3]!=0;
         double tuning[3][16] {};
         float pan[3][16] {};
         for(int o=0;o<3;++o)
         {
-            const int start=origin::stack+6*o;
+            const int start=gkeys::stack+6*o;
             int extra=int(a[start]);
             for(int j=0;j<=extra;++j)
             {
@@ -556,19 +499,19 @@ private:
                     if(matrix) modulate(v,c,a,bi.bpm);
                     else if(v.motion.used)
                     {
-                        std::fill_n(v.motion.depth,origin::destinations,0.f);
+                        std::fill_n(v.motion.depth,gkeys::destinations,0.f);
                         v.motion.used=false;
                         v.motion.clock=0;
                     }
                     const auto* depth=v.motion.depth;
                     if(!sentDepth)
                     {
-                        for(int d=0;d<origin::destinations;++d)
+                        for(int d=0;d<gkeys::destinations;++d)
                             display.originDepth[d].store(depth[d],std::memory_order_relaxed);
                         sentDepth=true;
                     }
                     v.pitch+=(v.note-v.pitch)*glide;
-                    const double hz=440*std::exp2 ((v.pitch+a[origin::tuning+v.note]*.01+depth[11]*12-69+a[35]+c.bend*a[41]+(v.note%2)*a[40]*.01)/12);
+                    const double hz=440*std::exp2 ((v.pitch+a[gkeys::tuning+v.note]*.01+depth[11]*12-69+a[35]+c.bend*a[41]+(v.note%2)*a[40]*.01)/12);
                     v.age+=1/rate;
                     v.lfo+=bi.bpm/(60*a[36]*rate);
                     const double lfo=std::sin(twoPi*v.lfo);
@@ -581,7 +524,7 @@ private:
                     double fm=0;
                     for (int o=2;o>=0;--o)
                     {
-                        const int group=origin::stack+o*6;
+                        const int group=gkeys::stack+o*6;
                         const int extra=int(a[group]);
                         const float level=std::clamp(a[7+6*o]*.01f+depth[7+o],0.f,1.f);
                         const float scale=level/std::sqrt(float(extra+1));
@@ -644,9 +587,9 @@ private:
                     }
                     noise=noise*1664525u+1013904223u;
                     mid+=a[29]*.006f*(float(noise)/2147483648.f-1);
-                    if(a[origin::matter]>0 || depth[25]>0 || v.resonator.mix>.00001f)
+                    if(a[gkeys::matter]>0 || depth[25]>0 || v.resonator.mix>.00001f)
                     {
-                        mid=v.resonator.process(a+origin::matter,depth,hz,rate,v.velocity,mid,v.released,v.motion.seed);
+                        mid=v.resonator.process(a+gkeys::matter,depth,hz,rate,v.velocity,mid,v.released,v.motion.seed);
                         stereo*=1-v.resonator.mix;
                     }
                     const float dampingA=1.26f-.011f*std::clamp(a[25]+95*depth[1],0.f,95.f);
@@ -723,7 +666,7 @@ private:
             if(voice.note>=0 && (!lead || voice.age<lead->age)) lead=&voice;
         for(int i=0;i<3;++i)
             display.organismXYZ[i].store(lead?lead->orgOutput[i]:0.f,std::memory_order_relaxed);
-        for(int i=0;i<origin::modes;++i)
+        for(int i=0;i<gkeys::modes;++i)
         {
             float peak=0;
             for(const auto& v:voices) if(v.note>=0)
@@ -736,22 +679,6 @@ private:
         if(!sentDepth)
             for(auto& d:display.originDepth)d.store(0.f,std::memory_order_relaxed);
         offset+=n;
-        if(takeState.load()==1)
-        {
-            takeHead=0;
-            takeRate=int(rate);
-            takeState.store(2);
-        }
-        if(takeState.load()==2)
-        {
-            if(takeRate!=int(rate))takeState.store(0);
-            else
-            {
-                auto limit=std::min(take.size(),size_t(takeRate)*4);
-                for(int j=0;j<n && takeHead<limit;++j)take[takeHead++]=(L[j]+R[j])*.5f;
-                if(takeHead==limit)takeState.store(3);
-            }
-        }
         display.capture (L,R,n);
         display.sampleRate.store (float(rate));
         float peak=0;
@@ -759,10 +686,4 @@ private:
         display.peak.store (peak);
         display.frame.fetch_add(1);
     }
-};
-class GraniteKeys final : public Origin
-{
-public:
-    VALLEY_EFFECT_NAMES ("Granite Keys","valleyGraniteKeys")
-    explicit GraniteKeys (te::PluginCreationInfo info):Origin(info,true){}
 };
