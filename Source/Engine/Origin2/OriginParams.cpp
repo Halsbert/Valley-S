@@ -121,13 +121,14 @@ namespace valley::origin2
         for (int l = 0; l < numLfos; ++l)
         {
             const auto n = std::to_string (l + 1), id = "lfo" + n, name = "LFO " + n + " ";
-            pick (lfo (l, lfoShape), id + "Shape", name + "Shape", { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H", "Random" }, sine);
+            pick (lfo (l, lfoShape), id + "Shape", name + "Shape", { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H", "Random", "Drawn" }, sine);
             put (lfo (l, lfoSync), id + "Sync", name + "Sync", 0, 1, 1, Shown::toggle);
             put (lfo (l, lfoHz), id + "Hz", name + "Rate", 0.01f, 40, 1, Shown::hz, 2);
             pick (lfo (l, lfoBeats), id + "Beats", name + "Division", beats, 9);
             put (lfo (l, lfoPhase), id + "Phase", name + "Phase", 0, 360, 0, Shown::degrees);
-            pick (lfo (l, lfoTrigger), id + "Trigger", name + "Trigger", { "Note", "Free" }, perNote);
+            pick (lfo (l, lfoTrigger), id + "Trigger", name + "Trigger", { "Note", "Free", "One Shot" }, perNote);
             pick (lfo (l, lfoPolarity), id + "Polarity", name + "Polarity", { "Bipolar", "Unipolar" }, 0);
+            put (lfo (l, lfoSmooth), id + "Smooth", name + "Smooth", 0, 100, 0, Shown::percent);
         }
 
         for (int r = 0; r < numRoutes; ++r)
@@ -137,7 +138,106 @@ namespace valley::origin2
             pick (route (r, routeSource), id + "Source", name + "Source", sourceNames(), noSource);
             pick (route (r, routeDest), id + "Dest", name + "Destination", destNames(), noDest);
             put (route (r, routeAmount), id + "Amount", name + "Amount", -100, 100, 0, Shown::bipolar);
+            put (route (r, routeCurve), id + "Curve", name + "Curve", -100, 100, 0, Shown::bipolar);
+            pick (route (r, routeVia), id + "Via", name + "Via", sourceNames(), noSource);
         }
+
+        for (int s = 0; s < numSteps; ++s)
+        {
+            const auto n = std::to_string (s + 1);
+            put (seqStep0 + s, "seqStep" + n, "Seq Step " + n, -100, 100, 0, Shown::bipolar);
+        }
+        put (seqLength, "seqLength", "Seq Length", 1, numSteps, numSteps, Shown::count);
+        pick (seqBeats, "seqBeats", "Seq Rate", beats, 15);
+        put (seqGlide, "seqGlide", "Seq Glide", 0, 100, 0, Shown::percent);
+        put (seqSwing, "seqSwing", "Seq Swing", 0, 100, 0, Shown::percent);
+        pick (seqTrigger, "seqTrigger", "Seq Trigger", { "Note", "Song" }, 1);
+        put (followGain, "followGain", "Follower Gain", -24, 24, 6, Shown::dB);
+        put (followAttack, "followAttack", "Follower Attack", 0.5f, 200, 5, Shown::ms, 15);
+        put (followRelease, "followRelease", "Follower Release", 5, 2000, 150, Shown::ms, 150);
+
+        // ── Efectos
+        const auto fx = [&put] (int i, std::string id, std::string name, float min, float max, float def, Shown shown, float centre = 0.0f) { put (fxp (i), "fx" + id, std::move (name), min, max, def, shown, centre); };
+        const auto option = [&pick] (int i, std::string id, std::string name, std::vector<std::string> choices, int def) { pick (fxp (i), "fx" + id, std::move (name), std::move (choices), def); };
+        const auto note = [] (float hz) { return hzToPitch (hz); };
+        fx (drvOn, "DriveOn", "FX Drive On", 0, 1, 0, Shown::toggle);
+        option (drvType, "DriveType", "FX Drive Type", { "Tube", "Soft", "Hard", "Fold" }, tubeDrive);
+        fx (drvAmount, "DriveAmount", "FX Drive Amount", 0, 36, 12, Shown::dB);
+        fx (drvLow, "DriveLow", "FX Drive Protect", lowestCutoff, note (1000), note (90), Shown::pitch);
+        fx (drvTone, "DriveTone", "FX Drive Tone", note (500), highestCutoff, note (8000), Shown::pitch);
+        fx (drvMix, "DriveMix", "FX Drive Mix", 0, 100, 100, Shown::percent);
+        fx (drvOutput, "DriveOut", "FX Drive Output", -24, 12, 0, Shown::dB);
+
+        fx (eqOn, "EqOn", "EQ On", 0, 1, 0, Shown::toggle);
+        fx (eqCut, "EqCut", "EQ Low Cut", lowestCutoff, note (1000), lowestCutoff, Shown::pitch);
+        fx (eqLowHz, "EqLowHz", "EQ Low Freq", note (30), note (1000), note (110), Shown::pitch);
+        fx (eqLowGain, "EqLowGain", "EQ Low Gain", -18, 18, 0, Shown::dB);
+        fx (eqOneHz, "EqMid1Hz", "EQ Mid 1 Freq", note (40), note (16000), note (400), Shown::pitch);
+        fx (eqOneGain, "EqMid1Gain", "EQ Mid 1 Gain", -18, 18, 0, Shown::dB);
+        fx (eqOneQ, "EqMid1Q", "EQ Mid 1 Q", 0.3f, 12, 1, Shown::plain, 1.5f);
+        fx (eqTwoHz, "EqMid2Hz", "EQ Mid 2 Freq", note (40), note (16000), note (2500), Shown::pitch);
+        fx (eqTwoGain, "EqMid2Gain", "EQ Mid 2 Gain", -18, 18, 0, Shown::dB);
+        fx (eqTwoQ, "EqMid2Q", "EQ Mid 2 Q", 0.3f, 12, 1, Shown::plain, 1.5f);
+        fx (eqHighHz, "EqHighHz", "EQ High Freq", note (1000), note (18000), note (8000), Shown::pitch);
+        fx (eqHighGain, "EqHighGain", "EQ High Gain", -18, 18, 0, Shown::dB);
+
+        fx (mbOn, "MultiOn", "Multiband On", 0, 1, 0, Shown::toggle);
+        fx (mbLowHz, "MultiLowHz", "Multiband Low Split", note (40), note (800), note (150), Shown::pitch);
+        fx (mbHighHz, "MultiHighHz", "Multiband High Split", note (1000), note (12000), note (2500), Shown::pitch);
+        fx (mbDown, "MultiDown", "Multiband Down", 0, 100, 60, Shown::percent);
+        fx (mbUp, "MultiUp", "Multiband Up", 0, 100, 30, Shown::percent);
+        fx (mbTime, "MultiTime", "Multiband Time", 10, 1000, 100, Shown::percent, 100);
+        fx (mbLowGain, "MultiLowGain", "Multiband Low Gain", -18, 18, 0, Shown::dB);
+        fx (mbMidGain, "MultiMidGain", "Multiband Mid Gain", -18, 18, 0, Shown::dB);
+        fx (mbHighGain, "MultiHighGain", "Multiband High Gain", -18, 18, 0, Shown::dB);
+        fx (mbMix, "MultiMix", "Multiband Mix", 0, 100, 100, Shown::percent);
+
+        fx (choOn, "ChorusOn", "Chorus On", 0, 1, 0, Shown::toggle);
+        fx (choRate, "ChorusRate", "Chorus Rate", 0.01f, 10, 0.5f, Shown::hz, 0.8f);
+        fx (choDepth, "ChorusDepth", "Chorus Depth", 0, 100, 40, Shown::percent);
+        fx (choDelay, "ChorusDelay", "Chorus Delay", 0.5f, 30, 8, Shown::ms, 6);
+        fx (choFeedback, "ChorusFeedback", "Chorus Feedback", -95, 95, 0, Shown::bipolar);
+        fx (choWidth, "ChorusWidth", "Chorus Width", 0, 100, 100, Shown::percent);
+        fx (choMix, "ChorusMix", "Chorus Mix", 0, 100, 50, Shown::percent);
+
+        fx (phaOn, "PhaserOn", "Phaser On", 0, 1, 0, Shown::toggle);
+        option (phaStages, "PhaserStages", "Phaser Stages", { "4", "6", "8", "12" }, 1);
+        fx (phaRate, "PhaserRate", "Phaser Rate", 0.01f, 10, 0.3f, Shown::hz, 0.8f);
+        fx (phaDepth, "PhaserDepth", "Phaser Depth", 0, 100, 50, Shown::percent);
+        fx (phaCentre, "PhaserCenter", "Phaser Center", note (100), note (10000), note (900), Shown::pitch);
+        fx (phaFeedback, "PhaserFeedback", "Phaser Feedback", -95, 95, 30, Shown::bipolar);
+        fx (phaWidth, "PhaserWidth", "Phaser Width", 0, 100, 50, Shown::percent);
+        fx (phaMix, "PhaserMix", "Phaser Mix", 0, 100, 50, Shown::percent);
+
+        fx (dlyOn, "DelayOn", "Delay On", 0, 1, 0, Shown::toggle);
+        option (dlyMode, "DelayMode", "Delay Mode", { "Stereo", "Ping-Pong" }, 0);
+        fx (dlySync, "DelaySync", "Delay Sync", 0, 1, 1, Shown::toggle);
+        option (dlyBeats, "DelayBeats", "Delay Division", beats, 11);
+        fx (dlyTime, "DelayTime", "Delay Time", 1, 2000, 375, Shown::ms, 300);
+        fx (dlyFeedback, "DelayFeedback", "Delay Feedback", 0, 100, 40, Shown::percent);
+        fx (dlyLow, "DelayLow", "Delay Low Cut", lowestCutoff, note (2000), note (180), Shown::pitch);
+        fx (dlyHigh, "DelayHigh", "Delay High Cut", note (500), highestCutoff, note (6500), Shown::pitch);
+        fx (dlyMix, "DelayMix", "Delay Mix", 0, 100, 25, Shown::percent);
+
+        fx (revOn, "ReverbOn", "Reverb On", 0, 1, 0, Shown::toggle);
+        fx (revSize, "ReverbSize", "Reverb Size", 0, 100, 50, Shown::percent);
+        fx (revDecay, "ReverbDecay", "Reverb Decay", 100, 30000, 2200, Shown::ms, 2500);
+        fx (revPre, "ReverbPre", "Reverb Pre-Delay", 0, 250, 12, Shown::ms, 40);
+        fx (revLow, "ReverbLow", "Reverb Low Cut", lowestCutoff, note (1000), note (180), Shown::pitch);
+        fx (revDamp, "ReverbDamp", "Reverb Damping", note (500), highestCutoff, note (5500), Shown::pitch);
+        fx (revWidth, "ReverbWidth", "Reverb Width", 0, 100, 100, Shown::percent);
+        fx (revMix, "ReverbMix", "Reverb Mix", 0, 100, 22, Shown::percent);
+
+        std::vector<std::string> kinds;
+        for (int k = 0; k < numFx; ++k) kinds.push_back (fxName (k));
+        for (int k = 0; k < numFx; ++k)
+        {
+            option (fxSlot + k, "Slot" + std::to_string (k + 1), "FX Slot " + std::to_string (k + 1), kinds, k);
+            option (fxLane + k, std::string ("Lane") + std::to_string (k + 1), std::string ("FX ") + fxName (k) + " Lane", { "A", "B" }, 0);
+        }
+        fx (fxParallel, "Parallel", "FX Lane B Level", -60, 6, 0, Shown::dB, -12);
+        fx (fxMono, "Mono", "FX Mono Below", lowestCutoff, note (400), note (120), Shown::pitch);
+        fx (fxTails, "Tails", "FX Tails", 0, 1, 1, Shown::toggle);
         return list;
     }
 
@@ -155,7 +255,7 @@ namespace valley::origin2
             for (int i = 1; i <= numLfos; ++i)   n.push_back ("LFO " + std::to_string (i));
             for (int i = 1; i <= numEnvs; ++i)   n.push_back ("ENV " + std::to_string (i));
             for (int i = 1; i <= numMacros; ++i) n.push_back ("Macro " + std::to_string (i));
-            for (auto* t : { "Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random" }) n.push_back (t);
+            for (auto* t : { "Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random", "Sequencer", "Follower" }) n.push_back (t);
             return n;
         }();
         return list;
@@ -179,10 +279,18 @@ namespace valley::origin2
             n.push_back ("Drift");
             for (auto* t : { "Cutoff", "Resonance", "Drive", "Env", "Mix" }) n.push_back (std::string ("Filter 2 ") + t);
             for (auto* t : { "Drive", "Bias", "Tone", "Dynamics", "Mix", "Output" }) n.push_back (std::string ("Sat ") + t);
-            for (auto* t : { "Filter 1 Morph", "Filter 2 Morph" }) n.push_back (t);
+            for (auto* t : { "Filter 1 Morph", "Filter 2 Morph", "FX Drive Amount", "FX Drive Tone", "FX Drive Mix", "EQ Mid 1 Freq", "EQ Mid 1 Gain", "EQ Mid 2 Freq", "EQ Mid 2 Gain", "Multiband Mix",
+                             "Chorus Rate", "Chorus Depth", "Chorus Mix", "Phaser Center", "Phaser Depth", "Phaser Mix", "Delay Time", "Delay Feedback", "Delay Mix",
+                             "Reverb Size", "Reverb Decay", "Reverb Mix", "FX Lane B Level" }) n.push_back (t);
             return n;
         }();
         return list;
+    }
+
+    const char* fxName (int kind)
+    {
+        static constexpr const char* names[] = { "Drive", "EQ", "Multiband", "Chorus", "Phaser", "Delay", "Reverb" };
+        return names[kind];
     }
 
     int indexOf (const std::string& id)

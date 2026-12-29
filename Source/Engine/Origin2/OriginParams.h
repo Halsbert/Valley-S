@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -13,10 +14,10 @@
 */
 namespace valley::origin2
 {
-    inline constexpr int numOscs = 3, numFilters = 2, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16;
+    inline constexpr int numOscs = 3, numFilters = 2, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16, numSteps = 16, numPoints = 32;       // pasos del secuenciador; y puntos de un LFO dibujado
 
     /** Cómo se escribe un valor. */
-    enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count, rate, slope, oddEven };
+    enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count, rate, slope, oddEven, plain };
 
     struct Param
     {
@@ -34,8 +35,26 @@ namespace valley::origin2
            oscParams };
     enum { fltOn, fltModel, fltCutoff, fltRes, fltDrive, fltKey, fltEnv, fltMix, fltMorph, fltParams };
     enum { envAttack, envDecay, envSustain, envRelease, envAttackCurve, envDecayCurve, envReleaseCurve, envParams };
-    enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoParams };
-    enum { routeOn, routeSource, routeDest, routeAmount, routeParams };
+    enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoSmooth, lfoParams };
+    enum { routeOn, routeSource, routeDest, routeAmount, routeCurve, routeVia, routeParams };
+
+    /** Los efectos, en el orden en el que salen de serie. Cada uno, con sus mandos seguidos. */
+    enum FxKind { fxDrive, fxEq, fxMultiband, fxChorus, fxPhaser, fxDelay, fxReverb, numFx };
+    enum FxIndex
+    {
+        drvOn, drvType, drvAmount, drvLow, drvTone, drvMix, drvOutput,
+        eqOn, eqCut, eqLowHz, eqLowGain, eqOneHz, eqOneGain, eqOneQ, eqTwoHz, eqTwoGain, eqTwoQ, eqHighHz, eqHighGain,
+        mbOn, mbLowHz, mbHighHz, mbDown, mbUp, mbTime, mbLowGain, mbMidGain, mbHighGain, mbMix,
+        choOn, choRate, choDepth, choDelay, choFeedback, choWidth, choMix,
+        phaOn, phaStages, phaRate, phaDepth, phaCentre, phaFeedback, phaWidth, phaMix,
+        dlyOn, dlyMode, dlySync, dlyBeats, dlyTime, dlyFeedback, dlyLow, dlyHigh, dlyMix,
+        revOn, revSize, revDecay, revPre, revLow, revDamp, revWidth, revMix,
+        fxSlot,                                                 // qué efecto hay en cada sitio
+        fxLane = fxSlot + numFx,                                // por qué camino va cada efecto
+        fxParallel = fxLane + numFx, fxMono, fxTails,
+        numFxParams
+    };
+    inline constexpr int fxOnParam[] = { drvOn, eqOn, mbOn, choOn, phaOn, dlyOn, revOn };
 
     enum Index
     {
@@ -50,13 +69,17 @@ namespace valley::origin2
         env0,
         lfo0 = env0 + numEnvs * envParams,
         route0 = lfo0 + numLfos * lfoParams,
-        numParams = route0 + numRoutes * routeParams
+        seqStep0 = route0 + numRoutes * routeParams, seqLength = seqStep0 + numSteps, seqBeats, seqGlide, seqSwing, seqTrigger,
+        followGain, followAttack, followRelease,
+        fx0,
+        numParams = fx0 + numFxParams
     };
     constexpr int osc (int o, int p)        { return osc0 + o * oscParams + p; }
     constexpr int flt (int f, int p)        { return filterOn + f * fltParams + p; }
     constexpr int env (int e, int p)        { return env0 + e * envParams + p; }
     constexpr int lfo (int l, int p)        { return lfo0 + l * lfoParams + p; }
     constexpr int route (int r, int p)      { return route0 + r * routeParams + p; }
+    constexpr int fxp (int p)               { return fx0 + p; }
 
     enum Mode { poly, mono, legato };
     /** Por dónde va cada fuente. En serie, el primer filtro da al segundo: ahí, ir por los dos es lo mismo que entrar por el primero. */
@@ -75,8 +98,10 @@ namespace valley::origin2
     constexpr bool isComb (int model)       { return model == combPlus || model == combMinus; }
     /** Los que usan el mando Morph: de paso bajo a paso alto, las vocales o lo que se apaga el comb. */
     constexpr bool hasMorph (int model)     { return model >= svfMorph; }
-    enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, numLfoShapes };
-    enum LfoTrigger { perNote, freeRunning };
+    enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, drawn, numLfoShapes };
+    /** Con cada nota, por su cuenta (o con la canción) o una sola vuelta por nota. */
+    enum LfoTrigger { perNote, freeRunning, oneShot };
+    enum DriveType { tubeDrive, softDrive, hardDrive, foldDrive, numDriveTypes };
 
     /** El corte se guarda en semitonos (nota MIDI) y se escribe en Hz: así un barrido suena parejo de punta a punta. */
     inline constexpr float lowestCutoff = 15.486820f, highestCutoff = 135.076233f;      // 20 Hz y 20 kHz
@@ -92,10 +117,10 @@ namespace valley::origin2
     enum Source
     {
         noSource, fromLfo, fromEnv = fromLfo + numLfos, fromMacro = fromEnv + numEnvs, fromVelocity = fromMacro + numMacros,
-        fromNote, fromWheel, fromPressure, fromSlide, fromBend, fromRandom, numSources
+        fromNote, fromWheel, fromPressure, fromSlide, fromBend, fromRandom, fromSeq, fromFollower, numSources
     };
     /** Los que van de −1 a 1 (los LFO, según su polaridad). */
-    constexpr bool goesBothWays (int s)     { return s == fromNote || s == fromBend || s == fromRandom; }
+    constexpr bool goesBothWays (int s)     { return s == fromNote || s == fromBend || s == fromRandom || s == fromSeq; }
 
     enum Dest
     {
@@ -110,8 +135,16 @@ namespace valley::origin2
         toSecondCutoff, toSecondRes, toSecondDrive, toSecondEnv, toSecondMix,                   // el filtro 2, en el orden del 1
         toSatDrive, toSatBias, toSatTone, toSatDynamics, toSatMix, toSatOutput,
         toFirstMorph, toSecondMorph,
+        toFx,                                                   // los de los efectos, en el orden de fxDestParams
+        toDriveAmount = toFx, toDriveTone, toDriveMix, toEqOneHz, toEqOneGain, toEqTwoHz, toEqTwoGain, toMultibandMix, toChorusRate, toChorusDepth, toChorusMix,
+        toPhaserCentre, toPhaserDepth, toPhaserMix, toDelayTime, toDelayFeedback, toDelayMix, toReverbSize, toReverbDecay, toReverbMix, toParallel,
         numDests
     };
+    inline constexpr int fxDestParams[] = { drvAmount, drvTone, drvMix, eqOneHz, eqOneGain, eqTwoHz, eqTwoGain, mbMix, choRate, choDepth, choMix,
+                                            phaCentre, phaDepth, phaMix, dlyTime, dlyFeedback, dlyMix, revSize, revDecay, revMix, fxParallel };
+    static_assert (std::size (fxDestParams) == numDests - toFx);
+    /** Los efectos son de todas las notas: los mueve lo que es de todas y, de lo demás, la última. */
+    constexpr bool isFxDest (int d)         { return d >= toFx; }
     /** Los destinos de cada oscilador que llegaron en la fase 2, en el mismo orden. */
     inline constexpr int laterOscParams[] = { oscModAmount, oscWarpAmount, oscFold, oscDetune, oscWidth, grainSize, grainDensity, grainSpray, grainPitch, tilt, oddEven, focus, stretch };
 
@@ -126,6 +159,7 @@ namespace valley::origin2
         if (d >= toEnv && d < toLfoRate)        return env ((d - toEnv) / 4, (d - toEnv) % 4);
         if (d >= toLfoRate && d < toVolume)     return lfo (d - toLfoRate, lfoHz);
         if (d >= toModAmount && d < toDrift)    return osc ((d - toModAmount) % numOscs, laterOscParams[(d - toModAmount) / numOscs]);
+        if (isFxDest (d))                       return fx0 + fxDestParams[d - toFx];
         switch (d)
         {
             case toSub: return subLevel;
@@ -173,6 +207,7 @@ namespace valley::origin2
     const std::vector<Param>& params();
     const std::vector<std::string>& sourceNames();
     const std::vector<std::string>& destNames();
+    const char* fxName (int kind);
     /** −1 si no existe. */
     int indexOf (const std::string& id);
 }

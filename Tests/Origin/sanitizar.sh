@@ -27,7 +27,7 @@ if [ "$kind" = rtsan ]; then
     compile DeviceRack.cpp "$out/rack.o" "-DVALLEY_RTSAN"
     link=$(sed -E "s#[^ ]*/DeviceRack\.cpp\.o#$out/rack.o#; s#^: && [^ ]+#: \&\& ${CLANG:-clang++-20} -fsanitize=realtime#" <<< "$link")
 else
-    for file in Effects Origin2 OriginEngine OriginFilter OriginOscillator OriginTables OriginTextures GraniteEngine; do
+    for file in Effects Origin2 OriginEngine OriginFilter OriginFx OriginOscillator OriginTables OriginTextures GraniteEngine; do
         compile $file.cpp "$out/$file.o" "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=null"
         link=$(sed -E "s#[^ ]*/$file\.cpp\.o#$out/$file.o#" <<< "$link")
     done

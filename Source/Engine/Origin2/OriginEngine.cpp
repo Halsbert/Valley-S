@@ -2,6 +2,7 @@
 #include "../Effects/FastMath.h"
 
 #include <cstring>
+#include <utility>
 
 namespace valley::origin2
 {
@@ -59,6 +60,12 @@ namespace
     /** Lo que se gasta como mucho en todo lo que suena a la vez: 700 son un 34 % de un núcleo del servidor donde se mide, a 48 kHz (algo más en la CI de Windows).
         Con mucho unison o muchos granos caben menos voces, y se dice en la ventana. */
     constexpr float budget = 700.0f;
+}
+
+/** Si ese origen va a los dos lados del cero ahora mismo (un LFO, según su polaridad). El secuenciador, como Via, deja pasar lo que tenga por encima de cero. */
+static bool goesBoth (int source, const float* p)
+{
+    return source >= fromLfo && source < fromEnv ? p[lfo (source - fromLfo, lfoPolarity)] < 0.5f : goesBothWays (source) && source != fromSeq;
 }
 
 //==============================================================================
@@ -175,6 +182,7 @@ void Engine::prepare (double sampleRate)
     combs.fit ((size_t) (chainPlan.lineLength * 2 * numFilters) * (voices.size() + 1));
     for (int d = 1; d < numDests; ++d)
         ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : Range::of (params()[(size_t) destParam (d)]);
+    rack.prepare (rate);
     reset();
 }
 
@@ -204,6 +212,15 @@ void Engine::reset()
     for (auto* c : { &chainPlan.filters[0], &chainPlan.filters[1], &chainPlan.curve }) c->fade = 1;
     emptyBus();
     fresh = true;
+    rack.reset();
+    freeSeq = 0;
+    followed.fill (0);
+    follow = 0;
+    clock = 0;
+    lastSrc.fill (0);
+    preGain = 1;
+    fxPending = true;
+    fxOffset.fill (0);
 }
 
 void Engine::emptyBus()
@@ -248,7 +265,8 @@ float Engine::lfoWave (int shape, double phase)
 
 float Engine::lfoValue (int l, const LfoState& s, const float* p) const
 {
-    const double at = s.phase + p[lfo (l, lfoPhase)] / 360.0;
+    const bool once = choice (p[lfo (l, lfoTrigger)]) == oneShot;
+    const double at = (once ? std::min (s.phase, 1.0 - 1.0e-9) : s.phase) + p[lfo (l, lfoPhase)] / 360.0;
     const int shape = choice (p[lfo (l, lfoShape)]);
     float v;
     if (shape == sampleHold || shape == smoothRandom)
@@ -256,6 +274,14 @@ float Engine::lfoValue (int l, const LfoState& s, const float* p) const
         const double cycle = std::floor (at);
         v = dice (s.seed, (int64_t) cycle);
         if (shape == smoothRandom) v += (dice (s.seed, (int64_t) cycle + 1) - v) * smooth ((float) (at - cycle));
+    }
+    else if (shape == drawn)
+    {
+        // Rectas de punto a punto. En una sola vuelta, el último se queda; si no, enlaza con el primero
+        const double turn = (at - std::floor (at)) * numPoints;
+        const int i = std::min (numPoints - 1, (int) turn), next = i + 1 < numPoints ? i + 1 : once ? i : 0;
+        const float a = points[(size_t) l][(size_t) i].load (std::memory_order_relaxed), b = points[(size_t) l][(size_t) next].load (std::memory_order_relaxed);
+        v = a + (b - a) * (float) (turn - i);
     }
     else v = lfoWave (shape, at);
     return p[lfo (l, lfoPolarity)] > 0.5f ? 0.5f + 0.5f * v : v;
@@ -267,6 +293,22 @@ double Engine::lfoRate (int l, const float* p, float offset) const
         return bpm / (60.0 * rate * beatLengths[choice (p[lfo (l, lfoBeats)])]) * (offset != 0.0f ? fast::exp2 (6.0f * offset) : 1.0f);
     const int d = toLfoRate + l;
     return (touched[(size_t) d] ? ranges[(size_t) d].from (base.knob[(size_t) d] + offset) : p[lfo (l, lfoHz)]) / rate;
+}
+
+double Engine::seqRate (const float* p) const    { return bpm / (60.0 * rate * beatLengths[choice (p[seqBeats])]); }
+
+float Engine::seqValue (double place, const float* p)
+{
+    const int length = std::max (1, choice (p[seqLength]));
+    const double pair = std::floor (place * 0.5), in = place - 2.0 * pair, split = 1.0 + 0.0066667 * p[seqSwing];       // al 100 %, dos tercios largos
+    const bool second = in >= split;
+    const auto inside = (float) (second ? (in - split) / (2.0 - split) : in / split);
+    const auto step = (int64_t) (2.0 * pair) + (second ? 1 : 0);
+    const auto of = [&] (int64_t s) { return 0.01f * p[seqStep0 + (int) (((s % length) + length) % length)]; };
+    const float to = of (step), glide = std::max (0.02f, 0.01f * p[seqGlide]);         // nunca en seco: eso es un clic
+    if (inside >= glide || step == 0) return to;
+    const float from = of (step - 1);
+    return from + (to - from) * smooth (inside / glide);
 }
 
 void Engine::pan (float amount, float gain, float& left, float& right)
@@ -521,23 +563,24 @@ void Engine::handle (const Midi& m, const float* p)
 }
 
 //==============================================================================
-void Engine::begin (const float* p, const Clock& clock)
+void Engine::begin (const float* p, const Clock& clock_)
 {
-    bpm = clock.bpm > 1 ? clock.bpm : 120;
+    bpm = clock_.bpm > 1 ? clock_.bpm : 120;
     numSlots = 0;
     touched.fill (false);
     used.fill (false);
     for (int r = 0; r < numRoutes; ++r)
     {
-        const Slot s { choice (p[route (r, routeSource)]), choice (p[route (r, routeDest)]), p[route (r, routeAmount)] * 0.01f };
+        const Slot s { choice (p[route (r, routeSource)]), choice (p[route (r, routeDest)]), choice (p[route (r, routeVia)]), p[route (r, routeAmount)] * 0.01f, p[route (r, routeCurve)],
+                       goesBoth (choice (p[route (r, routeVia)]), p) };
         if (p[route (r, routeOn)] < 0.5f || s.source == noSource || s.dest == noDest || s.amount == 0.0f) continue;
         slots[(size_t) numSlots++] = s;
-        used[(size_t) s.source] = touched[(size_t) s.dest] = true;
+        used[(size_t) s.source] = used[(size_t) s.via] = touched[(size_t) s.dest] = true;
     }
     // Un LFO libre es de todas las notas: su Rate lo mueve lo que también es de todas (macros, controles MIDI y la última nota)
     freeOffset.fill (0);
     for (int i = 0; i < numSlots; ++i)
-        if (const auto& s = slots[(size_t) i]; s.dest >= toLfoRate && s.dest < toVolume) freeOffset[(size_t) (s.dest - toLfoRate)] += common (s.source, p) * s.amount;
+        if (const auto& s = slots[(size_t) i]; s.dest >= toLfoRate && s.dest < toVolume) freeOffset[(size_t) (s.dest - toLfoRate)] += push (s, [&] (int x) { return common (x, p); });
 
     planOscillators (p);
 
@@ -548,11 +591,12 @@ void Engine::begin (const float* p, const Clock& clock)
     measure (p, base);
 
     for (int l = 0; l < numLfos; ++l)
-        if (clock.playing && p[lfo (l, lfoSync)] > 0.5f)
+        if (clock_.playing && p[lfo (l, lfoSync)] > 0.5f)
         {
-            freeLfos[(size_t) l].phase = clock.beat / beatLengths[choice (p[lfo (l, lfoBeats)])];
+            freeLfos[(size_t) l].phase = clock_.beat / beatLengths[choice (p[lfo (l, lfoBeats)])];
             freeOffset[(size_t) l] = 0;         // con la canción, manda la canción
         }
+    if (clock_.playing) freeSeq = clock_.beat / beatLengths[choice (p[seqBeats])];
 
     // Otro filtro u otra curva: suenan los dos mientras se cruzan
     const float leave = active > 0 && ! calm ? 0.0f : 1.0f;         // si no, una nota en la primera muestra de la canción empezaba con el filtro de antes
@@ -587,6 +631,8 @@ float Engine::common (int source, const float* p) const
     if (source >= fromMacro && source < fromVelocity) return p[macro0 + source - fromMacro] * 0.01f;
     switch (source)
     {
+        case fromSeq:      return seqValue (freeSeq, p);
+        case fromFollower: return follow;
         case fromVelocity: return latest.velocity;
         case fromNote:     return latest.note;
         case fromRandom:   return latest.random;
@@ -782,6 +828,8 @@ void Engine::control (Voice& v, const float* p, int offset)
         aim (v, p, offset - period, 0.0f, true);
         v.moves.amp.jump (0);
         v.fresh = false;
+        if (outGain < 0) firstMove = v.offset[toVolume];
+        if (fxPending) lastSrc = v.src;
     }
     ++v.ticks;
     aim (v, p, offset, (float) (period / rate), false);
@@ -809,7 +857,7 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     const float vary = 0.01f * p[variance];
 
     // ── Moduladores
-    float src[numSources];
+    auto& src = v.src;
     for (int l = 0; l < numLfos; ++l)
     {
         auto& own = v.lfos[(size_t) l];
@@ -819,7 +867,12 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         else      own.phase += speed * rate * seconds;
         // Los que no mueven nada, solo en la nota que se dibuja
         if (used[(size_t) (fromLfo + l)] || v.order == counter)
-            src[fromLfo + l] = own.value = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p);
+        {
+            const float x = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p), soft = p[lfo (l, lfoSmooth)];
+            // Smooth: tarda en llegar hasta un cuarto de vuelta
+            const float near = soft > 0 && ! jump ? 1.0f - fast::exp2 (-seconds * (float) (speed * rate) * 577.0f / soft) : 1.0f;
+            src[(size_t) (fromLfo + l)] = own.value += near * (x - own.value);
+        }
     }
     for (int e = 0; e < numEnvs; ++e)
     {
@@ -839,9 +892,9 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
             values = moved;
         }
         if (seconds > 0) v.envs[(size_t) e].advance (seconds, values);
-        src[fromEnv + e] = v.envs[(size_t) e].level;
+        src[(size_t) (fromEnv + e)] = v.envs[(size_t) e].level;
     }
-    for (int m = 0; m < numMacros; ++m) src[fromMacro + m] = p[macro0 + m] * 0.01f;
+    for (int m = 0; m < numMacros; ++m) src[(size_t) (fromMacro + m)] = p[macro0 + m] * 0.01f;
     src[fromVelocity] = v.velocity;
     src[fromNote] = noteValue (v.note);
     src[fromWheel] = c.wheel;
@@ -849,11 +902,19 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
     src[fromSlide] = c.slide;
     src[fromBend] = c.bend;
     src[fromRandom] = v.random;
+    if (used[fromSeq] || v.order == counter)
+    {
+        const double steps = seqRate (p);
+        if (choice (p[seqTrigger]) == 1) v.seqPlace = freeSeq + steps * (offset + period);
+        else                             v.seqPlace += jump ? 0.0 : steps * period;
+        src[fromSeq] = seqValue (v.seqPlace, p);
+    }
+    src[fromFollower] = followed[(size_t) ((clock + (uint64_t) (int64_t) (offset - followLag)) & (followed.size() - 1))];
 
     if (numSlots > 0)
     {
         for (int d = 0; d < numDests; ++d) if (touched[(size_t) d]) v.offset[(size_t) d] = 0;
-        for (int i = 0; i < numSlots; ++i) v.offset[(size_t) slots[(size_t) i].dest] += src[slots[(size_t) i].source] * slots[(size_t) i].amount;
+        for (int i = 0; i < numSlots; ++i) if (const auto& s = slots[(size_t) i]; ! isFxDest (s.dest)) v.offset[(size_t) s.dest] += push (s, [&src] (int x) { return src[(size_t) x]; });
     }
 
     // ── Afinación
@@ -1314,8 +1375,6 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
     std::copy_n (flat + count - Chain::lowerDelay, (int) Chain::lowerDelay, straight.data());
 
     // ── Bajar a la frecuencia de la tarjeta, quitar la continua y el volumen
-    auto* lead = newest();
-    float loud = p[volume];
     if (gliding)
     {
         // Al final del trozo: por dónde van los mandos
@@ -1324,17 +1383,16 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
         std::array<float, numParams> middle;
         glideParams (now.data(), (float) n / (float) rate, middle.data());
         for (int i : slowParams) { lately[(size_t) i] = now[(size_t) i]; ahead[(size_t) i] = middle[(size_t) i]; }
-        loud = now[volume];
-        if (touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (loud);
+        if (touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (now[volume]);
         gliding = std::any_of (slowParams.begin(), slowParams.end(), [&] (int i) { return lately[(size_t) i] != p[i] || ahead[(size_t) i] != p[i]; });
         if (! gliding && touched[toVolume]) base.knob[toVolume] = ranges[toVolume].to (p[volume]);
     }
-    const float target = dbToGain (lead != nullptr ? valueOf (toVolume, loud, *lead, base) : loud);
-    if (outGain < 0) outGain = target;
-    const float step = (target - outGain) / (float) n;
+    if (outGain < 0) aimVolume (true);
     const auto dc = (float) (2.0 * pi * 5.0 / rate), release = (float) std::exp (-1.0 / (0.2 * rate));
     const float *l_ = outL, *r_ = outR;
     if (over == 4) { l_ -= evenly; r_ -= evenly; }
+    float wetL[segment], wetR[segment];
+    const float boost = 2.0f * dbToGain (p[followGain]), attack = 1.0f - std::exp (-1000.0f / (p[followAttack] * (float) rate)), fall = 1.0f - std::exp (-1000.0f / (p[followRelease] * (float) rate));
     for (int i = 0; i < n; ++i)
     {
         float out[2];
@@ -1351,10 +1409,21 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
             const float older[] = { l_[i * 2], r_[i * 2] }, newer[] = { l_[i * 2 + 1], r_[i * 2 + 1] };
             down.run (older, newer, out);
         }
-        outGain += step;
+        preGain += preStep;
         dcL += dc * (out[0] - dcL);
         dcR += dc * (out[1] - dcR);
-        const float l = (out[0] - dcL) * outGain, r = (out[1] - dcR) * outGain, m = std::max (std::abs (l), std::abs (r));
+        wetL[i] = (out[0] - dcL) * preGain;
+        wetR[i] = (out[1] - dcR) * preGain;
+        const float heard = std::max (std::abs (wetL[i]), std::abs (wetR[i])) * boost;
+        follow += (heard > follow ? attack : fall) * (heard - follow);
+        followed[(size_t) ((clock + (uint64_t) i) & (followed.size() - 1))] = std::min (1.0f, follow);
+    }
+    if (std::exchange (fxPending, false)) { rack.wake(); aimFx (p, true); }
+    rack.process (wetL, wetR, n, (int) (clock % Rack::grid));
+    for (int i = 0; i < n; ++i)
+    {
+        outGain += outStep;
+        const float l = wetL[i] * outGain, r = wetR[i] * outGain, m = std::max (std::abs (l), std::abs (r));
         // Hasta −1 dBFS sale tal cual. Por encima baja el volumen entero, sin deformar la onda, y no pasa de 0: recuerda el pico 25 ms y lo suelta en 200.
         // Un pico casi igual cuenta como el mismo: los de una nota tenida no caen siempre en la misma muestra
         if (m >= 0.98f * peak)  { peak = std::max (peak, m); peakHold = (int) (0.025 * rate); }
@@ -1365,16 +1434,64 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
         L[i] += l * safe;
         R[i] += r * safe;
     }
-    outGain = target;
     std::copy_n (busL.data() + count, (int) evenly, busL.data());
     std::copy_n (busR.data() + count, (int) evenly, busR.data());
 
     for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, freeOffset[(size_t) l]) * n;
+    freeSeq += seqRate (p) * n;
+    clock += (uint64_t) n;
+    if (clock % Rack::grid == 0)
+    {
+        aimVolume (false);
+        aimFx (p);
+    }
 }
 
-void Engine::render (float* L, float* R, int n, const float* p, const Clock& clock)
+/** El mando del volumen va detrás de los efectos. Lo que lo mueve la matriz (un LFO que corta la nota), delante: así las colas siguen sonando. Los dos llegan a su sitio en el
+    siguiente tramo de la rejilla, para que dé igual cómo se corten los bloques. */
+void Engine::aimVolume (bool jump)
 {
-    begin (p, clock);
+    const auto* lead = newest();
+    const float loud = lately[volume], target = dbToGain (loud), moved = lead != nullptr && touched[toVolume] && target > 0 ? dbToGain (jump ? ranges[toVolume].from (base.knob[toVolume] + firstMove) : valueOf (toVolume, loud, *lead, base)) / target : 1.0f;
+    if (jump) { outGain = target; preGain = moved; }
+    outStep = (target - outGain) / (float) Rack::grid;
+    preStep = (moved - preGain) / (float) Rack::grid;
+}
+
+/** Los efectos son uno para todas las notas. Lo que es de cada nota (sus ENV, sus LFO) lo pone la última; al acabar, las ENV quedan a cero y lo demás, donde estaba. */
+void Engine::aimFx (const float* p, bool waking)
+{
+    std::copy_n (p + fx0, (int) numFxParams, fxNow.begin());
+    bool any = false;
+    for (int i = 0; i < numSlots; ++i) any = any || isFxDest (slots[(size_t) i].dest);
+    if (any)
+    {
+        // Al despertar, lo que valía cada origen en la primera muestra de la nota (lo apunta control)
+        if (waking) {}
+        else if (const auto* lead = newest()) lastSrc = lead->src;
+        else for (int s = 1; s < numSources; ++s)
+        {
+            if (s >= fromEnv && s < fromMacro) lastSrc[(size_t) s] = 0;
+            else if (s >= fromMacro) lastSrc[(size_t) s] = common (s, p);
+            else if (choice (p[lfo (s - fromLfo, lfoTrigger)]) == freeRunning) lastSrc[(size_t) s] = lfoValue (s - fromLfo, freeLfos[(size_t) (s - fromLfo)], p);
+        }
+        fxOffset.fill (0);
+        for (int i = 0; i < numSlots; ++i)
+            if (const auto& s = slots[(size_t) i]; isFxDest (s.dest)) fxOffset[(size_t) (s.dest - toFx)] += push (s, [this] (int x) { return lastSrc[(size_t) x]; });
+        for (int d = toFx; d < numDests; ++d)
+            if (touched[(size_t) d])
+            {
+                const auto& range = ranges[(size_t) d];
+                const int i = fxDestParams[d - toFx];
+                fxNow[(size_t) i] = range.from (range.to (p[fx0 + i]) + fxOffset[(size_t) (d - toFx)]);
+            }
+    }
+    rack.aim (fxNow.data(), bpm, false);
+}
+
+void Engine::render (float* L, float* R, int n, const float* p, const Clock& song)
+{
+    begin (p, song);
     for (auto& s : settling) s = std::max (0, s - n);
     if (wantedOver != over)
     {
@@ -1383,18 +1500,22 @@ void Engine::render (float* L, float* R, int n, const float* p, const Clock& clo
     }
     for (int done = 0; done < n;)
     {
-        const int m = std::min (n - done, segment);
+        const int m = std::min (n - done, segment - (int) (clock % segment));        // los trozos, con la rejilla de los efectos
         if (active > 0) tail = (int) (0.4 * rate);          // lo que tarda en apagarse el filtro que quita la continua
-        if (active > 0 || tail > 0)
+        if (active > 0 || tail > 0 || ! rack.isSilent())
         {
             renderSegment (L + done, R + done, m, p);
-            if (active == 0) tail -= m;
-            if (tail < (int) (0.35 * rate)) { peak = 0; peakHold = 0; }     // el techo tampoco se acuerda de lo de antes
+            if (active == 0) tail = std::max (0, tail - m);
+            if (tail < (int) (0.35 * rate) && rack.isSilent()) { peak = 0; peakHold = 0; }     // el techo tampoco se acuerda de lo de antes
         }
         else
         {
             for (int l = 0; l < numLfos; ++l) freeLfos[(size_t) l].phase += lfoRate (l, p, freeOffset[(size_t) l]) * m;
             outGain = -1;
+            freeSeq += seqRate (p) * m;
+            clock += (uint64_t) m;
+            if (follow != 0) { follow = 0; followed.fill (0); }
+            fxPending = true;
             fresh = true;                       // en silencio los mandos no van a ningún sitio: la nota que venga empieza donde estén
         }
         done += m;
@@ -1448,6 +1569,11 @@ void Engine::publish (Display& d) const
         d.satTrim.store (v->trimmed, std::memory_order_relaxed);
         d.satLevel.store (v->reach, std::memory_order_relaxed);
     }
+    d.seqPlace.store ((float) std::fmod (v != nullptr ? v->seqPlace : freeSeq, 65536.0), std::memory_order_relaxed);
+    d.seqValue.store (v != nullptr ? v->src[fromSeq] : 0.0f, std::memory_order_relaxed);
+    d.follower.store (std::min (1.0f, follow), std::memory_order_relaxed);
+    for (int i = toFx; i < numDests; ++i) d.offset[i].store (touched[(size_t) i] ? fxOffset[(size_t) (i - toFx)] : 0.0f, std::memory_order_relaxed);
+    rack.publish (d.fx);
     d.bend.store (channels[1].bend, std::memory_order_relaxed);
     d.wheel.store (channels[1].wheel, std::memory_order_relaxed);
     d.notes.store (notes, std::memory_order_relaxed);

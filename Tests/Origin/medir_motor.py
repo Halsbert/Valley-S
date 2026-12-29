@@ -258,6 +258,25 @@ def clicks(p):
         "mueve_satMix": change(hot, "satMix", 0), "mueve_Output": change(hot, "satOut", -24), "quita_Auto": change(hot, "satAuto", 0), "Bias_del_todo": change(dict(hot, satDrive=36, satBias=-100), "satBias", 100),
         "saturando_soltar": (dict(hot, satDyn=100, env1Release=10), a + [off(1.0, 45)], []),
     })
+    # Lo de la fase 4: encender, apagar, cambiar de sitio y mover cada efecto
+    fx = lambda **k: dict(sine, **{"fx" + x: v for x, v in k.items()})
+    ready = dict(Drive=fx(DriveAmount=18), Eq=fx(EqLowGain=9, EqMid1Gain=-9), Multi=fx(MultiDown=80), Chorus=fx(ChorusMix=60), Phaser=fx(PhaserMix=60, PhaserCenter=CUT(200)), Delay=fx(DelayMix=50, DelaySync=0, DelayTime=60), Reverb=fx(ReverbMix=50, ReverbDecay=600))
+    every = {**sine, **{k: v for s in ready.values() for k, v in s.items()}, **{f"fx{k}On": 1 for k in FX}, "fxDelayMix": 15, "fxReverbMix": 15}
+    for k, s in ready.items():
+        table[f"enciende_{k}"] = change(s, f"fx{k}On", 1)
+        table[f"apaga_{k}"] = change({**s, f"fx{k}On": 1}, f"fx{k}On", 0)
+        table[f"{k}_al_camino_B"] = change({**every, "fxParallel": -6}, f"fxLane{FX.index(k) + 1}", 1)
+    for ident, a_, b_ in (("DriveAmount", 0, 36), ("DriveType", 0, 3), ("DriveMix", 100, 0), ("DriveLow", CUT(20), CUT(800)), ("DriveOut", 0, -24), ("EqLowGain", -12, 12), ("EqMid1Hz", CUT(100), CUT(3000)), ("EqMid1Q", 1, 10), ("EqCut", CUT(20), CUT(400)), ("MultiMix", 0, 100),
+                          ("MultiLowHz", CUT(60), CUT(500)), ("MultiLowGain", 0, -18), ("ChorusDelay", 3, 20), ("ChorusDepth", 0, 100), ("ChorusFeedback", 0, 80), ("PhaserStages", 0, 3), ("PhaserCenter", CUT(150), CUT(2000)), ("PhaserFeedback", 0, 80), ("DelayTime", 60, 200),
+                          ("DelayMode", 0, 1), ("DelaySync", 0, 1), ("DelayFeedback", 20, 90), ("DelayMix", 0, 100), ("ReverbSize", 20, 80), ("ReverbDecay", 300, 6000), ("ReverbMix", 0, 100), ("ReverbPre", 0, 100), ("Mono", CUT(20), CUT(300))):
+        owner = next((k for k in FX if ident.startswith(k)), "Chorus")
+        table[f"mueve_{ident}"] = change({**ready[owner], f"fx{owner}On": 1, "fx" + ident: a_}, "fx" + ident, b_)
+    table.update({
+        "otro_orden": change(every, "fxSlot1", 6), "mueve_Parallel": change({**every, "fxLane3": 1, "fxParallel": -40}, "fxParallel", 0), "apaga_todo": (every, a, [[1.0, f"fx{k}On", 0] for k in FX]), "enciende_todo": ({**every, **{f"fx{k}On": 0 for k in FX}}, a, [[1.0, f"fx{k}On", 1] for k in FX]),
+        "quita_Tails": (ready["Delay"] | {"fxDelayOn": 1}, a, [[0.99, "fxDelayOn", 0], [1.0, "fxTails", 0]]), "soltar_con_cola": ({**every, "env1Release": 10}, a + [off(1.0, 45)], []), "seq_a_corte": change(dict(dark, seqStep1=100, mod1Source=SEQ, mod1Dest=toDest("Filter 1 Cutoff"), mod1Amount=0), "mod1Amount", 20),
+        "pasos": (dict(sine, seqBeats=16, **{f"seqStep{i}": (-1) ** i * 100 for i in range(1, 17)}, seqTrigger=0, mod1Source=SEQ, mod1Dest=toDest("A Level"), mod1Amount=10), [on(0.5, 45)], []),
+        "Curve": change(dict(dark, macro1=50, mod1Source=13, mod1Dest=toDest("Filter 1 Cutoff"), mod1Amount=20), "mod1Curve", 100), "Via": change(dict(dark, macro1=50, mod1Source=13, mod1Dest=toDest("Filter 1 Cutoff"), mod1Amount=20), "mod1Via", 14),
+    })
     # Cada cosa, en cuatro momentos: según por dónde pille a la onda, el mismo salto se nota más o menos
     moments = (0, 0.0017, 0.0039, 0.0061)
     late = lambda events, by: [[t + by if t > 0.9 else t, *rest] for t, *rest in events]
@@ -457,11 +476,17 @@ def toDest(name):
     o = ["Position", "Tune", "Fine", "Level", "Pan"]
     names = ["Off", "Pitch"] + [f"{c} {w}" for w in o for c in "ABC"] + ["Sub Level"] + [f"Filter 1 {w}" for w in FILTER]
     names += [f"ENV {e} {w}" for e in range(1, 5) for w in ("Attack", "Decay", "Sustain", "Release")] + [f"LFO {l} Rate" for l in range(1, 9)] + ["Volume"]
-    names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"] + [f"Filter 2 {w}" for w in FILTER] + [f"Sat {w}" for w in ("Drive", "Bias", "Tone", "Dynamics", "Mix", "Output")] + ["Filter 1 Morph", "Filter 2 Morph"]
+    names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"] + [f"Filter 2 {w}" for w in FILTER] + [f"Sat {w}" for w in ("Drive", "Bias", "Tone", "Dynamics", "Mix", "Output")] + ["Filter 1 Morph", "Filter 2 Morph"] + list(FX_DESTS)
     return names.index(name) if name else len(names) - 1
 
 
 FILTER = ("Cutoff", "Resonance", "Drive", "Env", "Mix")
+# Los destinos de los efectos, con el mando que mueven
+FX_DESTS = {"FX Drive Amount": "fxDriveAmount", "FX Drive Tone": "fxDriveTone", "FX Drive Mix": "fxDriveMix", "EQ Mid 1 Freq": "fxEqMid1Hz", "EQ Mid 1 Gain": "fxEqMid1Gain", "EQ Mid 2 Freq": "fxEqMid2Hz", "EQ Mid 2 Gain": "fxEqMid2Gain",
+            "Multiband Mix": "fxMultiMix", "Chorus Rate": "fxChorusRate", "Chorus Depth": "fxChorusDepth", "Chorus Mix": "fxChorusMix", "Phaser Center": "fxPhaserCenter", "Phaser Depth": "fxPhaserDepth", "Phaser Mix": "fxPhaserMix",
+            "Delay Time": "fxDelayTime", "Delay Feedback": "fxDelayFeedback", "Delay Mix": "fxDelayMix", "Reverb Size": "fxReverbSize", "Reverb Decay": "fxReverbDecay", "Reverb Mix": "fxReverbMix", "FX Lane B Level": "fxParallel"}
+FX = ("Drive", "Eq", "Multi", "Chorus", "Phaser", "Delay", "Reverb")
+SEQ, FOLLOWER = 28, 29          # sus números como origen
 
 
 LATER = ("Mod Amount", "Warp", "Fold", "Detune", "Width", "Grain Size", "Density", "Spray", "Grain Pitch", "Tilt", "Odd/Even", "Focus", "Stretch")
@@ -480,7 +505,13 @@ def level(p):
                  mod7Source=1, mod7Dest=toDest("A Mod Amount"), mod7Amount=20, mod8Source=2, mod8Dest=toDest("B Tilt"), mod8Amount=20, mod9Source=1, mod9Dest=toDest("C Density"), mod9Amount=30, mod10Source=2, mod10Dest=toDest("A Warp"), mod10Amount=30)
     synced = dict(busy, oscAModType=5, oscAModFrom=1, oscAModAmt=45, oscAFold=25, oscAUnison=3, oscBModType=2, oscBModFrom=2, oscBModAmt=20, oscCOn=1, oscCWarp=3, oscCWarpAmt=4, mod7Source=1, mod7Dest=toDest("A Mod Amount"), mod7Amount=20)
     jobs = [dict(name=f"b{b}", seconds=2.5, block=b, set=busy, midi=notes, playing=1) for b in (128, 1, 7, 64, 441, 512, 2048)]
-    jobs += [dict(name=f"{n}{b}", seconds=2.5, block=b, set=s, midi=notes, playing=1) for n, s in (("fuentes", crowd), ("sync", synced)) for b in (128, 1, 64, 441, 2048)]
+    # Todos los efectos a la vez, en los dos caminos y movidos por la matriz; con el secuenciador, el Follower y un LFO dibujado
+    rack = dict(busy, **{f"fx{k}On": 1 for k in FX}, fxLane3=1, fxLane6=1, fxParallel=-6, fxSlot1=4, fxSlot2=0, fxSlot3=1, fxDriveAmount=20, fxEqMid1Gain=9, fxDelaySync=0, fxDelayTime=140, fxDelayMix=40, fxReverbMix=30,
+                **{f"seqStep{i}": 100 * (-1) ** i / (1 + i % 3) for i in range(1, 17)}, seqBeats=15, seqGlide=30, seqSwing=40, lfo4Shape=7, lfo4Smooth=30, lfo4Sync=0, lfo4Hz=2.3,
+                mod7Source=SEQ, mod7Dest=toDest("Filter 1 Cutoff"), mod7Amount=20, mod8Source=FOLLOWER, mod8Dest=toDest("FX Drive Amount"), mod8Amount=40, mod8Curve=40, mod9Source=4, mod9Dest=toDest("EQ Mid 1 Freq"), mod9Amount=30, mod9Via=SEQ,
+                mod10Source=1, mod10Dest=toDest("Delay Time"), mod10Amount=4, mod11Source=9, mod11Dest=toDest("Reverb Mix"), mod11Amount=30, mod12Source=FOLLOWER, mod12Dest=toDest("B Position"), mod12Amount=40, mod13Source=5, mod13Dest=toDest("Volume"), mod13Amount=-20)
+    draw = {"4": [((7 * i) % 32) / 16 - 1 for i in range(32)]}
+    jobs += [dict(name=f"{n}{b}", seconds=2.5, block=b, set=s, midi=notes, playing=1, draw=draw) for n, s in (("fuentes", crowd), ("sync", synced), ("efectos", rack)) for b in (128, 1, 64, 441, 2048)]
     jobs.append(dict(name="otra", seconds=2.5, block=128, set=busy, midi=notes, playing=1))
     jobs.append(dict(name="init", seconds=2.2, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
     jobs.append(dict(name="hq", seconds=2.2, over=4, set=dict(oscAPos=50), midi=[on(0.05, 48, 100)]))
@@ -491,7 +522,7 @@ def level(p):
     for name in ("otra", "b1", "b7", "b64", "b441", "b512", "b2048"):
         d = float(db(np.abs(wav(name) - ref).max()))
         print(f"  {name}: diferencia con bloque 128 {d:.1f} dBFS" + check(d < -120, f"el sonido depende del bloque: {name}, {d:.1f} dBFS"))
-    for name in ("fuentes", "sync"):
+    for name in ("fuentes", "sync", "efectos"):
         for b in (1, 64, 441, 2048):
             d = float(db(np.abs(wav(f"{name}{b}") - wav(f"{name}128")).max()))
             print(f"  {name}, bloque {b}: diferencia {d:.1f} dBFS" + check(d < -120, f"el sonido depende del bloque: {name} con {b}, {d:.1f} dBFS"))
@@ -571,13 +602,30 @@ def everything(p):
         if what == "WarpAmt": s[f"osc{o}Warp"] = 1
         if what in ("Solo", "Freeze"): s.update({f"osc{o}Spray": 0})
         if ident.endswith("Morph"): s[ident[:-5] + "Model"] = 10
+        if ident.startswith("seq"): s.update({f"seqStep{i}": (90, -60, 40, -100)[i % 4] for i in range(1, 17)}, seqBeats=17, seqLength=16, seqGlide=20, seqSwing=30, mod12Source=SEQ, mod12Dest=toDest("Filter 1 Cutoff"), mod12Amount=30)
+        if ident.startswith("seqTrigger"): s.update(seqLength=3, seqTrigger=1)
+        if ident.startswith("follow"): s.update(mod12Source=FOLLOWER, mod12Dest=toDest("Filter 1 Cutoff"), mod12Amount=30, followGain=0, followAttack=5, followRelease=150)
+        if ident.startswith("fx"):
+            mine = next((k for k in FX if ident.startswith("fx" + k)), None)
+            s.update({f"fx{k}On": 1 for k in ([mine] if mine else FX)}, **dict(fxDriveAmount=18, fxEqMid1Gain=8, fxEqMid2Gain=-8, fxEqLowGain=6, fxEqHighGain=6, fxEqMid1Hz=CUT(400), fxEqMid2Hz=CUT(2500), fxEqCut=CUT(60), fxEqLowHz=CUT(110), fxEqHighHz=CUT(8000), fxEqMid1Q=1, fxEqMid2Q=1,
+                     fxDriveMix=80, fxDriveLow=CUT(90), fxDriveTone=CUT(8000), fxMultiDown=60, fxMultiUp=30, fxMultiTime=100, fxMultiMix=80, fxMultiLowHz=CUT(150), fxMultiHighHz=CUT(2500),
+                     fxChorusRate=0.5, fxChorusDepth=40, fxChorusDelay=8, fxChorusFeedback=20, fxChorusWidth=80, fxChorusMix=50, fxPhaserStages=1, fxPhaserRate=0.3, fxPhaserDepth=50, fxPhaserCenter=CUT(900), fxPhaserFeedback=30, fxPhaserWidth=50, fxPhaserMix=50,
+                     fxDelaySync=0, fxDelayBeats=13, fxDelayTime=120, fxDelayFeedback=40, fxDelayLow=CUT(180), fxDelayHigh=CUT(6500), fxDelayMix=30, fxReverbSize=40, fxReverbDecay=1500, fxReverbPre=12, fxReverbLow=CUT(180), fxReverbDamp=CUT(5500), fxReverbWidth=80, fxReverbMix=30, fxTails=1, fxMono=CUT(120)))
+            for i in range(1, 8): s[f"fxSlot{i}"] = i - 1
+            if ident == "fxSlot7": s.update(fxSlot1=2, fxSlot2=3, fxSlot3=4, fxSlot4=5, fxSlot5=6, fxSlot6=6, fxSlot7=0)      # el último solo manda si hay sitios repetidos
+            if ident == "fxDelayBeats": s["fxDelaySync"] = 1
+            if ident == "fxParallel": s.update(fxLane3=1, fxLane7=1, fxParallel=-12)
         return s
     for ident, lo, hi, choices in parameters():
         if ident.startswith(("mod", "macro")): continue
         s = fitting(ident)
-        if ident.endswith("Hz"): s[ident[:4] + "Sync"] = 0
+        if ident.startswith("lfo") and ident.endswith("Hz"): s[ident[:4] + "Sync"] = 0
         if ident == "glide": s.update(voiceMode=2)
         now = s.get(ident, dict(oscAOn=1, filterOn=1, polyphony=16, subOctave=1, filterMix=100).get(ident, DEFAULTS.get(ident[4:], 0) if ident.startswith("osc") else 0))
+        if ident == "fxTails":              # se nota al apagar algo que tiene cola
+            for tag, t in (("a", 1), ("b", 0)): jobs.append(dict(name=f"{len(pairs)}{tag}", seconds=1.3, set={**s, "fxTails": t}, midi=notes, moves=[[0.7, "fxDelayOn", 0]]))
+            pairs.append(ident)
+            continue
         new = (0 if now else 1) if choices and hi == 1 else ((now + 1) % (hi + 1) if choices else (lo + 0.25 * (hi - lo) if now > (lo + hi) / 2 else hi - 0.3 * (hi - lo)))
         if ident == "polyphony": new = 1
         if ident.startswith("table"): new = 14
@@ -587,16 +635,19 @@ def everything(p):
         for free in ((0, 1) if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate") else (0,)):
             new = toDest("A Mod Amount") <= d < toDest("Drift")
             context = fitting(f"osc{'ABC'[(d - toDest('A Mod Amount')) % 3]}{later[LATER[(d - toDest('A Mod Amount')) // 3]]}") if new else base
+            if d >= toDest("FX Drive Amount"): context = fitting(list(FX_DESTS.values())[d - toDest("FX Drive Amount")])
             if d in (toDest("Filter 1 Morph"), toDest("Filter 2 Morph")): context = fitting("filterMorph" if d == toDest("Filter 1 Morph") else "filter2Morph")
             s = dict(context, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
             if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate"): s.update({f"lfo{d - toDest('LFO 1 Rate') + 1}Sync": 0, f"lfo{d - toDest('LFO 1 Rate') + 1}Trigger": free})
             compare(f"destino {d}{' con el LFO libre' if free else ''}", s, dict(s, mod16Amount=20 if d != toDest("Pitch") else 5))
-    for i in range(1, 28):
-        s = dict(plain, mod1Source=i, mod1Dest=toDest("Filter 1 Cutoff"), **{f"macro{m}": 60 for m in range(1, 9)})
+    for i in range(1, FOLLOWER + 1):
+        s = dict(plain, **{f"seqStep{k}": (90, -60, 40, -100)[k % 4] for k in range(1, 17)}, seqBeats=16, mod1Source=i, mod1Dest=toDest("Filter 1 Cutoff"), **{f"macro{m}": 60 for m in range(1, 9)})
         compare(f"origen {i}", s, dict(s, mod1Amount=30))
     for r in range(1, 17):
         s = {**plain, f"mod{r}Source": source("LFO 1"), f"mod{r}Dest": toDest("Filter 1 Cutoff"), f"mod{r}Amount": 40}
         compare(f"ruta {r}, su interruptor", s, {**s, f"mod{r}On": 0})
+        compare(f"ruta {r}, Curve", s, {**s, f"mod{r}Curve": 60})
+        compare(f"ruta {r}, Via", s, {**s, f"mod{r}Via": source("Mod Wheel")})
     _, wav = p.run("mandos", jobs)
     dead, least = [], (0, "")
     for i, name in enumerate(pairs):
@@ -623,6 +674,7 @@ def fuzz(p, cases=600):
             s[ident] = int(rng.integers(0, hi + 1)) if choices else float(lo + (hi - lo) * (rng.random() if rng.random() < 0.8 else rng.integers(0, 2)))
         s.update(oscAOn=1, oscALevel=0, volume=0, env1Attack=5, env1Sustain=80, velocity=30, filterMix=80, filterOn=int(rng.integers(0, 2)), filter2Mix=80)
         s.update(oscADensity=max(12.0, s.get("oscADensity", 25)), oscAGrainSize=max(60.0, s.get("oscAGrainSize", 120)))       # que haya granos: medio por segundo es casi todo silencio
+        s.update(fxDelayMix=min(70.0, s.get("fxDelayMix", 25)), fxReverbMix=min(70.0, s.get("fxReverbMix", 22)))       # con el eco solo, lo que hay antes del primero es silencio
         wild = i % 4 == 3               # uno de cada cuatro, también con la afinación al azar: puede acabar por encima de lo que se oye
         if not wild:
             s.update(transpose=float(rng.integers(-12, 13)), oscASemi=float(rng.integers(-12, 13)), bendRange=2)
@@ -665,10 +717,23 @@ def parameters():
     for e in range(1, 5):
         out += [(f"env{e}Attack", 0, 20000, 0), (f"env{e}Decay", 1, 20000, 0), (f"env{e}Sustain", 0, 100, 0), (f"env{e}Release", 1, 20000, 0), (f"env{e}CurveA", -100, 100, 0), (f"env{e}CurveD", -100, 100, 0), (f"env{e}CurveR", -100, 100, 0)]
     for l in range(1, 9):
-        out += [(f"lfo{l}Shape", 0, 6, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 1, 1), (f"lfo{l}Polarity", 0, 1, 1)]
+        out += [(f"lfo{l}Shape", 0, 7, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 2, 1), (f"lfo{l}Polarity", 0, 1, 1), (f"lfo{l}Smooth", 0, 100, 0)]
     for r in range(1, 17):
-        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, 27, 1), (f"mod{r}Dest", 0, toDest(""), 1), (f"mod{r}Amount", -100, 100, 0)]
+        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, FOLLOWER, 1), (f"mod{r}Dest", 0, toDest(""), 1), (f"mod{r}Amount", -100, 100, 0), (f"mod{r}Curve", -100, 100, 0), (f"mod{r}Via", 0, FOLLOWER, 1)]
+    out += [(f"seqStep{s}", -100, 100, 0) for s in range(1, 17)] + [("seqLength", 1, 16, 0), ("seqBeats", 0, 19, 1), ("seqGlide", 0, 100, 0), ("seqSwing", 0, 100, 0), ("seqTrigger", 0, 1, 1), ("followGain", -24, 24, 0), ("followAttack", 0.5, 200, 0), ("followRelease", 5, 2000, 0)]
+    low, high, pc = 15.48682, 135.076233, (0, 100, 0)
+    fx = dict(DriveOn=(0, 1, 1), DriveType=(0, 3, 1), DriveAmount=(0, 36, 0), DriveLow=(low, CUT(1000), 0), DriveTone=(CUT(500), high, 0), DriveMix=pc, DriveOut=(-24, 12, 0),
+              EqOn=(0, 1, 1), EqCut=(low, CUT(1000), 0), EqLowHz=(CUT(30), CUT(1000), 0), EqLowGain=(-18, 18, 0), EqMid1Hz=(CUT(40), CUT(16000), 0), EqMid1Gain=(-18, 18, 0), EqMid1Q=(0.3, 12, 0),
+              EqMid2Hz=(CUT(40), CUT(16000), 0), EqMid2Gain=(-18, 18, 0), EqMid2Q=(0.3, 12, 0), EqHighHz=(CUT(1000), CUT(18000), 0), EqHighGain=(-18, 18, 0),
+              MultiOn=(0, 1, 1), MultiLowHz=(CUT(40), CUT(800), 0), MultiHighHz=(CUT(1000), CUT(12000), 0), MultiDown=pc, MultiUp=pc, MultiTime=(10, 1000, 0), MultiLowGain=(-18, 18, 0), MultiMidGain=(-18, 18, 0), MultiHighGain=(-18, 18, 0), MultiMix=pc,
+              ChorusOn=(0, 1, 1), ChorusRate=(0.01, 10, 0), ChorusDepth=pc, ChorusDelay=(0.5, 30, 0), ChorusFeedback=(-95, 95, 0), ChorusWidth=pc, ChorusMix=pc,
+              PhaserOn=(0, 1, 1), PhaserStages=(0, 3, 1), PhaserRate=(0.01, 10, 0), PhaserDepth=pc, PhaserCenter=(CUT(100), CUT(10000), 0), PhaserFeedback=(-95, 95, 0), PhaserWidth=pc, PhaserMix=pc,
+              DelayOn=(0, 1, 1), DelayMode=(0, 1, 1), DelaySync=(0, 1, 1), DelayBeats=(0, 19, 1), DelayTime=(1, 2000, 0), DelayFeedback=pc, DelayLow=(low, CUT(2000), 0), DelayHigh=(CUT(500), high, 0), DelayMix=pc,
+              ReverbOn=(0, 1, 1), ReverbSize=pc, ReverbDecay=(100, 30000, 0), ReverbPre=(0, 250, 0), ReverbLow=(low, CUT(1000), 0), ReverbDamp=(CUT(500), high, 0), ReverbWidth=pc, ReverbMix=pc)
+    out += [("fx" + k, *v) for k, v in fx.items()] + [(f"fxSlot{i}", 0, 6, 1) for i in range(1, 8)] + [(f"fxLane{i}", 0, 1, 1) for i in range(1, 8)]
+    out += [("fxParallel", -60, 6, 0), ("fxMono", low, CUT(400), 0), ("fxTails", 0, 1, 1)]
     return out
+
 
 
 NOTES = (36, 48, 60, 72, 84, 96)          # de C2 a C7
@@ -898,6 +963,8 @@ def cpu(p, passes=3):
     add("granos_8", 8, oscAEngine=1)
     add("armonico_8", 8, oscAEngine=2)
     add("pm_fold_8", 8, oscBOn=1, oscAModType=1, oscAModFrom=1, oscAFold=30, oscAWarp=1)
+    for k in FX: add(f"fx_{k}", 1, **{f"fx{k}On": 1})
+    add("fx_todos", 1, **{f"fx{k}On": 1 for k in FX})
     runs = [p.run("cpu", jobs)[0] for _ in range(passes)]
     for j in jobs:
         v = {k: min(r[j["name"]][k] for r in runs) / (128 / SR) * 100 for k in ("mean", "median", "p99")}
@@ -905,6 +972,10 @@ def cpu(p, passes=3):
 
 
 GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, rutas=routing, saturacion=saturation, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, barridos=sweeps, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
+
+# La fase 4 (matriz, transporte, secuenciador, LFO, efectos) va en su archivo, con lo que hay en este
+import medir_fase4
+GROUPS.update(medir_fase4.groups(globals()))
 
 if __name__ == "__main__":
     args = sys.argv[1:]

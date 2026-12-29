@@ -107,6 +107,15 @@ struct OriginProbe
             for (auto& p : settings->getProperties())
                 set (*synth, p.name.toString(), p.value);
 
+        // Los LFO dibujados: { "1": [32 puntos de −1 a 1] }
+        if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("draw"))
+            for (auto& d : job["draw"].getDynamicObject()->getProperties())
+            {
+                origin2::Origin2::Shape shape {};
+                for (int i = 0; i < origin2::numPoints; ++i) shape[(size_t) i] = (float) (double) d.value[i];
+                o->setShape (d.name.toString().getIntValue() - 1, shape);
+            }
+
         if (auto* curves = job.getProperty ("curves", {}).getDynamicObject())
             for (auto& c : curves->getProperties())
                 if (const int i = indexOf (*synth, c.name.toString()); i >= 0)
@@ -124,9 +133,17 @@ struct OriginProbe
         std::vector<double> times;
         times.reserve ((size_t) (total / block + 1));
 
-        for (int pos = 0; pos < total; pos += block)
+        // La canción: [[segundos, negra, bpm], …], para saltos, bucles y cambios de tempo. Los bloques se cortan en cada salto, como hace el reproductor
+        const auto song = job.getProperty ("song", {});
+        int part = 0;
+        const auto startOf = [&] (int i) { return juce::roundToInt ((double) song[i][0] * rate); };
+        if (song.size() > 0) audio.setBpm (song[0][2]);
+
+        for (int pos = 0, n = 0; pos < total; pos += n)
         {
-            const int n = std::min (block, total - pos);
+            n = std::min (block - pos % block, total - pos);
+            if (part + 1 < song.size() && startOf (part + 1) <= pos) audio.setBpm (song[++part][2]);
+            if (part + 1 < song.size()) n = std::min (n, startOf (part + 1) - pos);
 
             for (; nextMove < moves.size() && (double) moves[nextMove][0] * rate <= pos; ++nextMove)
             {
@@ -146,7 +163,8 @@ struct OriginProbe
             }
 
             buffer.clear();
-            const te::TimeRange time (te::TimePosition::fromSeconds (pos / rate), te::TimePosition::fromSeconds ((pos + n) / rate));
+            const double from = song.size() == 0 ? pos / rate : (double) song[part][1] * 60.0 / (double) song[part][2] + (pos - startOf (part)) / rate;
+            const te::TimeRange time (te::TimePosition::fromSeconds (from), te::TimePosition::fromSeconds (from + n / rate));
             te::PluginRenderContext rc (&buffer, juce::AudioChannelSet::stereo(), 0, n, &midi, 0.0, time, playing, false, false, false);
             const auto before = juce::Time::getHighResolutionTicks();
             playBlock (*synth, rc, playing);

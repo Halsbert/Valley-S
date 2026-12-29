@@ -80,6 +80,23 @@ int main (int argc, char** argv)
             }
         }
 
+        // Los LFO dibujados: "draw": { "1": [32 puntos de −1 a 1] }
+        for (int l = 0; l < numLfos; ++l)
+        {
+            const auto key = std::to_string (l + 1);
+            for (int i = 0; i < numPoints; ++i)
+                engine->setPoint (l, i, job.hasObjectMember ("draw") && job["draw"].hasObjectMember (key) ? (float) job["draw"][key][(uint32_t) i].getWithDefault<double> (0) : 0.0f);
+        }
+        // La canción: "song": [[segundos, negra, bpm], …], para saltos, bucles y cambios de tempo
+        struct Jump { int at; double beat, bpm; };
+        std::vector<Jump> song { { 0, 0.0, bpm } };
+        if (job.hasObjectMember ("song"))
+        {
+            song.clear();
+            for (uint32_t i = 0; i < job["song"].size(); ++i)
+                song.push_back ({ (int) std::lround (job["song"][i][0].getWithDefault<double> (0) * rate), job["song"][i][1].getWithDefault<double> (0), job["song"][i][2].getWithDefault<double> (0) });
+        }
+
         struct Move { int at; std::string id; double value; };
         std::vector<Move> moves;
         if (job.hasObjectMember ("moves"))
@@ -117,8 +134,12 @@ int main (int argc, char** argv)
                 {
                     const int here = pos + done + from;
                     for (; nextMidi < midi.size() && midi[nextMidi].position <= here; ++nextMidi) engine->handle (midi[nextMidi], now.data());
-                    const int m = nextMidi < midi.size() ? std::min (chunk - from, midi[nextMidi].position - here) : chunk - from;
-                    engine->render (L.data() + here, R.data() + here, m, now.data(), { bpm, here / rate * bpm / 60.0, playing });
+                    int m = nextMidi < midi.size() ? std::min (chunk - from, midi[nextMidi].position - here) : chunk - from;
+                    const Jump* part = &song.front();
+                    for (auto& s : song)
+                        if (s.at <= here) part = &s;
+                        else { m = std::min (m, s.at - here); break; }
+                    engine->render (L.data() + here, R.data() + here, m, now.data(), { part->bpm, part->beat + (here - part->at) / rate * part->bpm / 60.0, playing });
                     from += m;
                 }
                 done += chunk;

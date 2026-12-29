@@ -28,6 +28,7 @@ namespace
             case Shown::rate:      return U::perSecond;
             case Shown::slope:     return U::slope;
             case Shown::oddEven:   return U::oddEven;
+            case Shown::plain:     return U::plain;
         }
         return U::plain;
     }
@@ -112,19 +113,41 @@ Origin2::Origin2 (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
 {
     quality.store (getQuality());
     for (int o = 0; o < numOscs; ++o) { refreshTable (o); refreshTexture (o); }
+    refreshShapes();
 }
 
 Origin2::~Origin2() = default;
 
+/** Lo que sigue sonando al soltar: la nota y, si están puestos, los ecos y la reverb hasta −60 dB. Si la matriz los mueve, hasta donde pueda llevarlos. */
 double Origin2::getTailLength() const
 {
-    return juce::jlimit (0.05, 60.0, const_cast<Origin2*> (this)->getParam (env (0, envRelease)).getCurrentValue() * 0.001 + 0.3);
+    auto& self = *const_cast<Origin2*> (this);
+    const auto now_ = [&self] (int i) { return self.getParam (i).getCurrentValue(); };
+    const auto most = [&] (int dest)
+    {
+        const int i = destParam (dest);
+        const auto range = Range::of (origin2::params()[(size_t) i]);
+        float more = 0;
+        for (int k = 0; k < numRoutes; ++k)
+            if (now_ (route (k, routeOn)) > 0.5f && juce::roundToInt (now_ (route (k, routeDest))) == dest) more += std::abs (now_ (route (k, routeAmount))) * 0.01f;
+        return (double) (more > 0 ? range.from (std::min (1.0f, range.to (now_ (i)) + more)) : now_ (i));
+    };
+    const auto used = [&] (int on) { return now_ (fxp (on)) > 0.5f || self.getParam (fxp (on)).hasAutomationPoints(); };
+    double seconds = now_ (env (0, envRelease)) * 0.001 + 0.3;
+    if (used (dlyOn))
+    {
+        const double time = now_ (fxp (dlySync)) > 0.5f ? beatLengths[juce::roundToInt (now_ (fxp (dlyBeats)))] * 60.0 / std::max (20.0, edit.tempoSequence.getTempo (0)->getBpm()) : most (toDelayTime) * 0.001;
+        const double back = std::min (0.98, 0.0098 * most (toDelayFeedback));
+        seconds += std::min (Rack::longestDelay, time) * (1.0 + (back > 0.001 ? std::log (0.001) / std::log (back) : 0.0));
+    }
+    if (used (revOn)) seconds += most (toReverbDecay) * 0.001 + now_ (fxp (revPre)) * 0.001;
+    return juce::jlimit (0.05, 60.0, seconds);
 }
 
 void Origin2::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     Effect::restorePluginStateFromValueTree (v);
-    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
+    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::shapes, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
         if (v.hasProperty (*k)) state.setProperty (*k, v[*k], nullptr);
         else state.removeProperty (*k, nullptr);
 }
@@ -139,6 +162,7 @@ void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifi
             if (k == ids::texture[o]) refreshTexture (o);
         }
         if (k == ids::quality) quality.store (getQuality());
+        if (k == ids::shapes) refreshShapes();
     }
     Effect::valueTreePropertyChanged (v, k);
 }
@@ -335,6 +359,64 @@ void Origin2::setMacroName (int m, const juce::String& name)
 }
 
 //==============================================================================
+// Lo dibujado se guarda en milésimas, una lista por LFO: «0 195 382 …|…». Vacía: la de serie, un seno.
+Origin2::Shape Origin2::shapeOf (int shape)
+{
+    Shape points {};
+    for (int i = 0; i < numPoints; ++i) points[(size_t) i] = shape < sampleHold ? Engine::lfoWave (shape, ((double) i + (shape == square || shape == sawUp || shape == sawDown ? 0.001 : 0.0)) / numPoints) : 0.0f;
+    // Al azar: unos pasos, siempre los mismos
+    if (shape == sampleHold || shape == smoothRandom)
+    {
+        static constexpr float steps[] = { 0.6f, -0.35f, 0.9f, -0.8f, 0.15f, -0.1f, 0.7f, -0.55f };
+        for (int i = 0; i < numPoints; ++i)
+        {
+            const int k = i / 4;
+            const float t = (float) (i % 4) / 4.0f;
+            points[(size_t) i] = shape == sampleHold ? steps[k] : steps[k] + (steps[(k + 1) % 8] - steps[k]) * t * t * (3.0f - 2.0f * t);
+        }
+    }
+    return points;
+}
+
+Origin2::Shape Origin2::getShape (int l) const
+{
+    const auto list = juce::StringArray::fromTokens (state.getProperty (ids::shapes, {}).toString(), "|", {});
+    const auto points = juce::StringArray::fromTokens (list[l], " ", {});
+    if (points.size() != numPoints) return shapeOf (sine);
+    Shape s {};
+    for (int i = 0; i < numPoints; ++i) s[(size_t) i] = juce::jlimit (-1.0f, 1.0f, (float) points[i].getIntValue() * 0.001f);
+    return s;
+}
+
+static juce::String shapeText (const Origin2::Shape& s)
+{
+    juce::StringArray points;
+    for (float x : s) points.add (juce::String (juce::roundToInt (juce::jlimit (-1.0f, 1.0f, x) * 1000.0f)));
+    return points.joinIntoString (" ");
+}
+
+void Origin2::setShape (int l, const Shape& shape, bool newStep)
+{
+    auto* um = getUndoManager();
+    if (um != nullptr && newStep) um->beginNewTransaction (txt ("Draw LFO"));
+    auto list = juce::StringArray::fromTokens (state.getProperty (ids::shapes, {}).toString(), "|", {});
+    while (list.size() < numLfos) list.add ({});
+    const auto text = shapeText (shape);
+    list.set (l, text == shapeText (shapeOf (sine)) ? juce::String() : text);
+    const auto all = list.joinIntoString ("|");
+    state.setProperty (ids::shapes, all.containsOnly ("|") ? juce::String() : all, um);
+}
+
+void Origin2::refreshShapes()
+{
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const auto s = getShape (l);
+        for (int i = 0; i < numPoints; ++i) engine.setPoint (l, i, s[(size_t) i]);
+    }
+}
+
+//==============================================================================
 juce::var Origin2::makePatch() const
 {
     auto* values = new juce::DynamicObject();
@@ -357,6 +439,8 @@ juce::var Origin2::makePatch() const
     if (std::any_of (textures.begin(), textures.end(), [] (auto& t) { return t.toString() != Textures::id (0); })) patch->setProperty ("textures", textures);
     if (const auto macros = state.getProperty (ids::macros, {}).toString(); macros.isNotEmpty())
         patch->setProperty ("macros", juce::StringArray::fromTokens (macros, "|", {}));
+    if (const auto shapes = state.getProperty (ids::shapes, {}).toString(); shapes.isNotEmpty())
+        patch->setProperty ("shapes", juce::StringArray::fromTokens (shapes, "|", {}));
     patch->setProperty ("params", juce::var (values));
     return juce::var (patch);
 }
@@ -409,6 +493,12 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
     const auto names = macros.joinIntoString ("|");
     state.setProperty (ids::macros, names.containsOnly ("|") ? juce::String() : names, um);
 
+    juce::StringArray shapes;
+    const auto drawn_ = patch.getProperty ("shapes", {});
+    for (int l = 0; l < numLfos; ++l) shapes.add (l < drawn_.size() ? drawn_[l].toString().retainCharacters ("-0123456789 ").trim() : juce::String());
+    const auto drawing = shapes.joinIntoString ("|");
+    state.setProperty (ids::shapes, drawing.containsOnly ("|") ? juce::String() : drawing, um);
+
     auto* object = values.getDynamicObject();
     if (const int unknown = (object != nullptr ? object->getProperties().size() : 0) - known; unknown > 0)
         note << unknown << (unknown == 1 ? " setting was" : " settings were") << " made with a newer version and ignored.";
@@ -439,13 +529,13 @@ bool Origin2::isEdited() const
     const auto was = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
     const auto text = [] (const juce::var& p)
     {
-        return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true) + juce::JSON::toString (p.getProperty ("textures", {}), true);
+        return juce::JSON::toString (p.getProperty ("params", {}), true) + juce::JSON::toString (p.getProperty ("tables", {}), true) + juce::JSON::toString (p.getProperty ("textures", {}), true) + juce::JSON::toString (p.getProperty ("shapes", {}), true);
     };
     if (was.isVoid())
     {
         // Recién puesto: el sonido de serie
         auto* object = now_["params"].getDynamicObject();
-        bool changed = object != nullptr && object->getProperties().size() > 0;
+        bool changed = (object != nullptr && object->getProperties().size() > 0) || now_.hasProperty ("shapes");
         for (int o = 0; o < numOscs; ++o) changed = changed || getTableId (o) != Factory::id (0) || getTextureId (o) != Textures::id (0);
         return changed;
     }

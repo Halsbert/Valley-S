@@ -81,6 +81,14 @@ namespace valley::origin2
         /** Varios mandos a la vez, en un solo paso de deshacer (o dentro del que ya está abierto). */
         void setMany (const std::vector<std::pair<int, float>>&, const juce::String& undoName, bool newStep = true);
 
+        // ── Lo dibujado en cada LFO (para la forma Drawn)
+        using Shape = std::array<float, numPoints>;
+        Shape getShape (int lfo) const;
+        /** Un solo paso de deshacer, o dentro del que ya está abierto. */
+        void setShape (int lfo, const Shape&, bool newStep = true);
+        /** Un punto de cualquiera de las otras formas, para empezar a dibujar desde ella. */
+        static Shape shapeOf (int lfoShape);
+
         /** Cómo se llama cada macro («Macro 1» si no se le ha puesto nombre). */
         juce::String getMacroName (int macro) const;
         void setMacroName (int macro, const juce::String&);
@@ -115,7 +123,7 @@ namespace valley::origin2
         struct ids
         {
             static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, texture[numOscs] { "oscATexture", "oscBTexture", "oscCTexture" }, quality { "originQuality" }, presetName { "originPreset" },
-                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" };
+                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, shapes { "originLfoShapes" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" };
         };
 
     private:
@@ -123,6 +131,7 @@ namespace valley::origin2
         void clear() override                                   { panic.store (true); }
         void process (float*, float*, int, const fx::BlockInfo&) override;
         void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+        void refreshShapes();
         void refreshTable (int oscillator);
         void refreshTexture (int oscillator);
         void publishTexture (int oscillator, std::shared_ptr<const Texture>);

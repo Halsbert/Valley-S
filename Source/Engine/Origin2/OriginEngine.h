@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OriginFilter.h"
+#include "OriginFx.h"
 
 #include <atomic>
 #include <cstdint>
@@ -43,6 +44,8 @@ namespace valley::origin2
         struct Grain { std::atomic<float> place { 0 }, size { 0 }; } grains[numOscs][maxGrains];
         std::atomic<uint32_t> keys[4] {};                       // las notas que suenan, un bit cada una
         std::atomic<float> bend { 0 }, wheel { 0 };
+        std::atomic<float> seqPlace { 0 }, seqValue { 0 }, follower { 0 };     // seqPlace: pasos andados desde el primero
+        FxView fx;
         std::atomic<unsigned> frame { 0 }, notes { 0 };         // notes: cuántas han llegado (la luz de MIDI)
     };
 
@@ -81,8 +84,8 @@ namespace valley::origin2
     {
     public:
         static constexpr int numVoices = 16, numDying = 4, period = 16, segment = 32, maxOver = 4;
-        /** Muestras que tarda en salir una nota, a cualquier calidad: 6 de los filtros y 3,25 de la última bajada. */
-        static constexpr int latency = 9;
+        /** Muestras que tarda en salir una nota, a cualquier calidad y con cualquier cosa encendida: 6 de los filtros, 3,25 de la última bajada y las de los efectos. */
+        static constexpr int latency = 9 + Rack::latency;
 
         void prepare (double sampleRate);
         /** Todo en silencio, como recién puesto (también el azar: dos exportaciones suenan igual). */
@@ -103,11 +106,15 @@ namespace valley::origin2
         void handle (const Midi&, const float* params);
         /** Suma n muestras a L y R. */
         void render (float* L, float* R, int n, const float* params, const Clock&);
-        bool isSilent() const                                   { return active == 0 && tail <= 0; }
+        bool isSilent() const                                   { return active == 0 && tail <= 0 && rack.isSilent(); }
+        /** Un punto (0–31) de lo dibujado en un LFO, de −1 a 1. Desde cualquier hilo. */
+        void setPoint (int l, int point, float v)               { points[(size_t) l][(size_t) point].store (v, std::memory_order_relaxed); }
         void publish (Display&) const;
 
         /** Un LFO en esa fase (−1 a 1). Los dos al azar no salen de aquí. */
         static float lfoWave (int shape, double phase);
+        /** El secuenciador en ese sitio (en pasos), con su Swing y su Glide. */
+        static float stepValue (double place, const float* params)  { return seqValue (place, params); }
 
     private:
         enum Way { toFirst, toSecond, straightOut, numWays };
@@ -157,6 +164,8 @@ namespace valley::origin2
             std::array<Chain::Stereo, 4> heat {};       // la suma de cada uno de los últimos tramos, para medirla
             int ticks = 0, hot = 0;                     // los tramos desde el principio, y los que lleva encendida la saturación
             std::array<float, numDests> offset {};
+            std::array<float, numSources> src {};       // lo que vale cada origen ahora mismo
+            double seqPlace = 0;
             Rng rng;
         };
 
@@ -173,7 +182,7 @@ namespace valley::origin2
 
         struct Channel { float bend = 0, slide = 0, press = 0, wheel = 0; bool pedal = false; };
         struct Key { int note = 0, channel = 1; float velocity = 0; };
-        struct Slot { int source = 0, dest = 0; float amount = 0; };
+        struct Slot { int source = 0, dest = 0, via = 0; float amount = 0, curve = 0; bool halfVia = false; };
         /** Lo que sale de los mandos sin la matriz: se calcula una vez por llamada, no por voz. */
         struct Base
         {
@@ -187,6 +196,19 @@ namespace valley::origin2
         void measure (const float* params, Base&) const;
         /** Un origen que es igual para todas las notas; 0 si es de cada una. */
         float common (int source, const float* params) const;
+        /** Lo que aporta una ruta: el origen con su curva, por lo que deja pasar Via y por su cantidad. of: lo que vale cada origen. */
+        template <class Of> static float push (const Slot& s, Of&& of)
+        {
+            float x = of (s.source);
+            if (s.curve != 0) x = x < 0 ? -Envelope::bend (-x, s.curve) : Envelope::bend (x, s.curve);
+            if (s.via != noSource) { const float gate = of (s.via); x *= std::min (1.0f, std::max (0.0f, s.halfVia ? 0.5f + 0.5f * gate : gate)); }
+            return x * s.amount;
+        }
+        double seqRate (const float* params) const;                             // pasos por muestra
+        static float seqValue (double place, const float* params);
+        void aimVolume (bool jump);
+        /** Al llegar a la rejilla: a dónde van los mandos de los efectos. */
+        void aimFx (const float* params, bool waking = false);
         /** Los mandos que suben y bajan el nivel van con 4 ms de más: un movimiento no deja esquinas que suenen a clic. */
         void glideParams (float* now, float seconds, float* middle = nullptr) const;
         void renderSegment (float* L, float* R, int n, const float* params);
@@ -271,6 +293,20 @@ namespace valley::origin2
         Base base;
         std::array<float, numParams> lately {}, ahead {};       // por dónde van los mandos que se mueven despacio, y el paso de en medio
         bool gliding = false, fresh = true;
+        std::array<std::array<std::atomic<float>, numPoints>, numLfos> points {};    // los LFO dibujados
+        double freeSeq = 0;
+        // Follower: lo que suena antes de los efectos. Las notas lo leen con 32 muestras de retraso, para que dé igual cómo se corten los bloques
+        static constexpr int followLag = 32;
+        std::array<float, 128> followed {};
+        float follow = 0;
+        uint64_t clock = 0;                                     // muestras desde el principio
+        Rack rack;
+        std::array<float, numFxParams> fxNow {};
+        std::array<float, numSources> lastSrc {};               // lo de la última nota, para los efectos
+        std::array<float, numDests - toFx> fxOffset {};
+        bool fxPending = true;                                  // tras un silencio, los efectos empiezan donde estén los mandos
+        float outStep = 0, preStep = 0, firstMove = 0;          // firstMove: lo que la matriz mueve el volumen en la primera muestra tras un silencio
+        float preGain = 1;                                      // lo que la matriz mueve el volumen: antes de los efectos, para que las colas sigan
         std::array<LfoState, numLfos> freeLfos;                 // los que van por su cuenta o con la canción
         std::array<float, numLfos> freeOffset {};               // lo que la matriz mueve su Rate
         struct { float velocity = 1, note = 0, random = 0; int channel = 1; } latest;       // la última nota tocada
