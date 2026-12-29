@@ -34,7 +34,7 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `filtros` | Corte real de los diez filtros y afinación al autooscilar | 3 % hasta 16 kHz |
 | `clics` | Ochenta y ocho cosas que se tocan o se mueven con la nota puesta, cada una en cuatro momentos de la onda | −80 dBFS por encima de 9 kHz (si lo nuevo ya trae agudos, 3 dB más que ellos) |
 | `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (351 casos) | −60 dB de diferencia como poco |
-| `descanso` | Que el techo de la salida no se acuerde de lo de antes de un silencio | 0,05 dB |
+| `descanso` | Que el techo de la salida no se acuerde de lo de antes de un silencio, y que una nota en la primera muestra de la canción suene como las demás | 0,05 dB; −100 dBFS |
 | `azar` | 600 ajustes al azar | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
 | `aliasing` | Las 19 tablas, de C2 a G7; y los filtros con Drive (solo informa) | −70 dB |
 | `modulacion` | PM, FM, AM, Ring, Sync, Bend, Asym, Formant y Fold, solos y mezclados, de C2 a C7 y a 44,1, 48 y 96 kHz; que PM y FM no desafinen; que Bend y Asym no cambien el volumen; y 400 cadenas de tres osciladores al azar | −60 dB; 0,1 cents; 3 dB al 50 %; en las cadenas, el 95 % por debajo de −60 |
