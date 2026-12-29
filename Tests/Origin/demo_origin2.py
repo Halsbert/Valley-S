@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN, con el MIDI de cada frase.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas y el filtro; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas y el filtro; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha; 6: los modelos de filtro
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -94,6 +94,30 @@ BANK = [
     ("Warm Circuit", 84, 32, [(b + o + 0.01 * i, 3.6, n, v) for o, v in ((0, 52), (16, 112)) for b, ns in CHORDS for i, n in enumerate(ns)], [], [(b, "macro1", 0 if b < 16 else 45) for b in np.arange(0, 32, 1.0)]),
 ]
 
+# Los de los modelos de filtro nuevos
+FILTERS = [
+    ("Copper Acid", 136, 16, line(ACID * 4, 0.25), [], [(b, "macro1", 25 + 60 * max(0, (b - 6) / 10)) for b in np.arange(0, 16, 0.25)]),
+    ("Rubber Pulse", 122, 8, line([41, None, 41, 53, None, 41, 44, None, 39, None, 39, 51, None, 48, 46, 44], 0.5, 0.75, vel=112), []),
+    ("Torn Ladder", 142, 16, PRESSURE, [], [(b, "macro1", 100 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Cracked Key", 132, 16, PRESSURE, [], [(b, "macro1", 10 + 80 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Loud Kettle", 118, 12, [(0, 1.45, 53, 108), (1.5, 0.55, 56, 96), (2, 1.9, 60, 108), (4, 1.05, 58, 98), (5, 1.05, 56, 96), (6, 1.9, 55, 104), (8, 3.6, 53, 112)], ramp(1, [(4, 0), (9, 110), (12, 40)])),
+    ("Rubber Mouth", 96, 12, [(0, 1.9, 53, 104), (2, 1.05, 56, 96), (3, 1.05, 58, 96), (4, 3.9, 60, 108), (8, 3.6, 53, 108)], ramp(1, [(7, 0), (8, 90), (9, 20), (10, 127), (11, 30), (12, 0)])),
+    ("Reed Machine", 88, 12, [(0, 1.55, 60, 98), (1.5, 0.55, 63, 90), (2, 1.9, 65, 104), (4, 1.05, 67, 96), (5, 1.05, 65, 92), (6, 1.9, 63, 96), (8, 3.6, 60, 104)], [], [(b, "macro1", 20 + 70 * max(0, (b - 5) / 7)) for b in np.arange(0, 12, 0.25)]),
+    ("Moving Window", 72, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[:4]], []),
+    ("Two Lanterns", 66, 12, [(b, 3.95, n, 88) for b, ns in CHORDS[:3] for n in ns[1:]], []),
+    ("Endless Stair", 72, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[1:]], [], [(b, "macro1", 100 * max(0, (b - 6) / 10)) for b in np.arange(0, 16, 0.25)]),
+    ("A Room Each", 84, 12, [(b, d, n, v) for b, d, ns, v in ((0, 0.5, (56, 60, 63), 96), (1.5, 0.3, (72,), 84), (2, 0.3, (75,), 84), (3, 0.5, (53, 60, 65), 92), (5, 0.3, (79,), 88), (6, 2.9, (51, 58, 63, 67), 96), (10, 0.4, (72,), 90), (10.5, 1.2, (80,), 96)) for n in ns], []),
+    ("Drawn Breath", 70, 16, [(b, 3.95, n, 88) for b, ns in CHORDS for n in ns[:4]], []),
+    ("Fifth String", 104, 16, line([53, 60, 65, 68, 72, 68, 65, 60, 49, 56, 60, 65, 68, 65, 60, 56] * 2, 0.5, 0.98, vel=104), [], [(b, "macro1", 0 if b < 8 else 100) for b in np.arange(0, 16, 0.5)]),
+    ("Strum Box", 96, 16, [(b, 1.8, n, 108) for b, n in ((0, 53), (2, 49), (4, 56), (6, 51), (8, 53), (10, 60), (12, 58), (14, 53))], [], [(b, "macro1", v) for b, v in ((0, 0), (1.9, 25), (3.9, 37.5), (5.9, 50), (7.9, 62.5), (9.9, 75), (11.9, 87.5), (13.9, 50))]),
+    ("Wooden Gate", 124, 16, line([65, None, 72, 68, None, 65, 75, None, 72, None, 63, 68, None, 60, 65, None] * 2, 0.5, 0.6, vel=108), [], [(b, "macro1", 10 + 80 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Bronze Bowl", 72, 12, [(2 * k, 1.8, n, 104) for k, n in enumerate((60, 60, 60, 60, 60, 60))], [], [(max(0, 2 * k - 0.1), "macro1", 20 * k) for k in range(6)]),
+    ("Small Print", 112, 16, line([77, None, 72, 80, None, 75, None, 84, 73, None, 68, 77, None, 72, None, 80] * 2, 0.5, 0.95, vel=96), [], [(b, "macro1", 100 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Tin Insect", 132, 16, [(b, 3.95, n, 96) for b, ns in CHORDS for n in ns[1:]], []),
+    ("Night Lanes", 128, 32, [(2 * b, 7.95, n, 92) for b, ns in CHORDS for n in ns[1:]], []),
+    ("Wrong Station", 60, 16, [(0, 15.5, n, 88) for n in (53, 60, 63, 67)], []),
+]
+
 
 def save(path, x):
     y = np.clip(np.round(x * 8388607), -8388608, 8388607).astype(np.int32)
@@ -145,6 +169,44 @@ def main(exe, out, phase=0):
 
     if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
     if phase in (0, 5): play(p, out, BANK, "banco", "ORIGIN - banco de escucha.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + 1); states(p, out)
+    if phase in (0, 6): play(p, out, FILTERS, "frases6", "ORIGIN - presets de los filtros nuevos.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + len(BANK) + 1); models(p, out)
+
+
+# Una vuelta por las familias: modelo, corte por el que empieza y acaba (Hz), Resonance, y Morph al empezar y al acabar
+TOUR = [("No filter", None), ("Ladder Lowpass 24", 120, 6000, 45, 0, 0), ("Ladder Dirty", 120, 5000, 45, 0, 100), ("Diode Lowpass 24", 120, 6000, 60, 0, 0), ("Acid Lowpass 18", 120, 6000, 70, 0, 0), ("OTA Lowpass 24", 120, 6000, 55, 0, 0), ("Sallen-Key Lowpass", 120, 6000, 65, 0, 60),
+        ("CMOS Morph", 700, 700, 45, 0, 100), ("Scream Lowpass", 200, 3500, 60, 20, 90), ("SVF Lowpass 48", 120, 6000, 25, 0, 0), ("Band Reject", 250, 4000, 20, 60, 60), ("DJ Filter", 90, 5000, 30, 100, 100), ("Dual BP + BP", 300, 1800, 50, 30, 90), ("Formant Talk", 1000, 1000, 60, 0, 100),
+        ("Comb HP +", 261.6, 261.6, 85, 0, 80), ("Dirty Comb LP -", 1046.5, 1046.5, 70, 10, 80), ("Flanger LP +", 200, 4000, 60, 50, 50), ("Phaser BP -", 200, 4000, 65, 50, 50), ("Barber Pole", 400, 2000, 50, 100, 100), ("Diffusor", 400, 60, 60, 50, 50), ("Reverb", 60, 60, 45, 40, 40),
+        ("Chord", 130.8, 130.8, 92, 0, 100), ("Modal", 130.8, 130.8, 60, 0, 100), ("Ring Mod", 60, 900, 0, 50, 50), ("Frequency Shifter", 2, 500, 20, 100, 100), ("Sample & Hold", 12000, 900, 0, 40, 60), ("Low Pass Gate", 40, 40, 20, 50, 50)]
+
+
+def models(p, out):
+    """La misma frase por un modelo de cada familia, con el corte (o el Morph) moviéndose, todos al mismo volumen."""
+    notes = [e for b, d, ns in ((0, 0.35, (36, 48)), (0.5, 0.35, (48,)), (1, 0.35, (51, 55)), (1.5, 0.35, (48,)), (2, 1.9, (36, 48, 55, 63))) for n in ns for e in ([b + 0.05, 0x90, n, 104], [b + d + 0.05, 0x80, n, 0])]
+    base = dict(BARE, oscAUnison=3, oscADetune=9, oscAWidth=60, oscARand=100, oscBOn=1, oscBPos=75, oscBSemi=-12, oscBLevel=-6, volume=-14, **dict(env1Attack=1, env1Decay=300, env1Sustain=85, env1Release=160))
+    p.run("lista", [dict(name="modelos", models=1)])
+    with open(os.path.join(p.folder, "lista", "modelos.jsonl"), encoding="utf8") as f: listed = [json.loads(row)["name"] for row in f]
+    jobs = []
+    for i, (name, low, *more) in enumerate(TOUR):
+        j = dict(name=f"m{i}", type="valleyOrigin2", seconds=4.6, midi=notes, set=dict(base, filterOn=0))
+        if low is not None:
+            high, res, *turn = more
+            at = np.arange(0, 4, 0.02)
+            j["set"] = dict(base, filterOn=1, filterModel=listed.index(name), filterRes=res, filterCutoff=69 + 12 * np.log2(low / 440), filterMorph=turn[0], filterEnv=0)
+            if name == "Low Pass Gate": j["set"].update(filterEnv=80, env2Attack=0, env2Decay=260, env2Sustain=55)
+            if "Comb " in name: j["set"].update(filterKey=100)
+            j["moves"] = [[float(t), "filterCutoff", float(69 + 12 * np.log2(low * (high / low) ** (t / 4) / 440))] for t in at if high != low] + [[float(t), "filterMorph", float(turn[0] + (turn[1] - turn[0]) * t / 4)] for t in at if turn[0] != turn[1]]
+        jobs.append(j)
+    _, wav = p.run("modelos", jobs)
+    pieces, at = [], 0.0
+    for i, (name, *_) in enumerate(TOUR):
+        x = wav(f"m{i}")
+        x = x * np.minimum(1, np.linspace(9, 0, len(x)))[:, None]
+        trim = -18 - lufs(x[:4 * SR], SR)
+        x = x * 10 ** (trim / 20)
+        print(f"  {int(at // 60)}:{int(at % 60):02d}  {name} (ajuste {trim:+.1f} dB)")
+        pieces.append(x); at += len(x) / SR
+    y = np.concatenate(pieces)
+    save(os.path.join(out, "ORIGIN - un filtro de cada familia.wav"), y * min(1, 0.89 / np.abs(y).max()))
 
 
 def states(p, out):

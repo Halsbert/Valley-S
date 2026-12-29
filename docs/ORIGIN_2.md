@@ -12,7 +12,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). **Fase 5:** el banco de escucha del encargo, buscador con etiquetas y favoritos, variaciones con semilla y candados, y muestras dentro del preset (§13). El ORIGIN de siempre no cambia |
 | Último verificado | `0c44545`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52591655739), con la autoprueba, el estrés, el ORIGIN de siempre como su referencia y el motor nuevo dentro de todos los límites. En Linux, además, AddressSanitizer y UBSan sin avisos en la autoprueba, y RealtimeSanitizer sin avisos en los grupos nuevos del motor suelto |
-| Siguiente tarea | Que Alberto escuche; después, la fase 6 (validación final, §7) |
+| Siguiente tarea | Cualquier efecto de Valley, o un VST3, en la cadena de ORIGIN. Que Alberto escuche; después, la fase 6 (validación final, §7) |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -329,7 +329,7 @@ el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y f
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
 ### Lo que hace falta de Alberto
-- **Escuchar:** las fases 2 a 5 están medidas, no oídas. Qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera lo dice él.
+- **Escuchar:** las fases 2 a 5 y los modelos de filtro (§14) están medidos, no oídos. Qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera lo dice él.
 - Si tiene algún proyecto con ORIGIN, una copia para las pruebas: los ocho de `Tests/Origin/proyectos` están hechos aquí, con el motor de hoy.
 - Las grabaciones de Glass Insects y Slow Fault iban a ser suyas. Prefirió que se buscaran: son de VCSL, de dominio público (CC0). Si graba las suyas, se arrastran al oscilador y ya está.
 - Mientras dure, que ChatGPT no toque los archivos de ORIGIN (`Source/UI/Origin*.inc`, `Source/Engine/Effects/Origin*`).
@@ -344,7 +344,7 @@ De ORIGIN 2, además:
   menos, pero no está medido.
 - **Los efectos, de oído.** Están medidos (§12); si la reverb es bonita, si el multibanda aprieta donde toca y si el Drive tiene el carácter que se busca, lo dice Alberto.
 - **Cómo quedan frente a los de Valley.** Son otros, hechos para ir dentro del sonido (§12), y no se han comparado con Estuario ni con los demás.
-- **Si los cuarenta y ocho presets gustan,** y si las variaciones dan algo que apetezca usar. Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
+- **Si los sesenta y ocho presets gustan,** y si las variaciones dan algo que apetezca usar. Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
 - **La compensación de volumen de Bend y Asym, y el Auto de la saturación, de oído.** Igualan la energía; que se note parejo lo dice quien escucha.
 - **Que la saturación suene cálida.** Está medido que añade cuerpo y no filo (§11). Si gusta, y si el punto de partida (Warm, 12 dB, hasta 2,5 kHz) es el bueno, lo dice Alberto.
 - **Oír una muestra antes de soltarla.** Se oye al soltarla (si la canción está parada) y con el botón de escucha de su oscilador; mientras se arrastra, no: el trozo de un clip no existe hasta que se suelta.
@@ -727,3 +727,75 @@ El grupo `banco` mide los seis sonidos, y `variaciones`, lo demás (`Tests/Origi
 - Arrastrar una muestra solo la mete en los granos: hacer una tabla de ondas con ella no está.
 - Los presets propios con muestras dentro se buscan por su nombre, no por etiquetas: leerlos enteros cada vez que se abre el buscador lo haría lento.
 - Una variación con un ataque de más de un segundo se compara con lo que suena en ese segundo.
+
+---
+
+## 14. Los modelos de filtro
+
+Encargo de Alberto del 29-12-2026: «en serum hay muchísimos más tipos de filtros. quiero que estén todos e incluso más». Había 14 modelos y ahora hay **113, en catorce familias**.
+
+### Contra lo pedido
+A la izquierda, lo que ofrece el menú de Serum 2 ([guía de EDMProd](https://www.edmprod.com/serum-2-filters/), consultada el 30-12-2026); a la derecha, lo que hace ese papel aquí.
+**Se cubre cada familia; no se copia ninguna curva:** los nombres, las cuentas y los puntos de partida son propios, y **no se ha comparado el sonido con el de Serum 2** (no hay uno aquí con el que medirlo).
+
+| En Serum 2 | En ORIGIN |
+|---|---|
+| Low, High, Band, Peak, Notch | SVF, de 6 a 48 dB por octava (Serum llega a 24) |
+| MG Low, MG Ladder, MG Dirty | Ladder, en diez formas, y Ladder Dirty |
+| Acid Ladder, EMS Ladder, French LP | Acid Lowpass 18 y Diode Lowpass 24 |
+| German LP, Exp MM, Exp BPF | OTA, en cuatro formas, OTA SVF Morph y OTA SVF Bandpass |
+| Multi (dos filtros en uno, y los que pasan de una forma a otra) | Dual, quince parejas, y Morphing |
+| Comb, Comb 2, combs distorsionados | Comb, Twin Comb y Dirty Comb |
+| Flanger y Phaser, con y sin paso bajo o alto | Igual, y Phaser Stages, de 2 a 12 etapas |
+| Low, Band y High EQ, Add Bass | EQ (también Tilt) y Low Boost |
+| Ring Mod, SampHold (los dos) | Ring Mod, Ring Mod Wide, y Sample & Hold con menos bits |
+| Combs, Allpasses, Reverb, Diffusor | Los mismos cuatro |
+| Formant, Bandreject, Scream, Wsp, DJ Mixer | Formant (hombre, mujer, niño y Talk), Band Reject, Scream, CMOS Morph y DJ Filter |
+| PZ SVF, el que se dibuja | Drawn: hasta cuatro puntos, dibujados dos veces |
+| — | **De más:** Chord (cuatro cuerdas afinadas en un acorde), Modal (cuerda, tubo, barra, campana, parche y plancha), Frequency Shifter, Barber Pole, Low Pass Gate, Sallen-Key |
+
+### Cómo se usa
+- El menú va por familias, y las flechas pasan al anterior y al siguiente. Al elegir un modelo, el corte, la resonancia y Morph solo se mueven si donde están no se oiría nada; al volver al de antes, vuelve también lo que había.
+- **Morph hace una cosa distinta en cada modelo,** y lo dice: su nombre, su unidad y su ayuda cambian con él (Vowel, Offset en octavas, Interval en semitonos, Gain, Stages, Chord, Body, Bits, Mouth…). Se escribe igual: «Minor 9», «A-E», «+7 st».
+- **Fat,** en los Ladder, los SVF y los OTA: a cero suenan como antes. Hacia arriba, en los Ladder devuelve los graves que se lleva la resonancia; en los limpios, la sujeta cuando la señal es fuerte.
+- **Drawn:** los puntos se arrastran en la pantalla; doble clic pone o quita uno, y con el botón derecho se elige qué es. Está dibujado dos veces, A y B, y Morph va de una a otra. Se guarda en el preset y en el proyecto.
+- La pantalla dibuja lo que suena. En los que no tienen curva (los que cambian las frecuencias o son salas) no se inventa una: enseña dónde están sus bandas, sus cuerdas o su nota.
+
+### Lo medido
+Grupos `modelos` a `coste` de `medir_motor.py` (`Tests/Origin/medir_filtros.py`), en el servidor.
+
+| Medido | Sale | Límite |
+|---|---|---|
+| Los **48 presets de antes** | Iguales, bit a bit | Iguales |
+| Los 104 modelos con curva: lo que suena, frente a lo que se dibuja | El peor, a 0,57 dB, en 399 122 armónicos | 1 dB |
+| La pendiente de 23 modelos | La que dicen (SVF 48: 49,6 dB por octava; Diode, 22,6; Acid, 16,8) | 1,5 dB por octava; 3 desde 18 |
+| Afinación al autooscilar, de C2 a C8 y a 44,1, 48 y 96 kHz | 6 cents la peor | 20 cents |
+| Cuerdas y cuerpos (Comb, Twin, Chord, Modal) | 2,8 cents | 6 cents |
+| Frequency Shifter: la banda que no toca | De −55 a −100 dB, de E1 a A8 | −44 dB |
+| Cambiar de modelo con la nota puesta, 170 cambios | Sin clics | −80 dBFS por encima de 9 kHz |
+| Mover cada mando, 339 casos | Sin clics, y los tres mandos hacen algo en los 113 | 60 dB por debajo de lo que suena |
+| Aliasing con 18 dB de Drive, el peor modelo | −76 dB | −50 dB |
+| Recién elegido, frente a no tener filtro | De −12 a +5 dB | De −20 a +6 dB |
+| Coste | De 0,8 (SVF) a 12,4 unidades (Chord), como dice la tabla del motor (una unidad, un 0,051 % de un núcleo por voz en el servidor) | Un factor de 1,6 |
+
+### Cómo está hecho
+- **Los catorce primeros no se han tocado:** siguen por su camino (`OriginFilter.cpp`). Los demás salen de `OriginModels.*` (la tabla y lo que se dibuja) y de `OriginKernels.cpp` (lo que suena). En cada uno, el ajuste, el sonido y el dibujo usan los mismos números.
+- **Analógicos** (Diode, Acid, OTA, CMOS, Sallen-Key, Scream, Ladder Dirty): el circuito resuelto sin retardo, y en todo lo que satura, la media exacta entre muestras. La afinación se corrige con lo medido, no con la fórmula.
+- **Frequency Shifter y Barber Pole:** dos redes de seis polos separan las bandas laterales. Barber Pole las gira y las realimenta.
+- **Salas** (Combs, Allpasses, Reverb, Diffusor): a media frecuencia, estéreo, con hasta cuatro líneas por voz. **Cada nota lleva la suya y se va con ella:** duran lo que dure el Release.
+- **Modal:** ocho modos y seis cuerpos; de uno a otro se pasa moviendo sus afinaciones y sus duraciones.
+- **Memoria:** las líneas de retardo se reservan enteras al preparar (16 MB de direcciones por instancia; solo ocupa lo que se usa).
+
+### Fallos que han salido por el camino
+- **La otra banda del Frequency Shifter estaba a −30 dB en agudos:** la red se ajustaba con la tangente, que la desplaza. Sin ella, −55 lo peor.
+- **Ladder Dirty se volvía caótico** con notas graves: la realimentación tenía demasiado recorrido.
+- **Un chasquido al entrar en Modal,** porque la nota entera llegaba de golpe a unos cuerpos parados: ahora entra en 10 ms.
+- **Una ráfaga al pasar de Barber Pole a Sample & Hold:** Morph iba en línea recta de lo que significaba en uno a lo que significa en el otro. Al cambiar de modelo entra directo, y el que se va conserva el suyo.
+- **«Major» escrito a mano daba «Major 9».**
+
+### Lo que no llega a más
+- **Escucharlos:** están medidos y dibujados, y nadie los ha oído.
+- **Un estado guardado con Morph fuera de cero en un Ladder o un SVF suena distinto:** antes ahí no hacía nada y no se veía. No pasa en ningún preset de fábrica.
+- Los analógicos siguen el comportamiento conocido de cada circuito; no están medidos contra un aparato de verdad.
+- El tercer y el cuarto punto de Drawn no se automatizan por separado: los mueven Cutoff y Morph.
+- Los presets propios guardados con un modelo nuevo no se abren en una versión anterior de Valley.

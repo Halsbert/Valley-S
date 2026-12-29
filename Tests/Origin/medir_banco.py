@@ -24,6 +24,7 @@ def job(name, preset, seconds, midi, bpm=120, moves=None, **more):
     x = PRESETS[preset]
     j = dict(name=name, seconds=seconds, bpm=bpm, playing=1, midi=midi, set={**{f"table{'ABC'[k]}": TABLE_IDS.index(t) for k, t in enumerate(x["tables"])}, **{f"texture{'ABC'[k]}": TEXTURE_IDS.index(t) for k, t in enumerate(x.get("textures", []))}, **x["params"], **more})
     j["draw"] = {str(l): t if t.startswith("#") else [int(v) / 1000 for v in t.split()] for l, t in enumerate(x.get("shapes", []), 1) if t}
+    if x.get("filters"): j["filters"] = x["filters"]
     if moves: j["moves"] = moves
     return j
 

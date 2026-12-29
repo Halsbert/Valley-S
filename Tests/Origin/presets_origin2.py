@@ -23,7 +23,16 @@ OFF, PM, FM, AM, RING, SYNC = range(6)              # Mod Type
 A, B, C, SUB = range(4)                             # Mod Source
 BEND, ASYM, FORMANT = 1, 2, 3                       # Warp
 GRAINS, HARMONIC = 1, 2                             # Engine
-MODELS = ["Ladder LP24", "Ladder LP12", "Ladder BP12", "Ladder HP24", "SVF LP12", "SVF LP24", "SVF BP12", "SVF HP12", "SVF HP24", "SVF Notch", "SVF Morph 12", "Formant", "Comb +", "Comb -"]
+MODELS = ["Ladder LP24", "Ladder LP12", "Ladder BP12", "Ladder HP24", "SVF LP12", "SVF LP24", "SVF BP12", "SVF HP12", "SVF HP24", "SVF Notch", "SVF Morph 12", "Formant", "Comb +", "Comb -",
+          "Ladder Lowpass 6", "Ladder Lowpass 18", "Ladder Bandpass 24", "Ladder Highpass 12", "Ladder Notch", "Ladder Dirty", "Diode Lowpass 24", "Acid Lowpass 18", "OTA Lowpass 12",
+          "OTA Lowpass 24", "OTA Bandpass 12", "OTA Highpass 24", "OTA SVF Morph", "OTA SVF Bandpass", "Sallen-Key Lowpass", "Sallen-Key Highpass", "CMOS Morph", "Scream Lowpass", "Scream Bandpass",
+          "SVF Lowpass 6", "SVF Lowpass 18", "SVF Lowpass 36", "SVF Lowpass 48", "SVF Highpass 6", "SVF Highpass 18", "SVF Highpass 36", "SVF Highpass 48", "SVF Bandpass 24", "SVF Peak 12",
+          "SVF Peak 24", "SVF Notch 24", "Band Reject", "SVF Morph 24", "Morph LP-Peak-HP", "Morph LP-Notch-HP", "Morph BP-Peak-Notch", "DJ Filter", "Dual LP + HP", "Dual LP + BP", "Dual LP + Peak",
+          "Dual LP + Notch", "Dual HP + BP", "Dual HP + Peak", "Dual HP + Notch", "Dual BP + Peak", "Dual BP + Notch", "Dual Peak + Peak", "Dual Peak + Notch", "Dual Notch + Notch", "Dual LP + LP",
+          "Dual HP + HP", "Dual BP + BP", "Low Shelf 6", "Low Shelf 12", "Bell", "High Shelf 6", "High Shelf 12", "Tilt", "Low Boost", "Formant Female", "Formant Child", "Formant Talk", "Comb HP +",
+          "Comb HP -", "Comb BP +", "Comb BP -", "Twin Comb +", "Twin Comb -", "Dirty Comb LP +", "Dirty Comb LP -", "Dirty Comb BP +", "Dirty Comb BP -", "Flanger LP +", "Flanger LP -",
+          "Flanger HP +", "Flanger HP -", "Flanger BP +", "Flanger BP -", "Phaser LP +", "Phaser LP -", "Phaser HP +", "Phaser HP -", "Phaser BP +", "Phaser BP -", "Phaser Stages", "Diffusor",
+          "Combs", "Allpasses", "Reverb", "Chord", "Modal", "Ring Mod", "Ring Mod Wide", "Frequency Shifter", "Barber Pole", "Sample & Hold", "Sample & Hold -", "Low Pass Gate", "Drawn"]                # los que llegaron después, con su nombre entero
 ONE, DIRECT, TWO, BOTH = range(4)                   # Route
 PARALLEL = 1                                        # Filter Routing
 WARM, SOFT, FOLD = range(3)                         # Saturation Type
@@ -54,6 +63,24 @@ def stairs(*steps):
         points += [(x, y), (end, y)]
     return "# -1 " + " ".join(f"{round(x * 96000)} {round(y * 1000)} 0" for x, y in points)
 def semis(*notes): return [n / 24 * 100 for n in notes]         # pasos en semitonos, con la ruta a Pitch de 24
+
+
+# Lo que mueve Morph en cada modelo, con sus unidades
+def octaves(n): return round((n + 4) / 0.08, 3)
+def comb(n): return round((n + 6) / 0.06, 3)
+def interval(n): return round((n + 24) / 0.48, 3)
+def bits(n): return round((16 - n) / 0.145, 3)
+CHORDS = ["Octaves", "Fifths", "Sus 4", "Minor", "Minor 7", "Minor 9", "Major 9", "Major 7", "Major"]
+BODIES = ["String", "Tube", "Bar", "Bell", "Drum", "Plate"]
+def stop(names, name): return round(100 * names.index(name) / (len(names) - 1), 3)
+BELL, LOW, HIGH = 1, 2, 3
+def drawing(*nodes):
+    """Un filtro dibujado: por cada punto, qué es y dónde está (octavas desde el corte y dB) en A y en B."""
+    nodes = [*nodes, *[(0, (0, 0), (0, 0))] * (4 - len(nodes))]
+    return " ".join(" ".join(str(round(v)) for v in (kind, 1000 * a[0], 1000 * a[1], 1000 * b[0], 1000 * b[1])) for kind, a, b in nodes)
+def pick(o, length=34, table="breath", size=24, **k):
+    """Un golpe de aire que pone a sonar una cuerda o un cuerpo: granos muy cortos, con la envolvente 3 en su Level."""
+    return {f"osc{o}Engine": GRAINS, f"texture{o}": table, f"osc{o}Pos": 45, f"osc{o}GrainSize": size, f"osc{o}Density": 100, f"osc{o}Spray": 400, f"osc{o}Jitter": 100, f"osc{o}Width": 0, f"osc{o}Level": -60, **env(3, 0, length, 0, 20), "env3CurveD": 40, **k}
 
 
 # nombre, categoría, qué es, tablas (A, B, C), macros, rutas (origen, destino, cantidad y, si hacen falta, Curve y Via), mandos, frase
@@ -264,13 +291,98 @@ PRESETS = [
      [("Macro 1", "Drift", 60), ("Velocity", "Filter 1 Cutoff", 26), ("Macro 2", "Sat Drive", 30), ("LFO 1", "B Position", 14)],
      dict(oscAPos=50, oscALevel=-5, oscARand=100, oscBOn=1, oscBPos=35, oscBFine=6, oscBLevel=-8, oscBRand=100, velocity=55, variance=25, **ladder("Ladder LP24", 900, 14, 6), filterEnv=22, filterKey=45, **warm(7, protect=70, dynamics=70),
           **env(1, 6, 1400, 62, 380), **env(2, 4, 700, 30, 400), **running(1, 0.4), **fx("Chorus", Rate=0.35, Depth=22, Width=55, Mix=22), polyphony=12), CHORD),
+    # ── Los modelos de filtro nuevos ──
+    ("Copper Acid", "Bass", "The other acid: a diode ladder that gets thinner as it screams. Macro 2 gives the lows back", ("basic",), {"Squelch": 30, "Lows": 35},
+     [("Macro 1", "Filter 1 Resonance", 30), ("Macro 1", "ENV 2 Decay", 14), ("Macro 2", "Filter 1 Morph", 70), ("Macro 2", "Sub Level", 70), ("Velocity", "Filter 1 Env", 14), ("Mod Wheel", "Filter 1 Cutoff", 30)],
+     dict(oscAPos=50, subOn=1, subLevel=-40, voiceMode=2, glide=60, **ladder("Acid Lowpass 18", 330, 60, 8), filterEnv=38, filterKey=30, **env(2, 0, 230, 0, 120), env2CurveD=70, **env(1, 1, 900, 75, 30),
+          **warm(8, kind=SOFT, tone=3400, protect=90)), LINE),
+    ("Rubber Pulse", "Bass", "A narrow pulse through a filter with no corner. It bounces more the harder you play", ("pwm",), {"Bounce": 35, "Width": 30},
+     [("Macro 1", "ENV 2 Decay", 40), ("Macro 2", "A Position", 40), ("LFO 1", "A Position", 8), ("Velocity", "Filter 1 Env", 16), ("Mod Wheel", "Filter 1 Cutoff", 25)],
+     dict(oscAPos=38, subOn=1, subLevel=-9, voiceMode=1, **ladder("Diode Lowpass 24", 420, 46, 8), filterMorph=45, filterEnv=30, filterKey=40, **env(1, 1, 500, 70, 60), **env(2, 0, 170, 0, 120), env2CurveD=60, **running(1, 0.3)), LINE),
+    ("Torn Ladder", "Bass", "The filter shakes itself with its own output. Macro 1 goes from warm to torn", ("reese", "basic"), {"Grit": 45, "Open": 25},
+     [("Macro 1", "Filter 1 Morph", 70), ("Macro 2", "Filter 1 Cutoff", 32), ("LFO 1", "Filter 1 Cutoff", 12), ("LFO 2", "A Position", 24), ("Mod Wheel", "Filter 1 Resonance", 30)],
+     dict(oscAPos=40, oscALevel=-3, oscBOn=1, oscBFine=8, oscBLevel=-9, subOn=1, subLevel=-9, voiceMode=2, glide=50, **ladder("Ladder Dirty", 560, 36, 12), filterMorph=18, filterKey=25, **env(1, 1, 400, 100, 90),
+          **synced(1, "1/8 T", "Triangle"), **running(2, 0.27)), LINE),
+    ("Cracked Key", "Bass", "A filter that breaks on every crest of the note. Lower is rougher", ("fold", "basic"), {"Bite": 35, "Peak": 40},
+     [("Macro 1", "Filter 1 Morph", 60), ("Macro 1", "Filter 1 Drive", 45), ("Macro 2", "Filter 1 Resonance", 36), ("LFO 1", "Filter 1 Cutoff", 14), ("ENV 2", "A Position", 14), ("Mod Wheel", "Filter 1 Cutoff", 25)],
+     dict(oscAPos=30, oscBOn=1, oscBPos=75, oscBSemi=-12, oscBLevel=-8, voiceMode=2, glide=40, **ladder("Sallen-Key Lowpass", 820, 60, 7), filterMorph=15, filterEnv=16, filterKey=30, **env(1, 1, 500, 85, 80), **env(2, 0, 300, 10, 120), **synced(1, "1/4", "Sine")), LINE),
+
+    ("Loud Kettle", "Lead", "A howl that turns into a scream. The wheel opens it", ("basic", "basic"), {"Heat": 40, "Steam": 30},
+     [("Macro 1", "Filter 1 Resonance", 28), ("Mod Wheel", "Filter 1 Morph", 50), ("LFO 1", "Filter 1 Morph", 10), ("LFO 2", "Pitch", 0.2), ("ENV 2", "Filter 1 Morph", 22), ("Macro 2", "Delay Mix", 40)],
+     dict(oscAPos=50, oscALevel=-6, oscBOn=1, oscBPos=75, oscBFine=7, oscBLevel=-10, voiceMode=2, glide=55, **ladder("Scream Lowpass", 1150, 46, 0), filterMorph=30, filterKey=75, **env(1, 3, 400, 90, 140), **env(2, 0, 420, 20, 160),
+          **running(1, 0.7), **running(2, 5.3), **echo("1/8 D", Feedback=35, Mix=10, Low=400, High=4200)), MELODY),
+    ("Rubber Mouth", "Lead", "It talks while you hold it. Pressure and the wheel move the mouth too", ("basic", "pwm"), {"Mouth": 10, "Speed": 40},
+     [("LFO 1", "Filter 1 Morph", 70), ("Macro 1", "Filter 1 Morph", 60), ("Mod Wheel", "Filter 1 Morph", 60), ("Pressure", "Filter 1 Morph", 40), ("Macro 2", "LFO 1 Rate", 30), ("LFO 2", "Pitch", 0.15)],
+     dict(oscAPos=50, oscBOn=1, oscBPos=30, oscBLevel=-7, oscBFine=5, voiceMode=2, glide=70, **ladder("Formant Talk", 1000, 62, 4), filterMorph=6, **running(1, 1.6, "Triangle", Polarity=1), **running(2, 5.0),
+          **env(1, 8, 300, 92, 140), **warm(8, tone=4200, protect=200)), MELODY),
+    ("Reed Machine", "Lead", "A filter with a pipe inside: it plays the odd harmonics by itself", ("basic",), {"Air": 45, "Edge": 35},
+     [("Macro 1", "B Level", 66), ("Macro 2", "Filter 1 Drive", 40), ("LFO 1", "Filter 1 Resonance", 5), ("LFO 1", "Pitch", 0.15), ("Mod Wheel", "Filter 1 Resonance", 18), ("ENV 3", "A Level", 12)],
+     dict(oscAPos=62, oscALevel=-12, oscBOn=1, oscBEngine=GRAINS, textureB="breath", oscBPos=45, oscBGrainSize=70, oscBDensity=60, oscBSpray=500, oscBJitter=100, oscBWidth=0, oscBLevel=-60,
+          voiceMode=2, glide=35, **ladder("Dirty Comb LP -", 1046.5, 60, 2), filterMorph=comb(-2), filterKey=100, **env(1, 22, 300, 90, 110), **env(3, 0, 120, 0, 60), **running(1, 5.1),
+          **second("SVF Highpass 6", 180, 0), **fx("Reverb", Size=35, Decay=1300, Mix=14)), MELODY),
+
+    ("Moving Window", "Pad", "A window that slides over wide saws. Macro 1 narrows it", ("basic", "basic"), {"Narrow": 30, "Drift": 35},
+     [("Macro 1", "Filter 1 Morph", 24), ("LFO 1", "Filter 1 Cutoff", 13), ("LFO 2", "Filter 1 Morph", 7), ("Macro 2", "LFO 1 Rate", 25), ("LFO 2", "A Pan", 20)],
+     dict(oscAUnison=7, oscADetune=14, oscAWidth=85, oscARand=100, oscALevel=-3, oscBOn=1, oscBSemi=12, oscBUnison=3, oscBDetune=9, oscBWidth=70, oscBRand=100, oscBLevel=-12, drift=20,
+          **ladder("Dual LP + HP", 2000, 30, 2), filterMorph=octaves(-3), **env(1, 700, 900, 92, 2000), **running(1, 0.09, "Triangle", Trigger=1), **running(2, 0.06, Trigger=1)), CHORD),
+    ("Two Lanterns", "Pad", "Two lights in the dark that drift apart and cross", ("comb", "vowels"), {"Apart": 40, "Glow": 45},
+     [("LFO 1", "Filter 1 Morph", 26), ("Macro 1", "Filter 1 Morph", 30), ("LFO 2", "Filter 1 Cutoff", 12), ("Macro 2", "Filter 1 Resonance", 35), ("LFO 2", "B Position", 30)],
+     dict(less=3, oscAPos=40, oscAUnison=3, oscADetune=9, oscAWidth=75, oscARand=100, oscALevel=-3, oscBOn=1, oscBPos=35, oscBSemi=-12, oscBRand=100, oscBLevel=-6, drift=20, **ladder("Dual BP + BP", 620, 38, 0), filterMorph=octaves(0.6), filterMix=88,
+          **env(1, 1100, 900, 90, 2400), **running(1, 0.08, "Triangle", Trigger=1), **running(2, 0.05, Trigger=1), **fx("Reverb", Size=55, Decay=3200, Mix=22)), CHORD),
+    ("Endless Stair", "Pad", "It is always climbing and it never gets there. Macro 1 sets the pace", ("basic", "basic"), {"Pace": 25, "Depth": 45},
+     [("Macro 1", "Filter 1 Cutoff", 36), ("Macro 2", "Filter 1 Resonance", 40), ("LFO 1", "Filter 2 Cutoff", 8)],
+     dict(oscAUnison=5, oscADetune=12, oscAWidth=80, oscARand=100, oscALevel=-3, oscBOn=1, oscBPos=75, oscBSemi=-12, oscBRand=100, oscBLevel=-9, **ladder("Barber Pole", 90, 24, 0), filterMorph=100,
+          **second("SVF LP12", 4200, 4), **env(1, 700, 900, 92, 1900), **running(1, 0.07, "Triangle", Trigger=1)), CHORD),
+    ("A Room Each", "Pad", "Every note brings its own small room, and takes it away when it goes", ("vowels", "basic"), {"Room": 45, "Dark": 30},
+     [("Macro 1", "Filter 2 Resonance", 40), ("Macro 2", "Filter 2 Morph", 55), ("LFO 1", "A Position", 30), ("Macro 2", "Filter 1 Cutoff", -20)],
+     dict(oscAPos=30, oscARand=100, oscARoute=BOTH, oscALevel=-3, oscBOn=1, oscBPos=20, oscBSemi=12, oscBRand=100, oscBLevel=-10, oscBRoute=BOTH, filterLink=PARALLEL, **ladder("SVF LP12", 2600, 6, 0), **second("Reverb", 48, 52, 0, filter2Morph=25),
+          **env(1, 420, 900, 88, 2600), **running(1, 0.1, Trigger=1)), CHORD),
+    ("Drawn Breath", "Pad", "Two filters drawn by hand and a slow breath between them", ("tilt", "basic"), {"Breath": 45, "Open": 25},
+     [("LFO 1", "Filter 1 Morph", 90), ("Macro 1", "LFO 1 Rate", 25), ("Macro 2", "Filter 1 Cutoff", 22), ("LFO 2", "A Pan", 22)],
+     dict(oscAPos=70, oscAUnison=4, oscADetune=11, oscAWidth=80, oscARand=100, oscALevel=-3, oscBOn=1, oscBPos=50, oscBSemi=-12, oscBRand=100, oscBLevel=-8, drift=20, **ladder("Drawn", 900, 10, 0),
+          filters=[drawing((LOW, (1.2, 3), (3.4, 0)), (BELL, (-1.4, 11), (1.2, 16)), (BELL, (0.5, 14), (-1.8, 8)), (BELL, (-0.4, -20), (0.2, -26)))],
+          **env(1, 900, 900, 92, 2200), **running(1, 0.11, "Sine", Trigger=1, Polarity=1), **running(2, 0.07, "Triangle", Trigger=1)), CHORD),
+
+    ("Fifth String", "Pluck", "One finger, two strings. Macro 1 tunes the second from a fifth to an octave", ("basic",), {"Second": 0, "Pick": 50},
+     [("ENV 3", "A Level", 100), ("ENV 3", "B Level", 80), ("Note", "ENV 3 Decay", -24), ("Macro 1", "Filter 1 Morph", 10.417), ("Macro 2", "ENV 3 Decay", 14), ("Velocity", "Filter 2 Cutoff", 16), ("Random", "A Position", 40)],
+     dict(**pick("A"), oscBOn=1, oscBPos=62, oscBLevel=-60, velocity=60, less=3, **ladder("Twin Comb +", 261.626, 94), filterKey=100, filterMorph=interval(7), **second("SVF LP12", 4600, 6), **warm(9, tone=3000, protect=120, satOut=22), **env(1, 0, 2600, 0, 420)), MELODY),
+    ("Strum Box", "Pluck", "A chord on every key, on four strings. Macro 1 picks which", ("basic",), {"Chord": 50, "Hand": 25},
+     [("Macro 1", "Filter 1 Morph", 100), ("ENV 3", "A Level", 100), ("ENV 3", "B Level", 100), ("Macro 2", "Filter 2 Cutoff", -30), ("Velocity", "Filter 2 Cutoff", 16), ("Random", "A Position", 40)],
+     dict(**pick("A", 60), oscBOn=1, oscBPos=62, oscBLevel=-60, velocity=60, polyphony=8, less=0, **ladder("Chord", 261.626, 95), filterKey=100, filterMorph=0, **second("SVF LP12", 6200, 4), **warm(8, tone=3200, protect=120, satOut=24), **env(1, 0, 3200, 0, 600), **fx("Reverb", Size=35, Decay=1400, Mix=14)), MELODY),
+    ("Wooden Gate", "Pluck", "Struck wood through a gate that closes slower than it opens", ("basic", "basic"), {"Wood": 40, "Length": 30},
+     [("Macro 1", "A Mod Amount", 40), ("Macro 2", "ENV 2 Decay", 32), ("Velocity", "Filter 1 Env", 20), ("ENV 3", "Pitch", 3), ("Random", "A Mod Amount", 6)],
+     dict(oscAPos=0, oscALevel=4, oscAModType=PM, oscAModFrom=B, oscAModAmt=12, oscBOn=1, oscBPos=0, oscBSemi=17, oscBFine=-14, oscBLevel=-60, velocity=40, **ladder("Low Pass Gate", 40, 22, 0), filterMorph=50, filterEnv=72, filterKey=20,
+          **env(1, 0, 900, 100, 400), **env(2, 0, 90, 0, 90), env2CurveD=55, **env(3, 0, 24, 0, 20), **echo("1/8 D", Mode=1, Feedback=30, Mix=12, Low=300, High=4200)), MELODY),
+
+    ("Bronze Bowl", "Keys", "A tap on something metal. Macro 1 changes what it is made of, Macro 2 how long it rings", ("basic", "basic"), {"Body": 60, "Ring": 45},
+     [("Macro 1", "Filter 1 Morph", 100), ("Macro 2", "Filter 1 Resonance", 40), ("ENV 3", "A Level", 100), ("ENV 3", "B Level", 88), ("Velocity", "ENV 3 Decay", 14)],
+     dict(**pick("A", 14, size=12), oscBOn=1, oscBPos=0, oscBLevel=-60, velocity=70, less=0, **ladder("Modal", 261.626, 62), filterKey=100, filterMorph=0, **second("SVF LP12", 9000, 0), **env(1, 0, 4200, 0, 1600), **warm(6, tone=4000, protect=150, satOut=20), **fx("Reverb", Size=45, Decay=2200, Mix=16)), MELODY),
+    ("Small Print", "Keys", "Bells from a machine with very little memory. Macro 1 takes more of it away", ("fmbell", "basic"), {"Memory": 35, "Rate": 45},
+     [("Macro 1", "Filter 1 Morph", 45), ("Macro 2", "Filter 1 Cutoff", -26), ("ENV 3", "A Position", 26), ("Velocity", "A Position", 14)],
+     dict(oscAPos=6, oscBOn=1, oscBPos=0, oscBSemi=-12, oscBLevel=-12, velocity=65, **ladder("Sample & Hold", 5200, 0, 0), filterKey=100, filterMorph=bits(9), **second("SVF LP12", 7000, 4, filter2Key=40), **env(1, 1, 1900, 0, 600), **env(3, 0, 600, 0, 400),
+          **echo("1/8", Mode=1, Feedback=30, Mix=14, Low=300, High=4000)), MELODY),
+
+    ("Tin Insect", "Rhythm", "The filter changes shape in sixteenths: low, hollow, high", ("sync", "basic"), {"Legs": 45, "Wings": 30},
+     [("LFO 1", "Filter 1 Morph", 100), ("LFO 2", "Filter 1 Cutoff", 26), ("Macro 1", "Filter 1 Resonance", 30), ("Macro 2", "Filter 1 Cutoff", 26), ("LFO 3", "Volume", -80), ("LFO 1", "A Pan", 40)],
+     dict(oscAPos=34, oscALevel=-4, oscBOn=1, oscBPos=75, oscBFine=8, oscBLevel=-7, **ladder("CMOS Morph", 900, 30, 6), filterMorph=50, filterKey=30, **warm(9, kind=SOFT, tone=4200, protect=130, mix=80), **env(1, 1, 300, 100, 60), **synced(1, "1/16", "S&H", Trigger=1), **synced(2, "1/4 D", "Triangle", Trigger=1),
+          **synced(3, "1/8", "Square", Trigger=1, Polarity=1, Phase=180)), CHORD),
+    ("Night Lanes", "Rhythm", "A held chord under a jet that takes four bars to land", ("basic", "basic"), {"Jet": 45, "Chop": 60},
+     [("LFO 1", "Filter 1 Cutoff", 34), ("Macro 1", "Filter 1 Resonance", 40), ("LFO 2", "Volume", -55, 0, "Macro 2"), ("LFO 1", "Filter 2 Cutoff", 14)],
+     dict(oscAUnison=5, oscADetune=13, oscAWidth=75, oscARand=100, oscALevel=-3, oscBOn=1, oscBPos=75, oscBSemi=-12, oscBLevel=-9, **ladder("Flanger BP -", 420, 44, 0), filterMorph=45, filterMix=78, **second("Ladder LP24", 3200, 10, 6), **env(1, 2, 300, 100, 120),
+          **synced(1, "4 Bars", "Triangle", Trigger=1), **synced(2, "1/8", "Square", Trigger=1, Polarity=1, Phase=180)), CHORD),
+
+    ("Wrong Station", "Texture", "A choir heard through a radio nobody can tune. Hold a chord", ("basic", "basic"), {"Tuning": 35, "Static": 30},
+     [("LFO 1", "Filter 1 Cutoff", 22), ("Macro 1", "Filter 1 Cutoff", 30), ("Macro 2", "B Level", 45), ("LFO 2", "Filter 1 Morph", 100), ("LFO 1", "A Position", 20)],
+     dict(oscAEngine=GRAINS, textureA="choir", oscAPos=30, oscAGrainSize=220, oscADensity=24, oscAJitter=70, oscASpray=120, oscAWidth=80, oscALevel=-1, oscBOn=1, oscBEngine=GRAINS, textureB="rain", oscBPos=50, oscBGrainSize=60, oscBDensity=30, oscBSpray=900, oscBWidth=100, oscBLevel=-30,
+          **ladder("Frequency Shifter", 46, 40, 0), filterMorph=50, filterMix=72, **second("Dual LP + HP", 3400, 18, 0, filter2Morph=octaves(-3.2)), **env(1, 700, 900, 92, 2200), **running(1, 0.13, "Random", Trigger=1), **running(2, 0.05, "Triangle", Trigger=1),
+          **fx("Reverb", Size=60, Decay=3600, Mix=26)), CHORD),
 ]
 
 
 def build(p):
     name, category, about, tables, macros, routes, values, _ = p
     drawn = values.get("draw", {})
-    values = {k: v for k, v in values.items() if not k.startswith("texture") and k not in ("less", "draw")}
+    values = {k: v for k, v in values.items() if not k.startswith("texture") and k not in ("less", "draw", "filters")}
     textures = [p[6].get("texture" + o, TEXTURES[0]) for o in "ABC"]
     for i, (label, amount) in enumerate(macros.items(), 1):
         if amount: values[f"macro{i}"] = amount
@@ -284,7 +396,7 @@ def build(p):
         if len(more) > 1: values[f"mod{slot}Via"] = SOURCES.index(more[1])
     return dict(format="valley.origin2", version=1, name=name, category=category, about=about, tables=[*tables, *["basic"] * (3 - len(tables))],
                 **({"textures": textures} if any(t != TEXTURES[0] for t in textures) else {}),
-                **({"macros": [*macros, *[""] * (8 - len(macros))]} if macros else {}), **({"shapes": [(drawn[l] if isinstance(drawn[l], str) else " ".join(str(round(v * 1000)) for v in drawn[l])) if l in drawn else "" for l in range(1, 9)]} if drawn else {}), params=values)
+                **({"macros": [*macros, *[""] * (8 - len(macros))]} if macros else {}), **({"shapes": [(drawn[l] if isinstance(drawn[l], str) else " ".join(str(round(v * 1000)) for v in drawn[l])) if l in drawn else "" for l in range(1, 9)]} if drawn else {}), **({"filters": p[6]["filters"]} if "filters" in p[6] else {}), params=values)
 
 
 def colour(y):
@@ -309,6 +421,7 @@ if __name__ == "__main__":
     for turn in range(3):
         jobs = [dict(name=f"p{i}", seconds=5, bpm=128, playing=1, set={**{f"table{'ABC'[k]}": TABLES.index(t) for k, t in enumerate(x["tables"])}, **{f"texture{'ABC'[k]}": TEXTURES.index(t) for k, t in enumerate(x.get("textures", []))}, **x["params"]}, midi=PRESETS[i][7]) for i, x in enumerate(patches)]
         for j, x in zip(jobs, patches): j["draw"] = {str(l): text if text.startswith("#") else [int(v) / 1000 for v in text.split()] for l, text in enumerate(x.get("shapes", []), 1) if text}
+        for j, x in zip(jobs, patches): j["filters"] = x.get("filters", [])
         _, wav = motor.run("presets", jobs)
         for i, x in enumerate(patches):
             y = wav(f"p{i}")
