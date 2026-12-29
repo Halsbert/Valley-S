@@ -8,7 +8,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Rama | `propuesta/origin-2` |
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`, y la 3, de `5313383` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). El ORIGIN de siempre no cambia |
-| Último verificado | `ef8ce37`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52485467885), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
+| Último verificado | `9e6028d`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52486787506), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
 | Siguiente tarea | Fase 4: matriz con Curve y Via, secuenciador por pasos y efectos (§7, «por dónde empezar»). Espera el visto bueno de Alberto, que antes tiene que probar y escuchar la 2 y la 3 |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
