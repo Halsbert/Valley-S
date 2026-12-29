@@ -52,7 +52,6 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 - `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen.
 - `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
 - Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0],"tab":2}}` (`tab`: 0 y 1, los filtros; 2, la saturación; `set`, mandos por su id).
-- El nombre de cada trabajo es el de un archivo: sin acentos, que en Windows el motor suelto no los abre.
 
 ## Los proyectos antiguos
 `proyectos/*.valleys` se guardaron con el motor de antes de ORIGIN 2: automatización, rutas, muestra externa, Granite Keys, A/B, Legato con afinación propia,

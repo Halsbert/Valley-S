@@ -23,9 +23,12 @@ def check(ok, text):
 class Motor(Probe):
     """El motor suelto, o Valley con el instrumento nuevo."""
     def run(self, group, jobs, **extra):
-        for j in jobs:
-            j.setdefault("type", "valleyOrigin2")
-            if not j["name"].isascii(): sys.exit(f"«{j['name']}»: cada trabajo es un archivo, y en Windows el motor suelto no los abre con acentos")
+        # Cada trabajo es un archivo, y en Windows el motor suelto no los abre con acentos: esos llevan un número
+        alias = {j["name"]: j["name"] if j["name"].isascii() else f"trabajo{i}" for i, j in enumerate(jobs)}
+        rows, wav = self.play(group, [dict(j, name=alias[j["name"]], type=j.get("type", "valleyOrigin2")) for j in jobs], **extra)
+        return {name: rows[other] for name, other in alias.items()}, lambda name: wav(alias[name])
+
+    def play(self, group, jobs, **extra):
         if "ORIGIN" in os.path.basename(self.exe).upper().replace("VALLEY", ""):
             out = os.path.join(self.folder, group)
             os.makedirs(out, exist_ok=True)
