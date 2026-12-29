@@ -120,6 +120,19 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
         canvas.openLfoEditor (false);
     }
 
+    // El buscador, con una variación hecha
+    canvas.openBrowser (true);
+    if (options.getProperty ("vary", true)) synth.vary ({ 4711, 30, lockSub | lockTuning | lockLevel });
+    frames (8);
+    for (float scale : { 1.0f, (float) (double) options.getProperty ("editorScale", 1.0) })
+    {
+        canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
+        juce::Thread::sleep (160);
+        write (canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale), folder.getChildFile ("origin2_presets_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
+    }
+    canvas.openBrowser (false);
+    synth.backToOriginal();
+
     // Mientras se arrastra el LFO 1 hacia Cutoff
     canvas.showPage (0);
     frames (2);
@@ -253,15 +266,20 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
         const auto type = [&] (Control& on, const juce::String& text)
         {
             on.typeValue();
-            std::vector<juce::TextEditor*> fields;
-            collect (canvas, fields);
-            if (fields.empty()) return false;
-            fields.back()->setText (text, false);
-            fields.back()->onReturnKey();
+            // El campo que se abre encima del mando; el del buscador está siempre
+            const auto open = [&]
+            {
+                std::vector<juce::TextEditor*> all;
+                collect (canvas, all);
+                for (auto* f : all) if (f->getParentComponent() == &canvas) return f;
+                return (juce::TextEditor*) nullptr;
+            };
+            auto* field = open();
+            if (field == nullptr) return false;
+            field->setText (text, false);
+            field->onReturnKey();
             wait (60);
-            fields.clear();
-            collect (canvas, fields);
-            return fields.empty();
+            return open() == nullptr;
         };
         const bool typed = type (*cutoff, "880 hz") && std::abs (value (filterCutoff) - 81.0f) < 0.01f;
         const bool kept = type (*cutoff, "no es un valor") && std::abs (value (filterCutoff) - 81.0f) < 0.01f;
@@ -674,6 +692,62 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             }
             say (drew && undone, "ventana: arrastrar por los pasos los dibuja todos, y se deshace de una vez");
             canvas.getLfos().pick (0);
+        }
+
+        // ── El buscador: se busca por etiqueta, se elige, se marca, y las flechas pasan por lo encontrado
+        {
+            juce::String ignored;
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
+            canvas.openBrowser (true);
+            auto& browser = canvas.getBrowser();
+            canvas.tick();
+            const int all = (int) browser.getShown().size();
+            browser.search ("granular reverb");
+            const auto some = browser.getShown();
+            bool right = ! some.empty() && (int) some.size() < all;
+            for (auto& i : some) { const auto tags = Presets::tagsOf (i.patch); right = right && (i.file != juce::File() || (tags.contains ("Granular") && tags.contains ("Reverb"))); }
+            browser.search ("zzz");
+            const bool none = browser.getShown().empty();
+            browser.search ("granular reverb");
+            say (right && none && all >= 48 && canvas.isVisible() && ! canvas.getSynthPage().isVisible(), fmt ("ventana: el buscador encuentra por etiquetas (%d de %d con «granular reverb»)", (int) some.size(), all));
+
+            browser.getList().selectRow (0);
+            canvas.tick();
+            const bool picked = synth->getPresetName() == some[0].name && ! synth->isEdited();
+            canvas.getPresets().step (1);
+            const bool next = some.size() < 2 || synth->getPresetName() == some[1].name;
+            canvas.getPresets().step (-2);
+            const bool wraps = synth->getPresetName() == some[(some.size() * 2 - 1) % some.size()].name;
+            undo.undo();
+            say (picked && next && wraps, "ventana: elegir uno lo carga, y las flechas pasan por lo encontrado");
+
+            const auto favorite = Presets::factory()[3];
+            const bool was = browser.isFavorite (favorite);
+            browser.search ({});
+            browser.setFavorite (favorite, true);
+            browser.showGroup ("Favorites");
+            const auto kept = browser.getShown();
+            browser.setFavorite (favorite, false);
+            const bool gone = std::none_of (browser.getShown().begin(), browser.getShown().end(), [&] (auto& i) { return i.name == favorite.name; });
+            if (was) browser.setFavorite (favorite, true);
+            browser.showGroup ("All");
+            say (std::any_of (kept.begin(), kept.end(), [&] (auto& i) { return i.name == favorite.name; }) && gone, "ventana: los favoritos se guardan y se quitan");
+
+            const auto start_ = synth->makePatch();
+            auto* make = find<Push> (canvas, "New Variation");
+            auto* back = find<Push> (canvas, "Original");
+            if (back == nullptr) for (std::vector<Push*> pushes; back == nullptr && pushes.empty();) { collect (canvas, pushes); for (auto* p : pushes) if (p->getName() == "Original") back = p; }
+            if (make != nullptr) make->onClick();
+            canvas.tick();
+            const bool varied = synth->isVaried();
+            if (back != nullptr) back->onClick();
+            canvas.tick();
+            say (make != nullptr && back != nullptr && varied && ! synth->isVaried() && ! synth->isEdited() && juce::JSON::toString (synth->makePatch()["params"]) == juce::JSON::toString (start_["params"]), "ventana: New Variation cambia el sonido y Original lo devuelve");
+            write (canvas.createComponentSnapshot (canvas.getLocalBounds(), true, 1.0f), folder.getChildFile ("origin2_presets_100.png"));
+            canvas.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            say (! browser.isVisible() && canvas.getSynthPage().isVisible(), "ventana: Escape cierra el buscador");
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
+            canvas.tick();
         }
 
         // ── Soltar un audio en OSC B: se ilumina, pasa a Granular y se deshace de una vez

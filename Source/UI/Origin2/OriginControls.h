@@ -259,6 +259,7 @@ namespace valley::origin2::ui
         bool flat = false, onScreen = false, lit = false;       // flat: solo el icono. lit: en ámbar
         std::optional<Icon> icon;
         float textSize = 13.0f;
+        bool toLeft = false;                                    // el texto, pegado a la izquierda: en una lista
     };
 
     /** La pestaña de un origen (ENV 1, LFO 3…): se elige con un clic y se arrastra hasta un mando para modularlo. */

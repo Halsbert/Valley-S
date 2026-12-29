@@ -218,6 +218,17 @@ void icon (juce::Graphics& g, Icon which, juce::Rectangle<float> box, juce::Colo
             lines ({ { 0.08f, -0.08f }, { 0.42f, -0.42f } });
             lines ({ { -0.08f, 0.08f }, { -0.42f, 0.42f } });
             break;
+        case Icon::play:        p.addTriangle (at (-0.26f, -0.36f), at (-0.26f, 0.36f), at (0.38f, 0.0f)); g.fillPath (p); return;
+        case Icon::stop:        g.fillRect (juce::Rectangle<float> (at (-0.28f, -0.28f), at (0.28f, 0.28f))); return;
+        case Icon::star:
+        case Icon::starred:
+            p.addStar (at (0.0f, 0.04f), 5, 0.20f * s, 0.48f * s);
+            if (which == Icon::starred) { g.fillPath (p); return; }
+            break;
+        case Icon::dice:
+            p.addRoundedRectangle (juce::Rectangle<float> (at (-0.42f, -0.42f), at (0.42f, 0.42f)), 0.14f * s);
+            for (auto q : { at (-0.19f, -0.19f), at (0.0f, 0.0f), at (0.19f, 0.19f) }) g.fillEllipse (juce::Rectangle<float> (0.18f * s, 0.18f * s).withCentre (q));
+            break;
         case Icon::copy:
             p.addRoundedRectangle (juce::Rectangle<float> (at (-0.42f, -0.16f), at (0.18f, 0.42f)), 1.2f);
             lines ({ { -0.16f, -0.42f }, { 0.42f, -0.42f }, { 0.42f, 0.16f } });

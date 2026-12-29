@@ -57,6 +57,6 @@ namespace valley::origin2::ui
     /** Un número de una escala, fuera de la pantalla. */
     void axisText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Justification);
 
-    enum class Icon { power, left, right, down, copy, grip, undo, redo, more, close, sine, triangle, sawUp, sawDown, square, hold, wander, expand, shrink };
+    enum class Icon { power, left, right, down, copy, grip, undo, redo, more, close, sine, triangle, sawUp, sawDown, square, hold, wander, expand, shrink, play, stop, star, starred, dice };
     void icon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour, float width = 1.4f);
 }

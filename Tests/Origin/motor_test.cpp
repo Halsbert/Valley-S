@@ -1,7 +1,7 @@
 // El motor de ORIGIN 2 suelto, sin abrir Valley: toca lo que diga un archivo de trabajos y guarda el audio en crudo
 // (float32 estéreo), igual que `--origin-probe`. Las cuentas las hace Tests/Origin/medir_motor.py.
 //     Origin_motor_test trabajos.json carpeta
-#include "../../Source/Engine/Origin2/OriginEngine.h"
+#include "../../Source/Engine/Origin2/OriginVariation.h"
 #include "choc/audio/choc_AudioFileFormat_FLAC.h"
 #include "choc/text/choc_JSON.h"
 
@@ -71,14 +71,16 @@ int main (int argc, char** argv)
         engine->setOversampling ((int) number (job, "over", 2));
         engine->prepare (rate);
         for (int o = 0; o < numOscs; ++o) { engine->setTable (o, factory.get (0).get()); engine->setTexture (o, Textures::get (0).get()); }
+        Sound sound;
+        sound.textures.fill (Textures::get (0).get());
 
         auto now = start, target = start;
         std::vector<int> left (now.size(), 0);
         std::vector<float> step (now.size(), 0.0f);
         const auto set = [&] (const std::string& id, double value, bool sudden)
         {
-            if (id.rfind ("table", 0) == 0)   { engine->setTable (id.back() - 'A', factory.get ((int) value).get()); return; }
-            if (id.rfind ("texture", 0) == 0) { engine->setTexture (id.back() - 'A', Textures::get ((int) value).get()); return; }
+            if (id.rfind ("table", 0) == 0)   { engine->setTable (id.back() - 'A', factory.get ((int) value).get()); sound.tables[(size_t) (id.back() - 'A')] = (int) value; return; }
+            if (id.rfind ("texture", 0) == 0) { engine->setTexture (id.back() - 'A', Textures::get ((int) value).get()); sound.textures[(size_t) (id.back() - 'A')] = Textures::get ((int) value).get(); return; }
             const int i = indexOf (id);
             if (i < 0) { std::cout << "  no existe el parámetro " << id << std::endl; return; }
             target[(size_t) i] = (float) value;
@@ -117,6 +119,35 @@ int main (int argc, char** argv)
             }
             if (! c.read (text)) std::printf ("no existe la forma %s\n", text.c_str());
             engine->setCurve (l, c);
+            sound.curves[(size_t) l] = c;
+        }
+
+        // Una variación del sonido puesto: "variation": { "seed": 7, "amount": 30, "locks": 112 }. Lo que ha cambiado, en variaciones.jsonl
+        if (job.hasObjectMember ("variation"))
+        {
+            const auto wanted = job["variation"];
+            std::copy (now.begin(), now.end(), sound.params.begin());
+            const auto t = std::chrono::steady_clock::now();
+            const auto varied = variation (sound, { (uint32_t) number (wanted, "seed", 1), (float) number (wanted, "amount", 30), (unsigned) number (wanted, "locks", lockSub | lockTuning | lockLevel) });
+            const double took = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t).count();
+            std::ofstream list (folder + "variaciones.jsonl", j == 0 ? std::ios::trunc : std::ios::app);
+            list << "{\"name\": \"" << name << "\", \"ms\": " << took << ", \"changed\": {";
+            bool first = true;
+            for (size_t i = 0; i < now.size(); ++i)
+                if (varied.params[i] != now[i])
+                {
+                    list << (first ? "" : ", ") << "\"" << params()[i].id << "\": " << varied.params[i];
+                    first = false;
+                    set (params()[i].id, varied.params[i], true);
+                }
+            for (int o = 0; o < numOscs; ++o)
+                if (varied.tables[(size_t) o] != sound.tables[(size_t) o])
+                {
+                    list << (first ? "" : ", ") << "\"table" << (char) ('A' + o) << "\": " << varied.tables[(size_t) o];
+                    first = false;
+                    engine->setTable (o, factory.get (varied.tables[(size_t) o]).get());
+                }
+            list << "}}\n";
         }
         // La canción: "song": [[segundos, negra, bpm], …], para saltos, bucles y cambios de tempo
         struct Jump { int at; double beat, bpm; };

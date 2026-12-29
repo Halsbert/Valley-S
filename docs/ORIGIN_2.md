@@ -7,9 +7,9 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 |---|---|
 | Rama | `propuesta/origin-2` |
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
-| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). El ORIGIN de siempre no cambia |
+| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). **Fase 5:** el banco de escucha del encargo, buscador con etiquetas y favoritos, variaciones con semilla y candados, y muestras dentro del preset (§13). El ORIGIN de siempre no cambia |
 | Último verificado | `fcf2ab0`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52537848774), con la autoprueba, el estrés, el ORIGIN de siempre como su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer sin avisos (AddressSanitizer y UBSan, en `09c1e42`) |
-| Siguiente tarea | Fase 5: presets y banco de escucha (§7, «por dónde empezar»). Espera el visto bueno de Alberto, una grabación suya y un golpe de piano suyo |
+| Siguiente tarea | Que Alberto escuche; después, la fase 6 (validación final, §7) |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -322,21 +322,13 @@ el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y f
 | **2. Fuentes** (hecha, §10) | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
 | **3. Filtros y saturación** (hecha, §11) | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~4 h |
 | **4. Modulación y efectos** (hecha, §12) | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
-| **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
+| **5. Presets y banco de escucha** (hecha, §13) | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
-### La fase 5, por dónde empezar
-1. **Antes de nada, lo que Alberto diga de oído** de las fases 2, 3 y 4: qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera.
-2. **Las muestras que viajan con el preset**, no solo con el proyecto: hoy `makePatch` guarda el identificador y el nombre de la muestra, no el audio (`Origin2::getTextureId`). Hace falta un formato con el audio dentro
-   (o una carpeta al lado del `.origin`) y la preescucha al arrastrar.
-3. **Favoritos y búsqueda por categoría**: el menú de presets sale de `Presets::factory()` y `Presets::user()` (`PresetBar::menu`).
-4. **Variaciones con semilla y bloqueos** por zonas (fuentes, filtros, moduladores, efectos): los tramos de `enum Index` ya las separan.
-5. **Los seis sonidos del encargo**, con su MIDI y su WAV. Dos necesitan material de Alberto.
-
-**Lo que hace falta de Alberto**
-- Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
+### Lo que hace falta de Alberto
+- **Escuchar:** las fases 2 a 5 están medidas, no oídas. Qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera lo dice él.
 - Si tiene algún proyecto con ORIGIN, una copia para las pruebas: los ocho de `Tests/Origin/proyectos` están hechos aquí, con el motor de hoy.
-- Escuchar al final de cada fase: el sonido lo decide él.
+- Las grabaciones de Glass Insects y Slow Fault iban a ser suyas. Prefirió que se buscaran: son de VCSL, de dominio público (CC0). Si graba las suyas, se arrastran al oscilador y ya está.
 - Mientras dure, que ChatGPT no toque los archivos de ORIGIN (`Source/UI/Origin*.inc`, `Source/Engine/Effects/Origin*`).
 
 ---
@@ -349,10 +341,10 @@ De ORIGIN 2, además:
   menos, pero no está medido.
 - **Los efectos, de oído.** Están medidos (§12); si la reverb es bonita, si el multibanda aprieta donde toca y si el Drive tiene el carácter que se busca, lo dice Alberto.
 - **Cómo quedan frente a los de Valley.** Son otros, hechos para ir dentro del sonido (§12), y no se han comparado con Estuario ni con los demás.
-- **Si los cuarenta presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
+- **Si los cuarenta y ocho presets gustan,** y si las variaciones dan algo que apetezca usar. Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
 - **La compensación de volumen de Bend y Asym, y el Auto de la saturación, de oído.** Igualan la energía; que se note parejo lo dice quien escucha.
 - **Que la saturación suene cálida.** Está medido que añade cuerpo y no filo (§11). Si gusta, y si el punto de partida (Warm, 12 dB, hasta 2,5 kHz) es el bueno, lo dice Alberto.
-- **Oír una muestra antes de soltarla.** El encargo pide preescucha al arrastrar: hoy se suelta, suena y, si no gusta, Ctrl+Z. Va en la fase 5, con las muestras que viajan con el proyecto.
+- **Oír una muestra antes de soltarla.** Se oye al soltarla (si la canción está parada) y con el botón de escucha de su oscilador; mientras se arrastra, no: el trozo de un clip no existe hasta que se suelta.
 
 Del resto:
 
@@ -694,3 +686,41 @@ Drive, EQ, Multiband, Chorus, Phaser, Delay y Reverb, después de la suma de las
 - El Delay no pasa de 4 segundos: una división más larga a un tempo lento se queda ahí.
 - El EQ tiene un corte de graves, dos estantes y dos campanas; no hay corte de agudos aparte.
 - En Drive, con una sierra muy aguda, el mando cede: a partir de cierto brillo, cada vuelta más trae agudos que ya no cabrían.
+
+---
+
+## 13. Fase 5: presets y banco de escucha
+
+### Contra lo pedido
+
+| Medido | Sale | Límite |
+|---|---|---|
+| **Basalt Motion:** la fundamental al barrer Macro 1 de punta a punta | Se mueve 2,5 dB; el mayor escalón de volumen, 0,5 dB | 3 dB |
+| **Low Pressure,** tres estados: limpio, cálido y extremo | Solo cambian la saturación y el volumen que los iguala (−15,6, −15,5 y −15,3 LUFS); en mono no pierden nada | 2 LU; 0,1 LU |
+| **Split Current:** cada nota, frente a la anterior | Igual (−145 dB). Con la anchura a fondo, los lados a −10 dB y el grave pierde 0,15 dB en mono | −40 dB; 0,5 dB |
+| **Glass Insects:** la misma semilla, dos veces (sin eco ni reverb) | Igual (−146 dB); con otra, otro dibujo. En silencio, el 63 % del tiempo | −60 dB |
+| **Slow Fault:** del golpe de piano a la masa | Sin clics; treinta segundos sin moverse más de 4,2 dB, y la cola se va sin escalones | 9 dB |
+| **Warm Circuit:** el mismo acorde dos veces | Sin Drift ni Variance, igual; con ellos, cada vez distinto | −50 dB; −25 dB |
+| **192 variaciones** de los 48 presets, con cantidades de 20 a 100 % | La que más se aleja en volumen de su original, 5,3 dB; ninguna muda ni por encima de 0 dBFS; 188 suenan distintas | 7,5 dB; 0 dBFS |
+| La misma semilla | Exactamente la misma | Igual |
+| Los 40 presets que ya había | Iguales (−125 dBFS) | Iguales |
+
+El grupo `banco` mide los seis sonidos, y `variaciones`, lo demás (`Tests/Origin/medir_banco.py`). La demostración es `demo_origin2.py … 5`: los sonidos con su MIDI, en WAV de 24 bits a 48 kHz, y las parejas A/B al mismo volumen.
+
+### Lo que hay
+- **Grabaciones de fábrica:** *Glass Taps* (24 golpecitos de vasos y metal, 6 s) y *Piano C1* (10 s). Salen de VCSL (CC0) con `Tests/Origin/muestras_libres.py`, y van dentro del programa en FLAC (1,1 MB). Las otras ocho texturas siguen siendo cuentas.
+- **Muestras dentro del preset:** al guardar un `.origin`, las suyas van dentro, en FLAC de 24 bits. En otro ordenador pasan al almacén de Valley y suena igual. Si al guardar falta alguna, se dice; si falta al abrir, la pantalla lo pone y con un clic se busca.
+  Lo que trae el archivo se mira antes de usarlo (frecuencia, duración, ganancia, nombre): puede ser de cualquiera.
+- **Buscador** (`Source/UI/Origin2/OriginBrowser.*`): por nombre, categoría o etiqueta. Las etiquetas salen de los mandos de cada sonido (Granular, Sub, Mono, Reverb…), así que valen también para los propios. Estrella para los favoritos, que se guardan en los ajustes de
+  Valley, no en el proyecto. Las flechas de la barra pasan por lo que se haya encontrado.
+- **Variaciones** (`Source/Engine/Origin2/OriginVariation.*`, sin JUCE): cantidad, semilla que se puede escribir y siete candados. De serie, Sub, Tuning y Level puestos.
+  - Siempre salen del original, no de la variación anterior: por eso la semilla lo recupera. Si se retoca una, la siguiente parte de lo retocado.
+  - El azar de cada mando sale de la semilla y de su nombre: poner un candado no cambia lo que les pasa a los demás.
+  - Cada una se toca un momento sin que se oiga. Si se aleja más de 5 dB, se repite con menos cantidad; sin el candado Level, se ajusta Output. Tarda unos 60 ms (300 la que más), en el servidor.
+  - No toca lo que está apagado, el tipo de motor, las rutas de las macros ni las de la rueda.
+- **Escuchar una muestra tal cual:** el botón de su pantalla. También suena una vez al soltarla, si la canción está parada.
+
+### Lo que no llega a más
+- Arrastrar una muestra solo la mete en los granos: hacer una tabla de ondas con ella no está.
+- Los presets propios con muestras dentro se buscan por su nombre, no por etiquetas: leerlos enteros cada vez que se abre el buscador lo haría lento.
+- Una variación con un ataque de más de un segundo se compara con lo que suena en ese segundo.

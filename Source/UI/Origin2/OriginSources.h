@@ -25,7 +25,7 @@ namespace valley::origin2::ui
         Shared& shared;
         int oscillator;
         bool large;
-        Push name;
+        Push name, hear;
         Readout position, size, density, spray, jitter, pitch, shape, freeze;
         juce::Image wave;
         float waveScale = 0;
