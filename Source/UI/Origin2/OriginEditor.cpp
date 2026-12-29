@@ -1261,7 +1261,7 @@ int Canvas::targetAt (juce::Point<int> p)
         if (auto* f = dynamic_cast<FilterScreen*> (c)) return filterDest (f->getShown(), toCutoff);
         if (dynamic_cast<SaturationScreen*> (c) != nullptr) return toSatDrive;
         // En el camino de la señal: a lo principal de cada sitio
-        if (auto* n = dynamic_cast<PathNode*> (c); n != nullptr && n->place != PathNode::straight) return n->place == PathNode::saturation ? (int) toSatDrive : filterDest (n->place, toCutoff);
+        if (auto* n = dynamic_cast<PathNode*> (c)) return n->getDest();
     }
     return noDest;
 }

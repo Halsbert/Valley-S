@@ -33,6 +33,8 @@ namespace valley::origin2::ui
         /** Dónde está la letra de una fuente. Vacío si no entra por aquí. */
         juce::Rectangle<float> chip (int source) const;
         bool isOn() const;
+        /** A dónde va un modulador que se suelta aquí: lo principal de este sitio. */
+        int getDest() const                     { return place == straight ? (int) noDest : place == saturation ? (int) toSatDrive : filterDest (place, toCutoff); }
         std::function<bool()> chosen;
         /** Se arrastra una letra (−1: se ha soltado): dónde está el ratón, en el panel. */
         std::function<void (int source, juce::Point<int>, bool dropped)> onCarry;
@@ -47,7 +49,7 @@ namespace valley::origin2::ui
         std::unique_ptr<Switch> power;
         int carried = -1;
         bool carrying = false;
-        std::array<int, 4> seen { -1, -1, -1, -1 };
+        std::array<int, 5> seen { -1, -1, -1, -1, -1 };
     };
 
     /** La saturación: a la izquierda, su curva y el trozo que usa la señal; a la derecha, lo que suena y la banda en la que actúa. */
@@ -75,6 +77,7 @@ namespace valley::origin2::ui
         std::array<float, 8> seen {};
         std::vector<float> bars;
         float level = 0, trim = 0;              // el nivel eficaz de lo que entra
+        struct Now { float drive = 0, bias = 0, tone = 0, mix = 0; } now;       // con lo que les suma la matriz, mientras suena algo
         std::unique_ptr<faces::Link> across, upward;
         float startAcross = 0, startNote = 0, startUp = 0;
         juce::Point<float> from;

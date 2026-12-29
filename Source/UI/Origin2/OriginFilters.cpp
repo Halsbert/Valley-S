@@ -78,7 +78,7 @@ void PathNode::tick()
 {
     int sounding = 0;
     for (int s = 0; s < numSources_; ++s) sounding |= shared.value (onParamOf (s)) > 0.5f ? 1 << s : 0;
-    const std::array<int, 4> now { (int) enters() | (sounding << 8), shared.focus, chosen && chosen() ? 1 : 0, (isOn() ? 1 : 0) + (offered ? 2 : 0) };
+    const std::array<int, 5> now { (int) enters() | (sounding << 8), shared.focus, chosen && chosen() ? 1 : 0, (isOn() ? 1 : 0) + (offered ? 2 : 0), shared.carried == noSource || getDest() == noDest ? 0 : shared.carriedOver == getDest() ? 2 : 1 };
     if (now != seen) { seen = now; repaint(); }
 }
 
@@ -88,6 +88,14 @@ void PathNode::paint (juce::Graphics& g)
     const bool picked = chosen && chosen(), hot = isMouseOver (true);
     if (place != straight) plate (g, r, picked, hot);
     else if (hot || offered) { g.setColour (juce::Colour (0x1c000000)); g.fillRoundedRectangle (r, 3.5f); }
+    if (shared.carried != noSource && getDest() != noDest)
+    {
+        const bool over = shared.carriedOver == getDest();
+        g.setColour (tone::amber.withAlpha (over ? 0.75f : 0.35f));
+        g.fillRoundedRectangle (r.reduced (1.0f), 3.5f);
+        g.setColour (tone::ember.withAlpha (over ? 1.0f : 0.55f));
+        g.drawRoundedRectangle (r.reduced (0.6f), 3.5f, over ? 1.8f : 1.0f);
+    }
     if (offered)
     {
         g.setColour (tone::amber.withAlpha (0.45f));
@@ -233,8 +241,9 @@ void SaturationScreen::paint (juce::Graphics& g)
         dashed (g, curve (1, [&] (float t) { const float x = most * (2 * t - 1); return place (x, x); }), tone::faint.withAlpha (0.7f), 1.0f);
 
         const int type = shared.choice (satType);
-        const float drive = juce::Decibels::decibelsToGain (shared.value (satDrive)), gain = Chain::satScale * drive, size = drive * juce::Decibels::decibelsToGain (trim), mixed = shared.value (satMix) * 0.01f;
-        const float bias = -((type == warmSat ? Chain::warmBias : 0.0f) + 0.01f * Chain::biasReach * shared.value (satBias));
+        const float drive = juce::Decibels::decibelsToGain (now.drive), gain = Chain::satScale * drive, size = drive * juce::Decibels::decibelsToGain (trim), mixed = now.mix * 0.01f;
+        // El Bias va con el nivel, como en el motor: si no, en una nota floja sería casi todo Bias
+        const float bias = -((type == warmSat ? Chain::warmBias : 0.0f) + 0.01f * Chain::biasReach * now.bias) * (shared.sounding && on ? level / std::sqrt (Chain::usualPower) : 1.0f);
         const auto line = [&] (float from_, float to_)
         {
             return curve (120, [&] (float t) { const float x = from_ + (to_ - from_) * t; return place (x, x + mixed * (size * Chain::bend (type, x, gain, bias) - x)); });
@@ -267,7 +276,7 @@ void SaturationScreen::paint (juce::Graphics& g)
     }
     const float a = lineAt (false).x, b = lineAt (true).x;
     // Cuánto deja pasar de lo saturado en cada sitio: dos polos por cada lado
-    const float lowHz = pitchToHz (shared.value (satProtect)), highHz = pitchToHz (shared.value (satTone));
+    const float lowHz = pitchToHz (shared.value (satProtect)), highHz = pitchToHz (now.tone);
     const auto pass = curve (90, [&] (float t)
     {
         const float hz = xToHz (t), x = lowHz / hz, y = hz / highHz, size = 1.0f / std::sqrt ((1.0f + x * x * x * x) * (1.0f + y * y * y * y));
@@ -293,16 +302,32 @@ void SaturationScreen::paint (juce::Graphics& g)
 
 void SaturationScreen::tick (Listener& listener, bool heard)
 {
-    const std::array<float, 8> now { shared.value (satType), shared.value (satDrive), shared.value (satBias), shared.value (satMix), shared.value (satAuto), shared.value (satProtect), shared.value (satTone), shared.value (satOn) };
-    bool changed = now != seen;
-    const bool jumped = now[4] != seen[4] || now[0] != seen[0];
-    seen = now;
+    const std::array<float, 8> knobs { shared.value (satType), shared.value (satDrive), shared.value (satBias), shared.value (satMix), shared.value (satAuto), shared.value (satProtect), shared.value (satTone), shared.value (satOn) };
+    bool changed = knobs != seen;
+    const bool jumped = knobs[4] != seen[4] || knobs[0] != seen[0];
+    seen = knobs;
+
+    // Lo que se dibuja es lo que suena: cada mando, con lo que lo mueve ahora la matriz
+    const auto& view = shared.synth.getView();
+    const bool live = shared.sounding && knobs[7] > 0.5f;
+    const auto moved = [&] (float& to, int param, int dest, float least)
+    {
+        float v = shared.value (param);
+        if (const float by = live ? view.offset[dest].load (std::memory_order_relaxed) : 0.0f; by != 0.0f)
+        {
+            const auto range = Range::of (params()[(size_t) param]);
+            v = range.from (range.to (v) + by);
+        }
+        if (std::abs (v - to) > least) { to = v; changed = true; }
+    };
+    moved (now.drive, satDrive, toSatDrive, 0.02f);
+    moved (now.bias, satBias, toSatBias, 0.2f);
+    moved (now.tone, satTone, toSatTone, 0.03f);
+    moved (now.mix, satMix, toSatMix, 0.1f);
 
     // Sin nada sonando, el ajuste que tendría un oscilador a 0 dB
-    const auto& view = shared.synth.getView();
-    const float drive = juce::Decibels::decibelsToGain (now[1]);
-    const float usual = now[4] > 0.5f ? juce::Decibels::gainToDecibels (Chain::matched (now[0] > 1.5f ? 1.0f : 0.0f, Chain::satScale * drive, Chain::usualPower) / drive) : 0.0f;
-    const bool live = shared.sounding && now[7] > 0.5f;
+    const float drive = juce::Decibels::decibelsToGain (now.drive);
+    const float usual = knobs[4] > 0.5f ? juce::Decibels::gainToDecibels (Chain::matched (knobs[0] > 1.5f ? 1.0f : 0.0f, Chain::satScale * drive, Chain::usualPower) / drive) : 0.0f;
     const float wanted = live ? view.satTrim.load (std::memory_order_relaxed) : usual, reach = live ? view.satLevel.load (std::memory_order_relaxed) : 0.0f;
     if (std::abs (wanted - trim) > 0.02f) { trim = jumped || ! live ? wanted : trim + 0.35f * (wanted - trim); changed = true; }
     if (std::abs (reach - level) > 0.004f) { level += 0.5f * (reach - level); changed = true; }
