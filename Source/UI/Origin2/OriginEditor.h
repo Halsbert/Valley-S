@@ -275,7 +275,7 @@ namespace valley::origin2::ui
     class WindowLimits final  : public juce::BorderedComponentBoundsConstrainer
     {
     public:
-        WindowLimits (juce::Component& content, float smallest, float largest);
+        WindowLimits (juce::Component& content, float smallest, float largest, int width = Canvas::width, int height = Canvas::height);
         juce::ComponentBoundsConstrainer* getWrappedConstrainer() const override    { return &inner; }
         juce::BorderSize<int> getAdditionalBorder() const override;
         std::optional<juce::BorderSize<int>> pretend;           // para probar en Linux el marco de Windows

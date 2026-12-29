@@ -18,6 +18,7 @@
 #include "Engine/Percu/Percuspin.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Faces/Face.h"
+#include "Chameleon/ChameleonView.h"
 #include "Origin2/OriginView.h"
 #include "Origin2/OriginWindowTest.h"
 #include "KickView.h"
@@ -1700,7 +1701,7 @@ struct DeviceRack::Box  : public juce::Component
                 }
             }
         }
-        else if (auto* instrument = dynamic_cast<fx::Effect*> (&p); instrument != nullptr && face == nullptr && dynamic_cast<origin2::Origin2*> (&p) == nullptr)
+        else if (auto* instrument = dynamic_cast<fx::Effect*> (&p); instrument != nullptr && face == nullptr && dynamic_cast<origin2::Origin2*> (&p) == nullptr && dynamic_cast<chameleon::Chameleon*> (&p) == nullptr)
         {
             for (int i = 0; i < origin::performance; ++i)
             {
@@ -2028,6 +2029,17 @@ struct DeviceRack::Box  : public juce::Component
                 addAndMakeVisible (*kickView);
                 detail.setVisible (false);
                 open.setTooltip (txt ("Open ORIGIN 2 editor"));
+                open.onClick = [this] { plugin->showWindowExplicitly(); };
+                open.setWantsKeyboardFocus (false);
+                addAndMakeVisible (open);
+            }
+            else if (auto* ch = dynamic_cast<chameleon::Chameleon*> (&p))
+            {
+                kickView = chameleon::ui::createRackView (owner.audio, *ch);
+                kickViewWidth = 760;
+                addAndMakeVisible (*kickView);
+                detail.setVisible (false);
+                open.setTooltip (txt ("Open Chameleon editor"));
                 open.onClick = [this] { plugin->showWindowExplicitly(); };
                 open.setWantsKeyboardFocus (false);
                 addAndMakeVisible (open);
@@ -2515,7 +2527,7 @@ void DeviceRack::rebuild()
 
 namespace
 {
-    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997, originItem = 996, graniteItem = 995, origin2Item = 990;
+    constexpr int externalBase = 1000, scanItem = 999, valleySynthItem = 998, kickItem = 997, originItem = 996, graniteItem = 995, origin2Item = 990, chameleonItem = 989;
 
     /** Plugins agrupados por fabricante (ids externalBase + índice). */
     juce::PopupMenu externalMenu (const juce::Array<juce::PluginDescription>& list)
@@ -2622,6 +2634,7 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
     m.addItem (valleySynthItem, txt ("Valley S Synth"));
     m.addItem (originItem, "ORIGIN");
     m.addItem (origin2Item, origin2::Origin2::getPluginName());
+    m.addItem (chameleonItem, "Chameleon (Sampler)");
     m.addItem (graniteItem, "Granite");
     m.addItem (kickItem, txt ("Kickopotamus (Kicks)"));
     m.addItem (cajaItem, txt ("Suricaja (Snares)"));
@@ -2660,6 +2673,8 @@ void DeviceRack::showInstrumentMenu (juce::Component& target)
             p = audio.setNativeInstrument (*t, r == originItem ? "valleyOrigin" : granite::Granite::xmlTypeName);
         else if (r == origin2Item)
             p = audio.setNativeInstrument (*t, origin2::Origin2::xmlTypeName);
+        else if (r == chameleonItem)
+            p = audio.setNativeInstrument (*t, chameleon::Chameleon::xmlTypeName);
         else if (r == kickItem)
             p = audio.setNativeInstrument (*t, kick::Kickopotamus::xmlTypeName);
         else if (r == cajaItem)

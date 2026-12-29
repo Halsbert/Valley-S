@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\compilar.log"
-          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test Origin_motor_test --parallel 2>&1 | Tee-Object -FilePath $log
+          cmake --build build --config Release --target ValleyS ValleyTestPlugin_VST3 KickCompare GrilloCompare Origin_forge_test Origin_slices_test Origin_motor_test Chameleon_motor_test --parallel 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           # Los errores, como aviso en la página de la compilación (se leen sin abrir el registro)
           if ($code -ne 0) {
@@ -190,6 +190,10 @@ jobs:
           $motor = Get-ChildItem build -Recurse -Filter "Origin_motor_test.exe" | Select-Object -First 1
           python Tests/Origin/medir_motor.py $motor.FullName "$env:RUNNER_TEMP\motor"
           if ($LASTEXITCODE -ne 0) { Write-Error "El motor de ORIGIN 2 no llega a lo pedido (docs/ORIGIN_2.md)"; exit 1 }
+          # Chameleon, el sampler: su motor suelto
+          $sampler = Get-ChildItem build -Recurse -Filter "Chameleon_motor_test.exe" | Select-Object -First 1
+          & $sampler.FullName
+          if ($LASTEXITCODE -ne 0) { Write-Error "El motor de Chameleon no llega a lo pedido (docs/CHAMELEON.md)"; exit 1 }
 
       - name: Prueba de estrés (editar sin parar mientras suena, con la ventana abierta)
         shell: pwsh

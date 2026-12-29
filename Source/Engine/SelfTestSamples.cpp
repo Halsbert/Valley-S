@@ -10,6 +10,7 @@
 #include "Kick/KickSamples.h"
 #include "Granite/Granite.h"
 #include "Kick/Kickopotamus.h"
+#include "Chameleon/Chameleon.h"
 #include "Origin2/Origin2.h"
 #include "Percu/Percuspin.h"
 #include "../UI/AudioDrop.h"
@@ -618,7 +619,7 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         else say (false, "Estuario: escena de arrastre");
     }
 
-    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName, granite::Granite::xmlTypeName, origin2::Origin2::xmlTypeName })
+    for (const char* type : { Kickopotamus::xmlTypeName, kick::Suricaja::xmlTypeName, Percuspin::xmlTypeName, Grillo::xmlTypeName, granite::Granite::xmlTypeName, chameleon::Chameleon::xmlTypeName, origin2::Origin2::xmlTypeName })
     {
         auto s = makeScene (audio, wav, type);
         if (s.clip == nullptr || s.plugin == nullptr) { say (false, "preparar el proyecto"); continue; }
@@ -711,8 +712,8 @@ void runDropTests (AudioEngine& audio, const juce::File& folder, const SelfTestC
         s.clip->setStart (te::TimePosition::fromSeconds (0.5), false, true);
         pump();
 
-        // Granite no tiene ventana: todo está en su módulo
-        if (juce::String (type) == granite::Granite::xmlTypeName) continue;
+        // Granite no tiene ventana: todo está en su módulo. La de Chameleon se prueba en SelfTestChameleon.cpp
+        if (juce::String (type) == granite::Granite::xmlTypeName || juce::String (type) == chameleon::Chameleon::xmlTypeName) continue;
         const auto openWindow = [&]
         {
             keep->showWindowExplicitly();

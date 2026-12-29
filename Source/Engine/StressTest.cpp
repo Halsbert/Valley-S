@@ -5,6 +5,7 @@
 #include "Fades.h"
 #include "ClipAudio.h"
 #include "Effects/Effects.h"
+#include "Chameleon/Chameleon.h"
 #include "Granite/Granite.h"
 #include "Origin2/Origin2.h"
 #include "Kick/Kickopotamus.h"
@@ -444,7 +445,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "origin", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 }, { "chameleon", 5 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -805,14 +806,15 @@ void StressTest::step()
     }
     else if (op == "instrumento" && t != nullptr && AudioEngine::getInstrumentOf (*t) != nullptr)
     {
-        const int which = rnd.nextInt (8);
-        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN", "ORIGIN 2" }[which] + "): " + t->getName());
+        const int which = rnd.nextInt (9);
+        note (op + " (" + juce::StringArray { "4OSC", "Kickopotamus", "Grillo", "Suricaja", "Percuspin", "Granite", "ORIGIN", "ORIGIN 2", "Chameleon" }[which] + "): " + t->getName());
 
         if (which == 0)  audio.setInstrument (*t, nullptr);
         else             audio.setNativeInstrument (*t, which == 1 ? kick::Kickopotamus::xmlTypeName
                                                          : which == 2 ? grillo::Grillo::xmlTypeName
                                                          : which == 3 ? kick::Suricaja::xmlTypeName
                                                          : which == 5 ? granite::Granite::xmlTypeName
+                                                         : which == 8 ? chameleon::Chameleon::xmlTypeName
                                                          : which == 7 ? origin2::Origin2::xmlTypeName
                                                          : which == 6 ? "valleyOrigin" : percu::Percuspin::xmlTypeName);
     }
@@ -857,6 +859,56 @@ void StressTest::step()
         else if (what == 4) synth.importSource (toneFile);
         else if (what == 5) synth.clearOriginSource();
         else                synth.recordOriginTake();
+    }
+    else if (op == "chameleon")
+    {
+        juce::Array<chameleon::Chameleon*> all;
+        for (auto* tr : audio.getTracks())
+            if (auto* c = dynamic_cast<chameleon::Chameleon*> (AudioEngine::getInstrumentOf (*tr))) all.add (c);
+        if (all.isEmpty() || (all.size() < 4 && rnd.nextInt (8) == 0))
+        {
+            if (t == nullptr || AudioEngine::getInstrumentOf (*t) == nullptr) return;
+            note (op + " (poner): " + t->getName());
+            audio.setNativeInstrument (*t, chameleon::Chameleon::xmlTypeName);
+            return;
+        }
+        auto& c = *all[rnd.nextInt (all.size())];
+        const int what = rnd.nextInt (10);
+        note (op + ": " + juce::StringArray { "soltar audio", "soltar audio en zona", "mandos", "zonas", "cortes", "ventana", "carpeta", "vaciar", "vista previa", "todos los mandos" }[what]);
+        juce::String text;
+        if (what < 2)
+        {
+            AudioPiece piece;
+            piece.name = "Estres " + juce::String (rnd.nextInt (6));
+            piece.sampleRate = rnd.nextBool() ? 48000.0 : 44100.0;
+            const float turn = 0.01f + 0.1f * rnd.nextFloat();
+            for (int i = 2000 + rnd.nextInt (90000), k = 0; k < i; ++k) piece.left.push_back (0.3f * std::sin (turn * (float) k) + 0.1f * rnd.nextFloat());
+            if (what == 0) c.setSample (piece, text); else c.addSample (piece, rnd.nextInt (128), text);
+        }
+        else if (what == 2) for (int i = 0; i < 12; ++i) c.getParam (rnd.nextInt (chameleon::numParams)).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
+        else if (what == 3 || what == 4 || what == 8)
+        {
+            auto p = c.getProgram();
+            if (p.isEmpty()) return;
+            if (what == 4 && p.quick) { p.play = chameleon::Program::Play::slice; p.slices = c.findSlices (rnd.nextBool() ? 0 : 8, rnd.nextFloat()); }
+            if (what == 4 && ! p.quick) { p.zones.erase (p.zones.begin()); if (p.zones.empty()) p = {}; }
+            else if (what != 4)
+            {
+                if (p.quick) p.zones[0].loop = (chameleon::Loop) rnd.nextInt (4);
+                else
+                {
+                    auto z = p.zones[(size_t) rnd.nextInt ((int) p.zones.size())];
+                    z.lowKey = rnd.nextInt (100); z.highKey = z.lowKey + rnd.nextInt (28); z.root = rnd.nextInt (128); z.reverse = rnd.nextBool(); z.loop = (chameleon::Loop) rnd.nextInt (4);
+                    z.loopStart = rnd.nextInt (9000); z.crossfade = rnd.nextInt (5000); z.start = rnd.nextInt (3000);
+                    if (p.zones.size() < 60) p.zones.push_back (z);
+                }
+            }
+            if (what == 8) c.preview (p); else c.setProgram (p, "Chameleon");
+        }
+        else if (what == 5) { if (c.windowState->isWindowShowing()) c.windowState->closeWindowExplicitly(); else c.showWindowExplicitly(); }
+        else if (what == 6) c.import ({ toneFile, toneFile }, 0, [safe = te::Plugin::Ptr (&c), &c] (chameleon::Chameleon::ImportResult r) { if (r.error.isEmpty() && r.program.samples.size() < 200) c.apply (r); });
+        else if (what == 7) c.clearProgram();
+        else for (int i = 0; i < chameleon::numParams; ++i) c.getParam (i).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
     }
     else if (op == "origin2")
     {

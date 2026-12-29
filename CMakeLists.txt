@@ -87,6 +87,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestPercu.cpp
     Source/Engine/SelfTestGranite.cpp
     Source/Engine/SelfTestOrigin2.cpp
+    Source/Engine/SelfTestChameleon.cpp
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
     Source/Engine/SelfTestUse.cpp
@@ -124,6 +125,10 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginFx.cpp
     Source/Engine/Origin2/OriginEngine.cpp
     Source/Engine/Origin2/Origin2.cpp
+    Source/Engine/Chameleon/ChameleonMap.cpp
+    Source/Engine/Chameleon/ChameleonEngine.cpp
+    Source/Engine/Chameleon/ChameleonImport.cpp
+    Source/Engine/Chameleon/Chameleon.cpp
     Source/Engine/Grillo/Grillo.cpp
     Source/Engine/Grillo/GrilloCore.cpp
     Source/Engine/Grillo/GrilloEngine.cpp
@@ -169,6 +174,8 @@ target_sources(ValleyS PRIVATE
     Source/UI/Origin2/OriginFilters.cpp
     Source/UI/Origin2/OriginEditor.cpp
     Source/UI/Origin2/OriginWindowTest.cpp
+    Source/UI/Chameleon/ChameleonControls.cpp
+    Source/UI/Chameleon/ChameleonEditor.cpp
     Source/UI/Faces/CompressorFace.cpp
     Source/UI/Faces/GlueFace.cpp
     Source/UI/Faces/GateFace.cpp
@@ -367,6 +374,14 @@ if (VALLEY_BUILD_ORIGIN_TESTS)
     target_sources(Origin_motor_test PRIVATE Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginFx.cpp Source/Engine/Origin2/OriginOscillator.cpp Source/Engine/Origin2/OriginParams.cpp
         Source/Engine/Origin2/OriginTables.cpp Source/Engine/Origin2/OriginTextures.cpp Source/Engine/Granite/GraniteEngine.cpp)
     target_include_directories(Origin_motor_test PRIVATE libs/tracktion_engine/modules/3rd_party/choc)
+
+    # El motor de Chameleon, igual (Tests/Chameleon/README.md)
+    add_executable(Chameleon_motor_test Tests/Chameleon/motor_test.cpp Source/Engine/Chameleon/ChameleonEngine.cpp Source/Engine/Chameleon/ChameleonMap.cpp Source/Engine/Chameleon/ChameleonImport.cpp)
+    target_include_directories(Chameleon_motor_test PRIVATE Source)
+
+    if (MSVC)
+        target_compile_options(Chameleon_motor_test PRIVATE /utf-8)
+    endif()
 endif()
 
 # Plugin VST3 de prueba (solo para la autoprueba: busca, carga y compensa su latencia)

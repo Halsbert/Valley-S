@@ -1,4 +1,5 @@
 #include "AudioDrop.h"
+#include "Engine/Chameleon/Chameleon.h"
 #include "Engine/Effects/Estuario.h"
 #include "Engine/Grillo/Grillo.h"
 #include "Engine/Kick/KickSamples.h"
@@ -26,6 +27,7 @@ bool canTakeAudio (te::Plugin* p)
 double getMaxSeconds (te::Plugin& p)
 {
     if (dynamic_cast<granite::Granite*> (&p) != nullptr) return granite::Granite::maxSeconds;
+    if (dynamic_cast<chameleon::Chameleon*> (&p) != nullptr) return chameleon::Chameleon::maxSampleSeconds;
     if (dynamic_cast<origin2::Origin2*> (&p) != nullptr) return origin2::Origin2::maxSampleSeconds;
     return dynamic_cast<kick::SampleUser*> (&p) != nullptr ? kick::SampleStore::maxSeconds : 0.0;
 }
@@ -43,6 +45,9 @@ bool give (te::Plugin& p, const AudioPiece& piece, juce::String& error)
 
     if (auto* o = dynamic_cast<origin2::Origin2*> (&p))
         return o->setSample (o->getDropOscillator(), piece, error);
+
+    if (auto* c = dynamic_cast<chameleon::Chameleon*> (&p))
+        return c->addSample (piece, -1, error);
 
     if (auto* pe = dynamic_cast<percu::Percuspin*> (&p))
         return pe->addSampleLayer (pe->getSelectedPad(), piece, error);

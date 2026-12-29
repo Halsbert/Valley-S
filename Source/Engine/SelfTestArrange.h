@@ -34,6 +34,8 @@ namespace valley
     void runGraniteTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 
     /** Autoprueba: ORIGIN 2 (parámetros, presets, A/B, deshacer, guardar, exportar, notas) y los gestos de su ventana. */
+    /** Autoprueba: Chameleon (muestras, carpetas, guardar, exportar y su ventana). */
+    void runChameleonTests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
     void runOrigin2Tests (AudioEngine&, const juce::File& folder, const SelfTestCheck&);
 
     /** Autoprueba: audio del arreglo en Kickopotamus, Suricaja, Percuspín y Grillo (el trozo, cómo suena, guardar, deshacer). */

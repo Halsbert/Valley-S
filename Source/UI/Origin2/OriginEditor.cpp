@@ -1477,10 +1477,10 @@ void Canvas::carry (int source, juce::Point<int> at, bool dropped)
 }
 
 //==============================================================================
-WindowLimits::WindowLimits (juce::Component& c, float smallest, float largest)  : content (c)
+WindowLimits::WindowLimits (juce::Component& c, float smallest, float largest, int width, int height)  : content (c)
 {
-    inner.setFixedAspectRatio ((double) Canvas::width / Canvas::height);
-    inner.setSizeLimits (juce::roundToInt (Canvas::width * smallest), juce::roundToInt (Canvas::height * smallest), juce::roundToInt (Canvas::width * largest), juce::roundToInt (Canvas::height * largest));
+    inner.setFixedAspectRatio ((double) width / height);
+    inner.setSizeLimits (juce::roundToInt ((float) width * smallest), juce::roundToInt ((float) height * smallest), juce::roundToInt ((float) width * largest), juce::roundToInt ((float) height * largest));
 }
 
 juce::BorderSize<int> WindowLimits::getAdditionalBorder() const

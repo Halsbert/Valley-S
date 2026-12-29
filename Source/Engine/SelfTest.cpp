@@ -59,7 +59,7 @@ namespace
                 audio->refreshAudioReport();   // la ventana principal avisa de que no hay audio, como allí
             }
 
-            // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp, cortar, manejar, caras, topobajo, granite u origin: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
+            // VALLEY_SELFTEST_SOLO=kick, caja, percu, grillo, muestras, arrastrar, calidad, pistas, fundidos, warp, cortar, manejar, caras, topobajo, granite, chameleon u origin: solo esas pruebas (para ir más rápido mientras se trabaja en ello)
             const auto only = juce::SystemStats::getEnvironmentVariable ("VALLEY_SELFTEST_SOLO", {});
 
             if (only.isNotEmpty())
@@ -79,6 +79,7 @@ namespace
                 else if (only == "caras")    runFaceTests (*audio, folder, checker());
                 else if (only == "topobajo") runTopobajoTests (*audio, folder, checker());
                 else if (only == "granite")  runGraniteTests (*audio, folder, checker());
+                else if (only == "chameleon") runChameleonTests (*audio, folder, checker());
                 else if (only == "origin")   runOrigin2Tests (*audio, folder, checker());
                 else                         check (false, "VALLEY_SELFTEST_SOLO: no hay pruebas con ese nombre");
 
@@ -3485,6 +3486,7 @@ namespace
             runTopobajoTests (*audio, folder, checker());
             runGraniteTests (*audio, folder, checker());
             runOrigin2Tests (*audio, folder, checker());
+            runChameleonTests (*audio, folder, checker());
             runQualityTests();
             runDropTests (*audio, folder, checker());
             runUseTests (*audio, folder, checker());

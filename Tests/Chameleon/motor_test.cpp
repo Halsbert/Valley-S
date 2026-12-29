@@ -1,0 +1,685 @@
+// Prueba del motor de Chameleon, sin Valley: ver Tests/Chameleon/README.md
+#include "Engine/Chameleon/ChameleonEngine.h"
+#include "Engine/Chameleon/ChameleonImport.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <random>
+
+#if defined (VALLEY_RTSAN)
+extern "C" void __rtsan_realtime_enter();
+extern "C" void __rtsan_realtime_exit();
+struct RealTime { RealTime() { __rtsan_realtime_enter(); } ~RealTime() { __rtsan_realtime_exit(); } };
+#else
+struct RealTime { RealTime() {} };
+#endif
+
+using namespace valley::chameleon;
+
+namespace
+{
+constexpr double pi = 3.14159265358979323846;
+int wrong = 0;
+
+void say (bool ok, const char* format, ...)
+{
+    char text[600];
+    va_list a;
+    va_start (a, format);
+    std::vsnprintf (text, sizeof (text), format, a);
+    va_end (a);
+    std::printf ("  %s  %s\n", ok ? "OK  " : "FALLO", text);
+    if (! ok) ++wrong;
+}
+
+using Audio = std::vector<float>;
+struct Out { Audio L, R; };
+struct Event { int at; Midi m; };
+
+std::array<float, numParams> plain()
+{
+    std::array<float, numParams> p {};
+    p[voices] = 32; p[bendRange] = 2; p[velAmount] = 100; p[cutoff] = 20000; p[ampS] = 100; p[ampR] = 50; p[fltS] = p[modS] = 100; p[ampD] = p[fltD] = p[modD] = 300; p[fltR] = p[modR] = 100;
+    for (int l = 0; l < numLfos; ++l) { p[lfo (l, lfoRate)] = 2; p[lfo (l, lfoNote)] = 8; }
+    return p;
+}
+
+std::shared_ptr<const Sample> sampleOf (int n, double rate, const std::function<double (double)>& f, int levels = 5, bool sixteen = false, const std::function<double (double)>& other = {})
+{
+    Audio l ((size_t) n), r;
+    for (int i = 0; i < n; ++i) l[(size_t) i] = (float) f (i);
+    if (other) { r.resize ((size_t) n); for (int i = 0; i < n; ++i) r[(size_t) i] = (float) other (i); }
+    return Sample::make (l, r, rate, sixteen, levels);
+}
+std::shared_ptr<const Map> mapOf (std::shared_ptr<const Sample> s, Zone z = {})
+{
+    z.sample = 0;
+    return Map::make ({ s }, { z });
+}
+Event on (int at, int note, float v = 1, int ch = 1)    { return { at, { Midi::noteOn, 0, ch, note, v } }; }
+Event off (int at, int note, int ch = 1)                { return { at, { Midi::noteOff, 0, ch, note, 0 } }; }
+
+Out play (Engine& e, std::vector<Event> events, int n, const std::array<float, numParams>& p, const std::function<int()>& block = [] { return 512; }, Transport t = {})
+{
+    Out o { Audio ((size_t) n), Audio ((size_t) n) };
+    size_t next = 0;
+    double beat = t.beat;
+    for (int done = 0; done < n;)
+    {
+        const int m = std::min (n - done, block());
+        for (int i = 0; i < m;)
+        {
+            const RealTime guard;                           // con RealtimeSanitizer, avisa si aquí se pide memoria o se espera
+            while (next < events.size() && events[next].at <= done + i) e.handle (events[next++].m, p.data());
+            const int until = next < events.size() ? std::min (m, events[next].at - done) : m;
+            t.beat = beat + (done + i) / 48000.0 * t.bpm / 60;
+            e.render (o.L.data() + done + i, o.R.data() + done + i, until - i, p.data(), t);
+            i = until;
+        }
+        done += m;
+    }
+    return o;
+}
+Out once (std::shared_ptr<const Map> m, std::vector<Event> events, int n, const std::array<float, numParams>& p, double rate = 48000)
+{
+    auto e = std::make_unique<Engine>();
+    e->setMap (m.get());
+    e->prepare (rate);
+    auto o = play (*e, std::move (events), n, p);
+    e->reset();
+    return o;
+}
+double rms (const Audio& x, int from, int to)   { double s = 0; for (int i = from; i < to; ++i) s += (double) x[(size_t) i] * x[(size_t) i]; return std::sqrt (s / (to - from)); }
+double dB (double x)                            { return 20 * std::log10 (std::max (1e-12, x)); }
+
+/** Quita un seno de esa frecuencia: cuánto había, y cuánto queda. */
+std::pair<double, double> fit (const Audio& x, int from, int to, double hz, double rate)
+{
+    double ss = 0, sc = 0, cc = 0, xs = 0, xc = 0;
+    for (int i = from; i < to; ++i) { const double w = 2 * pi * hz / rate * (i - from), s = std::sin (w), c = std::cos (w); ss += s * s; sc += s * c; cc += c * c; xs += x[(size_t) i] * s; xc += x[(size_t) i] * c; }
+    const double d = ss * cc - sc * sc, a = (xs * cc - xc * sc) / d, b = (xc * ss - xs * sc) / d;
+    double left = 0;
+    for (int i = from; i < to; ++i) { const double w = 2 * pi * hz / rate * (i - from), v = x[(size_t) i] - a * std::sin (w) - b * std::cos (w); left += v * v; }
+    return { std::sqrt (a * a + b * b), std::sqrt (left / (to - from)) };
+}
+/** La frecuencia exacta, por la fase que gana entre dos trozos. */
+double frequency (const Audio& x, int from, int size, double near, double rate)
+{
+    const auto phase = [&] (int at) { std::complex<double> s; for (int i = 0; i < size; ++i) s += (double) x[(size_t) (at + i)] * (0.5 - 0.5 * std::cos (2 * pi * i / size)) * std::polar (1.0, -2 * pi * near / rate * (at + i)); return std::arg (s); };
+    const int apart = size / 2;
+    double turn = phase (from + apart) - phase (from);
+    while (turn > pi) turn -= 2 * pi;
+    while (turn < -pi) turn += 2 * pi;
+    return near + turn / (2 * pi) * rate / apart;
+}
+/** Lo más que salta la segunda diferencia: un chasquido se ve aquí mucho antes que en el nivel. */
+double jump (const Audio& x, int from, int to)  { double m = 0; for (int i = std::max (2, from); i < to; ++i) m = std::max (m, std::abs ((double) x[(size_t) i] - 2.0 * x[(size_t) i - 1] + x[(size_t) i - 2])); return m; }
+
+//==============================================================================
+void reading()
+{
+    std::puts ("· Leer la muestra");
+    std::mt19937 rng (5);
+    std::uniform_real_distribution<float> u (-0.9f, 0.9f);
+    Audio l (20000), r (20000);
+    for (auto* c : { &l, &r }) for (auto& v : *c) v = u (rng);
+    auto s = Sample::make (l, r, 48000, false, 3);
+    auto p = plain();
+    const auto o = once (mapOf (s), { on (100, 60) }, 20300, p);
+    bool same = true;
+    for (int i = 0; i < 20000; ++i) same = same && o.L[(size_t) (i + 100)] == l[(size_t) i] && o.R[(size_t) (i + 100)] == r[(size_t) i];
+    say (same && rms (o.L, 20110, 20300) == 0, "en su nota y a su frecuencia, sale igual, muestra a muestra, y luego calla");
+
+    // Afinación y ruido de interpolar, en 24 y en 16 bits
+    double worstCents = 0, worstNoise = -200, worst16 = -200;
+    for (int move : { -24, -13, -7, -1, 1, 5, 7, 11, 12, 13, 19, 24, 31, 36 })
+        for (bool sixteen : { false, true })
+        {
+            const double hz = 600;
+            const int size = (int) (48000 * 0.8 * std::max (1.0, std::exp2 (move / 12.0)));
+            auto tone = sampleOf (size, 44100, [&] (double i) { return 0.5 * std::sin (2 * pi * hz * i / 44100); }, 6, sixteen);
+            const auto x = once (mapOf (tone), { on (0, 60 + move) }, 34000, p);
+            const double goal = hz * std::exp2 (move / 12.0), got = frequency (x.L, 4000, 16000, goal, 48000), noise = dB (fit (x.L, 4000, 28000, goal, 48000).second / 0.3536);
+            worstCents = std::max (worstCents, std::abs (1200 * std::log2 (got / goal)));
+            if (std::getenv ("VER")) std::printf ("        %+d %s %.1f\n", move, sixteen ? "16" : "24", noise);
+            (sixteen ? worst16 : worstNoise) = std::max (sixteen ? worst16 : worstNoise, noise);
+        }
+    say (worstCents < 0.01, "de −24 a +36 semitonos, la nota sale a menos de %.4f cents", worstCents);
+    say (worstNoise < -92, "y lo que no es la nota queda en %.1f dB (24 bits) y en %.1f (16 bits)", worstNoise, worst16);
+
+    // Lo que no cabe al subir, no chilla
+    double alias = -200;
+    for (auto [hz, move] : { std::pair { 15500.0, 12 }, { 19000.0, 7 }, { 9000.0, 24 }, { 5500.0, 31 }, { 17500.0, 12 } })
+    {
+        auto tone = sampleOf (90000 * (1 << (move / 12)), 48000, [hz = hz] (double i) { return 0.5 * std::sin (2 * pi * hz * i / 48000); }, 6);
+        const auto x = once (mapOf (tone), { on (0, 60 + move) }, 40000, p);
+        if (std::getenv ("VER")) std::printf ("        %.0f %+d %.1f\n", hz, move, dB (rms (x.L, 8000, 32000) / 0.3536));
+        alias = std::max (alias, dB (rms (x.L, 8000, 32000) / 0.3536));
+    }
+    say (alias < -60, "lo que se pasaría de la mitad de la frecuencia al subir queda por debajo de %.1f dB", alias);
+
+    double flat = 0;
+    for (double hz : { 50.0, 1000.0, 5000.0, 10000.0, 15000.0 })
+        for (int move : { -12, -5, 3, 6 })
+        {
+            if (hz * std::exp2 (move / 12.0) > 18000) continue;
+            auto tone = sampleOf (90000, 48000, [&] (double i) { return 0.5 * std::sin (2 * pi * hz * i / 48000); }, 3);
+            const auto x = once (mapOf (tone), { on (0, 60 + move) }, 40000, p);
+            flat = std::max (flat, std::abs (dB (fit (x.L, 8000, 32000, hz * std::exp2 (move / 12.0), 48000).first / 0.5)));
+        }
+    say (flat < 0.6, "y los agudos que caben se quedan como estaban (lo peor, %.2f dB)", flat);
+}
+
+void loops()
+{
+    std::puts ("· Bucles");
+    auto p = plain();
+    // Un solo ciclo que acaba justo al final del archivo
+    double worst = -200;
+    for (int move : { -12, 0, 4, 12, 17 })
+    {
+        auto cycle = sampleOf (100, 48000, [] (double i) { return 0.5 * std::sin (2 * pi * i / 100) + 0.2 * std::sin (2 * pi * 3 * i / 100); }, 4);
+        Zone z; z.loop = Loop::forward;
+        const auto x = once (mapOf (cycle, z), { on (0, 60 + move) }, 40000, p);
+        Audio rest = x.L;
+        const double hz = 480 * std::exp2 (move / 12.0);
+        for (int h : { 1, 3 })
+        {
+            double ss = 0, sc = 0, cc = 0, xs = 0, xc = 0;
+            for (int i = 8000; i < 32000; ++i) { const double w = 2 * pi * hz * h / 48000 * i, a = std::sin (w), b = std::cos (w); ss += a * a; sc += a * b; cc += b * b; xs += rest[(size_t) i] * a; xc += rest[(size_t) i] * b; }
+            const double d = ss * cc - sc * sc, a = (xs * cc - xc * sc) / d, b = (xc * ss - xs * sc) / d;
+            for (int i = 8000; i < 32000; ++i) { const double w = 2 * pi * hz * h / 48000 * i; rest[(size_t) i] -= (float) (a * std::sin (w) + b * std::cos (w)); }
+        }
+        worst = std::max (worst, dB (rest.size() ? rms (rest, 8000, 32000) / 0.38 : 0));
+    }
+    say (worst < -60, "un bucle de un solo ciclo no añade nada: %.1f dB", worst);
+
+    // Ruido con cruce: el nivel no baja en la costura; un tono seguido, tampoco sube
+    std::mt19937 rng (3);
+    std::uniform_real_distribution<double> u (-0.5, 0.5);
+    std::vector<double> noise (60000);
+    for (auto& v : noise) v = u (rng);
+    Zone z; z.loop = Loop::forward; z.loopStart = 20000; z.loopEnd = 40000; z.crossfade = 12000;
+    auto n = sampleOf (60000, 48000, [&] (double i) { return noise[(size_t) i]; }, 2);
+    const auto x = once (mapOf (n, z), { on (0, 60) }, 100000, p);
+    double low = 100, high = -100;
+    for (int i = 2000; i + 3000 < 98000; i += 1500) { const double v = dB (rms (x.L, i, i + 3000) / 0.2887); low = std::min (low, v); high = std::max (high, v); }
+    say (low > -0.6 && high < 0.6, "con cruce, un ruido no cambia de nivel en la costura (de %.2f a %+.2f dB)", low, high);
+    auto tone = sampleOf (60000, 48000, [] (double i) { return 0.5 * std::sin (2 * pi * 480 * i / 48000); }, 2);
+    const auto y = once (mapOf (tone, z), { on (0, 60) }, 100000, p);
+    say (dB (fit (y.L, 2000, 98000, 480, 48000).second) < -80, "y un tono que encaja sigue igual al dar la vuelta (%.1f dB)", dB (fit (y.L, 2000, 98000, 480, 48000).second));
+
+    // Ida y vuelta
+    Zone back = z; back.loop = Loop::alternate; back.crossfade = 0;
+    auto ramp = sampleOf (60000, 48000, [] (double i) { return i / 60000; }, 1);
+    const auto w = once (mapOf (ramp, back), { on (0, 60) }, 90000, p);
+    const auto v = [&] (int i) { return w.L[(size_t) i] * 60000; };
+    say (std::abs (v (39990) - 39990) < 1 && std::abs (v (50000) - 29998) < 3 && std::abs (v (70000) - 30002) < 4, "ida y vuelta: a la ida, a la vuelta y otra vez");
+
+    // Sustain: al soltar, sigue hasta el final
+    Zone hold = z; hold.loop = Loop::sustain; hold.crossfade = 0;
+    auto q = p; q[ampR] = 20000;
+    const auto s = once (mapOf (ramp, hold), { on (0, 60), off (70000, 60) }, 120000, q);
+    const double top = *std::max_element (s.L.begin(), s.L.begin() + 69000), after = *std::max_element (s.L.begin() + 70000, s.L.end());
+    say (top < 40010.0 / 60000 && after > 0.75, "Sustain: el bucle dura lo que la nota, y al soltar suena el final (%.2f y %.2f)", top, after);
+
+    Zone r; r.reverse = true;
+    const auto t = once (mapOf (ramp, r), { on (0, 60) }, 61000, p);
+    say (std::abs (t.L[1000] * 60000 - 58999) < 1 && std::abs (t.L[59000] * 60000 - 999) < 1, "del revés, empieza por el final");
+    Zone rl = z; rl.reverse = true; rl.crossfade = 8000;
+    const auto rv = once (mapOf (tone, rl), { on (0, 60) }, 100000, p);
+    say (dB (fit (rv.L, 2000, 98000, 480, 48000).second) < -80, "y del revés también da la vuelta sin que se note (%.1f dB)", dB (fit (rv.L, 2000, 98000, 480, 48000).second));
+
+    // Un trozo de en medio no chasquea ni al empezar ni al acabar
+    auto deep = sampleOf (60000, 48000, [] (double i) { return 0.5 * std::cos (2 * pi * 60 * i / 48000); }, 1);
+    Zone part; part.start = 16000; part.end = 33600;
+    const auto c = once (mapOf (deep, part), { on (500, 60) }, 30000, p);
+    say (jump (c.L, 480, 30000) < 0.02 && rms (c.L, 18200, 30000) == 0, "un trozo de en medio entra y acaba sin chasquido (%.4f)", jump (c.L, 480, 30000));
+}
+
+void zones()
+{
+    std::puts ("· Zonas");
+    auto p = plain();
+    p[velAmount] = 0;
+    const auto level = [] (double v) { return sampleOf (48000, 48000, [v] (double) { return v; }, 1); };
+    std::vector<std::shared_ptr<const Sample>> five { level (0.1), level (0.2), level (0.3), level (0.4), level (0.5) };
+    const auto one = [] (int s, int lowKey, int highKey, int lowVel = 1, int highVel = 127) { Zone z; z.sample = s; z.lowKey = lowKey; z.highKey = highKey; z.lowVel = lowVel; z.highVel = highVel; z.keyTrack = 0; return z; };
+    const auto heard = [&] (std::shared_ptr<const Map> m, std::vector<Event> e, int at) { return (double) once (m, std::move (e), at + 100, p).L[(size_t) at]; };
+
+    auto m = Map::make (five, { one (0, 0, 59), one (1, 60, 127, 1, 63), one (2, 60, 127, 64, 127) });
+    say (std::abs (heard (m, { on (0, 59) }, 500) - 0.1) < 1e-6 && std::abs (heard (m, { on (0, 60, 0.3f) }, 500) - 0.2) < 1e-6 && std::abs (heard (m, { on (0, 100, 0.9f) }, 500) - 0.3) < 1e-6,
+         "cada tecla y cada fuerza, su muestra");
+    auto low = one (3, 0, 127, 1, 100), high = one (4, 0, 127, 40, 127);
+    low.fadeHighVel = 40; high.fadeLowVel = 100;
+    const auto x = Map::make ({ level (0.5), level (0.5), level (0.5), level (0.5), level (0.5) }, { low, high });
+    double least = 9, most = 0;
+    for (int v = 5; v < 127; v += 3)
+    {
+        auto e = std::make_unique<Engine>();
+        e->setMap (x.get()); e->prepare (48000);
+        const auto o = play (*e, { on (0, 60, (float) v / 127.0f) }, 400, p);
+        // Con la misma muestra se suman derechas; lo que tiene que ser fijo es la potencia
+        const double at = o.L[300];
+        least = std::min (least, at); most = std::max (most, at);
+        e->reset();
+    }
+    say (least > 0.48 && most < 0.72, "el cruce entre dos capas no deja hueco (de %.3f a %.3f)", least, most);
+
+    auto takes = std::vector<Zone> { one (0, 0, 127), one (1, 0, 127), one (2, 0, 127) };
+    for (int i = 0; i < 3; ++i) { takes[(size_t) i].seqPosition = i + 1; takes[(size_t) i].seqLength = 3; }
+    m = Map::make (five, takes);
+    {
+        std::vector<Event> e;
+        for (int i = 0; i < 7; ++i) { e.push_back (on (i * 4000, 60 + i)); e.push_back (off (i * 4000 + 1000, 60 + i)); }
+        auto q = p; q[ampR] = 3;
+        const auto o = once (m, e, 28000, q);
+        std::string order;
+        for (int i = 0; i < 7; ++i) order += (char) ('0' + std::lround (o.L[(size_t) (i * 4000 + 500)] * 10));
+        say (order == "1231231", "tomas alternas: %s", order.c_str());
+    }
+    auto open = one (0, 46, 46), closed = one (1, 42, 42);
+    open.oneShot = closed.oneShot = true; open.group = 1; closed.group = 1; open.offBy = closed.offBy = 1;
+    m = Map::make (five, { open, closed });
+    say (std::abs (heard (m, { on (0, 46), off (100, 46), on (5000, 42) }, 6000) - 0.2) < 1e-6 && std::abs (heard (m, { on (0, 46), off (100, 46) }, 6000) - 0.1) < 1e-6, "un charles cerrado calla al abierto, y un one-shot no se suelta");
+
+    auto up = one (4, 0, 127); up.trigger = Trigger::release;
+    m = Map::make (five, { one (0, 0, 127), up });
+    auto q = p; q[ampR] = 3;
+    const auto o = once (m, { on (0, 60), off (4000, 60) }, 8000, q);
+    say (std::abs (o.L[3000] - 0.1) < 1e-6 && std::abs (o.L[5000] - 0.5) < 1e-4, "un sonido de soltar suena al soltar");
+    const auto ped = once (m, { { 0, { Midi::sustain, 0, 1, 0, 1 } }, on (10, 60), off (1000, 60), { 4000, { Midi::sustain, 0, 1, 0, 0 } } }, 8000, q);
+    say (std::abs (ped.L[3000] - 0.1) < 1e-6 && std::abs (ped.L[5000] - 0.5) < 1e-4, "con el pedal, al levantarlo");
+
+    p[velAmount] = 100;
+    const double soft = heard (mapOf (level (0.5)), { on (0, 60, 0.5f) }, 500), hard = heard (mapOf (level (0.5)), { on (0, 60, 1) }, 500);
+    say (std::abs (dB (soft / hard) + 12.04) < 0.1, "a media fuerza, %.1f dB", dB (soft / hard));
+}
+
+void shaping()
+{
+    std::puts ("· Envolventes, filtro, LFO y matriz");
+    auto p = plain();
+    auto flat = sampleOf (480000, 48000, [] (double) { return 0.5; }, 1);
+    Zone z; z.keyTrack = 0;
+    auto m = mapOf (flat, z);
+    p[ampA] = 100; p[ampH] = 50; p[ampD] = 400; p[ampS] = 25; p[ampR] = 500;
+    const auto x = once (m, { on (0, 60), off (48000, 60) }, 96000, p);
+    say (std::abs (x.L[2400] - 0.25) < 0.002 && std::abs (x.L[6000] - 0.5) < 0.001 && std::abs (x.L[47000] - 0.125) < 0.001 && std::abs (dB (x.L[48000 + 12000] / 0.125) + 30) < 0.3 && rms (x.L, 90000, 96000) == 0,
+         "A 100, H 50, D 400, S 25 y R 500 ms, donde tocan");
+    say (jump (x.L, 10, 96000) < 0.0006, "y sin escalones (%.5f)", jump (x.L, 10, 96000));
+
+    // El filtro, medido con senos, contra la curva que se dibuja
+    double worst = 0;
+    p = plain();
+    p[filterOn] = 1;
+    for (int type = 0; type < numFilterTypes; ++type)
+        for (float res : { 0.0f, 50.0f })
+            for (double hz : { 200.0, 900.0, 1000.0, 1300.0, 5000.0 })
+            {
+                p[filterType] = (float) type; p[resonance] = res; p[cutoff] = 1000;
+                auto tone = sampleOf (60000, 48000, [&] (double i) { return 0.05 * std::sin (2 * pi * hz * i / 48000); }, 1);
+                Zone k;
+                const auto o = once (mapOf (tone, k), { on (0, 60) }, 50000, p);
+                const double got = dB (fit (o.L, 20000, 44000, hz, 48000).first / 0.05), goal = Engine::filterGain (type, (float) (std::tan (pi * hz / 48000) / std::tan (pi * 1000 / 48000) * 1000), 1000, res * 0.01f);
+                if (goal > -50) worst = std::max (worst, std::abs (got - goal));
+            }
+    say (worst < 0.05, "los seis filtros dan lo que se dibuja (lo peor, %.3f dB)", worst);
+
+    // Encenderlo o cambiar de tipo con la nota puesta no chasquea
+    auto deep = sampleOf (200000, 48000, [] (double i) { return 0.5 * std::sin (2 * pi * 80 * i / 48000); }, 1);
+    auto dm = mapOf (deep);
+    auto e = std::make_unique<Engine>();
+    e->setMap (dm.get()); e->prepare (48000);
+    p = plain(); p[cutoff] = 700;
+    Out all;
+    for (int part = 0; part < 14; ++part)
+    {
+        p[filterOn] = part % 7 != 0 ? 1.0f : 0.0f;
+        p[filterType] = (float) (part % numFilterTypes);
+        const auto o = play (*e, part == 0 ? std::vector<Event> { on (0, 60) } : std::vector<Event> {}, 5000, p);
+        all.L.insert (all.L.end(), o.L.begin(), o.L.end());
+    }
+    e->reset();
+    say (jump (all.L, 100, 70000) < 0.012, "encenderlo y cambiar de tipo en una nota puesta no chasquea (%.4f)", jump (all.L, 100, 70000));
+
+    // Vibrato por la rueda
+    p = plain();
+    p[route (0, routeSource)] = fromLfo1; p[route (0, routeDest)] = toPitch; p[route (0, routeAmount)] = 100.0f / 24; p[route (0, routeVia)] = fromWheel;
+    p[lfo (0, lfoShape)] = square; p[lfo (0, lfoRate)] = 1; p[lfo (0, lfoTrigger)] = 1;
+    auto tone = sampleOf (300000, 48000, [] (double i) { return 0.5 * std::sin (2 * pi * 500 * i / 48000); }, 2);
+    const auto still = once (mapOf (tone), { on (0, 60) }, 60000, p), moved = once (mapOf (tone), { { 0, { Midi::wheel, 0, 1, 0, 1 } }, on (0, 60) }, 60000, p);
+    const double a = frequency (moved.L, 4000, 12000, 500 * std::exp2 (1 / 12.0), 48000), b = frequency (moved.L, 28000, 12000, 500 * std::exp2 (-1 / 12.0), 48000);
+    say (dB (fit (still.L, 2000, 50000, 500, 48000).second) < -80 && std::abs (1200 * std::log2 (a / 500) - 100) < 0.5 && std::abs (1200 * std::log2 (b / 500) + 100) < 0.5, "LFO a Pitch por la rueda: quieto sin ella, ±1 semitono a fondo");
+
+    // Glide y Legato
+    p = plain();
+    p[voiceMode] = legato; p[glide] = 200;
+    e->setMap (nullptr);
+    auto tm = mapOf (tone);
+    e->setMap (tm.get()); e->prepare (48000);
+    auto o = play (*e, { on (0, 60), on (20000, 72) }, 60000, p);
+    const int sounds = e->getNumVoices();
+    const auto back = play (*e, { off (0, 72) }, 40000, p);
+    say (sounds == 1 && std::abs (frequency (o.L, 42000, 8000, 1000, 48000) - 1000) < 0.3 && std::abs (frequency (back.L, 28000, 8000, 500, 48000) - 500) < 0.3 && jump (o.L, 19900, 60000) < 0.011,
+         "Legato: una sola voz que se desliza a la nota nueva y vuelve a la que seguía pulsada");
+    play (*e, { off (0, 60) }, 20000, p);
+    p[voiceMode] = mono;
+    o = play (*e, { on (0, 60), on (20000, 72) }, 40000, p);
+    say (e->getNumVoices() == 1 && std::abs (frequency (o.L, 32000, 5000, 1000, 48000) - 1000) < 2, "Mono: la nueva calla a la anterior");
+    e->reset();
+}
+
+void robust()
+{
+    std::puts ("· Voces y azar");
+    std::mt19937 rng (11);
+    const auto r = [&rng] (int n) { return (int) (rng() % (unsigned) n); };
+    auto deep = sampleOf (400000, 48000, [] (double i) { return 0.05 * std::sin (2 * pi * 100 * i / 48000); }, 4);
+    auto p = plain();
+    p[voices] = 8;
+    p[velAmount] = 0;
+    {
+        Zone z; z.keyTrack = 0;
+        auto m = mapOf (deep, z);
+        std::vector<Event> e;
+        for (int i = 0; i < 40; ++i) e.push_back (on (4801 * i, 30 + i));
+        auto en = std::make_unique<Engine>();
+        en->setMap (m.get()); en->prepare (48000);
+        const auto o = play (*en, e, 210000, p);
+        say (en->getNumVoices() == 8 && jump (o.L, 100, 210000) < 0.004, "a 8 voces, robarlas no chasquea (%.4f)", jump (o.L, 100, 210000));
+        en->reset();
+        say (deep->inUse.load() == 0, "y al acabar nadie tiene cogida la muestra");
+    }
+
+    // Todo al azar: igual con cualquier bloque, sin infinitos, y sin dejar nada cogido
+    std::vector<std::shared_ptr<const Sample>> samples;
+    for (int i = 0; i < 6; ++i)
+    {
+        std::vector<double> n ((size_t) (300 + r (40000)));
+        for (auto& v : n) v = (r (2001) - 1000) * 0.0004;
+        samples.push_back (sampleOf ((int) n.size(), i % 2 ? 44100 : 96000, [&] (double k) { return n[(size_t) k]; }, 1 + r (5), i % 3 == 0, i % 2 ? std::function<double (double)> ([&] (double k) { return -n[(size_t) k]; }) : std::function<double (double)>()));
+    }
+    int different = 0, bad = 0, silent = 0;
+    for (int turn = 0; turn < 120; ++turn)
+    {
+        std::vector<Zone> zs;
+        for (int i = 0; i < 12; ++i)
+        {
+            Zone z;
+            z.sample = r (8) - 1; z.lowKey = r (70); z.highKey = z.lowKey + r (80); z.root = r (128); z.lowVel = r (90); z.highVel = z.lowVel + r (60);
+            z.start = r (3) ? 0 : r (30000); z.end = r (3) ? 0 : r (50000); z.loop = (Loop) r (4); z.loopStart = r (20000); z.loopEnd = r (2) ? 0 : r (50000); z.crossfade = r (2) ? 0 : r (20000);
+            z.reverse = r (4) == 0; z.oneShot = r (4) == 0; z.group = r (3); z.offBy = r (3); z.seqLength = 1 + r (3); z.seqPosition = 1 + r (3); z.trigger = (Trigger) (r (3) ? 0 : r (4));
+            z.tune = (float) (r (200) - 100); z.pan = (float) (r (200) - 100); z.gain = (float) (r (20) - 14); z.keyTrack = r (4) ? 100.0f : (float) (r (400) - 200);
+            z.fadeLowVel = r (3) ? 0 : r (127); z.fadeHighVel = r (3) ? 0 : r (127); z.fadeLowKey = r (4) ? 0 : r (127); z.fadeHighKey = r (4) ? 0 : r (127);
+            if (r (3) == 0) { z.attack = (float) r (200); z.release = (float) r (300); }
+            zs.push_back (z);
+        }
+        auto m = Map::make (samples, zs);
+        auto q = plain();
+        q[voiceMode] = (float) r (3); q[glide] = (float) r (300); q[voices] = (float) (1 + r (64)); q[start] = (float) (r (3) ? 0 : r (100)); q[transpose] = (float) (r (49) - 24); q[tune] = (float) (r (200) - 100);
+        q[filterOn] = (float) r (2); q[filterType] = (float) r (numFilterTypes); q[cutoff] = (float) (20 + r (19000)); q[resonance] = (float) r (101); q[filterEnv] = (float) (r (200) - 100); q[filterKey] = (float) (r (400) - 200);
+        for (int i : { (int) ampA, (int) ampD, (int) ampR, (int) fltA, (int) fltD, (int) modA, (int) modD }) q[(size_t) i] = (float) r (400);
+        q[ampS] = (float) r (101); q[fltS] = (float) r (101);
+        for (int l = 0; l < numLfos; ++l) { q[lfo (l, lfoShape)] = (float) r (numLfoShapes); q[lfo (l, lfoRate)] = 0.1f * (float) r (300); q[lfo (l, lfoSync)] = (float) r (2); q[lfo (l, lfoNote)] = (float) r (17); q[lfo (l, lfoTrigger)] = (float) r (2); q[lfo (l, lfoFade)] = (float) r (500); }
+        for (int k = 0; k < numRoutes; ++k) { q[route (k, routeSource)] = (float) r (numSources); q[route (k, routeDest)] = (float) r (numDests); q[route (k, routeAmount)] = (float) (r (200) - 100); q[route (k, routeVia)] = (float) (r (2) ? 0 : r (numSources)); }
+        std::vector<Event> ev;
+        int at = 0;
+        for (int i = 0; i < 50; ++i)
+        {
+            at += r (1500);
+            const int what = r (12);
+            if (what < 6) ev.push_back (on (at, r (128), (float) (1 + r (127)) / 127.0f, 1 + r (2)));
+            else if (what < 9) ev.push_back (off (at, r (128), 1 + r (2)));
+            else ev.push_back ({ at, { (Midi::Type) (Midi::bend + r (7)), 0, 1 + r (2), r (128), (float) r (128) / 127.0f } });
+        }
+        Out first;
+        for (int way = 0; way < 2; ++way)
+        {
+            auto en = std::make_unique<Engine>();
+            en->setMap (m.get()); en->prepare (48000);
+            std::mt19937 own (99);
+            Transport t; t.playing = turn % 2; t.bpm = 97;
+            const auto o = play (*en, ev, at + 9000, q, way == 0 ? std::function<int()> ([] { return 512; }) : std::function<int()> ([&own] { return 1 + (int) (own() % 700); }), t);
+            for (float v : o.L) if (! std::isfinite (v) || std::abs (v) > 60) { ++bad; break; }
+            if (way == 0) { first = o; if (rms (o.L, 0, (int) o.L.size()) == 0) ++silent; }
+            else
+            {
+                double most = 0;
+                for (size_t i = 0; i < o.L.size(); ++i) most = std::max (most, (double) std::abs (o.L[i] - first.L[i]));
+                if (most > 2e-4)
+                {
+                    ++different;
+                    size_t at = 0;
+                    while (std::abs (o.L[at] - first.L[at]) <= 1e-5) ++at;
+                    if (std::getenv ("VER")) std::printf ("        n.º %d: %.4f, desde %zu; LFO %g %g %g %g / %g %g %g %g\n", turn, most, at, q[lfo (0, 0)], q[lfo (0, 1)], q[lfo (0, 2)], q[lfo (0, 4)], q[lfo (1, 0)], q[lfo (1, 1)], q[lfo (1, 2)], q[lfo (1, 4)]);
+                    if (std::getenv ("VER")) { for (auto& v : ev) if (v.at <= (int) at + 40 && v.at > (int) at - 700) std::printf ("          %d tipo %d nota %d %.2f\n", v.at, v.m.type, v.m.note, v.m.value); for (size_t i = at; i < at + 200; i += 20) std::printf ("          %zu %.6f %.6f\n", i, first.L[i], o.L[i]); }
+                }
+            }
+            en->reset();
+        }
+    }
+    int held = 0;
+    for (auto& s : samples) held += s->inUse.load();
+    say (different == 0, "120 instrumentos al azar suenan igual con cualquier tamaño de bloque (%d distintos)", different);
+    say (bad == 0 && silent < 20 && held == 0, "sin infinitos (%d), %d mudos y ninguna muestra cogida (%d)", bad, silent, held);
+
+    // Cambiar el mapa con notas puestas
+    auto en = std::make_unique<Engine>();
+    Zone a; a.loop = Loop::forward; a.sample = 0;
+    auto one = Map::make ({ deep }, { a }), none = Map::make ({}, {});
+    a.loopEnd = 9000; a.gain = -6;
+    auto two = Map::make ({ deep }, { a });
+    en->setMap (one.get()); en->prepare (48000);
+    play (*en, { on (0, 60) }, 20000, plain());
+    en->setMap (two.get());
+    play (*en, {}, 20000, plain());
+    const int still = en->getNumVoices();
+    en->setMap (none.get());
+    const auto rest = play (*en, { off (3000, 60) }, 20000, plain());
+    say (still == 1 && deep->inUse.load() == 0 && rms (rest.L, 0, 2000) > 0.001 && en->isSilent(), "al cambiar el mapa, la nota sigue hasta que se suelta");
+}
+
+void importing()
+{
+    std::puts ("· Nombres, notas y golpes");
+    struct Case { const char* name; int note, layer, take; const char* stem; };
+    bool good = true;
+    for (auto& c : { Case { "JHPiano_Sus_Close_G#7_vl4_rr1.wav", 104, 4, 1, "JHPiano Sus Close" }, { "KSHarp_A2_mf1.wav", 45, 6, 1, "KSHarp" }, { "KSHarp_A4_f1.wav", 69, 7, 1, "KSHarp" }, { "glass2_F#4_Fast_1_Decay.wav", 66, -1, 1, "glass2 Fast Decay" },
+                     { "Marimba_hit_Outrigger_B2_med_01.wav", 47, 6, 1, "Marimba hit Outrigger" }, { "Player_vl2_rr1_G6.wav", 91, 2, 1, "Player" }, { "GPiano_rel_A#-1_v2_rr1_Player.wav", 10, 2, 1, "GPiano rel Player" },
+                     { "FF A#2.flac", 46, 8, -1, "" }, { "pizzT_G3_v2_RR2.wav", 55, 2, 2, "pizzT" }, { "UR1_G7_pp_RR2.wav", 103, 3, 2, "UR1" }, { "LDFlute_susvib_E5_v1_2.wav", 76, 1, 2, "LDFlute susvib" },
+                     { "D3v2.wav", 50, 2, -1, "" }, { "Snare2_HitNS_v4_rr2_Mid.wav", -1, 4, 2, "Snare2 HitNS Mid" }, { "Strings Bb3.aif", 58, -1, -1, "Strings" }, { "Kick 01.wav", -1, -1, -1, "Kick" }, { "piano_060.wav", -1, 4, -1, "" },
+                     { "Bass Drum.wav", -1, -1, -1, "Bass Drum" }, { "Sax/Vib_Main_G4_var3.wav", 67, -1, 3, "Sax/Vib Main" } })
+    {
+        const auto r = readName (c.name);
+        if (r.note != c.note || r.layer != c.layer || r.take != c.take || r.stem != c.stem) { good = false; std::printf ("        %s → %d %d %d «%s»\n", c.name, r.note, r.layer, r.take, r.stem.c_str()); }
+    }
+    say (good, "18 nombres de librerías de verdad: nota, fuerza, toma y articulación");
+
+    // Un piano: 3 notas × 2 fuerzas × 2 tomas, y otra articulación al lado
+    std::vector<ImportFile> files;
+    for (auto* note : { "C3", "F3", "C4" })
+        for (auto* v : { "v1", "v2" })
+            for (auto* t : { "rr1", "rr2" }) files.push_back ({ std::string ("P_sus_") + note + "_" + v + "_" + t + ".wav", -1 });
+    files.push_back ({ "P_stac_C3_v1_rr1.wav", -1 });
+    auto r = arrange (files);
+    const auto find = [&r] (int key, int vel) { std::vector<int> s; for (auto& z : r.zones) if (z.plays (key, vel)) s.push_back (z.sample); return s; };
+    int covered = 0;
+    for (int k = 0; k < 128; ++k) for (int v = 1; v < 128; ++v) covered += find (k, v).size() == 2;
+    say (r.pitched && r.layers == 2 && r.takes == 2 && r.zones.size() == 12 && covered == 128 * 127 && find (52, 20) == std::vector<int> { 4, 5 } && find (60, 90) == std::vector<int> { 10, 11 } && r.stems.size() == 2 && r.files[0] == 12,
+         "las zonas cubren todo el teclado y toda la fuerza, sin huecos ni solapes, con sus dos tomas; la otra articulación, aparte");
+    for (auto& f : files) f.heard = readName (f.name).note + 12.1;
+    say (arrange (files).zones[0].root == 60, "si lo que suena está una octava más arriba de lo que dice el nombre, manda lo que suena");
+
+    files.clear();
+    for (auto* n : { "Kick_v1_rr1", "Kick_v1_rr2", "Kick_v2_rr1", "Snare", "Hat Closed", "Tom 1", "Tom 2" }) files.push_back ({ std::string (n) + ".wav", -1 });
+    r = arrange (files);
+    say (! r.pitched && find (36, 10).size() == 2 && find (36, 100) == std::vector<int> { 2 } && find (37, 80) == std::vector<int> { 3 } && find (40, 80) == std::vector<int> { 6 } && find (41, 80).empty() && find (35, 80).empty(),
+         "sin notas, un kit: cada sonido en su tecla desde C1, con sus capas y sus tomas");
+    files = { { "a.wav", 47.9 }, { "b.wav", 60.2 }, { "c.wav", 72.0 } };
+    r = arrange (files);
+    say (r.pitched && r.zones[0].root == 48 && std::abs (r.zones[0].tune - 10) < 0.1 && r.zones[1].root == 60 && find (60, 5) == std::vector<int> { 1 }, "sin nombres pero con notas claras, por lo que suena, y afinadas");
+    files.clear();
+    for (int n = 36; n < 84; n += 4) files.push_back ({ "str_" + std::to_string (n) + ".wav", -1 });
+    r = arrange (files);
+    say (r.pitched && r.zones.size() == 12 && r.zones[3].root == 48, "o por el número de la nota");
+
+    files = { { "glass1_D#4_Fast_1_main.wav", -1 }, { "glass2_F#4_Fast_1_Main.wav", -1 }, { "glass3_A#4_Fast_1_Main.wav", -1 }, { "glass1_D#4_Slow_1_Main.wav", -1 } };
+    r = arrange (files);
+    say (r.stems.size() == 2 && r.zones.size() == 3, "«glass1», «glass2»… son el mismo instrumento, y Fast y Slow, dos articulaciones");
+
+    // El tono
+    double worst = 0;
+    int missed = 0;
+    std::mt19937 rng (2);
+    for (double note = 28; note <= 103; note += 2.7)
+        for (int kind = 0; kind < 3; ++kind)
+        {
+            const double hz = 440 * std::exp2 ((note - 69) / 12);
+            Audio x (60000);
+            for (int i = 0; i < 60000; ++i)
+            {
+                const double t = i / 44100.0;
+                double s = 0;
+                for (int h = 1; h <= 12 && h * hz < 18000; ++h)
+                    s += (kind == 0 ? 1.0 / h : kind == 1 ? (h % 2 ? 1.0 / h : 0) : (h == 1 ? 0.12 : h == 2 ? 1 : 1.0 / h)) * std::sin (2 * pi * h * hz * t + h) * std::exp (-t * (0.8 + 0.4 * h));
+                x[(size_t) i] = (float) (0.3 * s + 0.002 * ((double) (rng() % 2000) / 1000 - 1));
+            }
+            const auto p = findPitch (x, {}, 44100);
+            if (p.hz <= 0) ++missed; else worst = std::max (worst, std::abs (p.note() - note));
+        }
+    Audio noise (60000);
+    for (auto& v : noise) v = (float) (rng() % 2000) * 0.0005f - 0.5f;
+    say (missed == 0 && worst < 0.08 && findPitch (noise, {}, 44100).hz == 0, "la nota, de E0 a G6 con tres timbres: %.3f semitonos lo peor, %d sin encontrar; un ruido no tiene", worst, missed);
+
+    // Los golpes
+    Audio x (48000 * 4);
+    std::vector<int> true_;
+    for (double t = 0.0; t < 3.9; t += 0.25)
+    {
+        const int at = (int) (t * 48000) + 40;
+        true_.push_back (at);
+        const bool kick = true_.size() % 2;
+        for (int i = 0; i < 9000 && at + i < (int) x.size(); ++i)
+            x[(size_t) (at + i)] += (float) (kick ? 0.8 * std::sin (2 * pi * (50 * i / 48000.0 + 6 * (1 - std::exp (-i / 900.0)))) * std::exp (-i / 1800.0) : 0.4 * ((double) (rng() % 2000) / 1000 - 1) * std::exp (-i / 1500.0));
+    }
+    const auto hits = findHits (x, {}, 48000, 0.5);
+    if (std::getenv ("VER")) for (int h : hits) std::printf ("        %.4f s\n", h / 48000.0);
+    double late = 0;
+    if (hits.size() == true_.size()) for (size_t i = 1; i < hits.size(); ++i) late = std::max (late, std::abs (hits[i] - true_[i]) / 48.0);
+    say (hits.size() == true_.size() && late < 3, "los golpes de un ritmo: %d de %d, a %.2f ms lo peor", (int) hits.size(), (int) true_.size(), late);
+
+    auto s = sampleOf (90000, 48000, [] (double i) { return 0.5 * std::sin (2 * pi * 220 * i / 48000) + 0.2 * std::sin (2 * pi * 660 * i / 48000 + 1); }, 1);
+    int end = 60100;
+    const double alike = fitLoop (*s, 20000, end, 400);
+    const double turns = (end - 20000) * 220.0 / 48000;
+    say (alike > 0.99 && std::abs (turns - std::round (turns)) < 0.01, "el final de un bucle se arrima a una vuelta entera (%.4f)", alike);
+}
+
+void cost()
+{
+    std::puts ("· Lo que cuesta (en este ordenador)");
+    std::mt19937 rng (1);
+    for (bool sixteen : { false, true })
+        for (bool filter : { false, true })
+        {
+            auto s = sampleOf (480000, 44100, [&] (double) { return (double) (rng() % 2000) * 0.0002 - 0.2; }, 3, sixteen, [&] (double) { return (double) (rng() % 2000) * 0.0002 - 0.2; });
+            Zone z; z.loop = Loop::forward; z.loopStart = 100000; z.loopEnd = 300000; z.crossfade = 5000;
+            auto m = mapOf (s, z);
+            auto p = plain();
+            p[voices] = 64; p[filterOn] = filter; p[filterType] = low24; p[cutoff] = 4000;
+            auto e = std::make_unique<Engine>();
+            e->setMap (m.get()); e->prepare (48000);
+            std::vector<Event> ev;
+            for (int i = 0; i < 64; ++i) ev.push_back (on (i, 30 + i));
+            play (*e, ev, 4800, p, [] { return 128; });
+            double best = 1e9;
+            for (int i = 0; i < 5; ++i)
+            {
+                const auto t = std::chrono::steady_clock::now();
+                play (*e, {}, 48000, p, [] { return 128; });
+                best = std::min (best, std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count());
+            }
+            std::printf ("  ..    64 voces en estéreo, %s bits%s: %.1f %% de un núcleo\n", sixteen ? "16" : "24", filter ? " y filtro de 24 dB" : "", best * 100);
+            e->reset();
+        }
+}
+}
+
+namespace
+{
+/** Un WAV de 16, 24 o 32 bits, entero o en coma flotante. */
+bool readWav (const std::string& path, Audio& l, Audio& r, double& rate)
+{
+    std::unique_ptr<FILE, int (*) (FILE*)> f (std::fopen (path.c_str(), "rb"), std::fclose);
+    if (f == nullptr) return false;
+    std::vector<unsigned char> d;
+    std::fseek (f.get(), 0, SEEK_END); d.resize ((size_t) std::ftell (f.get())); std::fseek (f.get(), 0, SEEK_SET);
+    if (std::fread (d.data(), 1, d.size(), f.get()) != d.size() || d.size() < 44) return false;
+    const auto u = [&d] (size_t at, int n) { uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (uint32_t) d[at + (size_t) i] << (8 * i); return v; };
+    int channels = 0, bits = 0, kind = 0;
+    for (size_t at = 12; at + 8 <= d.size();)
+    {
+        const size_t size = u (at + 4, 4);
+        if (std::memcmp (&d[at], "fmt ", 4) == 0) { kind = (int) u (at + 8, 2); channels = (int) u (at + 10, 2); rate = u (at + 12, 4); bits = (int) u (at + 22, 2); if (kind == 0xfffe) kind = (int) u (at + 32, 2); }
+        if (std::memcmp (&d[at], "data", 4) == 0 && channels > 0)
+        {
+            const size_t bytes = (size_t) bits / 8, frames = std::min (size, d.size() - at - 8) / (bytes * (size_t) channels);
+            const auto get = [&] (size_t i, int c) -> float
+            {
+                const size_t p = at + 8 + (i * (size_t) channels + (size_t) c) * bytes;
+                if (kind == 3) { float v; std::memcpy (&v, &d[p], 4); return v; }
+                return (float) ((int32_t) (u (p, (int) bytes) << (32 - bits)) / 2147483648.0);
+            };
+            l.resize (frames); if (channels > 1) r.resize (frames);
+            for (size_t i = 0; i < frames; ++i) { l[i] = get (i, 0); if (channels > 1) r[i] = get (i, 1); }
+            return true;
+        }
+        at += 8 + size + (size & 1);
+    }
+    return false;
+}
+
+/** Enseña cómo quedaría repartida una carpeta de verdad. */
+int folder (const std::string& path)
+{
+    std::vector<ImportFile> files;
+    std::vector<std::string> paths;
+    for (auto& e : std::filesystem::recursive_directory_iterator (path))
+        if (e.path().extension() == ".wav") paths.push_back (e.path().string());
+    std::sort (paths.begin(), paths.end());
+    for (auto& p : paths) files.push_back ({ std::filesystem::relative (p, path).string(), -1 });
+    const auto listen = toListen (files);
+    for (int i : listen)
+    {
+        Audio l, r;
+        double rate = 0;
+        if (! readWav (paths[(size_t) i], l, r, rate)) { std::printf ("  no se lee %s\n", paths[(size_t) i].c_str()); continue; }
+        const auto p = findPitch (l, r, rate);
+        files[(size_t) i].heard = p.hz > 0 ? p.note() : -1;
+        std::printf ("  %-60s suena %.2f (%.2f)\n", files[(size_t) i].name.c_str(), files[(size_t) i].heard, p.clarity);
+    }
+    const auto r = arrange (files);
+    for (size_t i = 0; i < r.stems.size(); ++i) std::printf ("  articulación «%s»: %d\n", r.stems[i].c_str(), r.files[i]);
+    std::printf ("  %s, %d zonas, hasta %d capas y %d tomas\n", r.pitched ? "afinado" : "kit", (int) r.zones.size(), r.layers, r.takes);
+    for (auto& z : r.zones) std::printf ("    %3d–%3d  raíz %3d  fuerza %3d–%3d  toma %d/%d  %s\n", z.lowKey, z.highKey, z.root, z.lowVel, z.highVel, z.seqPosition, z.seqLength, files[(size_t) z.sample].name.c_str());
+    return 0;
+}
+}
+
+int main (int argc, char** argv)
+{
+    if (argc > 2 && std::string (argv[1]) == "--carpeta") return folder (argv[2]);
+    const std::string only = argc > 1 ? argv[1] : "";
+    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "voces", robust }, { "importar", importing }, { "coste", cost } };
+    for (auto& [name, run] : all) if (only.empty() || only == name) run();
+    std::puts (wrong == 0 ? "== MOTOR DE CHAMELEON BIEN ==" : "== HAY FALLOS ==");
+    return wrong == 0 ? 0 : 1;
+}

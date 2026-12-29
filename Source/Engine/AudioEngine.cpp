@@ -2,6 +2,7 @@
 #include "ParameterCatalogue.h"
 #include "Effects/Effects.h"
 #include "Kick/Kickopotamus.h"
+#include "Chameleon/Chameleon.h"
 #include "Granite/Granite.h"
 #include "Origin2/Origin2.h"
 #include "Percu/Percuspin.h"
@@ -914,6 +915,7 @@ AudioEngine::AudioEngine()
     percu::registerPercuspin (engine);
     granite::registerGranite (engine);
     origin2::registerOrigin2 (engine, *this);
+    chameleon::registerChameleon (engine, *this);
     grillo::registerGrillo (engine);
     midiActivity = std::make_unique<MidiActivity>();
     gestureWatcher = std::make_unique<GestureWatcher> (*this);
