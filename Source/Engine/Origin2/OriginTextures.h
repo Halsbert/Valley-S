@@ -2,6 +2,7 @@
 
 #include "../Granite/GraniteEngine.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,5 +34,8 @@ namespace valley::origin2
         static int indexOf (const std::string& id);             // −1 si no está
         static std::shared_ptr<const Texture> get (int index);  // no llamar desde el hilo de audio
         static bool isReady (int index);                        // no espera a nadie
+        /** Las dos últimas son grabaciones (Resources/Origin/Samples): quien usa el motor dice de dónde se leen, antes de pedir ninguna. */
+        using Recording = std::function<bool (const std::string& id, std::vector<float>& left, std::vector<float>& right, double& sampleRate)>;
+        static void setRecordings (Recording);
     };
 }

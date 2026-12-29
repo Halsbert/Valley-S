@@ -18,7 +18,7 @@ BEATS = ["8 Bars", "4 Bars", "2 Bars", "1 Bar", "1 Bar D", "1/2 D", "1/2", "1/1 
 SHAPES = ["Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H", "Random", "Drawn"]
 FX = ["Drive", "Eq", "Multi", "Chorus", "Phaser", "Delay", "Reverb"]
 TUBE, SOFTFX, HARD, FOLDFX = range(4)               # Tipo del Drive de los efectos
-TEXTURES = ["choir", "strings", "glass", "breath", "metal", "felt", "circuit", "rain"]
+TEXTURES = ["choir", "strings", "glass", "breath", "metal", "felt", "circuit", "rain", "glasses", "piano"]
 OFF, PM, FM, AM, RING, SYNC = range(6)              # Mod Type
 A, B, C, SUB = range(4)                             # Mod Source
 BEND, ASYM, FORMANT = 1, 2, 3                       # Warp
@@ -46,6 +46,13 @@ def steps(rate, values, **k): return {"seqBeats": BEATS.index(rate), "seqLength"
 def fx(name, **k): return {f"fx{name}On": 1, **{f"fx{name}{a}": hz(v) if a in ("Low", "Tone", "Cut", "LowHz", "HighHz", "Mid1Hz", "Mid2Hz", "Center", "High", "Damp") else v for a, v in k.items()}}
 def echo(rate, **k): return fx("Delay", Beats=BEATS.index(rate), **k)
 def chain(*names, b=(), level=0): return {**{f"fxSlot{i}": FX.index(n) for i, n in enumerate([*names, *[n for n in FX if n not in names]], 1)}, **{f"fxLane{FX.index(n) + 1}": 1 for n in b}, "fxParallel": level}
+def stairs(*steps):
+    """Un LFO dibujado a escalones: (dónde empieza, de 0 a 1, y su altura, de −1 a 1). Así caben pasos de distinto largo."""
+    points = []
+    for i, (x, y) in enumerate(steps):
+        end = steps[i + 1][0] if i + 1 < len(steps) else 1
+        points += [(x, y), (end, y)]
+    return "# -1 " + " ".join(f"{round(x * 96000)} {round(y * 1000)} 0" for x, y in points)
 def semis(*notes): return [n / 24 * 100 for n in notes]         # pasos en semitonos, con la ruta a Pitch de 24
 
 
@@ -214,6 +221,49 @@ PRESETS = [
      dict(oscAUnison=3, oscADetune=10, oscAWidth=50, oscALevel=-3, oscBOn=1, oscBSemi=7, oscBPos=75, oscBLevel=-7, **ladder("Ladder LP24", 760, 18, 10), filterEnv=32, filterKey=40, **env(1, 1, 420, 32, 160), **env(2, 0, 260, 12, 160), env2CurveD=55,
           followGain=6, followRelease=220, **fx("Reverb", Size=30, Decay=1100, Pre=0, Low=60, Damp=2600, Mix=100), **fx("Drive", Type=TUBE, Amount=20, Low=30, Tone=1800), **fx("Eq", Cut=45, HighHz=1800, HighGain=-9),
           **chain("Reverb", "Drive", "Eq", b=("Reverb", "Drive", "Eq"), level=-6), less=3), CHORD),
+    # ── El banco de escucha del encargo (fase 5)
+    ("Basalt Motion", "Bass", "Two tables, one bending the other, and a sub that stays put. Macro 1 opens the filter, Macro 2 moves the vowel", ("neuro", "fmgrowl"), {"Open": 30, "Vowel": 25},
+     [("Macro 1", "Filter 1 Cutoff", 38), ("Macro 2", "Filter 2 Morph", 85), ("LFO 1", "A Position", 26), ("LFO 1", "Filter 2 Morph", 12), ("ENV 2", "A Mod Amount", 14), ("Mod Wheel", "Filter 1 Cutoff", 25)],
+     dict(oscAPos=38, oscALevel=-3, oscAModType=PM, oscAModFrom=B, oscAModAmt=22, oscBOn=1, oscBPos=45, oscBLevel=-14, oscBRoute=TWO, subOn=1, subLevel=-9, voiceMode=2, glide=45, polyphony=4,
+          **ladder("Ladder LP24", 1350, 16, 10), filterEnv=14, **second("Formant", 1050, 45, 0, filter2Mix=55, filter2Morph=10), filterLink=0, **warm(9, protect=120, dynamics=30),
+          **env(1, 3, 420, 100, 110), **env(2, 0, 380, 25, 120), **synced(1, "1/4", "Triangle"), **fx("Multi", Down=45, Up=20, Mix=45)), LINE),
+    ("Low Pressure", "Bass", "A round low note with body. Low Pressure Clean and Low Pressure Extreme are the same bass with another saturation", ("fold", "basic"), {"Wobble": 45, "Size": 40},
+     [("Macro 1", "LFO 2 Rate", 25), ("LFO 2", "Filter 1 Cutoff", 26), ("Macro 2", "B Level", 25), ("Mod Wheel", "Filter 1 Cutoff", 30)],
+     dict(oscAPos=42, oscALevel=-1, oscBOn=1, oscBPos=50, oscBLevel=-8, subOn=1, subLevel=-11, voiceMode=2, glide=60, polyphony=4, **ladder("Ladder LP24", 640, 24, 5), **env(1, 3, 500, 100, 140), **synced(2, "1/4", "Sine", Polarity=1),
+          **warm(14, protect=90, dynamics=40)), LINE),
+    ("Low Pressure Clean", "Bass", "Low Pressure without its saturation", ("fold", "basic"), {"Wobble": 45, "Size": 40},
+     [("Macro 1", "LFO 2 Rate", 25), ("LFO 2", "Filter 1 Cutoff", 26), ("Macro 2", "B Level", 25), ("Mod Wheel", "Filter 1 Cutoff", 30)],
+     dict(oscAPos=42, oscALevel=-1, oscBOn=1, oscBPos=50, oscBLevel=-8, subOn=1, subLevel=-11, voiceMode=2, glide=60, polyphony=4, **ladder("Ladder LP24", 640, 24, 5), **env(1, 3, 500, 100, 140), **synced(2, "1/4", "Sine", Polarity=1)), LINE),
+    ("Low Pressure Extreme", "Bass", "Low Pressure folded over itself", ("fold", "basic"), {"Wobble": 45, "Size": 40},
+     [("Macro 1", "LFO 2 Rate", 25), ("LFO 2", "Filter 1 Cutoff", 26), ("Macro 2", "B Level", 25), ("Mod Wheel", "Filter 1 Cutoff", 30)],
+     dict(oscAPos=42, oscALevel=-1, oscBOn=1, oscBPos=50, oscBLevel=-8, subOn=1, subLevel=-11, voiceMode=2, glide=60, polyphony=4, **ladder("Ladder LP24", 640, 24, 5), **env(1, 3, 500, 100, 140), **synced(2, "1/4", "Sine", Polarity=1),
+          **warm(27, kind=FOLD, tone=3200, protect=90, dynamics=20)), LINE),
+    ("Split Current", "Bass", "A wide reese over a sub in the centre. Every note starts the same. Macro 1 is the width", ("reese", "basic"), {"Width": 60, "Edge": 30},
+     [("Macro 1", "A Width", 60), ("Macro 1", "B Width", 60), ("LFO 1", "A Position", 16), ("LFO 2", "Filter 1 Cutoff", 8), ("Macro 2", "Filter 1 Cutoff", 26), ("Macro 2", "Sat Drive", 30)],
+     dict(oscAPos=45, oscAUnison=5, oscADetune=22, oscAWidth=25, oscARand=0, oscALevel=-3, oscBOn=1, oscBPos=50, oscBUnison=2, oscBDetune=11, oscBWidth=25, oscBLevel=-7, subOn=1, subLevel=-9, voiceMode=2, glide=35, polyphony=4,
+          **ladder("Ladder LP24", 1900, 8, 8), **warm(8, protect=130), **env(1, 1, 300, 100, 45), **running(1, 0.31), **running(2, 0.13, "Triangle"), fxMono=hz(130), **fx("Multi", Down=40, Up=20, Mix=40)), LINE),
+    ("Glass Insects", "Rhythm", "Taps on glass and small metal, picked by steps of uneven length. Same seed, same pattern. Hold a note", ("basic", "basic"), {"Crawl": 40, "Swarm": 30, "Space": 25},
+     [("LFO 1", "A Position", 96), ("LFO 2", "A Density", 42), ("Macro 1", "A Grain Size", 35), ("Macro 2", "A Spray", 35), ("Macro 2", "B Level", 40), ("LFO 1", "B Position", 60), ("LFO 2", "A Pan", 45), ("Macro 3", "Delay Mix", 45), ("Macro 3", "Reverb Mix", 35), ("LFO 3", "A Level", 60)],
+     dict(oscAEngine=GRAINS, textureA="glasses", oscAPos=50, oscAGrainSize=46, oscADensity=16, oscAJitter=0, oscASpray=0, oscAGrainShape=35, oscAWidth=35, oscASeed=404, oscALevel=-10,
+          oscBOn=1, oscBEngine=GRAINS, textureB="glasses", oscBPos=40, oscBGrainSize=20, oscBDensity=38, oscBJitter=100, oscBSpray=700, oscBGrainPitch=12, oscBSemi=12, oscBWidth=100, oscBSeed=77, oscBLevel=-34, filterOn=1, **{k: v for k, v in ladder("SVF HP12", 260, 0, 0).items()},
+          **synced(1, "1/2", "Drawn"), **synced(2, "1/2", "Drawn"), **synced(3, "1/2", "Drawn"),
+          draw={1: stairs((0, -0.83), (0.125, 0.29), (0.1875, -0.42), (0.3125, 0.71), (0.34375, 0.54), (0.375, -0.96), (0.5, 0.04), (0.6875, 0.87), (0.71875, -0.21), (0.75, 0.46), (0.875, -0.62)),
+                2: stairs((0, -0.6), (0.125, 0.5), (0.1875, -0.9), (0.3125, 1), (0.375, -0.2), (0.6875, 0.8), (0.75, -0.7), (0.875, 0.3)),
+                3: stairs((0, 0.2), (0.25, -1), (0.3125, 0.2), (0.5625, -1), (0.6875, 0.2), (0.9375, -1))},
+          **env(1, 1, 200, 100, 60), **echo("1/16 D", Mode=1, Feedback=35, Mix=8, Low=600, High=7000), **fx("Reverb", Size=30, Decay=900, Mix=8, Damp=6000), less=3), CHORD),
+    ("Slow Fault", "Texture", "One hit on a low piano string that turns into a mass and takes thirty seconds to say it. Hold a low note", ("basic", "basic", "basic"), {"Strike": 60, "Mass": 50, "Fault": 25},
+     [("ENV 3", "C Level", 88), ("Macro 1", "C Level", 10), ("ENV 2", "A Level", 70), ("ENV 2", "B Level", 62), ("ENV 4", "A Position", 40), ("Macro 2", "A Level", 12), ("Macro 3", "B Stretch", 40), ("LFO 1", "A Position", 8), ("LFO 2", "Filter 2 Mix", 18), ("ENV 4", "Filter 1 Cutoff", 14)],
+     dict(oscAEngine=GRAINS, textureA="piano", oscAPos=9, oscAGrainSize=480, oscADensity=18, oscAJitter=80, oscASpray=180, oscAGrainPitch=0.06, oscAWidth=90, oscASeed=11, oscALevel=-42,
+          oscBOn=1, oscBEngine=HARMONIC, oscBPartials=40, oscBTilt=-10, oscBPos=22, oscBFocus=35, oscBStretch=5, oscBUnison=3, oscBDetune=7, oscBWidth=80, oscBRand=100, oscBLevel=-50,
+          oscCOn=1, oscCEngine=GRAINS, textureC="piano", oscCPos=0, oscCGrainSize=1000, oscCDensity=2.2, oscCJitter=0, oscCSpray=0, oscCGrainShape=0, oscCWidth=30, oscCFreeze=0, oscCLevel=-60,
+          drift=20, **ladder("SVF LP12", 2400, 0, 0), **second("Comb +", 130, 74, 0, filter2Key=100, filter2Mix=26, filter2Morph=55), filterLink=PARALLEL, filterKey=30,
+          **env(1, 0, 400, 100, 9000), **env(2, 3200, 4000, 85, 9000), **env(3, 0, 5200, 0, 2500), **env(4, 16000, 9000, 70, 9000), env1CurveR=35,
+          **running(1, 0.05, "Triangle", Trigger=1), **running(2, 0.08, Trigger=1), **fx("Reverb", Size=85, Decay=9000, Pre=20, Low=120, Damp=3800, Width=80, Mix=32), **fx("Eq", Cut=28), polyphony=6, less=1),
+     [on(0.05, 36, 115), off(4.8, 36)]),
+    ("Warm Circuit", "Keys", "Chords through an old ladder. Macro 1 goes from steady to alive, and playing harder opens it", ("basic", "pwm"), {"Life": 45, "Heat": 35},
+     [("Macro 1", "Drift", 60), ("Velocity", "Filter 1 Cutoff", 26), ("Macro 2", "Sat Drive", 30), ("LFO 1", "B Position", 14)],
+     dict(oscAPos=50, oscALevel=-5, oscARand=100, oscBOn=1, oscBPos=35, oscBFine=6, oscBLevel=-8, oscBRand=100, velocity=55, variance=25, **ladder("Ladder LP24", 900, 14, 6), filterEnv=22, filterKey=45, **warm(7, protect=70, dynamics=70),
+          **env(1, 6, 1400, 62, 380), **env(2, 4, 700, 30, 400), **running(1, 0.4), **fx("Chorus", Rate=0.35, Depth=22, Width=55, Mix=22), polyphony=12), CHORD),
 ]
 
 
@@ -234,7 +284,7 @@ def build(p):
         if len(more) > 1: values[f"mod{slot}Via"] = SOURCES.index(more[1])
     return dict(format="valley.origin2", version=1, name=name, category=category, about=about, tables=[*tables, *["basic"] * (3 - len(tables))],
                 **({"textures": textures} if any(t != TEXTURES[0] for t in textures) else {}),
-                **({"macros": [*macros, *[""] * (8 - len(macros))]} if macros else {}), **({"shapes": [" ".join(str(round(v * 1000)) for v in drawn[l]) if l in drawn else "" for l in range(1, 9)]} if drawn else {}), params=values)
+                **({"macros": [*macros, *[""] * (8 - len(macros))]} if macros else {}), **({"shapes": [(drawn[l] if isinstance(drawn[l], str) else " ".join(str(round(v * 1000)) for v in drawn[l])) if l in drawn else "" for l in range(1, 9)]} if drawn else {}), params=values)
 
 
 def colour(y):
@@ -258,7 +308,7 @@ if __name__ == "__main__":
         if x["name"] in old and without(old[x["name"]]) == without(x) and "volume" in old[x["name"]]["params"]: x["params"]["volume"] = old[x["name"]]["params"]["volume"]; kept.add(x["name"])
     for turn in range(3):
         jobs = [dict(name=f"p{i}", seconds=5, bpm=128, playing=1, set={**{f"table{'ABC'[k]}": TABLES.index(t) for k, t in enumerate(x["tables"])}, **{f"texture{'ABC'[k]}": TEXTURES.index(t) for k, t in enumerate(x.get("textures", []))}, **x["params"]}, midi=PRESETS[i][7]) for i, x in enumerate(patches)]
-        for j, x in zip(jobs, patches): j["draw"] = {str(l): [int(v) / 1000 for v in text.split()] for l, text in enumerate(x.get("shapes", []), 1) if text}
+        for j, x in zip(jobs, patches): j["draw"] = {str(l): text if text.startswith("#") else [int(v) / 1000 for v in text.split()] for l, text in enumerate(x.get("shapes", []), 1) if text}
         _, wav = motor.run("presets", jobs)
         for i, x in enumerate(patches):
             y = wav(f"p{i}")

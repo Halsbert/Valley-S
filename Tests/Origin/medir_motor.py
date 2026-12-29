@@ -981,6 +981,8 @@ GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, ru
 # La fase 4 (matriz, transporte, secuenciador, LFO, efectos) va en su archivo, con lo que hay en este
 import medir_fase4
 GROUPS.update(medir_fase4.groups(globals()))
+import medir_banco
+GROUPS.update(medir_banco.groups(globals()))
 
 if __name__ == "__main__":
     args = sys.argv[1:]
