@@ -28,6 +28,7 @@ namespace valley::origin2
         std::array<int, numOscs> tables {};
         std::array<const Texture*, numOscs> textures {};        // no se tocan
         std::array<LfoCurve, numLfos> curves;                   // tampoco
+        std::array<FilterDrawing, numFilters> drawings { FilterDrawing::initial(), FilterDrawing::initial() };
     };
 
     /** A qué candados responde un mando de ese sonido: 0, si no se varía nunca. */

@@ -122,7 +122,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Origin2/OriginTables.cpp
     Source/Engine/Origin2/OriginTextures.cpp
     Source/Engine/Origin2/OriginOscillator.cpp
-    Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginFx.cpp
+    Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginModels.cpp Source/Engine/Origin2/OriginKernels.cpp Source/Engine/Origin2/OriginFx.cpp
     Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginVariation.cpp
     Source/Engine/Origin2/Origin2.cpp
     Source/Engine/Chameleon/ChameleonMap.cpp
@@ -376,7 +376,7 @@ if (VALLEY_BUILD_ORIGIN_TESTS)
     endforeach()
 
     # El motor de ORIGIN, sin JUCE ni Tracktion
-    target_sources(Origin_motor_test PRIVATE Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginVariation.cpp Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginFx.cpp Source/Engine/Origin2/OriginOscillator.cpp Source/Engine/Origin2/OriginParams.cpp
+    target_sources(Origin_motor_test PRIVATE Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginVariation.cpp Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginModels.cpp Source/Engine/Origin2/OriginKernels.cpp Source/Engine/Origin2/OriginFx.cpp Source/Engine/Origin2/OriginOscillator.cpp Source/Engine/Origin2/OriginParams.cpp
         Source/Engine/Origin2/OriginTables.cpp Source/Engine/Origin2/OriginTextures.cpp Source/Engine/Granite/GraniteEngine.cpp)
     target_include_directories(Origin_motor_test PRIVATE libs/tracktion_engine/modules/3rd_party/choc)
 

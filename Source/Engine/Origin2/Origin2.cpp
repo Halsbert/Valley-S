@@ -114,6 +114,7 @@ Origin2::Origin2 (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
     quality.store (getQuality());
     for (int o = 0; o < numOscs; ++o) { refreshTable (o); refreshTexture (o); }
     refreshShapes();
+    refreshDrawings();
 }
 
 Origin2::~Origin2() = default;
@@ -147,7 +148,7 @@ double Origin2::getTailLength() const
 void Origin2::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     Effect::restorePluginStateFromValueTree (v);
-    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::shapes, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
+    for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::shapes, &ids::drawings, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
         if (v.hasProperty (*k)) state.setProperty (*k, v[*k], nullptr);
         else state.removeProperty (*k, nullptr);
 }
@@ -163,6 +164,7 @@ void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifi
         }
         if (k == ids::quality) quality.store (getQuality());
         if (k == ids::shapes) refreshShapes();
+        if (k == ids::drawings) refreshDrawings();
     }
     Effect::valueTreePropertyChanged (v, k);
 }
@@ -457,6 +459,30 @@ void Origin2::setShape (int l, const Shape& shape, bool newStep)
     state.setProperty (ids::shapes, all.containsOnly ("|") ? juce::String() : all, um);
 }
 
+// Los filtros dibujados, igual: uno por filtro, separados por «|» (FilterDrawing::text). Vacío: el de serie
+FilterDrawing Origin2::getFilterDrawing (int f) const
+{
+    FilterDrawing d;
+    if (! d.read (juce::StringArray::fromTokens (state.getProperty (ids::drawings, {}).toString(), "|", {})[f].toStdString())) return FilterDrawing::initial();
+    return d;
+}
+
+void Origin2::setFilterDrawing (int f, const FilterDrawing& drawing, bool newStep)
+{
+    auto* um = getUndoManager();
+    if (um != nullptr && newStep) um->beginNewTransaction ("Edit Filter Drawing");
+    auto list = juce::StringArray::fromTokens (state.getProperty (ids::drawings, {}).toString(), "|", {});
+    while (list.size() < numFilters) list.add ({});
+    list.set (f, drawing == FilterDrawing::initial() ? juce::String() : juce::String (drawing.text()));
+    const auto all = list.joinIntoString ("|");
+    state.setProperty (ids::drawings, all.containsOnly ("|") ? juce::String() : all, um);
+}
+
+void Origin2::refreshDrawings()
+{
+    for (int f = 0; f < numFilters; ++f) engine.setDrawing (f, getFilterDrawing (f));
+}
+
 const std::vector<LfoShapes::Item>& LfoShapes::factory()
 {
     static const auto list = []
@@ -548,6 +574,8 @@ juce::var Origin2::makePatch() const
         patch->setProperty ("macros", juce::StringArray::fromTokens (macros, "|", {}));
     if (const auto shapes = state.getProperty (ids::shapes, {}).toString(); shapes.isNotEmpty())
         patch->setProperty ("shapes", juce::StringArray::fromTokens (shapes, "|", {}));
+    if (const auto drawings = state.getProperty (ids::drawings, {}).toString(); drawings.isNotEmpty())
+        patch->setProperty ("filters", juce::StringArray::fromTokens (drawings, "|", {}));
     patch->setProperty ("params", juce::var (values));
     return juce::var (patch);
 }
@@ -606,6 +634,12 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
     const auto drawing = shapes.joinIntoString ("|");
     state.setProperty (ids::shapes, drawing.containsOnly ("|") ? juce::String() : drawing, um);
 
+    juce::StringArray filters;
+    const auto drawnFilters = patch.getProperty ("filters", {});
+    for (int f = 0; f < numFilters; ++f) filters.add (f < drawnFilters.size() ? drawnFilters[f].toString().retainCharacters ("-0123456789 ").trim() : juce::String());
+    const auto filterText = filters.joinIntoString ("|");
+    state.setProperty (ids::drawings, filterText.containsOnly ("|") ? juce::String() : filterText, um);
+
     auto* object = values.getDynamicObject();
     if (const int unknown = (object != nullptr ? object->getProperties().size() : 0) - known; unknown > 0)
         note << unknown << (unknown == 1 ? " setting was" : " settings were") << " made with a newer version and ignored.";
@@ -634,6 +668,7 @@ juce::String Origin2::soundText (const juce::var& p)
 {
     juce::String text;
     for (auto* part : { "params", "tables", "textures", "shapes" }) text << juce::JSON::toString (p.getProperty (part, {}), true);
+    if (p.hasProperty ("filters")) text << juce::JSON::toString (p["filters"], true);
     return text;
 }
 
@@ -645,7 +680,7 @@ bool Origin2::isEdited() const
     {
         // Recién puesto: el sonido de serie
         auto* object = now_["params"].getDynamicObject();
-        bool changed = (object != nullptr && object->getProperties().size() > 0) || now_.hasProperty ("shapes");
+        bool changed = (object != nullptr && object->getProperties().size() > 0) || now_.hasProperty ("shapes") || now_.hasProperty ("filters");
         for (int o = 0; o < numOscs; ++o) changed = changed || getTableId (o) != Factory::id (0) || getTextureId (o) != Textures::id (0);
         return changed;
     }
@@ -696,6 +731,7 @@ void Origin2::vary (const Recipe& recipe)
         s.textures[(size_t) o] = alive[(size_t) o].get();
     }
     for (int l = 0; l < numLfos; ++l) s.curves[(size_t) l] = getShape (l);
+    for (int f = 0; f < numFilters; ++f) s.drawings[(size_t) f] = getFilterDrawing (f);
 
     const auto next = variation (s, recipe);
     std::vector<std::pair<int, float>> changed;
@@ -838,6 +874,13 @@ void Origin2::applyToBuffer (const te::PluginRenderContext& fc)
 void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
 {
     for (int i = 0; i < numParams; ++i) now[(size_t) i] = value (i);
+    // En cada modelo de filtro Morph dice otra cosa: al cambiar de uno a otro va en seco, sin pasar por lo que hay en medio (el que se va se queda con el suyo)
+    for (int f = 0; f < numFilters; ++f)
+    {
+        auto& [model, left] = switched[(size_t) f];
+        if (const int m = choiceOf (flt (f, fltModel)); m != model) { if (model >= 0) left = (int) (0.04 * rate); model = m; }
+        if (left > 0) { now[(size_t) flt (f, fltMorph)] = getParam (flt (f, fltMorph)).getCurrentValue(); left -= n; }
+    }
     for (int o = 0; o < numOscs; ++o)
     {
         if (auto* t = wanted[(size_t) o].load (std::memory_order_acquire)) engine.setTable (o, t);
@@ -985,7 +1028,9 @@ juce::StringArray Presets::tagsOf (const juce::var& patch)
         if (of (flt (f, fltOn)) > 0.5f)
         {
             const int m = option (flt (f, fltModel));
-            tags.addIfNotAlreadyThere (m <= ladderHigh24 ? "Ladder" : m == formant ? "Formant" : isComb (m) ? "Comb" : "SVF");
+            static constexpr const char* families[] = { "Ladder", "Analog Filter", "SVF", "SVF", "SVF", "SVF", "Dual Filter", "Filter EQ", "Formant", "Comb", "Flanger", "Phaser", "Resonator", "Digital Filter" };
+            static_assert (std::size (families) == (size_t) Family::numFamilies);
+            tags.addIfNotAlreadyThere (families[(int) modelInfo (m).family]);
         }
     if (of (satOn) > 0.5f) tags.add ("Saturated");
     for (int r = 0; r < numRoutes; ++r)

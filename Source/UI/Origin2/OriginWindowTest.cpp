@@ -75,6 +75,26 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
     player.run (30, notes);
     const auto frames = [&] (int n) { for (int i = 0; i < n; ++i) { player.run (3); canvas.tick(); } };
 
+    // Los modelos de filtro, elegidos uno a uno desde su panel: doce por hoja
+    if (auto* models = options.getProperty ("models", {}).getArray())
+    {
+        auto& panel = canvas.getSynthPage().getFilters();
+        constexpr int across = 2, down = 6;
+        const int w = panel.getWidth(), h = panel.getHeight();
+        juce::Image sheet;
+        for (int i = 0; i < models->size(); ++i)
+        {
+            const int cell = i % (across * down);
+            if (cell == 0) sheet = juce::Image (juce::Image::RGB, w * across, h * down, true);
+            panel.pickModel ((*models)[i]);
+            frames (8);
+            juce::Graphics g (sheet);
+            g.drawImageAt (canvas.createComponentSnapshot (canvas.getLocalArea (&panel, panel.getLocalBounds())), (cell % across) * w, (cell / across) * h);
+            if (cell == across * down - 1 || i == models->size() - 1) write (sheet, folder.getChildFile ("origin2_models_" + juce::String (i / (across * down) + 1) + ".png"));
+        }
+        return;
+    }
+
     for (auto& s : *options.getProperty ("scales", juce::Array<juce::var> { 1.0 }).getArray())
         for (int page = 0; page < 4; ++page)
         {
@@ -477,6 +497,68 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             const bool voiced = juce::roundToInt (value (flt (1, fltModel))) == formant && std::abs (pitchToHz (value (flt (1, fltCutoff))) - 1000.0f) < 2.0f && value (flt (1, fltRes)) > 20.0f;
             undo.undo();
             say (voiced && juce::roundToInt (value (flt (1, fltModel))) == modelBefore && value (flt (1, fltCutoff)) == highestCutoff && value (flt (1, fltRes)) == 0.0f, "ventana: elegir una vocal lleva el corte a su centro, y se deshace todo de una vez");
+            // Un paso alto con todo abierto tampoco. Al ir probando, cada modelo parte de donde estaban los mandos antes de empezar
+            if (models != nullptr)
+            {
+                models->onPick (svfHigh24);
+                const bool heard = std::abs (pitchToHz (value (flt (1, fltCutoff))) - 250.0f) < 1.0f;
+                models->onPick (lowHigh);
+                const bool offset_ = std::abs (value (flt (1, fltMorph)) - modelInfo (lowHigh).start) < 0.01f;
+                models->onPick (svfLow24);
+                say (heard && offset_ && value (flt (1, fltCutoff)) == highestCutoff && value (flt (1, fltMorph)) == 0.0f, "ventana: un paso alto baja el corte para que se oiga, y al pasar a otro vuelve a donde estaba");
+
+                // Las flechas pasan por los ciento y pico, en el orden del menú, y a todos les cabe el nombre
+                std::set<int> visited { juce::roundToInt (value (flt (1, fltModel))) };
+                for (int way : { -1, 1 })
+                    for (int last = -1; last != juce::roundToInt (value (flt (1, fltModel)));)
+                    {
+                        last = juce::roundToInt (value (flt (1, fltModel)));
+                        panel.stepModel (way);
+                        canvas.tick();
+                        visited.insert (juce::roundToInt (value (flt (1, fltModel))));
+                    }
+                juce::Image paper (juce::Image::ARGB, 8, 8, true);
+                juce::Graphics g (paper);
+                juce::StringArray cut;
+                for (int m = 0; m < numFilterModels; ++m)
+                {
+                    if (widthOf (font (g, 12.5f), modelInfo (m).name) > 150.0f) cut.add (modelInfo (m).name);
+                    for (float v = 0; v <= 100; v += 1.0f) if (widthOf (font (g, 12.5f), juce::String (morphText (m, v))) > 110.0f) cut.addIfNotAlreadyThere (juce::String (morphText (m, v)));
+                    if (widthOf (font (g, 12.5f), modelInfo (m).morph) > 50.0f) cut.addIfNotAlreadyThere (modelInfo (m).morph);
+                }
+                say ((int) visited.size() == numFilterModels && cut.isEmpty(), fmt ("ventana: con las flechas se pasa por los %d modelos, y los textos caben  ", (int) visited.size()) + cut.joinIntoString (" / "));
+            }
+            // El que se dibuja: un punto se arrastra, se deshace de una vez, y con dos clics se pone y se quita
+            if (auto* drawn_ = &panel.getScreen(); models != nullptr)
+            {
+                models->onPick (drawnFilter);
+                canvas.tick();
+                const auto was = synth->getFilterDrawing (1);
+                const auto at = drawn_->nodeAt (1);
+                mouse.drag (*drawn_, at, at.translated (40.0f, 20.0f));
+                const auto moved = synth->getFilterDrawing (1);
+                canvas.tick();
+                const auto now_ = drawn_->nodeAt (1);
+                undo.undo();
+                canvas.tick();
+                const bool back_ = synth->getFilterDrawing (1) == was;
+                mouse.doubleClick (*drawn_, drawn_->nodeAt (1));
+                const bool removed = synth->getFilterDrawing (1).nodes[1].kind == FilterDrawing::none;
+                canvas.tick();
+                mouse.doubleClick (*drawn_, { 120.0f, 60.0f });
+                canvas.tick();
+                const bool added = synth->getFilterDrawing (1).nodes[1].kind == FilterDrawing::bell && drawn_->nodeAt (1).getDistanceFrom ({ 120.0f, 60.0f }) < 2.0f;
+                mouse.drag (*drawn_, drawn_->sideButton (1).getCentre(), drawn_->sideButton (1).getCentre());
+                const bool onB = value (flt (1, fltMorph)) == 100.0f && drawn_->edited() == 1;
+                const auto place = synth->getFilterDrawing (1);
+                mouse.drag (*drawn_, drawn_->nodeAt (1), drawn_->nodeAt (1).translated (-30.0f, 0.0f));
+                const auto last_ = synth->getFilterDrawing (1);
+                const bool onlyB = last_.nodes[1].at[0] == place.nodes[1].at[0] && last_.nodes[1].at[1].octaves < place.nodes[1].at[1].octaves - 0.5f;
+                say (now_.getDistanceFrom (at.translated (40.0f, 20.0f)) < 1.5f && moved.nodes[1].at[1] == was.nodes[1].at[1] && back_ && removed && added && onB && onlyB,
+                     fmt ("ventana: en Drawn, los puntos se arrastran, se ponen y se quitan, y A y B se tocan por separado  (%.1f %d%d%d%d%d)", now_.getDistanceFrom (at.translated (40.0f, 20.0f)), (int) back_, (int) removed, (int) added, (int) onB, (int) onlyB));
+                synth->setFilterDrawing (1, was);
+                synth->setMany ({ { flt (1, fltCutoff), highestCutoff }, { flt (1, fltRes), 0.0f }, { flt (1, fltMorph), 0.0f } }, "prueba");
+            }
             if (models != nullptr) models->onPick (svfLow24);
             say (juce::roundToInt (value (flt (1, fltModel))) == svfLow24 && value (flt (1, fltCutoff)) == highestCutoff, txt ("ventana: y los demás modelos no tocan el corte"));
 

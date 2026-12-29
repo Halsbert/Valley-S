@@ -93,11 +93,22 @@ namespace valley::origin2
     enum ModSource { modFromA, modFromB, modFromC, modFromSub, numModSources };
     enum WarpType { noWarp, bendWarp, asymWarp, formantWarp, numWarps };
     inline constexpr int maxUnison = 16, maxPartials = 128, maxGrains = 32;
-    enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch,
-                       svfMorph, formant, combPlus, combMinus, numFilterModels };
+    /** Los catorce primeros llegaron antes que los demás. Cómo se llama cada uno, a qué familia pertenece y qué mueve en él Morph está en OriginModels.h. */
+    enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch, svfMorph, formant, combPlus, combMinus,
+                       ladderLow6, ladderLow18, ladderBand24, ladderHigh12, ladderNotch, ladderDirty,
+                       diodeLow24, acidLow18, otaLow12, otaLow24, otaBand12, otaHigh24, semMorph, semBand, sallenLow, sallenHigh, cmosMorph, screamLow, screamBand,
+                       svfLow6, svfLow18, svfLow36, svfLow48, svfHigh6, svfHigh18, svfHigh36, svfHigh48, svfBand24, svfPeak12, svfPeak24, svfNotch24, svfReject,
+                       morph24, morphPeak, morphNotch, morphBand, djFilter,
+                       lowHigh, lowBand, lowPeak, lowNotch, highBand, highPeak, highNotch, bandPeak, bandNotch, peakPeak, peakNotch, notchNotch, lowLow, highHigh, bandBand,
+                       lowShelf6, lowShelf12, bellFilter, highShelf6, highShelf12, tiltFilter, lowBoost,
+                       formantFemale, formantChild, formantTalk,
+                       combHighPlus, combHighMinus, combBandPlus, combBandMinus, twinPlus, twinMinus, dirtyLowPlus, dirtyLowMinus, dirtyBandPlus, dirtyBandMinus,
+                       flangeLowPlus, flangeLowMinus, flangeHighPlus, flangeHighMinus, flangeBandPlus, flangeBandMinus,
+                       phaseLowPlus, phaseLowMinus, phaseHighPlus, phaseHighMinus, phaseBandPlus, phaseBandMinus, phaseStages,
+                       diffusor, chamber, allpassLoop, smallReverb, chordStrings, modalBody,
+                       ringFilter, ringWide, shiftFilter, barberPole, holdFilter, holdDifference, lowpassGate, drawnFilter, numFilterModels };
     constexpr bool isComb (int model)       { return model == combPlus || model == combMinus; }
-    /** Los que usan el mando Morph: de paso bajo a paso alto, las vocales o lo que se apaga el comb. */
-    constexpr bool hasMorph (int model)     { return model >= svfMorph; }
+    constexpr bool isFormant (int model)    { return model == formant || (model >= formantFemale && model <= formantTalk); }
     enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, drawn, numLfoShapes };
     /** Con cada nota, por su cuenta (o con la canción) o una sola vuelta por nota. */
     enum LfoTrigger { perNote, freeRunning, oneShot };

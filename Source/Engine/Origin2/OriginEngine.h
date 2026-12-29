@@ -110,6 +110,8 @@ namespace valley::origin2
         bool isSilent() const                                   { return active == 0 && tail <= 0 && rack.isSilent(); }
         /** La forma dibujada de un LFO. Desde el hilo de la ventana. */
         void setCurve (int l, const LfoCurve& c)                { curveBoxes[(size_t) l].write (c); }
+        /** Lo dibujado para un filtro (el modelo Drawn). */
+        void setDrawing (int f, const FilterDrawing& d)         { drawingBoxes[(size_t) f].write (d); }
         void publish (Display&, const float* params) const;
 
         /** Un LFO en esa fase (−1 a 1). Los dos al azar no salen de aquí. */
@@ -157,6 +159,8 @@ namespace valley::origin2
             float serial = 1, satOn = 0, autoTrim = 1, warm = 1, folding = 0;
             ChainMoves moves = ChainMoves::quiet();
             ChainMemory<Chain::Stereo> chain {};
+            std::array<Tuning, numFilters> tuned {};    // lo último que se le pidió a cada filtro
+            std::array<float, numFilters> leaving {};   // el Morph del modelo que se está yendo: el mando ya dice otra cosa
             std::array<CombLine, numFilters> lines;     // de quién es cada una no cambia al empezar una nota: la voz robada y la nueva se las cambian
             std::array<float, numFilters> hollow {};    // Comb: cuánto tiene del de signo cambiado
             int idleSecond = 1000;                      // muestras desde lo último que entró directamente en el filtro 2
@@ -268,8 +272,9 @@ namespace valley::origin2
         int limit = numVoices;
         float costFixed = 6, costPerHz = 0;
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
-        /** Las líneas de los combs de todas las voces, para el corte más grave a la calidad más alta: 4 MB a 48 kHz. Con calloc, el sistema no las pone hasta que se
-            escribe en ellas, así que quien no usa un comb no las gasta. Un trozo nuevo cada 2,7 ms y línea: no se nota en el hilo de audio. */
+        /** Las líneas de todas las voces, para el corte más grave a la calidad más alta, y cuatro por filtro: los acordes y las salas llevan varias. 16 MB a 48 kHz. Con calloc,
+            el sistema no las pone hasta que se escribe en ellas, así que quien no usa un comb no las gasta, y el que usa uno gasta solo el suyo. Un trozo nuevo cada 2,7 ms y
+            línea: no se nota en el hilo de audio. */
         struct Lines
         {
             Lines() = default;
@@ -298,6 +303,9 @@ namespace valley::origin2
         bool gliding = false, fresh = true;
         // Los LFO dibujados: lo que llega de la ventana y con lo que se está tocando
         std::array<LfoCurveBox, numLfos> curveBoxes;
+        std::array<FilterDrawingBox, numFilters> drawingBoxes;  // y los filtros dibujados
+        std::array<FilterDrawing, numFilters> drawings { FilterDrawing::initial(), FilterDrawing::initial() };
+        std::array<unsigned, numFilters> drawingsSeen {};
         std::array<LfoCurve, numLfos> curves;
         std::array<unsigned, numLfos> curvesSeen {};
         double freeSeq = 0;

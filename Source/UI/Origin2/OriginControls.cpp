@@ -169,7 +169,9 @@ void Control::typeValue()
     if (! isEnabled()) return;
     typeOver (shared, *this, valueArea(), text(), [safe = juce::Component::SafePointer<Control> (this)] (const juce::String& typed)
     {
-        if (safe != nullptr) safe->setReal (fx::Effect::parse (safe->spec(), typed, safe->real()));
+        if (safe == nullptr) return;
+        float value = safe->real();
+        safe->setReal (! safe->reads ? fx::Effect::parse (safe->spec(), typed, value) : safe->reads (typed, value) ? value : safe->real());
     });
 }
 
@@ -667,23 +669,43 @@ void Choice::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu()) showMenu(); else open();
 }
 
+void Choice::pick (int option)
+{
+    if (onPick) { onPick (option); sync(); } else setReal ((float) option);
+}
+
+void Choice::step (int by)
+{
+    const int n = spec().choices.size(), now = link->choice();
+    int at = order.empty() ? now : (int) (std::find (order.begin(), order.end(), now) - order.begin());
+    for (at += by; at >= 0 && at < n; at += by)
+        if (const int i = order.empty() ? at : order[(size_t) at]; ! allowed || allowed (i)) { pick (i); return; }
+}
+
 void Choice::open()
 {
-    juce::PopupMenu m;
+    juce::PopupMenu m, inner;
     const auto& names = spec().choices;
     const auto safe = juce::Component::SafePointer<Choice> (this);
     juce::String last;
+    bool holds = false;                         // si lo elegido está en el grupo que se está haciendo
+    const auto close = [&] { if (brief && inner.getNumItems() > 0) m.addSubMenu (last, inner, true, nullptr, holds); inner = {}; holds = false; };
     for (int n = 0; n < names.size(); ++n)
     {
         const int i = order.empty() ? n : order[(size_t) n];
         if (group)
-            if (const auto now = group (i); now != last) { m.addSectionHeader (now); last = now; }
-        m.addItem (names[i], ! allowed || allowed (i), i == link->choice(), [safe, i]
-        {
-            if (safe == nullptr) return;
-            if (safe->onPick) { safe->onPick (i); safe->sync(); } else safe->setReal ((float) i);
-        });
+            if (const auto now = group (i); now != last)
+            {
+                close();
+                if (! brief) m.addSectionHeader (now);
+                else if (about) inner.addSectionHeader (about (i));
+                last = now;
+            }
+        const bool chosen = i == link->choice();
+        holds = holds || chosen;
+        (brief ? inner : m).addItem (brief ? brief (i) : names[i], ! allowed || allowed (i), chosen, [safe, i] { if (safe != nullptr) safe->pick (i); });
     }
+    close();
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withMinimumWidth (getWidth()).withDeletionCheck (*this));
 }
 

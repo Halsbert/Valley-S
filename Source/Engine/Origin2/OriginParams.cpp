@@ -1,4 +1,4 @@
-#include "OriginParams.h"
+#include "OriginModels.h"
 
 namespace valley::origin2
 {
@@ -81,9 +81,7 @@ namespace valley::origin2
         {
             const std::string id = f == 0 ? "filter" : "filter2", name = "Filter " + std::to_string (f + 1) + " ";
             put (flt (f, fltOn), id + "On", name + "On", 0, 1, f == 0 ? 1.0f : 0.0f, Shown::toggle);
-            pick (flt (f, fltModel), id + "Model", name + "Model", { "Ladder Lowpass 24", "Ladder Lowpass 12", "Ladder Bandpass 12", "Ladder Highpass 24",
-                                                                     "SVF Lowpass 12", "SVF Lowpass 24", "SVF Bandpass 12", "SVF Highpass 12", "SVF Highpass 24", "SVF Notch 12",
-                                                                     "SVF Morph 12", "Formant", "Comb +", "Comb -" }, f == 0 ? ladderLow24 : svfLow12);
+            pick (flt (f, fltModel), id + "Model", name + "Model", modelNames(), f == 0 ? ladderLow24 : svfLow12);
             put (flt (f, fltCutoff), id + "Cutoff", name + "Cutoff", lowestCutoff, highestCutoff, highestCutoff, Shown::pitch);
             put (flt (f, fltRes), id + "Res", name + "Resonance", 0, 100, 0, Shown::percent);
             put (flt (f, fltDrive), id + "Drive", name + "Drive", 0, 36, 0, Shown::dB);

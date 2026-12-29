@@ -2,6 +2,7 @@
 #include "../Effects/FastMath.h"
 
 #include <complex>
+#include <utility>
 
 namespace valley::origin2
 {
@@ -18,8 +19,20 @@ namespace
     /** Cuánto de la entrada y de cada etapa del ladder sale. */
     const float* ladderTaps (int model)
     {
-        static constexpr float low24[] = { 0, 0, 0, 0, 1 }, low12[] = { 0, 0, 1, 0, 0 }, band12[] = { 0, 2, -2, 0, 0 }, high24[] = { 1, -4, 6, -4, 1 };
-        return model == ladderLow12 ? low12 : model == ladderBand12 ? band12 : model == ladderHigh24 ? high24 : low24;
+        static constexpr float low24[] = { 0, 0, 0, 0, 1 }, low12[] = { 0, 0, 1, 0, 0 }, band12[] = { 0, 2, -2, 0, 0 }, high24[] = { 1, -4, 6, -4, 1 },
+                               low6[] = { 0, 1, 0, 0, 0 }, low18[] = { 0, 0, 0, 1, 0 }, band24[] = { 0, 0, 4, -8, 4 }, high12[] = { 1, -2, 1, 0, 0 }, notch[] = { 1, -2, 2, 0, 0 };
+        switch (model)
+        {
+            case ladderLow12:  return low12;
+            case ladderBand12: return band12;
+            case ladderHigh24: return high24;
+            case ladderLow6:   return low6;
+            case ladderLow18:  return low18;
+            case ladderBand24: return band24;
+            case ladderHigh12: return high12;
+            case ladderNotch:  return notch;
+            default:           return low24;
+        }
     }
 
     /** sen (z) / z, sin problemas en el cero. */
@@ -64,6 +77,13 @@ ChainMoves ChainMoves::quiet()
     return m;
 }
 
+ChainMoves ChainMoves::beside (const ChainMoves& other)
+{
+    ChainMoves m = quiet();
+    for (int f = 0; f < numFilters; ++f) for (int b = 0; b < 2; ++b) m.filters[f].model[b].still (other.filters[f].model[b]);
+    return m;
+}
+
 float Chain::svfDamping (float res)             { return 1.41421356f * fast::exp2 (-5.14f * res); }
 
 /** A 4 autooscila; la mitad del mando queda para lo que pasa cerca. */
@@ -76,11 +96,27 @@ float Chain::ladderTuning (float feedback, float turn)
 }
 
 //==============================================================================
-void Chain::load (const ChainMemory<Stereo>& a, const ChainMemory<Stereo>& b, const Input& inA, const Input& inB, int n)
+namespace
+{
+    /** Lo que hay que mover de una voz a la cadena y al revés: lo de todos y, de los modelos, lo que usan los que suenan. */
+    template <class Move> void eachState (const ChainPlan& plan, Move&& move)
+    {
+        using Memory = ChainMemory<f4>;
+        move ((size_t) 0, Memory::common());
+        for (int f = 0; f < numFilters; ++f)
+        {
+            const auto& c = plan.filters[f];
+            const size_t at = Memory::common() + (size_t) (2 * f * Memory::numPoles);
+            move (at, (size_t) statesOf (c.now));
+            if (c.fade < 1) move (at + Memory::numPoles, (size_t) statesOf (c.before));
+        }
+    }
+}
+
+void Chain::load (const ChainPlan& plan, const ChainMemory<Stereo>& a, const ChainMemory<Stereo>& b, const Input& inA, const Input& inB, int n)
 {
     static_assert (sizeof (ChainMemory<f4>) / sizeof (f4) == sizeof (ChainMemory<Stereo>) / sizeof (Stereo));
-    constexpr size_t size = sizeof (ChainMemory<f4>) / sizeof (f4);
-    for (size_t i = 0; i < size; ++i) { const auto& p = a.data()[i]; const auto& q = b.data()[i]; m.data()[i] = f4 (p[0], p[1], q[0], q[1]); }
+    eachState (plan, [&] (size_t from, size_t count) { for (size_t i = from; i < from + count; ++i) { const auto& p = a.data()[i]; const auto& q = b.data()[i]; m.data()[i] = f4 (p[0], p[1], q[0], q[1]); } });
 
     static constexpr float none[mostIn] {};
     const auto braid = [n] (f4* to, const float* al, const float* ar, const float* bl, const float* br)
@@ -127,7 +163,7 @@ void Chain::load (const ChainMemory<Stereo>& a, const ChainMemory<Stereo>& b, co
     std::copy_n (m.last, 3, last_ + front - 3);
 }
 
-void Chain::store (ChainMemory<Stereo>& a, ChainMemory<Stereo>& b, int n)
+void Chain::store (const ChainPlan& plan, ChainMemory<Stereo>& a, ChainMemory<Stereo>& b, int n)
 {
     const int end = front + 2 * n;
     std::copy_n (first_ + end - 3, 3, m.first);
@@ -135,14 +171,16 @@ void Chain::store (ChainMemory<Stereo>& a, ChainMemory<Stereo>& b, int n)
     std::copy_n (into_ + end - 3, 3, m.into);
     std::copy_n (aside_ + end - 2, 2, m.aside);
     std::copy_n (last_ + end - 3, 3, m.last);
-    constexpr size_t size = sizeof (ChainMemory<f4>) / sizeof (f4);
-    for (size_t i = 0; i < size; ++i)
+    eachState (plan, [&] (size_t from, size_t count)
     {
-        float v[4];
-        m.data()[i].store (v);
-        a.data()[i] = { v[0], v[1] };
-        b.data()[i] = { v[2], v[3] };
-    }
+        for (size_t i = from; i < from + count; ++i)
+        {
+            float v[4];
+            m.data()[i].store (v);
+            a.data()[i] = { v[0], v[1] };
+            b.data()[i] = { v[2], v[3] };
+        }
+    });
 }
 
 void Chain::run (const ChainPlan& plan, const ChainMoves& a, float ka, const ChainMoves& b, float kb, int from, int to, f4* bus, f4& heat)
@@ -150,6 +188,7 @@ void Chain::run (const ChainPlan& plan, const ChainMoves& a, float ka, const Cha
     f4 *const first = first_ + front, *const second = second_ + front, *const into = into_ + front, *const aside = aside_ + front, *const last = last_ + front;
     const f4 begin (ka, ka, kb, kb), one (1.0f), half (0.5f);
 
+    plan_ = &plan;
     lineLength = plan.lineLength;
     easing = plan.fadeStep;
     const bool saturates = ! (a.sat.amount.isZero() && b.sat.amount.isZero()) || a.sat.output.target != 1 || b.sat.output.target != 1 || a.sat.output.start != 1 || b.sat.output.start != 1;
@@ -186,7 +225,8 @@ void Chain::run (const ChainPlan& plan, const ChainMoves& a, float ka, const Cha
 /** Un filtro apagado: vacío para cuando se encienda, y su Drive, por donde va la señal. x: lo que le entra; to: por dónde va ya. */
 void Chain::rest (int f, const f4* x, int to)
 {
-    for (auto& model : m.poles[f]) for (auto& p : model) p = f4 (0.0f);
+    const auto& c = plan_->filters[f];
+    for (int bank = 0; bank < (c.fade < 1 ? 2 : 1); ++bank) std::fill_n (m.poles[f][bank], statesOf (bank == 0 ? c.now : c.before), f4 (0.0f));
     for (auto& p : m.soft[f]) p = f4 (0.0f);
     for (int i = 0; i < 3; ++i) m.pushed[f][i] = x[to - 3 + i] * f4 (headroom);
     m.half[f][0] = m.half[f][1] = m.pushed[f][1];
@@ -210,7 +250,7 @@ void Chain::filter (int f, const ChainPlan& plan, const Moves& p, const Moves& q
         return;
     }
 
-    const bool ladders = isLadder (choice.now) || (fading && isLadder (choice.before)), others = ! isLadder (choice.now) || (fading && ! isLadder (choice.before));
+    const bool nowHot = foldsHighs (choice.now), beforeHot = foldsHighs (choice.before), ladders = nowHot || (fading && beforeHot), others = ! nowHot || (fading && ! beforeHot);
     f4 plain[most], soft[most], result[most];
     if (std::max (std::max (p.drive.start, p.drive.target), std::max (q.drive.start, q.drive.target)) <= 1.0001f)
     {
@@ -230,7 +270,7 @@ void Chain::filter (int f, const ChainPlan& plan, const Moves& p, const Moves& q
             const f4 d = drive.at (k), in = x[from + i] * d * head, middle = (nine * (b + c) - a - in) * sixteenth, rm = root (middle), rc = root (c);
             const f4 u = (b + middle) / (before + rm), v = (middle + c) / (rm + rc);
             const f4 pushed = (h1 + three * (h2 + u) + v) * eighth, mix = min (one, d - one);
-            // El ladder satura otra vez: lo que le llegue por encima de lo que se oye vuelve doblado. Se le quita antes
+            // El ladder y los demás que saturan por dentro lo hacen otra vez: lo que les llegue por encima de lo que se oye vuelve doblado. Se les quita antes
             if (ladders) soft[i] = b + mix * (low.lowpass (pushed, cut) - b);
             if (others)  plain[i] = b + mix * (pushed - b);
             a = b; b = c; c = in; before = rc; h1 = u; h2 = v;
@@ -240,12 +280,28 @@ void Chain::filter (int f, const ChainPlan& plan, const Moves& p, const Moves& q
         m.soft[f][0] = low.band; m.soft[f][1] = low.low;
     }
 
-    core (f, choice.now, m.poles[f][0], isLadder (choice.now) ? soft : plain, result, n, begin, p, q);
-    if (fading)
+    const f4 *const now = nowHot ? soft : plain, *const before = beforeHot ? soft : plain;
+    if (! fading) core (f, 0, choice.now, now, result, n, begin, p, q);
+    else if (choice.byTurns)
     {
-        f4 leaving[most];
-        core (f, choice.before, m.poles[f][1], isLadder (choice.before) ? soft : plain, leaving, n, begin, p, q);
-        for (int i = 0; i < n; ++i) result[i] = leaving[i] + f4 (smooth (std::min (1.0f, choice.fade + plan.fadeStep * (float) (from + i)))) * (result[i] - leaving[i]);
+        // Hasta la mitad, el que se va; desde ahí, el que llega. De dos en dos, que es como van las salas
+        const auto place = [&] (int i) { return choice.fade + plan.fadeStep * (float) (from + i); };
+        int turn = 0;
+        while (turn < n && place (turn) < 0.5f) turn += 2;
+        if (turn > 0) core (f, 1, choice.before, before, result, turn, begin, p, q);
+        if (turn < n) core (f, 0, choice.now, now + turn, result + turn, n - turn, begin + f4 (0.5f * (float) turn), p, q);
+        for (int i = 0; i < n; ++i) result[i] = result[i] * f4 (smooth (std::min (1.0f, std::abs (2.0f * place (i) - 1.0f))));
+    }
+    else
+    {
+        f4 leaving[most], share[most], entering[most];
+        for (int i = 0; i < n; ++i) share[i] = f4 (smooth (std::min (1.0f, choice.fade + plan.fadeStep * (float) (from + i))));
+        // A un cuerpo que resuena mucho, un golpe seco al enchufarlo se le queda dentro: entra poco a poco
+        const bool gently = modelInfo (choice.now).kernel == Kernel::modal;
+        for (int i = 0; gently && i < n; ++i) entering[i] = share[i] * now[i];
+        core (f, 0, choice.now, gently ? entering : now, result, n, begin, p, q);
+        core (f, 1, choice.before, before, leaving, n, begin, p, q);
+        for (int i = 0; i < n; ++i) result[i] = leaving[i] + share[i] * (result[i] - leaving[i]);
     }
 
     f4 k = begin;
@@ -259,41 +315,85 @@ void Chain::filter (int f, const ChainPlan& plan, const Moves& p, const Moves& q
     Cada etapa suma la media exacta de su curva entre las dos muestras: con eso queda un sistema lineal, que se resuelve de una vez, si se sabe cuánto va a saturar
     cada una al final del paso. Se toma lo que saturaban al empezar, menos en la entrada, que es la que da saltos: ahí se cuenta ya con la muestra nueva. Con eso
     solo hace falta una pasada; dos dan lo mismo. */
-void Chain::core (int which, int model, f4* memory, const f4* in, f4* out, int n, f4 k, const Moves& p, const Moves& q)
+void Chain::ladder (int model, f4* memory, const f4* in, f4* out, int n, f4 k, const Moves& p, const Moves& q)
 {
-    if (isComb (model)) { comb (which, memory, in, out, n, k, p, q); return; }
-    const f4 one (1.0f), two (2.0f), step (0.5f);
-    const Line cut = line (p.g, q.g);
-    if (isLadder (model))
+    const f4 one (1.0f), step (0.5f), half (0.5f);
+    const Line cut = line (p.g, q.g), feedback = line (p.feedback, q.feedback);
+    const float* const taps = ladderTaps (model);
+    const f4 t0 (taps[0]), t1 (taps[1]), t2 (taps[2]), t3 (taps[3]), t4 (taps[4]);
+    f4 y0 = memory[0], y1 = memory[1], y2 = memory[2], y3 = memory[3], y4 = memory[4];
+    f4 r0 = root (y0), r1 = root (y1), r2 = root (y2), r3 = root (y3), r4 = root (y4);
+    const auto advance = [&] (f4 u, f4 g, f4 back)
     {
-        const Line feedback = line (p.feedback, q.feedback);
-        const float* const taps = ladderTaps (model);
-        const f4 half (0.5f), t0 (taps[0]), t1 (taps[1]), t2 (taps[2]), t3 (taps[3]), t4 (taps[4]);
-        f4 y0 = memory[0], y1 = memory[1], y2 = memory[2], y3 = memory[3], y4 = memory[4];
-        f4 r0 = root (y0), r1 = root (y1), r2 = root (y2), r3 = root (y3), r4 = root (y4);
+        const f4 G = g + g, R0 = root (u - back * y4) + r0, R4 = r4 + r4;
+        const f4 p1 = one / (r1 + r1 + G), p2 = one / (r2 + r2 + G), p3 = one / (r3 + r3 + G), p4 = one / (R4 + G);
+        // Cada etapa sale de la anterior; escrito desde la entrada, para no esperarlas una a una
+        const f4 h1 = G * p1, h2 = G * p2, h3 = G * p3, h4 = G * p4, b1 = p1 * (y1 + y1), b3 = p3 * (y3 + y3);
+        const f4 h12 = h1 * h2, h34 = h3 * h4, w2 = p2 * (y2 + y2) + h2 * b1, w4 = p4 * (y4 + y4) + h4 * b3;
+        const f4 rest = w4 + h34 * w2, gain = h12 * h34, kr = back * R4;
+        const f4 z0 = (u + y0 + back * y4 - kr * rest) / (R0 + kr * gain);
+        const f4 z1 = b1 + h1 * z0, z2 = w2 + h12 * z0, z3 = (b3 + h3 * w2) + (h3 * h12) * z0, z4 = rest + gain * z0;
+        y1 += G * (z0 - z1);
+        y2 += G * (z1 - z2);
+        y3 += G * (z2 - z3);
+        y4 += G * (z3 - z4);
+        y0 = u - back * y4;
+        r0 = root (y0); r1 = root (y1); r2 = root (y2); r3 = root (y3); r4 = root (y4);
+        return t0 * y0 + t1 * y1 + t2 * y2 + t3 * y3 + t4 * y4;
+    };
+    if (p.fat.isZero() && q.fat.isZero())
         for (int i = 0; i < n; ++i, k = k + step)
         {
-            const f4 g = cut.at (k), G = g + g, back = feedback.at (k);
-            const f4 u = in[i] * (one + half * back);       // al subir la resonancia un ladder pierde graves: se le devuelve la mitad
-            const f4 R0 = root (u - back * y4) + r0, R4 = r4 + r4;
-            const f4 p1 = one / (r1 + r1 + G), p2 = one / (r2 + r2 + G), p3 = one / (r3 + r3 + G), p4 = one / (R4 + G);
-            // Cada etapa sale de la anterior; escrito desde la entrada, para no esperarlas una a una
-            const f4 h1 = G * p1, h2 = G * p2, h3 = G * p3, h4 = G * p4, b1 = p1 * (y1 + y1), b3 = p3 * (y3 + y3);
-            const f4 h12 = h1 * h2, h34 = h3 * h4, w2 = p2 * (y2 + y2) + h2 * b1, w4 = p4 * (y4 + y4) + h4 * b3;
-            const f4 rest = w4 + h34 * w2, gain = h12 * h34, kr = back * R4;
-            const f4 z0 = (u + y0 + back * y4 - kr * rest) / (R0 + kr * gain);
-            const f4 z1 = b1 + h1 * z0, z2 = w2 + h12 * z0, z3 = (b3 + h3 * w2) + (h3 * h12) * z0, z4 = rest + gain * z0;
-            y1 += G * (z0 - z1);
-            y2 += G * (z1 - z2);
-            y3 += G * (z2 - z3);
-            y4 += G * (z3 - z4);
-            y0 = u - back * y4;
-            r0 = root (y0); r1 = root (y1); r2 = root (y2); r3 = root (y3); r4 = root (y4);
-            out[i] = t0 * y0 + t1 * y1 + t2 * y2 + t3 * y3 + t4 * y4;
+            const f4 back = feedback.at (k);
+            out[i] = advance (in[i] * (one + half * back), cut.at (k), back);       // al subir la resonancia un ladder pierde graves: se le devuelve la mitad
         }
-        memory[0] = y0; memory[1] = y1; memory[2] = y2; memory[3] = y3; memory[4] = y4;
+    else if (model == ladderDirty)
+    {
+        // Lo que sale mueve el corte: en cada cresta se abre y en cada valle se cierra. Cerca del final, con resonancia, se oye a sí mismo una octava más abajo
+        const Line grit = line (p.fat, q.fat);
+        const f4 swing (1.6f), least (0.12f);
+        for (int i = 0; i < n; ++i, k = k + step)
+        {
+            const f4 back = feedback.at (k);
+            out[i] = advance (in[i] * (one + half * back), cut.at (k) * max (least, one + grit.at (k) * swing * y4 / r4), back);
+        }
+    }
+    else
+    {
+        // Fat: la vuelta también satura, así que la resonancia no crece sin fin, y los graves vuelven enteros
+        const Line fat = line (p.fat, q.fat);
+        const f4 hold (6.0f * knee);
+        for (int i = 0; i < n; ++i, k = k + step)
+        {
+            const f4 back = feedback.at (k), f = fat.at (k);
+            out[i] = advance (in[i] * (one + half * (one + f) * back), cut.at (k), back / sqrt (one + hold * f * f * y4 * y4));
+        }
+    }
+    memory[0] = y0; memory[1] = y1; memory[2] = y2; memory[3] = y3; memory[4] = y4;
+}
+
+void Chain::core (int which, int bank, int model, const f4* in, f4* out, int n, f4 k, const Moves& p, const Moves& q)
+{
+    f4* const memory = m.poles[which][bank];
+    if (isLadder (model)) { ladder (model, memory, in, out, n, k, p, q); return; }
+    if (isComb (model)) { comb (which, memory, in, out, n, k, p, q); return; }
+    const bool fat = wasPlain (model) && ! (p.fat.isZero() && q.fat.isZero());
+    if (fat || modelInfo (model).kernel != Kernel::early)
+    {
+        // Los de siempre guardan su segunda sección delante
+        const bool turned = model == svfLow24 || model == svfHigh24;
+        if (turned) { std::swap (memory[0], memory[2]); std::swap (memory[1], memory[3]); }
+        ModelCall c;
+        c.model = model; c.n = n; c.memory = memory; c.in = in; c.out = out; c.k = k;
+        c.p = &p.model[bank]; c.q = &q.model[bank];
+        c.lines[0] = lines_[0] + which; c.lines[1] = lines_[1] + which;
+        c.lineLength = lineLength; c.tankLength = plan_->tankLength; c.easing = easing; c.network = &plan_->network;
+        runModel (c);
+        if (turned) { std::swap (memory[0], memory[2]); std::swap (memory[1], memory[3]); }
         return;
     }
+    const f4 one (1.0f), two (2.0f), step (0.5f);
+    const Line cut = line (p.g, q.g);
 
     // Filtros de variables de estado, limpios: solo satura su Drive
     const Line damping = line (p.damping, q.damping);
@@ -305,7 +405,7 @@ void Chain::core (int which, int model, f4* memory, const f4* in, f4* out, int n
         m2 = two * bottom - m2;
         return std::pair<f4, f4> { band, bottom };
     };
-    if (model == formant)
+    if (isFormant (model))
     {
         // Tres resonancias en paralelo, donde las pone la vocal
         const Line second = line (p.formants[0], q.formants[0]), third = line (p.formants[1], q.formants[1]);
@@ -361,6 +461,7 @@ void Chain::comb (int which, f4* memory, const f4* in, f4* out, int n, f4 k, con
 {
     const Line length = line (p.length, q.length), loop = line (p.loop, q.loop), tone = line (p.tone, q.tone);
     CombLine* const lines[2] = { lines_[0] + which, lines_[1] + which };
+    for (auto* l : lines) l->take (combPlus);
     f4 low = memory[0];
     const f4 half (0.5f), one (1.0f), step (0.5f);
     for (int i = 0; i < n; ++i, k = k + step)
@@ -486,20 +587,25 @@ f4 Chain::lower (const f4* x)
     return sum;
 }
 
-/** Los tres primeros formantes de A, E, I, O y U: medias de voces de hombre (Peterson y Barney, 1952). Los niveles, con menos distancia que en una voz, para que
-    el segundo y el tercero se oigan con cualquier fuente. */
-Chain::Vowel Chain::vowel (float morph)
+/** Los tres primeros formantes de A, E, I, O y U: medias de voces de hombre, de mujer y de niño (Peterson y Barney, 1952). Los niveles, con menos distancia que en una voz,
+    para que el segundo y el tercero se oigan con cualquier fuente. Talk los pone en el orden en que se mueve una boca, de cerrada a abierta y a sonriente, entre hombre y mujer. */
+Chain::Vowel Chain::vowel (int model, float morph)
 {
-    static constexpr float hz[5][3] = { { 730, 1090, 2440 }, { 530, 1840, 2480 }, { 270, 2290, 3010 }, { 570, 840, 2410 }, { 300, 870, 2240 } };
+    static constexpr float man[5][3] = { { 730, 1090, 2440 }, { 530, 1840, 2480 }, { 270, 2290, 3010 }, { 570, 840, 2410 }, { 300, 870, 2240 } },
+                           woman[5][3] = { { 850, 1220, 2810 }, { 610, 2330, 2990 }, { 310, 2790, 3310 }, { 590, 920, 2710 }, { 370, 950, 2670 } },
+                           child[5][3] = { { 1030, 1370, 3170 }, { 690, 2610, 3570 }, { 370, 3200, 3730 }, { 680, 1060, 3180 }, { 430, 1170, 3260 } };
     static constexpr float dB[5][3] = { { 0, -2, -10 }, { 0, -6, -9 }, { 0, -8, -10 }, { 0, -3, -13 }, { 0, -7, -16 } };
-    const float x = 4.0f * std::clamp (morph, 0.0f, 1.0f);
-    const int i = std::min (3, (int) x);
-    const float t = x - (float) i;
+    static constexpr int mouth[5] = { 4, 3, 0, 1, 2 };
+    const auto& hz = model == formantFemale ? woman : model == formantChild ? child : man;
+    const float x = 4.0f * std::clamp (morph, 0.0f, 1.0f), t = x - (float) std::min (3, (int) x);
+    int i = std::min (3, (int) x), next = i + 1;
+    if (model == formantTalk) { i = mouth[i]; next = mouth[next]; }
     Vowel v;
     for (int f = 0; f < 3; ++f)
     {
-        v.hz[f] = hz[i][f] * std::pow (hz[i + 1][f] / hz[i][f], t);
-        v.level[f] = 2.0f * std::pow (10.0f, 0.05f * (dB[i][f] + t * (dB[i + 1][f] - dB[i][f])));
+        v.hz[f] = hz[i][f] * std::pow (hz[next][f] / hz[i][f], t);
+        v.level[f] = 2.0f * std::pow (10.0f, 0.05f * (dB[i][f] + t * (dB[next][f] - dB[i][f])));
+        if (model == formantTalk) v.hz[f] *= 1.08f;
     }
     return v;
 }
@@ -512,35 +618,51 @@ void Chain::morphed (float morph, float (&w)[3])
     w[2] = std::max (0.0f, t - 1.0f);
 }
 
-float Chain::gain (int model, float hz, float cutoffHz, float res, float mix, float morph)
+Chain::Curve::Curve (int m, float cutoffHz, float resonance, float mix_, float morph_, const FilterDrawing* drawing)
+    : model (m), cutoff (std::max (1.0f, cutoffHz)), res (resonance), mix (mix_), morph (morph_), later (m, { cutoffHz, resonance, morph_ }, drawing)
+{
+    if (! isFormant (model)) return;
+    const auto v = vowel (model, morph);
+    for (int i = 0; i < 3; ++i) { mouth.hz[i] = v.hz[i]; mouth.level[i] = v.level[i]; }
+}
+
+float Chain::Curve::at (float hz) const
+{
+    const auto h = (modelInfo (model).kernel == Kernel::early ? early (hz) : later.at (hz)) * mix + (1.0f - mix);
+    return 20.0f * std::log10 (std::abs (h) + 1.0e-6f);
+}
+
+/** Los de siempre, de sus fórmulas analógicas. */
+std::complex<float> Chain::Curve::early (float hz) const
 {
     using C = std::complex<float>;
-    const C s (0.0f, hz / std::max (1.0f, cutoffHz));
+    const C s (0.0f, hz / cutoff);
     C h;
     if (isLadder (model))
     {
         const float k = ladderFeedback (res);
         const float* taps = ladderTaps (model);
         const C p = 1.0f / (1.0f + s);
-        const C u = (1.0f + 0.5f * k) / (1.0f + k * p * p * p * p);
+        const float full = model == ladderDirty ? 0.0f : morph;         // Fat devuelve los graves que faltan
+        const C u = (1.0f + 0.5f * (1.0f + full) * k) / (1.0f + k * p * p * p * p);
         h = u * (taps[0] + p * (taps[1] + p * (taps[2] + p * (taps[3] + p * taps[4]))));
     }
     else if (isComb (model))
     {
         // Como a 192 kHz: la línea más el polo de la vuelta miden un periodo (o medio, con el signo cambiado)
         const float rate = 192000.0f, c = combTone (morph, rate), sign = model == combPlus ? 1.0f : -1.0f, f = sign * combFeedback (res);
-        const float w = 2.0f * 3.14159265f * hz / rate, length = combLength (cutoffHz, rate, c, sign > 0 ? 0.0f : 1.0f);
+        const float w = 2.0f * 3.14159265f * hz / rate, length = combLength (cutoff, rate, c, sign > 0 ? 0.0f : 1.0f);
         const C back = f * c / (1.0f - (1.0f - c) * std::polar (1.0f, -w)) * std::polar (1.0f, -w * std::max (3.0f, length));
         const float size = std::sqrt (1.0f - std::abs (f));
         h = size * (0.25f + 0.75f * size) / (1.0f - back);
     }
-    else if (model == formant)
+    else if (isFormant (model))
     {
-        const auto v = vowel (morph);
+        const auto& v = mouth;
         const float k = formantDamping (res), size = std::sqrt (k * formantDamping (0));
         for (int i = 0; i < 3; ++i)
         {
-            const C x (0.0f, hz / std::max (1.0f, v.hz[i] * cutoffHz / vowelCentre));
+            const C x (0.0f, hz / std::max (1.0f, v.hz[i] * cutoff / vowelCentre));
             h += v.level[i] * size * x / (x * x + k * x + 1.0f);
         }
     }
@@ -562,8 +684,7 @@ float Chain::gain (int model, float hz, float cutoffHz, float res, float mix, fl
             default:        h = top (k); break;
         }
     }
-    h = h * mix + (1.0f - mix);
-    return 20.0f * std::log10 (std::abs (h) + 1.0e-6f);
+    return h;
 }
 
 float Chain::bend (int type, float x, float gain, float bias)

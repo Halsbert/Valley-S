@@ -77,6 +77,9 @@ int main (int argc, char** argv)
         auto now = start, target = start;
         std::vector<int> left (now.size(), 0);
         std::vector<float> step (now.size(), 0.0f);
+        std::array<int, numFilters> switched;                   // cuándo ha cambiado de modelo cada filtro: su Morph va en seco, como en Origin2::process
+        switched.fill (-1000000);
+        int playhead = 0;
         const auto set = [&] (const std::string& id, double value, bool sudden)
         {
             if (id.rfind ("table", 0) == 0)   { engine->setTable (id.back() - 'A', factory.get ((int) value).get()); sound.tables[(size_t) (id.back() - 'A')] = (int) value; return; }
@@ -85,6 +88,11 @@ int main (int argc, char** argv)
             if (i < 0) { std::cout << "  no existe el parámetro " << id << std::endl; return; }
             target[(size_t) i] = (float) value;
             const auto shown = params()[(size_t) i].shown;
+            for (int f = 0; f < numFilters; ++f)
+            {
+                if (i == flt (f, fltModel)) switched[(size_t) f] = playhead;
+                if (i == flt (f, fltMorph) && playhead - switched[(size_t) f] < (int) (0.04 * rate)) sudden = true;
+            }
             const bool jumps = sudden || shown == Shown::choice || shown == Shown::toggle || shown == Shown::count || shown == Shown::steps;       // los que van de uno en uno, en seco
             left[(size_t) i] = jumps ? 0 : std::max (1, (int) (0.03 * rate) / 32);       // como fx::Effect: 30 ms, cada 32 muestras
             step[(size_t) i] = jumps ? 0 : ((float) value - now[(size_t) i]) / (float) left[(size_t) i];
@@ -98,6 +106,26 @@ int main (int argc, char** argv)
                 const auto member = values.getObjectMemberAt (i);
                 set (member.name, member.value.getWithDefault<double> (0), true);
             }
+        }
+
+        // Sin tocar nada: la tabla de los modelos de filtro ("models"), en modelos.jsonl, y la curva que dibuja la ventana para el filtro 1 en esas frecuencias ("curve"), en curvas.jsonl
+        if (job.hasObjectMember ("models"))
+        {
+            std::ofstream list (folder + "modelos.jsonl");
+            for (int m = 0; m < numFilterModels; ++m) list << describeModel (m) << "\n";
+            continue;
+        }
+        if (job.hasObjectMember ("curve"))
+        {
+            std::ofstream list (folder + "curvas.jsonl", j == 0 ? std::ios::trunc : std::ios::app);
+            auto d = FilterDrawing::initial();
+            if (job.hasObjectMember ("filters")) d.read (std::string (job["filters"][0].getString()));
+            const Chain::Curve curve ((int) now[filterModel], pitchToHz (now[filterCutoff]), 0.01f * now[filterRes], 0.01f * now[filterMix], 0.01f * now[filterMorph], &d);
+            list << "{\"name\": \"" << name << "\", \"dB\": [";
+            for (uint32_t i = 0; i < job["curve"].size(); ++i)
+                list << (i == 0 ? "" : ", ") << curve.at (job["curve"][i].getWithDefault<float> (0));
+            list << "]}\n";
+            continue;
         }
 
         // Los LFO dibujados: "draw": { "1": [32 puntos de −1 a 1] }, o su texto («# −1 0 1000 0 …»)
@@ -120,6 +148,15 @@ int main (int argc, char** argv)
             if (! c.read (text)) std::printf ("no existe la forma %s\n", text.c_str());
             engine->setCurve (l, c);
             sound.curves[(size_t) l] = c;
+        }
+
+        // Los filtros dibujados: "filters": ["2 1500 2000 3500 -3000 1 …", "…"] (FilterDrawing::text)
+        for (int f = 0; f < numFilters; ++f)
+        {
+            auto d = FilterDrawing::initial();
+            if (job.hasObjectMember ("filters") && f < (int) job["filters"].size() && ! d.read (std::string (job["filters"][(uint32_t) f].getString()))) std::printf ("no existe ese filtro dibujado\n");
+            engine->setDrawing (f, d);
+            sound.drawings[(size_t) f] = d;
         }
 
         // Una variación del sonido puesto: "variation": { "seed": 7, "amount": 30, "locks": 112 }. Lo que ha cambiado, en variaciones.jsonl
@@ -183,6 +220,7 @@ int main (int argc, char** argv)
         for (int pos = 0; pos < total; pos += block)
         {
             const int n = std::min (block, total - pos);
+            playhead = pos;
             for (; nextMove < moves.size() && moves[nextMove].at <= pos; ++nextMove) set (moves[nextMove].id, moves[nextMove].value, false);
             const auto before = std::chrono::steady_clock::now();
             __rtsan_realtime_enter();

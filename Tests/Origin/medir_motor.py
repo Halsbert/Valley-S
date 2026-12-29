@@ -697,6 +697,9 @@ def fuzz(p, cases=600):
     print(f"  {cases} casos: {len(bad)} con NaN, {len(mute)} mudos {mute[:6]}, pico máximo {max(peaks):.3f}" + check(not bad and max(peaks) <= 1.0 and not mute, f"al azar: {bad[:5]} NaN, {mute[:5]} mudos, pico {max(peaks):.3f}"))
 
 
+FILTER_MODELS = 113
+
+
 def parameters():
     """De Source/Engine/Origin2/OriginParams.cpp no se puede leer sin compilar: los ids se arman igual aquí y el motor avisa si alguno no existe."""
     out = [("volume", -60, 12, 0), ("velocity", 0, 100, 0), ("voiceMode", 0, 2, 1), ("polyphony", 1, 16, 0), ("glide", 0, 5000, 0), ("bendRange", 0, 48, 0), ("transpose", -48, 48, 0), ("masterTune", -100, 100, 0)]
@@ -711,7 +714,7 @@ def parameters():
                 (i + "Partials", 1, 128, 0), (i + "Tilt", -24, 6, 0), (i + "OddEven", -100, 100, 0), (i + "Focus", 0, 100, 0), (i + "Stretch", -50, 100, 0)]
     out += [("subOn", 0, 1, 1), ("subLevel", -60, 6, 0), ("subOctave", 0, 2, 1), ("subRoute", 0, 3, 1), ("subPhase", 0, 360, 0), ("subSolo", 0, 1, 1), ("drift", 0, 100, 0), ("variance", 0, 100, 0)]
     for f in ("filter", "filter2"):
-        out += [(f + "On", 0, 1, 1), (f + "Model", 0, 13, 1), (f + "Cutoff", 15.48682, 135.076233, 0), (f + "Res", 0, 100, 0), (f + "Drive", 0, 36, 0), (f + "Key", -100, 100, 0), (f + "Env", -96, 96, 0), (f + "Mix", 0, 100, 0), (f + "Morph", 0, 100, 0)]
+        out += [(f + "On", 0, 1, 1), (f + "Model", 0, FILTER_MODELS - 1, 1), (f + "Cutoff", 15.48682, 135.076233, 0), (f + "Res", 0, 100, 0), (f + "Drive", 0, 36, 0), (f + "Key", -100, 100, 0), (f + "Env", -96, 96, 0), (f + "Mix", 0, 100, 0), (f + "Morph", 0, 100, 0)]
     out += [("filterLink", 0, 1, 1), ("satOn", 0, 1, 1), ("satType", 0, 2, 1), ("satDrive", 0, 36, 0), ("satBias", -100, 100, 0), ("satTone", 62.37, 135.076233, 0), ("satDyn", 0, 100, 0), ("satMix", 0, 100, 0), ("satOut", -24, 24, 0),
             ("satProtect", 15.48682, 71.21, 0), ("satAuto", 0, 1, 1)]
     for e in range(1, 5):
@@ -839,6 +842,11 @@ def sweeps(p):
         "Filtro 2": (dict(filterOn=1, filterCutoff=100, filter2On=1, filter2Model=8, filter2Cutoff=60, mod1Dest=toDest("Filter 2 Cutoff")), -85),
         "Morph": (dict(filterOn=1, filterModel=10, filterMorph=50, filterCutoff=85, mod1Dest=toDest("Filter 1 Morph")), -60), "Vocal": (dict(filterOn=1, filterModel=11, filterMorph=50, filterRes=60, filterCutoff=CUT(1000), mod1Dest=toDest("Filter 1 Morph")), -60),
         "Comb": (dict(filterOn=1, filterModel=12, filterCutoff=60, filterRes=60, mod1Amount=10, mod1Dest=toDest("Filter 1 Cutoff")), -50),
+        # De cada núcleo nuevo, lo que más se mueve
+        **{x: (dict(filterOn=1, filterModel=m, filterCutoff=c, filterRes=r, filterMorph=o, mod1Amount=a, mod1Dest=toDest(f"Filter 1 {d}")), limit) for x, m, c, r, o, a, d, limit in (
+            ("Diodos", 20, 85, 60, 30, 25, "Cutoff", -70), ("OTA", 23, 85, 60, 0, 25, "Cutoff", -70), ("Sallen-Key", 28, 85, 60, 30, 25, "Cutoff", -70), ("CMOS", 30, 85, 60, 0, 25, "Cutoff", -70), ("Scream", 31, 85, 50, 60, 25, "Morph", -60),
+            ("LP 48", 36, 85, 60, 0, 25, "Cutoff", -60), ("Dual Offset", 51, 85, 60, 40, 25, "Morph", -60), ("Bell Gain", 68, 85, 40, 60, 25, "Morph", -50), ("Dibujado", 112, 85, 40, 50, 25, "Morph", -60),
+            ("Twin Interval", 80, 60, 60, 60, 5, "Morph", -50), ("Dirty Comb", 82, 85, 50, 50, 8, "Morph", -50), ("Flanger", 86, 72, 50, 20, 10, "Cutoff", -50), ("Phaser", 92, 85, 50, 20, 25, "Cutoff", -60), ("Modal Body", 104, 60, 50, 40, 25, "Cutoff", -50))},
         **{x: (dict(satOn=1, satDrive=18, mod1Dest=toDest(x)), -70) for x in ("Sat Drive", "Sat Bias", "Sat Tone", "Sat Dynamics")},
         # Los efectos: sus mandos se miran cada 32 muestras y entre medias van en recta. (Chorus y Reverb no están: se mueven solos, y eso no se repite con el LFO)
         **{x: (dict(oscAPos=50, oscALevel=-6, **{f"fx{o}On": 1}, **k, mod1Dest=toDest(x)), -60) for x, o, k in (("FX Drive Amount", "Drive", dict(fxDriveAmount=18)), ("FX Drive Mix", "Drive", dict(fxDriveAmount=18, fxDriveMix=50)),
@@ -983,6 +991,8 @@ import medir_fase4
 GROUPS.update(medir_fase4.groups(globals()))
 import medir_banco
 GROUPS.update(medir_banco.groups(globals()))
+import medir_filtros
+GROUPS.update(medir_filtros.groups(globals()))
 
 if __name__ == "__main__":
     args = sys.argv[1:]

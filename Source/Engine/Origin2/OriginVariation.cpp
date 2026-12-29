@@ -74,7 +74,7 @@ unsigned locksOf (int i, const Sound& s)
     {
         const int f = (i - filterOn) / fltParams, p = (i - filterOn) % fltParams;
         if (! onNow (s, flt (f, fltOn)) || p == fltOn || p == fltKey) return never;
-        return p == fltMorph && ! hasMorph (optionOf (s, flt (f, fltModel))) ? never : lockFilters;
+        return lockFilters;
     }
     if (i > satOn && i <= satAuto)
     {
@@ -149,9 +149,10 @@ Sound shuffle (const Sound& base, const Recipe& recipe, float strength)
             int next = was;
             if (spec.id.find ("Model") != std::string::npos)
             {
-                // Dentro de su familia: un paso bajo no se convierte en un peine
-                for (auto family : { std::pair { (int) ladderLow24, (int) ladderLow12 }, { (int) svfLow12, (int) svfLow24 }, { (int) svfHigh12, (int) svfHigh24 }, { (int) combPlus, (int) combMinus } })
-                    if (was == family.first || was == family.second) next = family.first + family.second - was;
+                // Dentro de su familia, y donde Cutoff y Morph digan lo mismo: un paso bajo no se convierte en un peine
+                int kin[numFilterModels], count = 0;
+                for (int m = 0; m < n; ++m) if (areKin (m, was)) kin[count++] = m;
+                if (count > 1) next = kin[std::min (count - 1, (int) (pick * (float) count))];
             }
             else if (std::string_view (spec.id).find ("eats") != std::string_view::npos)    next = std::clamp (was + (pick < 0.5f ? -1 : 1) * (1 + (int) (4 * std::abs (pick - 0.5f))), 0, n - 1);
             else if (i >= lfo0 && i < route0)                                               next = (int) (pick * (float) drawn);
@@ -192,6 +193,7 @@ float loudnessOf (const Sound& s)
         engine->setTexture (o, s.textures[(size_t) o]);
     }
     for (int l = 0; l < numLfos; ++l) engine->setCurve (l, s.curves[(size_t) l]);
+    for (int f = 0; f < numFilters; ++f) engine->setDrawing (f, s.drawings[(size_t) f]);
 
     // El filtro K de la norma BS.1770, a 48 kHz, y la ventana de 400 ms más fuerte
     struct Biquad { double b0, b1, b2, a1, a2, x1 = 0, x2 = 0, y1 = 0, y2 = 0; double run (double x) { const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; } };

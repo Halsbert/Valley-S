@@ -132,6 +132,28 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
                 if (fx::Effect::format (s, fx::Effect::parse (s, once, -12345.0f)) != once) wrong.addIfNotAlreadyThere (s.id + " " + once);
             }
         say (wrong.isEmpty(), txt ("y todo lo que se enseña se puede volver a escribir  ") + wrong.joinIntoString (" / "));
+
+        // Los modelos de filtro: cada uno en su familia, y su Morph se lee y se escribe con sus palabras
+        int listed = 0;
+        juce::StringArray lost, briefs;
+        for (int f = 0; f < (int) Family::numFamilies; ++f)
+            for (int m : byFamily ((Family) f))
+            {
+                ++listed;
+                briefs.addIfNotAlreadyThere (juce::String (familyName ((Family) f)) + "/" + modelInfo (m).brief);
+                for (float v : { 0.0f, 12.5f, 25.0f, 50.0f, 75.0f, 100.0f, modelInfo (m).start })
+                {
+                    float back = -1;
+                    const auto text = morphText (m, v);
+                    if (text.find (" - ") != std::string::npos) continue;           // entre dos acordes: no es un valor que se escriba
+                    if (! morphValue (m, text, back) || morphText (m, back) != text) lost.addIfNotAlreadyThere (juce::String (modelInfo (m).name) + " " + text);
+                }
+            }
+        float vowel = -1, chord = -1, octave = -1, nothing = 33;
+        const bool typed = morphValue (formant, "i", vowel) && vowel == 50 && morphValue (chordStrings, "major 7", chord) && std::abs (chord - 87.5f) < 0.01f && morphValue (lowHigh, "-2 oct", octave) && octave == 25
+                        && ! morphValue (lowHigh, "nada", nothing) && nothing == 33;
+        say (listed == numFilterModels && briefs.size() == numFilterModels && specs[filterModel].choices.size() == numFilterModels && lost.isEmpty() && typed,
+             fmt ("los %d modelos de filtro están en el menú, cada uno una vez, y su mando se escribe en vocales, octavas, acordes…  ", (int) numFilterModels) + lost.joinIntoString (" / "));
     }
 
     juce::String error_;
@@ -652,6 +674,43 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         s->loadPreset (Presets::factory()[1].patch, ignored);
         const bool cleared = same (s->getShape (3), Origin2::shapeOf (sine));
         s->loadPreset (patch, ignored);
+        // Un filtro dibujado, igual
+        {
+            FilterDrawing mine;
+            mine.nodes[0] = { FilterDrawing::highpass, { { -2.0f, 6.0f }, { 1.0f, -3.0f } } };
+            mine.nodes[2] = { FilterDrawing::bell, { { 0.5f, 18.25f }, { 3.0f, -30.0f } } };
+            const auto was = s->getFilterDrawing (1);
+            FilterDrawing read;
+            const bool written = read.read (mine.text()) && read == mine && ! read.read ("9 0 0 0 0") && read == mine;
+            s->setFilterDrawing (1, mine);
+            const bool stays = s->getFilterDrawing (1) == mine && s->getFilterDrawing (0) == FilterDrawing::initial() && s->isEdited();
+            const auto patch_ = s->makePatch();
+            s->setFilterDrawing (1, was);
+            const bool gone = s->getFilterDrawing (1) == was && ! s->makePatch().hasProperty ("filters");
+            juce::String note_;
+            const bool loaded = s->applyPatch (patch_, "prueba", note_) && s->getFilterDrawing (1) == mine;
+            s->flushPluginStateToValueTree();
+            const auto copy_ = s->state.createCopy();
+            auto other_ = loose (copy_);
+            const bool project = fresh (other_)->getFilterDrawing (1) == mine;
+            other_->baseClassDeinitialise();
+            // Y suena lo dibujado: un pico de 18 dB en el corte de un seno, y nada donde no hay puntos
+            FilterDrawing lone;
+            lone.nodes[0] = { FilterDrawing::bell, { { 0.0f, 18.0f }, { 2.0f, 18.0f } } };
+            const auto loud = [&] (float morph)
+            {
+                auto p = loose();
+                fresh (p)->setFilterDrawing (0, lone);
+                fresh (p)->setMany ({ { osc (0, oscPosition), 0.0f }, { osc (0, oscLevel), -20.0f }, { filterModel, (float) drawnFilter }, { filterCutoff, 69.0f }, { filterMorph, morph } }, "prueba");
+                const auto b = play (*fresh (p), { on (0, 69) }, 60);
+                p->baseClassDeinitialise();
+                return juce::Decibels::gainToDecibels (b.getRMSLevel (0, 20 * 512, 40 * 512), -200.0f);
+            };
+            const float up = loud (0.0f), down_ = loud (100.0f);
+            say (written && stays && gone && loaded && project && up - down_ > 14.0f && up - down_ < 18.5f,
+                 fmt ("un filtro dibujado va con el preset y con el proyecto, y suena como se dibuja: %.1f dB de un dibujo al otro  (%d%d%d%d%d)", up - down_, (int) written, (int) stays, (int) gone, (int) loaded, (int) project));
+            s->loadPreset (patch, ignored);
+        }
         say (set && other && back && travels && cleared && same (s->getShape (3), steep), fmt ("un LFO dibujado va con el preset, con el proyecto y con cada lado de A/B  (%d%d%d%d%d)", (int) set, (int) other, (int) back, (int) travels, (int) cleared));
 
         // Las formas de fábrica y las guardadas, y veinte mil ediciones al azar: siempre en orden, de 0 a 1, y partir un tramo no cambia la forma

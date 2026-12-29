@@ -178,8 +178,9 @@ void Engine::prepare (double sampleRate)
 {
     rate = sampleRate;
     chainPlan = {};
-    chainPlan.lineLength = (int) (rate * 2 * maxOver / Chain::lowestComb) + 8;
-    combs.fit ((size_t) (chainPlan.lineLength * 2 * numFilters) * (voices.size() + 1));
+    chainPlan.lineLength = (int) (rate * 2 * maxOver / lowestComb) + 8;
+    chainPlan.tankLength = chainPlan.lineLength * mostStrings;
+    combs.fit ((size_t) (chainPlan.tankLength * 2 * numFilters) * (voices.size() + 1));
     for (int d = 1; d < numDests; ++d)
         ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : Range::of (params()[(size_t) destParam (d)]);
     rack.prepare (rate);
@@ -192,7 +193,7 @@ void Engine::reset()
     nobody = {};
     size_t line = 0;
     for (size_t i = 0; combs.data != nullptr && i <= voices.size(); ++i)
-        for (auto& l : (i < voices.size() ? voices[i] : nobody).lines) l.data = combs.data + 2 * (size_t) chainPlan.lineLength * line++;
+        for (auto& l : (i < voices.size() ? voices[i] : nobody).lines) l.data = combs.data + 2 * (size_t) chainPlan.tankLength * line++;
     plans = {};
     was = {};
     settling.fill (0);
@@ -596,6 +597,7 @@ void Engine::begin (const float* p, const Clock& clock_)
     measure (p, base);
 
     for (int l = 0; l < numLfos; ++l) curveBoxes[(size_t) l].read (curves[(size_t) l], curvesSeen[(size_t) l]);
+    for (int f = 0; f < numFilters; ++f) drawingBoxes[(size_t) f].read (drawings[(size_t) f], drawingsSeen[(size_t) f]);
     for (int l = 0; l < numLfos; ++l)
         if (clock_.playing && p[lfo (l, lfoSync)] > 0.5f)
         {
@@ -611,17 +613,24 @@ void Engine::begin (const float* p, const Clock& clock_)
         {
             const int wanted = choice (p[flt (f, fltModel)]);
             if (isComb (wanted) && isComb (c.now)) { c.now = wanted; continue; }        // la misma línea: el signo y el largo se mueven poco a poco
-            c = { wanted, c.now, leave };
+            c = { wanted, c.now, leave, leave < 1 && usesLine (wanted) && usesLine (c.now) };
             for (auto& v : voices)
             {
-                if (isComb (wanted))
+                if (auto& line = v.lines[(size_t) f]; usesLine (wanted) && ! c.byTurns)
                 {
-                    v.lines[(size_t) f].empty();
-                    if (calm || v.fresh) v.lines[(size_t) f].eased = CombLine::always;      // la nota que empieza ahora entra entera
+                    line.empty();
+                    line.owner = -1;
+                    if (calm || v.fresh) line.eased = CombLine::always;      // la nota que empieza ahora entra entera
                 }
                 auto& poles = v.chain.poles[f];
                 std::copy_n (poles[0], std::size (poles[0]), poles[1]);
                 for (auto& x : poles[0]) x = {};
+                // El que llega empieza donde ya están los mandos de esta voz
+                auto& moves = v.moves.filters[f].model;
+                moves[1] = moves[0];
+                moves[0].used = 0;
+                v.leaving[(size_t) f] = v.tuned[(size_t) f].morph;
+                if (v.on && ! v.fresh) aimModel (wanted, v.tuned[(size_t) f], (float) (rate * 2 * over), moves[0], 0, 0, true, &drawings[(size_t) f]);
             }
         }
     if (auto& c = chainPlan.curve; choice (p[satType]) != c.now && (c.fade >= 1 || calm))
@@ -730,8 +739,7 @@ void Engine::planOscillators (const float* p)
     for (int f = 0; f < numFilters; ++f)
         if (p[flt (f, fltOn)] > 0.5f)
         {
-            const int model = choice (p[flt (f, fltModel)]);
-            costFixed += (Chain::isLadder (model) || isComb (model) ? 5.1f : model == formant ? 2.3f : 1.2f) + (p[flt (f, fltDrive)] > 0 || touched[(size_t) filterDest (f, toDrive)] ? 1.0f : 0.0f);
+            costFixed += modelInfo (choice (p[flt (f, fltModel)])).cost + (p[flt (f, fltDrive)] > 0 || touched[(size_t) filterDest (f, toDrive)] ? 1.0f : 0.0f);
         }
     if (p[satOn] > 0.5f) costFixed += choice (p[satType]) == foldSat ? 6.9f : 2.6f;
     for (int o = 0; o < numOscs; ++o)
@@ -1044,11 +1052,11 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         const auto& models = chainPlan.filters[f];
         const auto inUse = [&models] (auto&& test) { return test (models.now) || (models.fade < 1 && test (models.before)); };
         const float feedback = Chain::ladderFeedback (res), highRate = (float) (rate * 2 * over), turn = pi * cutHz / highRate;
-        const float morph = hasMorph (models.now) || models.fade < 1 ? 0.01f * at (fltMorph, toFirstMorph) : 0.0f;
-        if (inUse ([] (int m) { return m == formant; }))
+        const float morph = 0.01f * at (fltMorph, toFirstMorph);
+        if (inUse (isFormant))
         {
             // El corte mueve la garganta entera: con él en 1 kHz, los formantes están donde en una voz
-            const auto vowel = Chain::vowel (morph);
+            const auto vowel = isFormant (models.now) ? Chain::vowel (models.now, morph) : Chain::vowel (models.before, v.leaving[(size_t) f]);
             const auto cutOf = [&] (float hz) { return fastTan (pi * std::min (hz * cutHz / Chain::vowelCentre, 0.47f * (float) rate) / highRate); };
             go (to.g, cutOf (vowel.hz[0]));
             for (int i = 0; i < 2; ++i) go (to.formants[i], cutOf (vowel.hz[i + 1]));
@@ -1057,12 +1065,12 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         }
         else
         {
-            go (to.g, fastTan (Chain::isLadder (models.now) ? turn * Chain::ladderTuning (feedback, turn) : turn));
+            go (to.g, fastTan (isLadder (models.now) ? turn * Chain::ladderTuning (feedback, turn) : turn));
             go (to.damping, Chain::svfDamping (res));
         }
         if (inUse (isComb))
         {
-            const float back = Chain::combFeedback (res), tone = Chain::combTone (morph, highRate), other = towards (v.hollow[(size_t) f], models.now == combMinus, 0.3f);
+            const float back = Chain::combFeedback (res), tone = Chain::combTone (isComb (models.now) ? morph : v.leaving[(size_t) f], highRate), other = towards (v.hollow[(size_t) f], models.now == combMinus, 0.3f);
             go (to.length, Chain::combLength (cutHz, highRate, tone, other));
             go (to.loop, back * (1.0f - 2.0f * other));
             go (to.tone, tone);
@@ -1070,10 +1078,23 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         if (inUse ([] (int m) { return m == svfMorph; }))
         {
             float weights[3];
-            Chain::morphed (morph, weights);
+            Chain::morphed (models.now == svfMorph ? morph : v.leaving[(size_t) f], weights);
             for (int i = 0; i < 3; ++i) go (to.weight[i], weights[i]);
         }
         go (to.feedback, feedback);
+        go (to.fat, isPushed (models.now) ? morph : models.fade < 1 && isPushed (models.before) ? to.fat.target : 0.0f);
+        // Los modelos nuevos llevan sus propios mandos; mientras se cruzan, cada uno los suyos
+        const auto follow = [&] (int bank, int model, const Tuning& t)
+        {
+            auto& mine = to.model[bank];
+            if (modelInfo (model).kernel == Kernel::early && (! wasPlain (model) || to.fat.isZero())) { mine.used = 0; return; }
+            if (mine.used == 0 && ! jump) aimModel (model, { v.tuned[(size_t) f].hz, v.tuned[(size_t) f].res, t.morph }, highRate, mine, 0, 0, true, &drawings[(size_t) f]);
+            aimModel (model, t, highRate, mine, perStep, seconds, jump, &drawings[(size_t) f]);
+        };
+        const Tuning now { cutHz, res, morph };
+        follow (0, models.now, now);
+        if (models.fade < 1) follow (1, models.before, { cutHz, res, v.leaving[(size_t) f] });
+        v.tuned[(size_t) f] = now;
         go (to.drive, fast::dbToGain (driveDb));
         go (to.wet, wet * fast::dbToGain (-12.0f * (1.0f - fast::exp2 (-driveDb / 8.0f))));      // más empuje, pero no más volumen
         go (to.dry, 1.0f - wet);
@@ -1264,7 +1285,7 @@ void Engine::fill (Voice& v, Lane& lane, int n, const float* p)
             if (! v.on)
             {
                 clean (at, up4 (total));
-                lane.parts[(size_t) lane.numParts++] = { at, total, 0, 0, ChainMoves::quiet() };
+                lane.parts[(size_t) lane.numParts++] = { at, total, 0, 0, ChainMoves::beside (v.moves) };
                 return;
             }
             control (v, p, done);
@@ -1322,6 +1343,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
     for (auto& v : voices) if (v.on) on[num++] = &v;
 
     chainPlan.fadeStep = 1.0f / (float) (0.010 * rate * over * 2);
+    chainPlan.network.prepare ((float) (rate * over * 2));
     chainPlan.softness = fastTan (pi * std::min (30000.0f, 0.4f * (float) (rate * over)) / (float) (rate * over * 2));
     for (int i = 0; i < num; i += 2)
     {
@@ -1332,7 +1354,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
         if (i + 1 < num) fill (b, lb, n, p);
         else
         {
-            lb.parts[0] = { 0, count, 0, 0, nobody.moves };
+            lb.parts[0] = { 0, count, 0, 0, ChainMoves::beside (a.moves) };
             lb.numParts = 1;
             for (auto& u : lb.used) u = false;
         }
@@ -1345,7 +1367,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
             const auto of = [&] (bool used, int w, int c) { return used ? lane.way[w][c] : nullptr; };
             return Chain::Input { of (lane.used[toFirst], toFirst, 0), of (lane.used[toFirst], toFirst, 1), of (second, toSecond, 0), of (second, toSecond, 1) };
         };
-        chain.load (a.chain, b.chain, input (a, la), input (b, lb), count);
+        chain.load (chainPlan, a.chain, b.chain, input (a, la), input (b, lb), count);
         chain.setLines (a.lines.data(), b.lines.data());
         const bool direct_ = la.used[straightOut] || lb.used[straightOut];
         for (int at = 0, ia = 0, ib = 0; at < count;)
@@ -1374,7 +1396,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
             if (to == pb.to) ++ib;
             at = to;
         }
-        chain.store (a.chain, b.chain, count);
+        chain.store (chainPlan, a.chain, b.chain, count);
     }
     for (auto* c : { &chainPlan.filters[0], &chainPlan.filters[1], &chainPlan.curve }) c->fade = std::min (1.0f, c->fade + chainPlan.fadeStep * (float) (2 * count));
 

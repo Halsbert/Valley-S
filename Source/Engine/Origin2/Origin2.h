@@ -93,6 +93,10 @@ namespace valley::origin2
         /** Cualquiera de las otras formas, en los puntos justos: para empezar a dibujar desde ella. */
         static Shape shapeOf (int lfoShape);
 
+        // ── Lo dibujado en cada filtro (para el modelo Drawn)
+        FilterDrawing getFilterDrawing (int filter) const;
+        void setFilterDrawing (int filter, const FilterDrawing&, bool newStep = true);
+
         /** Cómo se llama cada macro («Macro 1» si no se le ha puesto nombre). */
         juce::String getMacroName (int macro) const;
         void setMacroName (int macro, const juce::String&);
@@ -137,7 +141,7 @@ namespace valley::origin2
         struct ids
         {
             static inline const juce::Identifier table[numOscs] { "oscATable", "oscBTable", "oscCTable" }, texture[numOscs] { "oscATexture", "oscBTexture", "oscCTexture" }, quality { "originQuality" }, presetName { "originPreset" },
-                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, shapes { "originLfoShapes" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" },
+                                                 presetPatch { "originPresetPatch" }, macros { "originMacros" }, shapes { "originLfoShapes" }, drawings { "originFilterDrawings" }, onB { "originOnB" }, otherSlot { "originOtherSlot" }, beforeCompare { "originBeforeCompare" },
                                                  recipe { "originRecipe" }, original { "originOriginal" }, variation { "originVariation" };
         };
 
@@ -147,6 +151,7 @@ namespace valley::origin2
         void process (float*, float*, int, const fx::BlockInfo&) override;
         void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
         void refreshShapes();
+        void refreshDrawings();
         void refreshTable (int oscillator);
         void refreshTexture (int oscillator);
         void publishTexture (int oscillator, std::shared_ptr<const Texture>);
@@ -159,6 +164,7 @@ namespace valley::origin2
         Engine engine;
         Display view;
         std::array<float, numParams> now {};
+        std::array<std::pair<int, int>, numFilters> switched { std::pair { -1, 0 }, { -1, 0 } };      // el modelo de cada filtro y las muestras que le quedan a su Morph de ir en seco
         std::atomic<bool> panic { false };
         std::array<Midi, 1024> events;
         int numEvents = 0, nextEvent = 0, blockPosition = 0;

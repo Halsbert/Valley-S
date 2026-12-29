@@ -73,7 +73,20 @@ namespace valley::origin2::ui
         /** Dónde está el tirador de un filtro. */
         juce::Point<float> handle (int filter) const;
 
+        // ── El modelo Drawn: sus puntos se arrastran aquí
+        bool isDrawing() const                  { return shared.choice (flt (which, fltModel)) == drawnFilter; }
+        /** Dónde está un punto de lo dibujado, con Morph donde esté. */
+        juce::Point<float> nodeAt (int node) const;
+        /** Cuál de los dos dibujos se edita: el que está más cerca de Morph. */
+        int edited() const                      { return shared.value (flt (which, fltMorph)) < 50.0f ? 0 : 1; }
+        juce::Rectangle<float> sideButton (int side) const      { return juce::Rectangle<float> (18.0f, 14.0f).withPosition (plot().getX() + 8.0f + 21.0f * (float) side, plot().getY() + 5.0f); }
+
     private:
+        int findNode (juce::Point<float>) const;
+        void showNodeMenu (int node);
+        /** La escala: de 12 a −48 dB o, si el modelo sube mucho, de 24 a −36. */
+        float top() const                       { return isDrawing() || modelInfo (shared.choice (flt (which, fltModel))).family == Family::eq ? 24.0f : 12.0f; }
+        float yOf (float dB) const              { const auto r = plot(); return r.getY() + (top() - dB) / 60.0f * r.getHeight(); }
         juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f); }
         juce::Path curve (int filter, float cutoffHz) const;
         bool showsOther() const                 { return both && shared.value (flt (1 - which, fltOn)) > 0.5f; }
@@ -87,6 +100,9 @@ namespace valley::origin2::ui
         float startCut = 0, startRes = 0;
         juce::Point<float> from;
         bool fine = false, near = false;
+        FilterDrawing drawing;                  // el del filtro que se ve
+        int node = -1, overNode = -1;           // el que se arrastra y el que está debajo del ratón
+        FilterDrawing::Place startPlace;
     };
 
     /** Una envolvente: sus puntos y sus curvas se arrastran. */

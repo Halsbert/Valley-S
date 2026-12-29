@@ -393,7 +393,8 @@ void SaturationScreen::mouseUp (const juce::MouseEvent&)
 //==============================================================================
 FilterPanel::FilterPanel (Shared& s)
     : shared (s), link (s, filterLink, "Filter Routing", { "Serial", "Parallel" }),
-      model (s, filterModel, "Filter Model"), curve (s, true), morph (s, filterMorph, "Morph", 48, toFirstMorph),
+      model (s, filterModel, "Filter Model"), previousModel ("Previous Filter Model", "Previous model", Icon::left), nextModel ("Next Filter Model", "Next model", Icon::right),
+      curve (s, true), morph (s, filterMorph, "Morph", 56, toFirstMorph),
       cutoff (s, filterCutoff, "Cutoff", toCutoff, 58.0f, true), resonance (s, filterRes, "Res", toRes, 38.0f, true), drive (s, filterDrive, "Drive", toDrive, 38.0f, true),
       envAmount (s, filterEnv, "Env 2", toFilterEnv, 38.0f), keyTrack (s, filterKey, "Key Track", noDest, 38.0f), mix (s, filterMix, "Mix", toFilterMix, 38.0f),
       type (s, satType, "Saturation Type", { "Warm", "Soft Clip", "Fold" }), bend (s), protect (s, satProtect, "Protect", 46), automatic (s, satAuto, "Saturation Auto Trim", "Auto"),
@@ -414,26 +415,28 @@ FilterPanel::FilterPanel (Shared& s)
     link.setTooltip ("Serial: Filter 1 feeds Filter 2. Parallel: each filter works on its own and both are mixed");
     addAndMakeVisible (link);
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &type, &bend, &protect, &automatic, &satDriveKnob, &bias, &tone_, &dynamics, &satMixKnob, &output }) addChildComponent (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &model, &previousModel, &nextModel, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &type, &bend, &protect, &automatic, &satDriveKnob, &bias, &tone_, &dynamics, &satMixKnob, &output }) addChildComponent (c);
     curve.setBounds (8, 38, 434, 152);
     bend.setBounds (8, 38, 434, 152);
     curve.onPick = [this] (int f) { show (f); };
-    model.setBounds (452, 38, 190, 24);
-    model.group = [] (int i) { return juce::String (i <= ladderHigh24 ? "Ladder: warm, squelches when driven" : i <= svfMorph ? "SVF: clean, keeps the low end" : i == formant ? "Voice: three resonances that make a vowel" : "Comb: a tuned delay that rings like a string"); };
+    previousModel.setBounds (452, 38, 20, 24);
+    model.setBounds (474, 38, 176, 24);
+    nextModel.setBounds (652, 38, 20, 24);
+    previousModel.onClick = [this] { stepModel (-1); };
+    nextModel.onClick = [this] { stepModel (1); };
+    // Por familias, y dentro de cada una en el orden de su tabla, que es el que tiene sentido: de menos a más pendiente, el + antes que el −
+    for (int family = 0; family < (int) Family::numFamilies; ++family)
+        for (int m : byFamily ((Family) family)) model.order.push_back (m);
+    model.group = [] (int i) { return juce::String (familyName (modelInfo (i).family)); };
+    model.about = [] (int i) { return juce::String (familyHelp (modelInfo (i).family)); };
+    model.brief = [] (int i) { return juce::String (modelInfo (i).brief); };
     model.onPick = [this] (int i) { pickModel (i); };
     envAmount.setTooltip ("How far ENV 2 moves the cutoff, in semitones");
     keyTrack.setTooltip ("At 100 % the cutoff follows the keyboard");
     mix.setTooltip ("Blends filtered and unfiltered");
-    morph.setBounds (654, 38, 128, 24);
-    morph.words = [this] (float v)
-    {
-        if (shared.choice (model.getIndex()) != formant) return juce::String (juce::roundToInt (v)) + " %";
-        // La vocal, o las dos entre las que está
-        static constexpr const char* vowels[] = { "A", "E", "I", "O", "U" };
-        const float x = v * 0.04f;
-        const int near = juce::jlimit (0, 4, juce::roundToInt (x)), other = juce::jlimit (0, 4, x > (float) near ? near + 1 : near - 1);
-        return std::abs (x - (float) near) < 0.12f ? juce::String (vowels[near]) : juce::String (vowels[juce::jmin (near, other)]) + "-" + vowels[juce::jmax (near, other)];
-    };
+    morph.setBounds (682, 38, 170, 24);
+    morph.words = [this] (float v) { return juce::String (morphText (shared.choice (model.getIndex()), v)); };
+    morph.reads = [this] (const juce::String& typed, float& v) { return morphValue (shared.choice (model.getIndex()), typed.toStdString(), v); };
 
     type.setBounds (452, 38, 176, 23);
     type.setTooltip ("Warm: asymmetric, adds even and odd harmonics. Soft Clip: symmetric, odd harmonics only. Fold: the wave folds back on itself");
@@ -481,31 +484,42 @@ void FilterPanel::show (int place)
         curve.show (place);
         seenModel = -1;
     }
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix }) c->setVisible (filters);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &model, &previousModel, &nextModel, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix }) c->setVisible (filters);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &type, &bend, &protect, &automatic, &satDriveKnob, &bias, &tone_, &dynamics, &satMixKnob, &output }) c->setVisible (! filters);
-    morph.setVisible (filters && hasMorph (shared.choice (flt (place, fltModel))));
     for (auto* n : nodes) n->tick();
     repaint();
 }
 
-/** Un modelo nuevo. Con el corte abierto del todo, una vocal o un comb no se oirían: van a un sitio desde el que empezar, y todo se deshace de una vez. */
+/** Un modelo nuevo. Donde está el corte puede que no se oiga (un paso alto a 20 kHz, una vocal o un comb con todo abierto): va a un sitio desde el que empezar, y todo se deshace
+    de una vez. Al ir probando uno detrás de otro, lo que ha movido el anterior no cuenta: cada uno parte de donde los dejó quien toca. */
 void FilterPanel::pickModel (int m)
 {
     if (shown >= numFilters) return;
     const int f = shown;
+    const std::array<int, 4> ids { flt (f, fltCutoff), flt (f, fltRes), flt (f, fltMorph), flt (f, fltKey) };
+    std::array<float, 4> now {};
+    for (size_t i = 0; i < ids.size(); ++i) now[i] = shared.value (ids[i]);
+    const bool untouched = trip.filter == f && now == trip.to;
+    if (! untouched) trip.from = now;
+    auto want = trip.from;
+
+    const int before = shared.choice (flt (f, fltModel));
+    const auto& info = modelInfo (m);
+    const auto range = rangeOf (info.place);
+    const float hz = pitchToHz (want[0]);
+    const bool strange = hz < range.low * 0.99f || hz > range.high * 1.01f;
+    if (strange) want[0] = hzToPitch (range.start);
+    if (strange && info.place == Place::note) want[3] = 100.0f;         // si Cutoff es una nota, que siga al teclado
+    if (want[1] < 5.0f && info.res > 0) want[1] = info.res;
+    // Morph solo se queda si en los dos dice lo mismo
+    const auto& old = modelInfo (before);
+    if (untouched || old.morphs != info.morphs || juce::String (old.morph) != info.morph) want[2] = info.start;
+
     std::vector<std::pair<int, float>> values { { flt (f, fltModel), (float) m } };
-    const float cut = pitchToHz (shared.value (flt (f, fltCutoff))), res = shared.value (flt (f, fltRes));
-    if (m == formant)
-    {
-        if (cut > 6000.0f || cut < 200.0f) values.push_back ({ flt (f, fltCutoff), hzToPitch (Chain::vowelCentre) });
-        if (res < 5.0f) values.push_back ({ flt (f, fltRes), 50.0f });
-    }
-    else if (isComb (m) && ! isComb (shared.choice (flt (f, fltModel))))
-    {
-        if (cut > 6000.0f || cut < Chain::lowestComb) { values.push_back ({ flt (f, fltCutoff), 60.0f }); values.push_back ({ flt (f, fltKey), 100.0f }); }
-        if (res < 5.0f) values.push_back ({ flt (f, fltRes), 60.0f });
-    }
+    for (size_t i = 0; i < ids.size(); ++i) if (want[i] != now[i]) values.push_back ({ ids[i], want[i] });
     shared.synth.setMany (values, "Filter Model");
+    trip.filter = f;
+    for (size_t i = 0; i < ids.size(); ++i) trip.to[i] = shared.value (ids[i]);
 }
 
 PathNode* FilterPanel::nodeAt (juce::Point<int> p)
@@ -638,16 +652,19 @@ void FilterPanel::tick (Listener& listener, bool heard)
     const auto dim = [] (float alpha, std::initializer_list<juce::Component*> parts) { for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha); };
     if (shown < numFilters)
     {
-        // Los modelos que tienen algo más que mover lo enseñan a su lado
+        // Morph hace una cosa en cada modelo: se llama por ella
         if (const int m = shared.choice (flt (shown, fltModel)); m != seenModel)
         {
             seenModel = m;
-            morph.setVisible (hasMorph (m));
-            morph.setName (m == formant ? "Vowel" : isComb (m) ? "Damp" : "Morph");
-            morph.setTooltip (m == formant ? "From A to U: A, E, I, O, U" : isComb (m) ? "How fast the high end dies away, like a hand on the string" : "From lowpass to bandpass to highpass");
+            const auto& info = modelInfo (m);
+            morph.setName (info.morph);
+            morph.setTitle ("Filter " + juce::String (shown + 1) + " " + info.morph);
+            morph.setTooltip (info.help);
+            model.setTooltip (juce::String (familyName (info.family)) + ". " + familyHelp (info.family));
+            cutoff.setTooltip (info.place == Place::room ? "The lower, the bigger the room" : info.place == Place::note ? "A note: with Key Track at 100 % it follows the keyboard" : "");
             morph.repaint();
         }
-        dim (shared.value (flt (shown, fltOn)) > 0.5f ? 1.0f : 0.42f, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &model });
+        dim (shared.value (flt (shown, fltOn)) > 0.5f ? 1.0f : 0.42f, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &morph, &mix, &model, &previousModel, &nextModel });
         curve.tick (listener, heard);
         return;
     }

@@ -39,6 +39,11 @@ namespace valley::origin2
     /** Con el signo de otro. */
     inline f4 signed_ (f4 size, f4 sign)    { const __m128 s = _mm_set1_ps (-0.0f); return _mm_or_ps (_mm_andnot_ps (s, size.v), _mm_and_ps (s, sign.v)); }
     inline f4 nearest (f4 a)                { return _mm_cvtepi32_ps (_mm_cvtps_epi32 (a.v)); }
+    /** { izquierda y derecha de una voz, izquierda y derecha de la otra }, y al revés. */
+    inline f4 load2 (const float* a, const float* b)    { return _mm_loadh_pi (_mm_loadl_pi (_mm_setzero_ps(), (const __m64*) a), (const __m64*) b); }
+    inline void store2 (f4 x, float* a, float* b)       { _mm_storel_pi ((__m64*) a, x.v); _mm_storeh_pi ((__m64*) b, x.v); }
+    /** En cada voz, la izquierda por la derecha. */
+    inline f4 swapSides (f4 a)              { return _mm_shuffle_ps (a.v, a.v, _MM_SHUFFLE (2, 3, 0, 1)); }
 
     /** 2 elevado a un entero. */
     inline f4 power2 (f4 whole)             { return _mm_castsi128_ps (_mm_slli_epi32 (_mm_add_epi32 (_mm_cvtps_epi32 (whole.v), _mm_set1_epi32 (127)), 23)); }
@@ -80,6 +85,9 @@ namespace valley::origin2
     inline f4 pick (f4 a, f4 b, f4 yes, f4 no)          { return each ([&] (int i) { return a.v[i] < b.v[i] ? yes.v[i] : no.v[i]; }); }
     inline f4 signed_ (f4 size, f4 sign)    { return each ([&] (int i) { return std::copysign (size.v[i], sign.v[i]); }); }
     inline f4 nearest (f4 a)                { return each ([&] (int i) { return std::nearbyint (a.v[i]); }); }
+    inline f4 load2 (const float* a, const float* b)    { return { a[0], a[1], b[0], b[1] }; }
+    inline void store2 (f4 x, float* a, float* b)       { a[0] = x.v[0]; a[1] = x.v[1]; b[0] = x.v[2]; b[1] = x.v[3]; }
+    inline f4 swapSides (f4 a)              { return { a.v[1], a.v[0], a.v[3], a.v[2] }; }
     inline f4 power2 (f4 a)                 { return each ([&] (int i) { return std::exp2 (a.v[i]); }); }
     inline f4 cyclesFrom (const uint32_t* phase, uint32_t from)     { return each ([&] (int i) { return (float) (int32_t) (phase[i] - from) * (1.0f / 4294967296.0f); }); }
     inline uint32_t turnOf (float cycles)   { return (uint32_t) (int64_t) std::llrint ((double) cycles * 4294967296.0); }

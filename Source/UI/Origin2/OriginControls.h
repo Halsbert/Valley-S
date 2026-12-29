@@ -82,6 +82,7 @@ namespace valley::origin2::ui
         virtual juce::Rectangle<int> valueArea() const          { return getLocalBounds(); }
 
         std::function<juce::String (float)> words;              // si el valor se escribe de otra manera
+        std::function<bool (const juce::String&, float&)> reads;        // y se lee: false si no se entiende
         std::function<void()> onChange;
         float travel = 190.0f;                                  // puntos para recorrerlo entero
 
@@ -106,7 +107,7 @@ namespace valley::origin2::ui
         float shown() const                     { return seen; }
         /** Lo que hay que escribir: el valor, o la cantidad de la ruta que se está moviendo. */
         juce::String label() const;
-        void nudge (float steps, bool fine);
+        virtual void nudge (float steps, bool fine);
         bool showsFocus() const                 { return hasKeyboardFocus (false) && byKeyboard; }
         /** Un valor escrito; mientras se edita, sobre negro y en ámbar. */
         void paintValue (juce::Graphics&, juce::Rectangle<float>, float size, juce::Justification = juce::Justification::centred, bool onScreen = false);
@@ -205,16 +206,26 @@ namespace valley::origin2::ui
         void mouseUp (const juce::MouseEvent&) override         {}
         void mouseDoubleClick (const juce::MouseEvent&) override {}
         void open();
+        /** A la siguiente o a la anterior, en el orden en que salen en el menú. */
+        void step (int by);
         bool flat = false;                      // solo el texto y la flecha: en la cabecera de un panel
         float textSize = 12.5f;
         /** Si las opciones van en grupos: el nombre del grupo de cada una. */
         std::function<juce::String (int)> group;
+        /** Con esto, cada grupo es un menú aparte, y la opción se llama en él de otra manera. */
+        std::function<juce::String (int)> brief;
+        std::function<juce::String (int)> about;        // lo que dice el grupo de esa opción, arriba de su menú
         /** Las que no valen ahora salen apagadas. */
         std::function<bool (int)> allowed;
         std::vector<int> order;                 // en qué orden salen, si no es el de siempre
         std::function<void (int)> onPick;       // si elegir una hace algo más que cambiar el parámetro
 
+    protected:
+        /** La rueda y las flechas, por el orden del menú. */
+        void nudge (float steps, bool) override     { step (steps > 0 ? 1 : -1); }
+
     private:
+        void pick (int option);
         bool onScreen;
     };
 

@@ -75,9 +75,30 @@ struct OriginProbe
         report->writeText (juce::JSON::toString (v, true) + "\n", false, false, nullptr);
     }
 
+    /** Los que no suenan: la tabla de los modelos de filtro ("models"), en modelos.jsonl, y la curva que dibuja la ventana para el filtro 1 ("curve"), en curvas.jsonl. */
+    bool describe (const juce::var& job)
+    {
+        using namespace origin2;
+        if (job.hasProperty ("models"))
+        {
+            juce::String all;
+            for (int m = 0; m < numFilterModels; ++m) all << juce::String::fromUTF8 (describeModel (m).c_str()) << "\n";
+            return folder.getChildFile ("modelos.jsonl").replaceWithText (all);
+        }
+        const auto* asked = job["curve"].getArray();
+        const auto of = [&] (int i) { const auto& s = params()[(size_t) i]; return (float) (double) job["set"].getProperty (juce::Identifier (s.id), s.def); };
+        auto drawing = FilterDrawing::initial();
+        if (job.hasProperty ("filters")) drawing.read (job["filters"][0].toString().toStdString());
+        const Chain::Curve curve (juce::roundToInt (of (filterModel)), pitchToHz (of (filterCutoff)), 0.01f * of (filterRes), 0.01f * of (filterMix), 0.01f * of (filterMorph), &drawing);
+        juce::StringArray dB;
+        for (auto& hz : *asked) dB.add (juce::String (curve.at ((float) (double) hz), 4));
+        return folder.getChildFile ("curvas.jsonl").appendText ("{\"name\": \"" + job["name"].toString() + "\", \"dB\": [" + dB.joinIntoString (", ") + "]}\n");
+    }
+
     /** Un trabajo: ajustes, notas y movimientos de mandos a sus horas. Mide también lo que tarda cada bloque. */
     bool render (const juce::var& job)
     {
+        if (job.hasProperty ("models") || job.hasProperty ("curve")) return describe (job);
         const double rate = job.getProperty ("rate", 48000.0);
         const int block = job.getProperty ("block", 128);
         const double seconds = job.getProperty ("seconds", 1.0);
@@ -113,6 +134,12 @@ struct OriginProbe
                 if (origin2::LfoCurve shape; shape.read (text.toStdString())) o->setShape (d.name.toString().getIntValue() - 1, shape);
                 else std::cout << "  no existe la forma " << text << std::endl;
             }
+
+        // Los filtros dibujados: ["2 1500 2000 …", "…"]
+        if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("filters"))
+            for (int f = 0; f < job["filters"].size(); ++f)
+                if (origin2::FilterDrawing d; d.read (job["filters"][f].toString().toStdString())) o->setFilterDrawing (f, d);
+                else std::cout << "  no existe ese filtro dibujado" << std::endl;
 
         if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("variation"))
         {
@@ -256,6 +283,7 @@ int runOriginProbe (AudioEngine& audio, const juce::File& jobs, const juce::File
     OriginProbe probe { audio, folder, nullptr };
     const auto reportFile = folder.getChildFile ("resultado.jsonl");
     reportFile.deleteFile();
+    folder.getChildFile ("curvas.jsonl").deleteFile();
     probe.report = reportFile.createOutputStream();
     audio.newProject();
     for (auto* t : audio.getTracks()) audio.deleteTrack (t);

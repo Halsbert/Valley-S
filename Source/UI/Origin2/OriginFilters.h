@@ -101,8 +101,13 @@ namespace valley::origin2::ui
         /** Un modulador que se arrastra está en ese punto del panel. */
         void waitOver (juce::Point<int>);
 
-    private:
+        /** Como si se eligiera en el menú. */
         void pickModel (int);
+        FilterScreen& getScreen()               { return curve; }
+        /** De un modelo a otro, en el orden del menú. */
+        void stepModel (int by)                 { model.step (by); }
+
+    private:
         void carry (int source, juce::Point<int>, bool dropped);
         PathNode* nodeAt (juce::Point<int>);
         Shared& shared;
@@ -111,8 +116,9 @@ namespace valley::origin2::ui
         Segments link;
         // Los filtros: los mismos mandos para los dos
         Choice model;
+        Push previousModel, nextModel;
         FilterScreen curve;
-        Box morph;                              // al lado del modelo: solo lo tienen algunos, y así los demás mandos no se mueven de sitio
+        Box morph;                              // al lado del modelo: en cada uno hace una cosa, y se llama por su nombre
         Knob cutoff, resonance, drive, envAmount, keyTrack, mix;
         // La saturación
         Segments type;
@@ -121,6 +127,8 @@ namespace valley::origin2::ui
         Switch automatic;
         Knob satDriveKnob, bias, tone_, dynamics, satMixKnob, output;
         int seenModel = -1, seenFocus = -2, seenLink = -1, seenTrim = 1000;
+        /** Donde estaban los mandos antes de que elegir un modelo los llevara a su sitio: si nadie los ha tocado, el siguiente parte de ahí. */
+        struct Trip { int filter = -1; std::array<float, 4> from {}, to {}; } trip;
         unsigned seenRoutes = ~0u;
         int carried = -1;
         juce::Point<int> carriedAt;
