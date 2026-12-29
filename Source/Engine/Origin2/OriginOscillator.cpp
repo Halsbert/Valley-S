@@ -414,7 +414,8 @@ void Oscillator::aim (const OscPlan& plan, const OscAim& a, float perStep, float
         bent = true;
     }
     else if (shape.modType == ampMod)   { snap (depth, a.mod); snap (trim, 1.0f / std::sqrt (1.0f + 0.5f * a.mod * a.mod)); bent = true; }
-    else if (shape.modType == ringMod)  { snap (depth, a.mod); snap (trim, 1.0f / std::sqrt ((1 - a.mod) * (1 - a.mod) + a.mod * a.mod)); bent = true; }
+    // Consigo mismo (o en círculo), un Ring al 100 % se queda en nada: no tiene de dónde empezar. Se le deja un hilo de la onda
+    else if (shape.modType == ringMod)  { snap (depth, plan.circular ? std::min (a.mod, 0.95f) : a.mod); snap (trim, 1.0f / std::sqrt ((1 - a.mod) * (1 - a.mod) + a.mod * a.mod)); bent = true; }
     if (bending)
     {
         const float s = slope(), before = jump || fresh ? s : bend.target;
@@ -989,7 +990,9 @@ void Oscillator::render (const OscPlan& plan, const float* mod, const Leader& le
     if (level_)
         for (int i = 0; i < four; ++i)
         {
-            const float m = mod != nullptr && i < count ? mod[i] : 0.0f, d = depth.one ((float) (k + i)), size = trim.one ((float) (k + i));
+            // Los granos que se multiplican a sí mismos también pasan por aquí, de una en una: la que vuelve no pasa de 1,22 (en un círculo; si no, tal cual)
+            const float back = mod != nullptr && i < count ? mod[i] : 0.0f, round = closing.one ((float) (k + i)), m = round > 0 ? back / std::sqrt (1.0f + 0.6666667f * round * back * back) : back;
+            const float d = depth.one ((float) (k + i)), size = trim.one ((float) (k + i));
             swell[i] = size * (shape.modType == ampMod ? 1.0f + d * m : 1.0f - d + d * 1.41421356f * m);
         }
 

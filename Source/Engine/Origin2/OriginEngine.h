@@ -1,6 +1,6 @@
 #pragma once
 
-#include "OriginOscillator.h"
+#include "OriginFilter.h"
 
 #include <atomic>
 #include <cstdint>
@@ -8,8 +8,8 @@
 /*
     El motor de ORIGIN 2. No depende de JUCE ni de Tracktion: las pruebas lo llaman tal cual (Tests/Origin/motor_test.cpp).
 
-    Cada voz va entera al doble de la frecuencia (o al cuádruple): osciladores, filtro y saturación. Se suman las voces y se baja
-    una sola vez con un filtro de media banda. Los moduladores se calculan cada 16 muestras de cada voz y todo lo que mueven va
+    Cada voz va entera al doble de la frecuencia (o al cuádruple), y sus filtros y su saturación, al doble de eso (OriginFilter.h). Se
+    suman las voces y se baja una sola vez con filtros de media banda. Los moduladores se calculan cada 16 muestras de cada voz y todo lo que mueven va
     en línea recta hasta el siguiente cálculo, así que el sonido no depende del tamaño de bloque. En el hilo de audio no se pide memoria.
 
     Un oscilador se puede modular con otro, con el sub o consigo mismo. Se calculan por orden: primero el que modula. Si se modulan en
@@ -35,7 +35,8 @@ namespace valley::origin2
     /** Lo que se dibuja: lo escribe el audio y lo lee la ventana, sin esperarse. Es la voz tocada más tarde. */
     struct Display
     {
-        std::atomic<float> lfoPhase[numLfos] {}, lfoValue[numLfos] {}, envLevel[numEnvs] {}, envTime[numEnvs] {}, position[numOscs] {}, cutoff { 0 };
+        std::atomic<float> lfoPhase[numLfos] {}, lfoValue[numLfos] {}, envLevel[numEnvs] {}, envTime[numEnvs] {}, position[numOscs] {}, cutoff[numFilters] {};
+        std::atomic<float> satTrim { 0 }, satLevel { 0 };       // en dB, lo que el Auto le quita a la saturación, y el nivel eficaz con el que se llega a su curva
         std::atomic<float> offset[numDests] {};                 // cuánto mueve la matriz cada destino, en recorrido de mando
         std::atomic<int> envStage[numEnvs] {}, voices { 0 }, limit { 16 };      // limit: las voces que caben con este unison
         struct Grain { std::atomic<float> place { 0 }, size { 0 }; } grains[numOscs][maxGrains];
@@ -79,6 +80,8 @@ namespace valley::origin2
     {
     public:
         static constexpr int numVoices = 16, numDying = 4, period = 16, segment = 32, maxOver = 4;
+        /** Muestras que tarda en salir una nota, a cualquier calidad: 6 de los filtros y 3,25 de la última bajada. */
+        static constexpr int latency = 9;
 
         void prepare (double sampleRate);
         /** Todo en silencio, como recién puesto (también el azar: dos exportaciones suenan igual). */
@@ -104,10 +107,9 @@ namespace valley::origin2
 
         /** Un LFO en esa fase (−1 a 1). Los dos al azar no salen de aquí. */
         static float lfoWave (int shape, double phase);
-        /** Respuesta del filtro en dB, para la curva de la ventana: la calculada, sin la saturación. */
-        static float filterGain (int model, float hz, float cutoffHz, float resonance, float mix);
 
     private:
+        enum Way { toFirst, toSecond, straightOut, numWays };
         /** Ciclos andados, sin quitar los enteros: el azar de cada uno sale de su número, así que se repite igual. */
         struct LfoState { double phase = 0; uint32_t seed = 1; float value = 0; };
 
@@ -133,21 +135,39 @@ namespace valley::origin2
             std::array<std::array<float, 2>, numModSources> heard {};           // las dos últimas muestras de cada señal que modula
             uint32_t subPhase = 0, subInc = 0, subNextInc = 0;
             int32_t subTurn = 0;
-            float subOn = 0, subLoud = 1, filterOn = 0;
+            float subOn = 0, subLoud = 1;
             Ramp subGiven;
             std::array<Wander, numOscs + 1> wander;     // Drift: uno por oscilador y otro para el corte
             std::array<float, 4> vary {};               // Variance: nivel, ataque, brillo y fase de esta nota
-            Ramp sub, amp, g, feedback, damping, drive, wet, dry;       // feedback: del ladder; damping: del SVF
-            struct Filter { float s[4][2] {}, y[5][2] {}, x[2] {}; } filters[2];     // el de ahora y el que se está yendo
+            Ramp sub;
+            // Por dónde va cada fuente (0–1 a cada filtro y directo): al cambiarla se cruza en 10 ms
+            std::array<std::array<float, numWays>, numModSources> sent {};
+            std::array<std::array<Ramp, numWays>, numModSources> send;
+            // Los filtros y la saturación
+            std::array<float, numFilters> filterOn {};
+            float serial = 1, satOn = 0, autoTrim = 1, warm = 1, folding = 0;
+            ChainMoves moves = ChainMoves::quiet();
+            ChainMemory<Chain::Stereo> chain {};
+            std::array<CombLine, numFilters> lines;     // de quién es cada una no cambia al empezar una nota: la voz robada y la nueva se las cambian
+            std::array<float, numFilters> hollow {};    // Comb: cuánto tiene del de signo cambiado
+            int idleSecond = 1000;                      // muestras desde lo último que entró directamente en el filtro 2
+            float expected = 0, power = 0;              // la potencia que se espera en la saturación, según los mandos, y la medida
+            float trimmed = 0, reach = 0;               // para dibujarla: lo que ajusta el Auto, en dB, y el nivel eficaz con el que llega a la curva
+            std::array<Chain::Stereo, 4> heat {};       // la suma de cada uno de los últimos tramos, para medirla
+            int ticks = 0, hot = 0;                     // los tramos desde el principio, y los que lleva encendida la saturación
             std::array<float, numDests> offset {};
             Rng rng;
         };
 
-        /** Las señales de una voz en un trozo, ya al doble de frecuencia: lo que va al filtro, lo que no y lo que se mueve. */
+        /** Las señales de una voz en un trozo, a la frecuencia de los osciladores: lo que va a cada filtro y lo que no pasa por ellos. Y sus mandos, por tramos. */
         struct Lane
         {
             static constexpr int size = segment * maxOver + 8;
-            alignas (16) float L[size], R[size], directL[size], directR[size], g[size], feedback[size], damping[size], drive[size], wet[size], dry[size], amp[size], outL[size], outR[size];
+            alignas (16) float way[numWays][2][size];
+            struct Part { int from = 0, to = 0, tick = 0; float k = 0; ChainMoves moves; };
+            std::array<Part, 5> parts;                  // un trozo pisa tres tramos como mucho; y el resto, si la voz se acaba
+            int numParts = 0;
+            bool used[numWays] {};
         };
 
         struct Channel { float bend = 0, slide = 0, press = 0, wheel = 0; bool pedal = false; };
@@ -169,16 +189,21 @@ namespace valley::origin2
         /** Los mandos que suben y bajan el nivel van con 4 ms de más: un movimiento no deja esquinas que suenen a clic. */
         void glideParams (float* now, float seconds, float* middle = nullptr) const;
         void renderSegment (float* L, float* R, int n, const float* params);
+        void emptyBus();
         void fill (Voice&, Lane&, int n, const float* params);
         void oscillators (Voice&, Lane&, int at, int count, int k, float (*signals)[Oscillator::room + 2], const Leader& sub);
         void planOscillators (const float* params);
         bool idle (const Voice&, int oscillator) const;
         void control (Voice&, const float* params, int offset);
         void aim (Voice&, const float* params, int offset, float seconds, bool jump);
-        static void ladder (Voice::Filter&, Voice::Filter&, Lane&, Lane&, const float* taps, int count);
-        static void svf (Voice::Filter&, Voice::Filter&, Lane&, Lane&, int model, int count);
-        void runFilter (int model, int which, Voice&, Voice&, Lane&, Lane&, int count);
-        void silence (Lane&, int from, int to) const;
+        void aimSaturation (Voice&, const float* params, const Base&, float volume, float hz, float seconds, bool jump);
+        /** A qué filtros va una fuente (0 o 1 a cada sitio). */
+        static bool goes (int route, int way, bool inSeries)
+        {
+            return way == toFirst ? route == throughFilter || route == throughBoth : way == toSecond ? route == throughSecond || (route == throughBoth && ! inSeries) : route == direct;
+        }
+        /** El único sitio al que va una fuente que no está cambiando de camino, o −1. */
+        static int onlyWay (const Voice&, int source);
         float valueOf (int dest, float param, const Voice& v, const Base& b) const
         {
             return touched[(size_t) dest] ? ranges[(size_t) dest].from (b.knob[(size_t) dest] + v.offset[(size_t) dest]) : param;
@@ -194,6 +219,8 @@ namespace valley::origin2
         Voice* weakest();
         Voice* newest();
         Voice& allocate (int note, const float* params);
+        /** Vacía, con sus líneas de retardo. */
+        static void renew (Voice& v)                            { const auto lines = v.lines; v = {}; for (int f = 0; f < numFilters; ++f) v.lines[(size_t) f].data = lines[(size_t) f].data; }
         void steal (Voice&);
         static void fadeOut (Voice&);
         void start (const Key&, const float* params, bool fromHeld);
@@ -215,6 +242,7 @@ namespace valley::origin2
         int limit = numVoices;
         float costFixed = 6, costPerHz = 0;
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
+        std::vector<float> combs;                               // las líneas de todas, para el corte más grave a la calidad más alta
         std::array<Channel, 17> channels;
         std::array<Key, 64> keys;
         int numKeys = 0;
@@ -234,12 +262,16 @@ namespace valley::origin2
         std::array<LfoState, numLfos> freeLfos;                 // los que van por su cuenta o con la canción
         std::array<float, numLfos> freeOffset {};               // lo que la matriz mueve su Rate
         struct { float velocity = 1, note = 0, random = 0; int channel = 1; } latest;       // la última nota tocada
-        int model = 0, oldModel = 0;
-        float modelFade = 1;                                    // al cambiar de filtro suenan los dos 10 ms
+        ChainPlan chainPlan;
 
         std::array<Lane, 2> lanes;
         Voice nobody;                                           // para emparejar la última voz cuando son impares
-        alignas (16) std::array<float, segment * maxOver + 8> busL {}, busR {};
+        Chain chain;
+        // La suma de las voces: lo filtrado, lo directo y lo que baja a la tarjeta, cada uno con sus últimas muestras delante
+        static constexpr int evenly = 9;                        // a 4x todo tarda menos en salir: se espera lo que falta, y así cambiar de calidad no mueve nada
+        std::array<f4, Chain::lowerFront + 2 * segment * maxOver> high;
+        std::array<f4, Chain::lowerDelay + segment * maxOver> straight;
+        alignas (16) std::array<float, evenly + segment * maxOver + 8> busL {}, busR {};
         HalfBand down;
         ShortHalfBand first;
         float dcL = 0, dcR = 0, outGain = 1, peak = 0;

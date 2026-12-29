@@ -417,6 +417,83 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         for (auto& each : { p, q }) each->baseClassDeinitialise();
     }
 
+    //--- Los dos filtros y la saturación, dentro de Valley
+    {
+        const auto hear = [&] (std::vector<std::pair<int, float>> values_, int note = 36)
+        {
+            auto p = loose();
+            fresh (p)->setMany (values_, "prueba");
+            const auto b = play (*fresh (p), { on (0, note) }, 60);
+            p->baseClassDeinitialise();
+            return b;
+        };
+        const auto strength = [] (const Audio& b) { return juce::Decibels::gainToDecibels (b.getRMSLevel (0, 20 * 512, 40 * 512), -200.0f); };
+        const auto plain = hear ({ { filterCutoff, highestCutoff }, { filterRes, 0.0f } });
+        const std::pair<int, float> open { filterCutoff, highestCutoff }, flat { filterRes, 0.0f };
+        const auto second = hear ({ open, flat, { flt (1, fltOn), 1.0f }, { flt (1, fltModel), (float) svfLow24 }, { flt (1, fltCutoff), hzToPitch (300) }, { flt (1, fltRes), 0.0f } });
+        const auto away = hear ({ { osc (0, oscRoute), (float) direct } }), around = hear ({ { osc (0, oscRoute), (float) direct }, { flt (1, fltOn), 1.0f }, { flt (1, fltCutoff), hzToPitch (300) } });
+        say (brightness (second, 20, 60) < 0.4f * brightness (plain, 20, 60) && level (away, 20, 60) > 0.02f && apart (away, around) == 0.0f,
+             fmt ("el filtro 2 en serie oscurece (brillo %.3f → %.3f), y lo que va directo no pasa por él", brightness (plain, 20, 60), brightness (second, 20, 60)));
+
+        juce::StringArray heard;
+        bool even = true;
+        for (int type : { (int) warmSat, (int) softSat, (int) foldSat })
+        {
+            const auto b = hear ({ open, flat, { satOn, 1.0f }, { satType, (float) type }, { satDrive, 24.0f } });
+            const float moved = strength (b) - strength (plain);
+            even = even && std::abs (moved) < 3.0f && apart (b, plain) > 0.02f;
+            heard.add (fmt ("%+.1f dB", moved));
+        }
+        say (even, txt ("la saturación a 24 dB cambia el sonido y deja el volumen parecido  ") + heard.joinIntoString (" / "));
+
+        // Un sonido guardado antes de que existieran los dos filtros: lo nuevo, apagado, y lo demás en su sitio
+        juce::String ignored;
+        s->loadPreset (Presets::factory()[2].patch, ignored);
+        s->flushPluginStateToValueTree();
+        auto older = s->state.createCopy();
+        int removed = 0;
+        const auto isNew = [] (const juce::String& id) { return id.startsWith ("filter2") || id == "filterMorph" || id == "filterLink" || id.startsWith ("sat"); };
+        for (auto& spec : specs) if (isNew (spec.id)) { older.removeProperty (juce::Identifier (spec.id), nullptr); ++removed; }
+        auto p = loose (older), q = loose (s->state.createCopy());
+        const auto x = play (*fresh (p), { on (0, 48), on (0, 55) }, 60), y = play (*fresh (q), { on (0, 48), on (0, 55) }, 60);
+        const bool off_ = fresh (p)->getParam (flt (1, fltOn)).getCurrentValue() == 0.0f && fresh (p)->getParam (satOn).getCurrentValue() == 0.0f && fresh (p)->getParam (satDrive).getCurrentValue() == specs[(size_t) satDrive].def;
+        say (removed == 21 && off_ && level (x, 10, 60) > 0.02f && apart (x, y) == 0.0f, fmt ("un sonido de antes de la fase 3 se abre con sus %d mandos nuevos apagados y suena igual", removed));
+        for (auto& each : { p, q }) each->baseClassDeinitialise();
+    }
+
+    //--- El retardo que declara es el que tiene: al exportar, la nota cae en su sitio con todo apagado, con todo puesto y con cada calidad
+    {
+        juce::StringArray moved;
+        s->getParam (filterCutoff).getCurve().clear (nullptr);
+        for (int turn = 0; turn < 3; ++turn)
+        {
+            s->loadPreset (Presets::factory()[0].patch, error_);
+            s->setMany ({ { osc (0, oscRoute), (float) (turn == 0 ? direct : throughFilter) }, { filterCutoff, highestCutoff }, { flt (1, fltOn), turn == 2 ? 1.0f : 0.0f }, { flt (1, fltCutoff), highestCutoff }, { satOn, turn == 2 ? 1.0f : 0.0f } }, "prueba");
+            s->setQuality (turn == 1 ? 1 : 0);
+            s->finishLoading();
+            auto& tempo = track->edit.tempoSequence;
+            while (! track->getClips().isEmpty()) track->getClips().getLast()->removeFromParent();
+            if (auto clip = track->insertMIDIClip ("retardo", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (4.0))), nullptr))
+                clip->getSequence().addNote (48, te::BeatPosition(), te::BeatDuration::fromBeats (3.0), 100, 0, nullptr);
+            s->flushPluginStateToValueTree();
+            const auto exported = render (*track, folder.getChildFile ("retardo.wav"), 1.0);
+            auto p = loose (s->state.createCopy());
+            const auto raw = play (*fresh (p), { on (0, 48, 100.0f / 127.0f) }, 90);
+            p->baseClassDeinitialise();
+            float best = 1.0e9f;
+            int at = -1;
+            for (int d = 0; d < 40; ++d)
+            {
+                float sum = 0;
+                for (int i = 0; i < 30000; ++i) sum += std::abs (exported.getSample (0, i) - raw.getSample (0, i + d));
+                if (sum < best) { best = sum; at = d; }
+            }
+            if (at != s->latencyInSamples() || best > 3.0f || level (raw, 10, 60) < 0.02f) moved.add (fmt ("%d: %d muestras, distinta en %.3f", turn, at, best));
+        }
+        s->setQuality (0);
+        say (moved.isEmpty(), fmt ("el retardo que declara (%d muestras) es el que se compensa al exportar  ", s->latencyInSamples()) + moved.joinIntoString (" / "));
+    }
+
     ui::checkWindow (audio, *track, folder, say);
     keep = nullptr;
     audio.newProject();

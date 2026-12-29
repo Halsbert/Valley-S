@@ -44,6 +44,7 @@ namespace valley::origin2::ui
         unsigned version = 1;                   // sube cuando cambian las rutas, el origen elegido o lo que se arrastra
         int source = fromLfo, carried = noSource, carriedOver = noDest;
         int hovered = noDest;                   // el destino que tiene el ratón encima: sus orígenes se resaltan
+        int focus = 0;                          // la fuente tocada por última vez (0–2, los osciladores; 3, el sub): se ve por dónde va
         bool sounding = false;
         std::array<float, numDests> offset {};  // cuánto mueve ahora mismo la matriz cada destino
         juce::Component* canvas = nullptr;
@@ -208,6 +209,8 @@ namespace valley::origin2::ui
         std::function<juce::String (int)> group;
         /** Las que no valen ahora salen apagadas. */
         std::function<bool (int)> allowed;
+        std::vector<int> order;                 // en qué orden salen, si no es el de siempre
+        std::function<void (int)> onPick;       // si elegir una hace algo más que cambiar el parámetro
 
     private:
         bool onScreen;
@@ -284,6 +287,8 @@ namespace valley::origin2::ui
         unsigned seenVersion = 0;
     };
 
+    /** El desplegable del camino de una fuente: en su orden, con los nombres cortos, y sin «los dos» si van en serie, que ahí es lo mismo que entrar por el primero. */
+    void routeChoice (Shared&, Choice&);
     /** Una letra por oscilador. */
     inline juce::String letterOf (int oscillator)       { return juce::String::charToString ((juce::juce_wchar) ('A' + oscillator)); }
     /** Los destinos en submenús (OSC A, Filter, ENV 1…). done recibe el elegido. */

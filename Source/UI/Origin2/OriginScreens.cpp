@@ -215,33 +215,46 @@ void TableScreen::openMenu()
 }
 
 //==============================================================================
-FilterScreen::FilterScreen (Shared& s)  : shared (s)
+FilterScreen::FilterScreen (Shared& s, bool b)  : shared (s), both (b)
 {
     setTitle ("Filter Curve");
-    setTooltip ("Drag the handle: across for Cutoff, up and down for Resonance. Shift for fine");
+    setTooltip ("Drag the handle: across for Cutoff, up and down for Resonance. Shift for fine" + juce::String (b ? ". In white, the other filter: click its number to edit it" : ""));
     seen.fill (-1);
+}
+
+void FilterScreen::show (int f)
+{
+    which = f;
+    liveCutoff = 0;
+    seen.fill (-1);
+    repaint();
 }
 
 static constexpr float filterTop = 12.0f, filterBottom = -48.0f, spectrumFloor = -90.0f;
 static float filterY (juce::Rectangle<float> r, float db)       { return r.getY() + (filterTop - db) / (filterTop - filterBottom) * r.getHeight(); }
 
-juce::Path FilterScreen::curve (float cutoffHz) const
+juce::Path FilterScreen::curve (int f, float cutoffHz) const
 {
     const auto r = plot();
-    const int model = shared.choice (filterModel);
-    const float res = shared.value (filterRes) * 0.01f, mix = shared.value (filterMix) * 0.01f;
-    return faces::curve (150, [&] (float t)
+    const int model = shared.choice (flt (f, fltModel));
+    const float res = shared.value (flt (f, fltRes)) * 0.01f, mix = shared.value (flt (f, fltMix)) * 0.01f, morph = shared.value (flt (f, fltMorph)) * 0.01f;
+    // Los dientes de un comb se juntan al subir: donde ya no caben, lo que se dibuja es por dónde van sus picos
+    const int points = isComb (model) || model == formant ? (int) r.getWidth() : 150, inside = isComb (model) ? 7 : 1;
+    return faces::curve (points, [&] (float t)
     {
-        const float hz = xToHz (t);
-        return juce::Point<float> (r.getX() + t * r.getWidth(), juce::jlimit (r.getY() - 20.0f, r.getBottom() + 20.0f, filterY (r, Engine::filterGain (model, hz, cutoffHz, res, mix))));
+        float db = -200.0f;
+        for (int i = 0; i < inside; ++i) db = juce::jmax (db, Chain::gain (model, xToHz (t + (float) i / (float) (inside * points)), cutoffHz, res, mix, morph));
+        return juce::Point<float> (r.getX() + t * r.getWidth(), juce::jlimit (r.getY() - 20.0f, r.getBottom() + 20.0f, filterY (r, db)));
     });
 }
 
-juce::Point<float> FilterScreen::handle() const
+juce::Point<float> FilterScreen::handle (int f) const
 {
     const auto r = plot();
-    const float hz = pitchToHz (shared.value (filterCutoff));
-    const float db = Engine::filterGain (shared.choice (filterModel), hz, hz, shared.value (filterRes) * 0.01f, shared.value (filterMix) * 0.01f);
+    const float hz = pitchToHz (shared.value (flt (f, fltCutoff)));
+    const int model = shared.choice (flt (f, fltModel));
+    // El centro de una vocal cae entre dos de sus picos, en un valle: su tirador va en la línea de 0 dB
+    const float db = model == formant ? 0.0f : Chain::gain (model, hz, hz, shared.value (flt (f, fltRes)) * 0.01f, shared.value (flt (f, fltMix)) * 0.01f, shared.value (flt (f, fltMorph)) * 0.01f);
     return { juce::jlimit (r.getX() + 6.0f, r.getRight() - 6.0f, hzToX (hz, r.getX(), r.getWidth())), juce::jlimit (r.getY() + 8.0f, r.getBottom() - 8.0f, filterY (r, db)) };
 }
 
@@ -279,18 +292,36 @@ void FilterScreen::paint (juce::Graphics& g)
         g.strokePath (p, juce::PathStrokeType (0.8f));
     }
 
-    const bool on = shared.value (filterOn) > 0.5f;
-    const float hz = pitchToHz (shared.value (filterCutoff));
-    const auto line = curve (hz);
+    if (showsOther())
+    {
+        const int other = 1 - which;
+        g.setColour (tone::trace.withAlpha (0.70f));
+        g.strokePath (curve (other, pitchToHz (shared.value (flt (other, fltCutoff)))), juce::PathStrokeType (1.2f));
+        const auto at = handle (other);
+        dot (g, at, 6.5f, tone::screen, tone::trace, 1.2f);
+        g.setFont (font (g, 10.5f, true));
+        g.setColour (tone::trace);
+        g.drawText (juce::String (other + 1), juce::Rectangle<float> (14.0f, 14.0f).withCentre (at), juce::Justification::centred, false);
+    }
+
+    const bool on = shared.value (flt (which, fltOn)) > 0.5f;
+    const float hz = pitchToHz (shared.value (flt (which, fltCutoff)));
+    const auto line = curve (which, hz);
     const auto colour = on ? tone::amber : tone::faint;
     fillUnder (g, line, r.getBottom(), r.getY(), colour.withAlpha (0.20f), colour.withAlpha (0.02f));
     if (on) glow (g, line, colour, 2.0f, 4.0f); else dashed (g, line, colour, 1.4f);
     if (on && liveCutoff > 0)
     {
         g.setColour (tone::light.withAlpha (0.85f));
-        g.strokePath (curve (liveCutoff), juce::PathStrokeType (1.2f));
+        g.strokePath (curve (which, liveCutoff), juce::PathStrokeType (1.2f));
     }
-    dot (g, handle(), across != nullptr || near ? 7.5f : 6.0f, tone::amber, across != nullptr || near ? tone::light : juce::Colour (0xff4a2410), 1.8f);
+    dot (g, handle (which), across != nullptr || near ? 7.5f : 6.0f, tone::amber, across != nullptr || near ? tone::light : juce::Colour (0xff4a2410), 1.8f);
+    if (both && showsOther())
+    {
+        g.setFont (font (g, 10.0f, true));
+        g.setColour (tone::groove);
+        g.drawText (juce::String (which + 1), juce::Rectangle<float> (14.0f, 14.0f).withCentre (handle (which)), juce::Justification::centred, false);
+    }
 
     // Qué es cada cosa
     g.setFont (font (g, 11.0f));
@@ -300,13 +331,15 @@ void FilterScreen::paint (juce::Graphics& g)
 
 void FilterScreen::tick (Listener& listener, bool heard)
 {
-    const std::array<float, 6> now { shared.value (filterCutoff), shared.value (filterRes), shared.value (filterMix), shared.value (filterModel), shared.value (filterOn), (float) getWidth() };
+    std::array<float, 14> now { (float) getWidth(), (float) which };
+    for (int f = 0; f < numFilters; ++f)
+        for (int i = 0; int p : { fltCutoff, fltRes, fltMix, fltModel, fltOn, fltMorph }) now[(size_t) (2 + f * 6 + i++)] = shared.value (flt (f, p));
     bool changed = now != seen;
     seen = now;
 
     // La curva que suena, si algo mueve el corte
-    const float cut = shared.sounding ? shared.synth.getView().cutoff.load (std::memory_order_relaxed) : 0.0f;
-    const float live = cut > 0 && std::abs (std::log2 (cut / pitchToHz (now[0]))) > 0.01f ? cut : 0.0f;
+    const float cut = shared.sounding && shared.choice (flt (which, fltModel)) != formant && ! isComb (shared.choice (flt (which, fltModel))) ? shared.synth.getView().cutoff[which].load (std::memory_order_relaxed) : 0.0f;
+    const float live = cut > 0 && std::abs (std::log2 (cut / pitchToHz (shared.value (flt (which, fltCutoff))))) > 0.01f ? cut : 0.0f;
     if (std::abs (live - liveCutoff) > 0.5f) { liveCutoff = live; changed = true; }
 
     if (! heard) listener.spectrum.fall (4.0f);
@@ -322,20 +355,25 @@ void FilterScreen::tick (Listener& listener, bool heard)
 
 void FilterScreen::mouseMove (const juce::MouseEvent& e)
 {
-    const bool now = e.position.getDistanceFrom (handle()) < 14.0f;
+    const bool now = e.position.getDistanceFrom (handle (which)) < 14.0f;
     if (now != near) { near = now; repaint(); }
 }
 
 void FilterScreen::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) return;
-    across = std::make_unique<Link> (shared.audio, shared.synth, filterCutoff);
-    upward = std::make_unique<Link> (shared.audio, shared.synth, filterRes);
+    if (showsOther() && e.position.getDistanceFrom (handle (1 - which)) < 11.0f && e.position.getDistanceFrom (handle (which)) > 11.0f)
+    {
+        if (onPick) onPick (1 - which);         // y sigue el gesto con el que se acaba de elegir
+        if (e.eventComponent != this || ! isShowing()) return;
+    }
+    across = std::make_unique<Link> (shared.audio, shared.synth, flt (which, fltCutoff));
+    upward = std::make_unique<Link> (shared.audio, shared.synth, flt (which, fltRes));
     across->begin();
     upward->begin (false);
     const auto r = plot();
     // Fuera del tirador, el corte salta a donde se pulsa
-    if (e.position.getDistanceFrom (handle()) > 14.0f && r.contains (e.position)) across->move (hzToPitch (xToHz (juce::jlimit (0.0f, 1.0f, (e.position.x - r.getX()) / r.getWidth()))));
+    if (e.position.getDistanceFrom (handle (which)) > 14.0f && r.contains (e.position)) across->move (hzToPitch (xToHz (juce::jlimit (0.0f, 1.0f, (e.position.x - r.getX()) / r.getWidth()))));
     startCut = across->normalised();
     startRes = upward->normalised();
     from = e.position;
@@ -364,7 +402,8 @@ void FilterScreen::mouseUp (const juce::MouseEvent&)
 
 void FilterScreen::mouseDoubleClick (const juce::MouseEvent&)
 {
-    shared.synth.setMany ({ { filterCutoff, shared.synth.getSpecs()[filterCutoff].def }, { filterRes, shared.synth.getSpecs()[filterRes].def } }, "Reset Filter");
+    const int cut = flt (which, fltCutoff), res = flt (which, fltRes);
+    shared.synth.setMany ({ { cut, shared.synth.getSpecs()[(size_t) cut].def }, { res, shared.synth.getSpecs()[(size_t) res].def } }, "Reset Filter");
 }
 
 //==============================================================================

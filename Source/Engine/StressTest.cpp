@@ -873,8 +873,8 @@ void StressTest::step()
         }
 
         auto& o = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (12);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio" }[what]);
+        const int what = rnd.nextInt (13);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros" }[what]);
         juce::String text;
         const auto& presets = origin2::Presets::factory();
 
@@ -908,6 +908,17 @@ void StressTest::step()
             for (int i = 0; i < origin2::numOscs; ++i)
                 for (auto [param, options] : { std::pair { origin2::oscEngine, 3 }, { origin2::oscModType, 6 }, { origin2::oscModSource, 4 }, { origin2::oscWarp, 4 }, { origin2::oscOn, 2 }, { origin2::oscUnison, origin2::maxUnison } })
                     values.push_back ({ origin2::osc (i, param), (float) (rnd.nextInt (options) + (param == origin2::oscUnison ? 1 : 0)) });
+            o.setMany (values, "ORIGIN 2");
+        }
+        else if (what == 12)
+        {
+            // Por dónde va cada fuente, los dos filtros con cualquier modelo (también los de línea de retardo) y la saturación, encendidos y apagados
+            std::vector<std::pair<int, float>> values { { origin2::filterLink, (float) rnd.nextInt (2) }, { origin2::satOn, (float) rnd.nextInt (2) }, { origin2::satType, (float) rnd.nextInt (3) },
+                                                        { origin2::satDrive, 36.0f * rnd.nextFloat() }, { origin2::satBias, 200.0f * rnd.nextFloat() - 100.0f }, { origin2::subRoute, (float) rnd.nextInt (4) } };
+            for (int i = 0; i < origin2::numOscs; ++i) values.push_back ({ origin2::osc (i, origin2::oscRoute), (float) rnd.nextInt (4) });
+            for (int f = 0; f < origin2::numFilters; ++f)
+                for (auto [param, value] : { std::pair { origin2::fltOn, (float) rnd.nextInt (2) }, { origin2::fltModel, (float) rnd.nextInt (origin2::numFilterModels) }, { origin2::fltRes, 100.0f * rnd.nextFloat() }, { origin2::fltDrive, 36.0f * rnd.nextFloat() } })
+                    values.push_back ({ origin2::flt (f, param), value });
             o.setMany (values, "ORIGIN 2");
         }
         else if (what == 10) o.setTextureId (rnd.nextInt (origin2::numOscs), origin2::Textures::id (rnd.nextInt (origin2::Textures::count())));

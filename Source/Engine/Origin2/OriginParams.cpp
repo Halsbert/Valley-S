@@ -39,7 +39,7 @@ namespace valley::origin2
             put (osc (o, oscPan), id + "Pan", name + "Pan", -100, 100, 0, Shown::pan);
             put (osc (o, oscPhase), id + "Phase", name + "Phase", 0, 360, 0, Shown::degrees);
             put (osc (o, oscRandom), id + "Rand", name + "Phase Random", 0, 100, 0, Shown::percent);
-            pick (osc (o, oscRoute), id + "Route", name + "Route", { "Filter", "Direct" }, throughFilter);
+            pick (osc (o, oscRoute), id + "Route", name + "Route", { "Filter 1", "Direct", "Filter 2", "Filters 1+2" }, throughFilter);
 
             put (osc (o, oscSolo), id + "Solo", name + "Solo", 0, 1, 0, Shown::toggle);
             put (osc (o, oscUnison), id + "Unison", name + "Unison", 1, maxUnison, 1, Shown::count);
@@ -71,21 +71,39 @@ namespace valley::origin2
         put (subOn, "subOn", "Sub On", 0, 1, 0, Shown::toggle);
         put (subLevel, "subLevel", "Sub Level", -60, 6, -6, Shown::dB, -12);
         pick (subOctave, "subOctave", "Sub Octave", { "-2 Oct", "-1 Oct", "0 Oct" }, 1);
-        pick (subRoute, "subRoute", "Sub Route", { "Filter", "Direct" }, direct);
+        pick (subRoute, "subRoute", "Sub Route", { "Filter 1", "Direct", "Filter 2", "Filters 1+2" }, direct);
         put (subPhase, "subPhase", "Sub Phase", 0, 360, 0, Shown::degrees);
         put (subSolo, "subSolo", "Sub Solo", 0, 1, 0, Shown::toggle);
         put (drift, "drift", "Drift", 0, 100, 0, Shown::percent);
         put (variance, "variance", "Variance", 0, 100, 0, Shown::percent);
 
-        put (filterOn, "filterOn", "Filter On", 0, 1, 1, Shown::toggle);
-        pick (filterModel, "filterModel", "Filter Model", { "Ladder Lowpass 24", "Ladder Lowpass 12", "Ladder Bandpass 12", "Ladder Highpass 24",
-                                                            "SVF Lowpass 12", "SVF Lowpass 24", "SVF Bandpass 12", "SVF Highpass 12", "SVF Highpass 24", "SVF Notch 12" }, ladderLow24);
-        put (filterCutoff, "filterCutoff", "Filter Cutoff", lowestCutoff, highestCutoff, highestCutoff, Shown::pitch);
-        put (filterRes, "filterRes", "Filter Resonance", 0, 100, 0, Shown::percent);
-        put (filterDrive, "filterDrive", "Filter Drive", 0, 36, 0, Shown::dB);
-        put (filterKey, "filterKey", "Filter Key Track", -100, 100, 0, Shown::bipolar);
-        put (filterEnv, "filterEnv", "Filter Env Amount", -96, 96, 0, Shown::semitones);
-        put (filterMix, "filterMix", "Filter Mix", 0, 100, 100, Shown::percent);
+        for (int f = 0; f < numFilters; ++f)
+        {
+            const std::string id = f == 0 ? "filter" : "filter2", name = "Filter " + std::to_string (f + 1) + " ";
+            put (flt (f, fltOn), id + "On", name + "On", 0, 1, f == 0 ? 1.0f : 0.0f, Shown::toggle);
+            pick (flt (f, fltModel), id + "Model", name + "Model", { "Ladder Lowpass 24", "Ladder Lowpass 12", "Ladder Bandpass 12", "Ladder Highpass 24",
+                                                                     "SVF Lowpass 12", "SVF Lowpass 24", "SVF Bandpass 12", "SVF Highpass 12", "SVF Highpass 24", "SVF Notch 12",
+                                                                     "SVF Morph 12", "Formant", "Comb +", "Comb -" }, f == 0 ? ladderLow24 : svfLow12);
+            put (flt (f, fltCutoff), id + "Cutoff", name + "Cutoff", lowestCutoff, highestCutoff, highestCutoff, Shown::pitch);
+            put (flt (f, fltRes), id + "Res", name + "Resonance", 0, 100, 0, Shown::percent);
+            put (flt (f, fltDrive), id + "Drive", name + "Drive", 0, 36, 0, Shown::dB);
+            put (flt (f, fltKey), id + "Key", name + "Key Track", -100, 100, 0, Shown::bipolar);
+            put (flt (f, fltEnv), id + "Env", name + "Env Amount", -96, 96, 0, Shown::semitones);
+            put (flt (f, fltMix), id + "Mix", name + "Mix", 0, 100, 100, Shown::percent);
+            put (flt (f, fltMorph), id + "Morph", name + "Morph", 0, 100, 0, Shown::percent);
+        }
+        pick (filterLink, "filterLink", "Filter Routing", { "Serial", "Parallel" }, serial);
+
+        put (satOn, "satOn", "Saturation On", 0, 1, 0, Shown::toggle);
+        pick (satType, "satType", "Saturation Type", { "Warm", "Soft Clip", "Fold" }, warmSat);
+        put (satDrive, "satDrive", "Saturation Drive", 0, 36, 12, Shown::dB);
+        put (satBias, "satBias", "Saturation Bias", -100, 100, 0, Shown::bipolar);
+        put (satTone, "satTone", "Saturation Tone", hzToPitch (300), highestCutoff, hzToPitch (2500), Shown::pitch);
+        put (satDynamics, "satDyn", "Saturation Dynamics", 0, 100, 50, Shown::percent);
+        put (satMix, "satMix", "Saturation Mix", 0, 100, 100, Shown::percent);
+        put (satOutput, "satOut", "Saturation Output", -24, 24, 0, Shown::dB);
+        put (satProtect, "satProtect", "Saturation Protect", lowestCutoff, hzToPitch (500), hzToPitch (100), Shown::pitch);
+        put (satAuto, "satAuto", "Saturation Auto Trim", 0, 1, 1, Shown::toggle);
 
         for (int e = 0; e < numEnvs; ++e)
         {
@@ -150,7 +168,8 @@ namespace valley::origin2
             std::vector<std::string> n { "Off", "Pitch" };
             for (auto* what : { "Position", "Tune", "Fine", "Level", "Pan" })
                 for (int o = 0; o < numOscs; ++o) n.push_back (std::string (1, (char) ('A' + o)) + " " + what);
-            for (auto* t : { "Sub Level", "Cutoff", "Resonance", "Drive", "Filter Env", "Filter Mix" }) n.push_back (t);
+            n.push_back ("Sub Level");
+            for (auto* t : { "Cutoff", "Resonance", "Drive", "Env", "Mix" }) n.push_back (std::string ("Filter 1 ") + t);
             for (int e = 1; e <= numEnvs; ++e)
                 for (auto* t : { "Attack", "Decay", "Sustain", "Release" }) n.push_back ("ENV " + std::to_string (e) + " " + t);
             for (int l = 1; l <= numLfos; ++l) n.push_back ("LFO " + std::to_string (l) + " Rate");
@@ -158,6 +177,9 @@ namespace valley::origin2
             for (auto* what : { "Mod Amount", "Warp", "Fold", "Detune", "Width", "Grain Size", "Density", "Spray", "Grain Pitch", "Tilt", "Odd/Even", "Focus", "Stretch" })
                 for (int o = 0; o < numOscs; ++o) n.push_back (std::string (1, (char) ('A' + o)) + " " + what);
             n.push_back ("Drift");
+            for (auto* t : { "Cutoff", "Resonance", "Drive", "Env", "Mix" }) n.push_back (std::string ("Filter 2 ") + t);
+            for (auto* t : { "Drive", "Bias", "Tone", "Dynamics", "Mix", "Output" }) n.push_back (std::string ("Sat ") + t);
+            for (auto* t : { "Filter 1 Morph", "Filter 2 Morph" }) n.push_back (t);
             return n;
         }();
         return list;

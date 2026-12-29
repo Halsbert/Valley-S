@@ -64,6 +64,8 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
     Player player (synth);
     Canvas canvas (audio, synth, nullptr);
     canvas.setVisible (true);
+    canvas.getSynthPage().getFilters().show (options.getProperty ("tab", 0));                      // 0 y 1, los filtros; 2, la saturación
+    canvas.getShared().focus = options.getProperty ("focus", 0);
     std::vector<juce::MidiMessage> notes;
     for (int n : { 48, 55, 60 }) notes.push_back (juce::MidiMessage::noteOn (1, n, 0.8f));
     player.run (30, notes);
@@ -188,7 +190,7 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
         canvas.setVisible (true);
         wait (120);
         auto* tab = find<Tab> (canvas, "LFO 1");
-        auto* cutoff = find<Knob> (canvas, "Cutoff");
+        auto* cutoff = find<Knob> (canvas, "Filter 1 Cutoff");
         auto* fine = find<Knob> (canvas, "OSC A Fine");
         say (tab != nullptr && cutoff != nullptr && fine != nullptr, txt ("ventana: están la pestaña del LFO 1 y los mandos"));
         if (tab == nullptr || cutoff == nullptr || fine == nullptr) return;
@@ -275,7 +277,7 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
         auto* from = find<Push> (canvas, "Slot 1 Source");
         auto* to = find<Push> (canvas, "Slot 1 Destination");
         auto* remove = find<Push> (canvas, "Remove Slot 1");
-        say (from != nullptr && to != nullptr && from->getButtonText() == "LFO 1" && to->getButtonText() == "Cutoff", txt ("ventana: Mod Matrix enseña lo mismo que el aro"));
+        say (from != nullptr && to != nullptr && from->getButtonText() == "LFO 1" && to->getButtonText() == "Filter 1 Cutoff", txt ("ventana: Mod Matrix enseña lo mismo que el aro"));
         if (remove != nullptr) remove->onClick();
         say (! wired(), txt ("ventana: y desde ahí se quita"));
 
@@ -294,6 +296,20 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
                 }
                 canvas.getSynthPage().expand (-1);
             }
+            // Los dos filtros, con un modelo de cada clase, y la saturación
+            for (int f = 0; f < numFilters; ++f)
+                for (int m : { (int) ladderLow24, (int) formant, (int) combPlus })
+                {
+                    synth->setMany ({ { flt (f, fltModel), (float) m } }, "prueba");
+                    canvas.getSynthPage().getFilters().show (f);
+                    canvas.tick();
+                    look ("filtro " + juce::String (f + 1) + ", modelo " + juce::String (m));
+                }
+            canvas.getSynthPage().getFilters().show (PathNode::saturation);
+            canvas.tick();
+            look (txt ("saturación"));
+            canvas.getSynthPage().getFilters().show (0);
+            synth->setMany ({ { filterModel, (float) ladderLow24 }, { flt (1, fltModel), (float) ladderLow24 } }, "prueba");
             for (int page = 1; page < 3; ++page) { canvas.showPage (page); canvas.tick(); look (page == 1 ? "Mod Matrix" : "Settings"); }
             synth->setMany ({ { osc (0, oscEngine), 0.0f }, { osc (1, oscEngine), 0.0f }, { osc (2, oscEngine), 0.0f } }, "prueba");
             canvas.showPage (0);
@@ -346,6 +362,107 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
                 look (canvas);
             });
             say (wrong.isEmpty() && seen > 1000, fmt ("ventana: cada mando cabe, no pisa a otro y tiene su nombre (%d mirados)  ", seen) + wrong.joinIntoString (" / "));
+        }
+
+        // ── El camino de la señal: a dónde va cada fuente, y los mandos de lo que se elige
+        {
+            juce::String ignored;
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
+            synth->setMany ({ { osc (0, oscRoute), 0.0f }, { osc (1, oscRoute), 0.0f }, { osc (2, oscRoute), 0.0f }, { subRoute, (float) direct }, { filterCutoff, highestCutoff }, { filterRes, 0.0f } }, "prueba");
+            auto& panel = canvas.getSynthPage().getFilters();
+            canvas.tick();
+            std::vector<PathNode*> nodes;
+            collect (panel, nodes);
+            const auto route = [&] (int o) { return juce::roundToInt (value (osc (o, oscRoute))); };
+            const auto touch = [&] (juce::Component& on, juce::Point<float> at) { on.mouseDown (mouse.event (on, at, at, false, 1)); on.mouseUp (mouse.event (on, at, at, false, 1)); canvas.tick(); };
+            const auto carry = [&] (int source, int from, int to)
+            {
+                const auto start = nodes[(size_t) from]->chip (source).getCentre(), end = nodes[(size_t) from]->getLocalPoint (nodes[(size_t) to], nodes[(size_t) to]->getLocalBounds().toFloat().getCentre());
+                undo.beginNewTransaction();
+                mouse.drag (*nodes[(size_t) from], start, end);
+                canvas.tick();
+            };
+            const bool there = nodes.size() == 4 && nodes[0]->enters() == 7u && nodes[1]->enters() == 0u && nodes[3]->enters() == 8u;
+            say (there, txt ("ventana: cada sitio enseña las fuentes que le llegan (A, B y C al filtro 1; el sub, directo)"));
+            if (! there) return;
+
+            carry (1, PathNode::firstFilter, PathNode::secondFilter);
+            const bool moved = route (1) == throughSecond && nodes[0]->enters() == 5u && nodes[1]->enters() == 2u && canvas.getShared().focus == 1;
+            carry (2, PathNode::firstFilter, PathNode::straight);
+            const bool out = route (2) == direct && nodes[3]->enters() == 12u;
+            undo.undo();
+            const bool oneBack = route (2) == throughFilter && route (1) == throughSecond;
+            undo.undo();
+            canvas.tick();
+            say (moved && out && oneBack && route (1) == throughFilter && nodes[0]->enters() == 7u, txt ("ventana: arrastrar una letra cambia por dónde va esa fuente, y se deshace de una vez"));
+
+            // Los dos a la vez solo tiene sentido en paralelo
+            synth->setMany ({ { filterLink, (float) parallel }, { osc (0, oscRoute), (float) throughBoth } }, "prueba");
+            canvas.tick();
+            say (nodes[0]->enters() == 7u && nodes[1]->enters() == 1u, "ventana: en paralelo, una fuente puede ir a los dos filtros");
+            undo.undo();
+
+            // Lo que se elige: los mismos mandos, para el otro filtro
+            touch (*nodes[1], { 60.0f, 12.0f });
+            auto* other = find<Knob> (canvas, "Filter 2 Cutoff");
+            const float first = value (filterCutoff), second = position (flt (1, fltCutoff));
+            if (other != nullptr) mouse.drag (*other, middle (*other), middle (*other).translated (0.0f, 38.0f));
+            const float down = second - position (flt (1, fltCutoff));
+            undo.undo();
+            say (panel.getShown() == 1 && other != nullptr && std::abs (down - 0.2f) < 0.01f && value (filterCutoff) == first && std::abs (position (flt (1, fltCutoff)) - second) < 1.0e-5f, "ventana: al elegir el filtro 2, los mandos mueven el filtro 2 y no el 1");
+
+            // Una vocal con el corte abierto del todo no se oiría
+            auto* models = find<Choice> (canvas, "Filter 2 Model");
+            synth->setMany ({ { flt (1, fltCutoff), highestCutoff }, { flt (1, fltRes), 0.0f } }, "prueba");
+            const int modelBefore = juce::roundToInt (value (flt (1, fltModel)));
+            undo.beginNewTransaction();
+            if (models != nullptr) models->onPick (formant);
+            const bool voiced = juce::roundToInt (value (flt (1, fltModel))) == formant && std::abs (pitchToHz (value (flt (1, fltCutoff))) - 1000.0f) < 2.0f && value (flt (1, fltRes)) > 20.0f;
+            undo.undo();
+            say (voiced && juce::roundToInt (value (flt (1, fltModel))) == modelBefore && value (flt (1, fltCutoff)) == highestCutoff && value (flt (1, fltRes)) == 0.0f, "ventana: elegir una vocal lleva el corte a su centro, y se deshace todo de una vez");
+            if (models != nullptr) models->onPick (svfLow24);
+            say (juce::roundToInt (value (flt (1, fltModel))) == svfLow24 && value (flt (1, fltCutoff)) == highestCutoff, txt ("ventana: y los demás modelos no tocan el corte"));
+
+            // Las dos curvas en la misma pantalla: el número de la otra la elige
+            synth->setMany ({ { flt (1, fltOn), 1.0f }, { filterCutoff, hzToPitch (300) }, { flt (1, fltCutoff), hzToPitch (3000) } }, "prueba");
+            canvas.tick();
+            auto* screen = find<FilterScreen> (panel, "Filter Curve");
+            if (screen != nullptr) touch (*screen, screen->handle (0));
+            say (screen != nullptr && panel.getShown() == 0 && std::abs (value (filterCutoff) - hzToPitch (300)) < 0.01f, "ventana: tocar el tirador del otro filtro lo elige, sin moverlo");
+
+            // La saturación: la curva y su banda
+            touch (*nodes[2], { 60.0f, 12.0f });
+            auto* bend = find<SaturationScreen> (panel, "Saturation Curve");
+            synth->setMany ({ { satOn, 1.0f }, { satDrive, 12.0f }, { satBias, 0.0f }, { satTone, hzToPitch (2500) }, { satProtect, hzToPitch (100) } }, "prueba");
+            canvas.tick();
+            if (bend != nullptr)
+            {
+                mouse.drag (*bend, { 90.0f, 80.0f }, { 116.0f, 50.0f });
+                const float drive = value (satDrive), bias = value (satBias);
+                undo.undo();
+                const bool whole = value (satDrive) == 12.0f && value (satBias) == 0.0f;
+                mouse.drag (*bend, bend->lineAt (true), bend->lineAt (true).translated (30.0f, 0.0f));
+                const float tone = pitchToHz (value (satTone));
+                undo.undo();
+                mouse.drag (*bend, bend->lineAt (false), bend->lineAt (false).translated (30.0f, 0.0f));
+                const float low = pitchToHz (value (satProtect));
+                undo.undo();
+                say (std::abs (drive - 19.2f) < 0.2f && std::abs (bias - 20.0f) < 0.5f && whole, fmt ("ventana: en la curva de la saturación, arriba es Drive (12 → %.1f dB) y de lado es Bias (%.0f %%), de una vez", drive, bias));
+                say (tone > 4500.0f && tone < 5800.0f && low > 180.0f && low < 235.0f && std::abs (pitchToHz (value (satTone)) - 2500.0f) < 3.0f && std::abs (pitchToHz (value (satProtect)) - 100.0f) < 0.3f, fmt ("ventana: y las dos líneas mueven Tone (2500 → %.0f Hz) y Protect (100 → %.0f Hz)", tone, low));
+            }
+            else say (false, txt ("ventana: está la pantalla de la saturación"));
+
+            // Tocar una fuente enseña su camino
+            const auto pressAt = [&] (juce::Point<int> p) { const auto at = p.toFloat(); canvas.mouseDown (mouse.event (canvas, at, at, false, 1)); };
+            pressAt (canvas.getSynthPage().getPosition() + juce::Point<int> (900, 8));
+            const int third = canvas.getShared().focus;
+            pressAt (canvas.getSynthPage().getPosition() + juce::Point<int> (60, 330));
+            const int low = canvas.getShared().focus;
+            pressAt (canvas.getSynthPage().getPosition() + juce::Point<int> (60, 8));
+            say (third == 2 && low == subSource && canvas.getShared().focus == 0, "ventana: tocar OSC C, el sub u OSC A elige esa fuente");
+            panel.show (0);
+            synth->loadPreset (Presets::factory()[0].patch, ignored);
+            canvas.tick();
         }
 
         // ── Soltar un audio en OSC B: se ilumina, pasa a Granular y se deshace de una vez
@@ -462,7 +579,7 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             p.run (4, { juce::MidiMessage::noteOn (1, 48, 0.8f), juce::MidiMessage::noteOn (1, 55, 0.8f), juce::MidiMessage::noteOn (1, 60, 0.8f) });
             juce::Image image (juce::Image::ARGB, Canvas::width, Canvas::height, true);
             std::vector<juce::Component*> live;
-            for (auto* name : { "Filter Curve", "ENV 1 Curve", "LFO 1 Shape", "Output Level", "Cutoff" }) if (auto* c = find<juce::Component> (canvas, name)) live.push_back (c);
+            for (auto* name : { "Filter Curve", "ENV 1 Curve", "LFO 1 Shape", "Output Level", "Filter 1 Cutoff" }) if (auto* c = find<juce::Component> (canvas, name)) live.push_back (c);
             std::vector<TableScreen*> tables;
             collect (canvas, tables);
             double sum = 0;

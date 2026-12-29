@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OriginFilters.h"
 #include "OriginSources.h"
 #include "OriginView.h"
 #include "UI/AudioDrop.h"
@@ -28,12 +29,17 @@ namespace valley::origin2::ui
     public:
         SynthPage (Shared&, Listener&);
         void paint (juce::Graphics&) override;
+        /** También los clics de los mandos de dentro: la fuente que se toca es la elegida. */
+        void mouseDown (const juce::MouseEvent&) override;
         void tick (bool heard);
         /** −1: los tres. */
         void expand (int oscillator);
         int getExpanded() const                 { return expanded; }
         /** El oscilador que hay en ese punto, o −1. */
         int oscillatorAt (juce::Point<int>) const;
+        FilterPanel& getFilters()               { return filters; }
+        /** La fuente que hay en ese punto (0–2, los osciladores; 3, el sub), o −1. */
+        int sourceAt (juce::Point<int>) const;
         /** Se arrastra audio encima de ese oscilador (−1: de ninguno). */
         void showDrop (int oscillator);
 
@@ -45,13 +51,12 @@ namespace valley::origin2::ui
         std::unique_ptr<OscPanel> editor;       // el que está en grande
         int expanded = -1;
         Switch subPower, subAlone;
-        Segments subOctaves, subRouting;
+        Segments subOctaves;
+        Choice subRouting;
         Box subStart;
         Knob subKnob;
-        Switch filterPower;
-        Choice model;
-        FilterScreen curve;
-        Knob cutoff, resonance, drive, envAmount, keyTrack, mix;
+        FilterPanel filters;
+        bool subFocused = false;
         Still still, largeStill;
     };
 
@@ -194,7 +199,7 @@ namespace valley::origin2::ui
         void paint (juce::Graphics&) override;
         void paintOverChildren (juce::Graphics&) override;
         bool keyPressed (const juce::KeyPress&) override;
-        void mouseDown (const juce::MouseEvent&) override       { grabKeyboardFocus(); }
+        void mouseDown (const juce::MouseEvent& e) override     { grabKeyboardFocus(); if (page == 0 && e.eventComponent == this) getSynthPage().mouseDown (e.getEventRelativeTo (&getSynthPage())); }
         void showPage (int);
         int getPage() const                                     { return page; }
         /** Un fotograma. Lo llaman el reloj y las pruebas. */

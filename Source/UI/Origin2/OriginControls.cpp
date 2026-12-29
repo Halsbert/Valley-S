@@ -673,13 +673,25 @@ void Choice::open()
     const auto& names = spec().choices;
     const auto safe = juce::Component::SafePointer<Choice> (this);
     juce::String last;
-    for (int i = 0; i < names.size(); ++i)
+    for (int n = 0; n < names.size(); ++n)
     {
+        const int i = order.empty() ? n : order[(size_t) n];
         if (group)
             if (const auto now = group (i); now != last) { m.addSectionHeader (now); last = now; }
-        m.addItem (names[i], ! allowed || allowed (i), i == link->choice(), [safe, i] { if (safe != nullptr) safe->setReal ((float) i); });
+        m.addItem (names[i], ! allowed || allowed (i), i == link->choice(), [safe, i]
+        {
+            if (safe == nullptr) return;
+            if (safe->onPick) { safe->onPick (i); safe->sync(); } else safe->setReal ((float) i);
+        });
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withMinimumWidth (getWidth()).withDeletionCheck (*this));
+}
+
+void routeChoice (Shared& s, Choice& c)
+{
+    c.order = { throughFilter, throughSecond, throughBoth, direct };
+    c.words = [] (float v) { static constexpr const char* names[numPaths] = { "Filter 1", "Direct", "Filter 2", "1 + 2" }; return juce::String (names[juce::jlimit (0, numPaths - 1, juce::roundToInt (v))]); };
+    c.allowed = [&s] (int i) { return i != throughBoth || s.choice (filterLink) == parallel; };
 }
 
 //==============================================================================
@@ -919,7 +931,9 @@ juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
         m.addSubMenu ("OSC " + letterOf (o), s, true, nullptr, in);
     }
     sub ("Sub", { toSub }, 0);
-    sub ("Filter", { toCutoff, toRes, toDrive, toFilterEnv, toFilterMix }, 0);
+    sub ("Filter 1", { toCutoff, toRes, toDrive, toFilterEnv, toFilterMix, toFirstMorph }, 9);
+    sub ("Filter 2", { toSecondCutoff, toSecondRes, toSecondDrive, toSecondEnv, toSecondMix, toSecondMorph }, 9);
+    sub ("Saturation", { toSatDrive, toSatBias, toSatTone, toSatDynamics, toSatMix, toSatOutput }, 4);
     for (int e = 0; e < numEnvs; ++e) sub ("ENV " + juce::String (e + 1), { toEnv + 4 * e, toEnv + 4 * e + 1, toEnv + 4 * e + 2, toEnv + 4 * e + 3 }, 6);
     juce::PopupMenu rates;
     for (int l = 0; l < numLfos; ++l) add (rates, toLfoRate + l, name (toLfoRate + l));

@@ -13,7 +13,7 @@
 */
 namespace valley::origin2
 {
-    inline constexpr int numOscs = 3, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16;
+    inline constexpr int numOscs = 3, numFilters = 2, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16;
 
     /** Cómo se escribe un valor. */
     enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count, rate, slope, oddEven };
@@ -32,6 +32,7 @@ namespace valley::origin2
            grainSize, grainDensity, grainJitter, grainSpray, grainPitch, grainShape, grainFreeze, grainSeed,     // Granular
            partials, tilt, oddEven, focus, stretch,                                                             // Harmonic
            oscParams };
+    enum { fltOn, fltModel, fltCutoff, fltRes, fltDrive, fltKey, fltEnv, fltMix, fltMorph, fltParams };
     enum { envAttack, envDecay, envSustain, envRelease, envAttackCurve, envDecayCurve, envReleaseCurve, envParams };
     enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoParams };
     enum { routeOn, routeSource, routeDest, routeAmount, routeParams };
@@ -43,19 +44,25 @@ namespace valley::origin2
         osc0 = macro0 + numMacros,
         subOn = osc0 + numOscs * oscParams, subLevel, subOctave, subRoute, subPhase, subSolo,
         drift, variance,
-        filterOn, filterModel, filterCutoff, filterRes, filterDrive, filterKey, filterEnv, filterMix,
+        filterOn, filterModel, filterCutoff, filterRes, filterDrive, filterKey, filterEnv, filterMix, filterMorph,       // el filtro 1
+        filterLink = filterOn + numFilters * fltParams,                                                      // y seguido, el 2
+        satOn, satType, satDrive, satBias, satTone, satDynamics, satMix, satOutput, satProtect, satAuto,
         env0,
         lfo0 = env0 + numEnvs * envParams,
         route0 = lfo0 + numLfos * lfoParams,
         numParams = route0 + numRoutes * routeParams
     };
     constexpr int osc (int o, int p)        { return osc0 + o * oscParams + p; }
+    constexpr int flt (int f, int p)        { return filterOn + f * fltParams + p; }
     constexpr int env (int e, int p)        { return env0 + e * envParams + p; }
     constexpr int lfo (int l, int p)        { return lfo0 + l * lfoParams + p; }
     constexpr int route (int r, int p)      { return route0 + r * routeParams + p; }
 
     enum Mode { poly, mono, legato };
-    enum Route { throughFilter, direct };
+    /** Por dónde va cada fuente. En serie, el primer filtro da al segundo: ahí, ir por los dos es lo mismo que entrar por el primero. */
+    enum Route { throughFilter, direct, throughSecond, throughBoth, numPaths };
+    enum FilterOrder { serial, parallel };
+    enum SatType { warmSat, softSat, foldSat, numSatTypes };
     enum OscEngine { wavetable, granular, harmonic, numOscEngines };
     /** PM mueve la fase: el índice es el mismo en todo el teclado. FM mueve la frecuencia: con el mismo Amount, cuanto más grave el que modula, más índice. */
     enum ModType { noMod, phaseMod, freqMod, ampMod, ringMod, syncMod, numModTypes };
@@ -63,7 +70,11 @@ namespace valley::origin2
     enum ModSource { modFromA, modFromB, modFromC, modFromSub, numModSources };
     enum WarpType { noWarp, bendWarp, asymWarp, formantWarp, numWarps };
     inline constexpr int maxUnison = 16, maxPartials = 128, maxGrains = 32;
-    enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch, numFilterModels };
+    enum FilterModel { ladderLow24, ladderLow12, ladderBand12, ladderHigh24, svfLow12, svfLow24, svfBand12, svfHigh12, svfHigh24, svfNotch,
+                       svfMorph, formant, combPlus, combMinus, numFilterModels };
+    constexpr bool isComb (int model)       { return model == combPlus || model == combMinus; }
+    /** Los que usan el mando Morph: de paso bajo a paso alto, las vocales o lo que se apaga el comb. */
+    constexpr bool hasMorph (int model)     { return model >= svfMorph; }
     enum LfoShape { sine, triangle, sawUp, sawDown, square, sampleHold, smoothRandom, numLfoShapes };
     enum LfoTrigger { perNote, freeRunning };
 
@@ -96,6 +107,9 @@ namespace valley::origin2
         toGrainSize = toWidth + numOscs, toDensity = toGrainSize + numOscs, toSpray = toDensity + numOscs, toGrainPitch = toSpray + numOscs,
         toTilt = toGrainPitch + numOscs, toOddEven = toTilt + numOscs, toFocus = toOddEven + numOscs, toStretch = toFocus + numOscs,
         toDrift = toStretch + numOscs,
+        toSecondCutoff, toSecondRes, toSecondDrive, toSecondEnv, toSecondMix,                   // el filtro 2, en el orden del 1
+        toSatDrive, toSatBias, toSatTone, toSatDynamics, toSatMix, toSatOutput,
+        toFirstMorph, toSecondMorph,
         numDests
     };
     /** Los destinos de cada oscilador que llegaron en la fase 2, en el mismo orden. */
@@ -122,9 +136,24 @@ namespace valley::origin2
             case toFilterMix: return filterMix;
             case toVolume: return volume;
             case toDrift: return drift;
+            case toSecondCutoff: return flt (1, fltCutoff);
+            case toSecondRes: return flt (1, fltRes);
+            case toSecondDrive: return flt (1, fltDrive);
+            case toSecondEnv: return flt (1, fltEnv);
+            case toSecondMix: return flt (1, fltMix);
+            case toSatDrive: return satDrive;
+            case toSatBias: return satBias;
+            case toSatTone: return satTone;
+            case toSatDynamics: return satDynamics;
+            case toSatMix: return satMix;
+            case toSatOutput: return satOutput;
+            case toFirstMorph: return flt (0, fltMorph);
+            case toSecondMorph: return flt (1, fltMorph);
             default: return -1;
         }
     }
+    /** El destino que mueve ese mando del filtro (Cutoff, Resonance, Drive, Env, Mix o Morph), dicho por el del filtro 1. */
+    constexpr int filterDest (int f, int first)     { return f == 0 ? first : first == toFirstMorph ? toSecondMorph : first - toCutoff + toSecondCutoff; }
     inline constexpr float pitchSpan = 96.0f;                   // Pitch al 100 %: de −48 a 48 semitonos
 
     /** El recorrido de un mando: de su valor a 0–1 y vuelta, como los de Valley (juce::NormalisableRange con su centro). */

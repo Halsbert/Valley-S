@@ -93,11 +93,12 @@ namespace valley::origin2::ui
         GrainScreen grains;
         PartialScreen partialScreen;
         Knob level, tune, fine, pan;
-        Segments routing;
+        Choice routing;
         Box unison, detune, width, fold, modAmount, warpAmount;
         Choice modType, modSource, warpType;
         struct Extra { std::unique_ptr<Control> control; int engines; };        // engines: en cuáles sale (un bit cada uno)
         std::vector<Extra> extras;
         juce::String seenAbout;
+        bool focused = false;                   // es la fuente elegida: se ve su camino en el panel de los filtros
     };
 }

@@ -354,7 +354,7 @@ OscPanel::OscPanel (Shared& s, int o, bool big)
       table (s, o, big), grains (s, o, big), partialScreen (s, o, big),
       level (s, osc (o, oscLevel), "Level", toLevel + o, big ? 42.0f : 32.0f), tune (s, osc (o, oscSemi), "Tune", toSemi + o, big ? 42.0f : 32.0f),
       fine (s, osc (o, oscFine), "Fine", toFine + o, big ? 42.0f : 32.0f), pan (s, osc (o, oscPan), "Pan", toPan + o, big ? 42.0f : 32.0f),
-      routing (s, osc (o, oscRoute), "OSC " + letterOf (o) + " Route", { "Filter", "Direct" }),
+      routing (s, osc (o, oscRoute), "OSC " + letterOf (o) + " Route"),
       unison (s, osc (o, oscUnison), "Unison", 45), detune (s, osc (o, oscDetune), "Detune", 44, toDetune + o), width (s, osc (o, oscWidth), "Width", 38, toWidth + o), fold (s, osc (o, oscFold), "Fold", 29, toFold + o),
       modAmount (s, osc (o, oscModAmount), "Mod Amount", 0, toModAmount + o), warpAmount (s, osc (o, oscWarpAmount), "Warp Amount", 0, toWarp + o),
       modType (s, osc (o, oscModType), "Mod Type"), modSource (s, osc (o, oscModSource), "Mod Source"), warpType (s, osc (o, oscWarp), "Warp")
@@ -373,7 +373,8 @@ OscPanel::OscPanel (Shared& s, int o, bool big)
     copy.onClick = [this] { if (onCopy) onCopy(); };
     expand.onClick = [this] { if (onExpand) onExpand(); };
     solo.setTooltip ("Hear only the soloed sources. It is not saved in the preset");
-    routing.setTooltip ("Through the filter, or straight to the output");
+    routing.setTooltip ("Where this oscillator goes: into Filter 1, into Filter 2, into both, or straight to the output");
+    routeChoice (s, routing);
     unison.setTooltip ("Copies of the oscillator that play together. More copies leave room for fewer notes");
     detune.setTooltip ("How far apart the unison voices are tuned. The note stays in the middle");
     width.setTooltip ("Spreads unison voices, grains or partials across the stereo field");
@@ -553,6 +554,12 @@ juce::String OscPanel::aboutWarp() const
 
 void OscPanel::paint (juce::Graphics& g)
 {
+    if (focused)
+    {
+        // La fuente elegida: su camino está marcado del mismo color en el panel de los filtros
+        g.setColour (tone::ember);
+        g.fillRoundedRectangle (12.0f, 27.0f, widthOf (font (g, 15.0f, true), "OSC A"), 2.0f, 1.0f);
+    }
     if (audioOver)
     {
         const auto r = getLocalBounds().toFloat().reduced (3.0f);
@@ -572,6 +579,7 @@ void OscPanel::paint (juce::Graphics& g)
 void OscPanel::tick (bool heard)
 {
     show (shared.choice (osc (oscillator, oscEngine)));
+    if (const bool now = shared.focus == oscillator && ! large; now != focused) { focused = now; repaint (0, 20, 70, 12); }
     if (engine == granular) grains.tick(); else if (engine == harmonic) partialScreen.tick(); else table.tick();
 
     // Lo apagado, o lo que no hace nada con este motor, se ve apagado

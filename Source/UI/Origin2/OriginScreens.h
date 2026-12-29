@@ -55,11 +55,14 @@ namespace valley::origin2::ui
         bool loading = false;
     };
 
-    /** La respuesta calculada del filtro (se arrastra) y, detrás, el espectro medido de la salida. */
+    /** La respuesta calculada de un filtro (se arrastra) y, detrás, el espectro medido de la salida. En la ventana, también la del otro, en blanco. */
     class FilterScreen  : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        explicit FilterScreen (Shared&);
+        explicit FilterScreen (Shared&, bool both = false);
+        void show (int filter);
+        int getShown() const                    { return which; }
+        std::function<void (int)> onPick;       // se ha pulsado el tirador del otro
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
@@ -67,13 +70,17 @@ namespace valley::origin2::ui
         void mouseDoubleClick (const juce::MouseEvent&) override;
         void mouseMove (const juce::MouseEvent&) override;
         void tick (Listener&, bool heard);
+        /** Dónde está el tirador de un filtro. */
+        juce::Point<float> handle (int filter) const;
 
     private:
         juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f); }
-        juce::Point<float> handle() const;
-        juce::Path curve (float cutoffHz) const;
+        juce::Path curve (int filter, float cutoffHz) const;
+        bool showsOther() const                 { return both && shared.value (flt (1 - which, fltOn)) > 0.5f; }
         Shared& shared;
-        std::array<float, 6> seen {};
+        const bool both;
+        int which = 0;
+        std::array<float, 14> seen {};
         std::vector<float> bars;
         float liveCutoff = 0;
         std::unique_ptr<faces::Link> across, upward;

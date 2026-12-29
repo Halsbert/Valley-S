@@ -168,11 +168,8 @@ void RackView::tick()
 //==============================================================================
 SynthPage::SynthPage (Shared& s, Listener& l)
     : shared (s), listener (l),
-      subPower (s, subOn, "Sub On"), subAlone (s, subSolo, "Sub Solo", "S"), subOctaves (s, subOctave, "Sub Octave", { txt ("−2"), txt ("−1"), "0" }), subRouting (s, subRoute, "Sub Route", { "Filter", "Direct" }),
-      subStart (s, subPhase, "Phase", 44), subKnob (s, subLevel, "Level", toSub, 46.0f),
-      filterPower (s, filterOn, "Filter On"), model (s, filterModel, "Filter Model"), curve (s),
-      cutoff (s, filterCutoff, "Cutoff", toCutoff, 58.0f, true), resonance (s, filterRes, "Res", toRes, 38.0f, true), drive (s, filterDrive, "Drive", toDrive, 38.0f, true),
-      envAmount (s, filterEnv, "Env 2", toFilterEnv, 38.0f), keyTrack (s, filterKey, "Key Track", noDest, 38.0f), mix (s, filterMix, "Mix", toFilterMix, 38.0f)
+      subPower (s, subOn, "Sub On"), subAlone (s, subSolo, "Sub Solo", "S"), subOctaves (s, subOctave, "Sub Octave", { txt ("−2"), txt ("−1"), "0" }), subRouting (s, subRoute, "Sub Route"),
+      subStart (s, subPhase, "Phase", 44), subKnob (s, subLevel, "Level", toSub, 46.0f), filters (s)
 {
     setInterceptsMouseClicks (false, true);
     for (int o = 0; o < numOscs; ++o)
@@ -182,15 +179,18 @@ SynthPage::SynthPage (Shared& s, Listener& l)
         // El botón que lo abre está dentro de lo que se va a esconder: se espera a que acabe el clic
         p->onExpand = [safe = juce::Component::SafePointer<SynthPage> (this), o] { juce::MessageManager::callAsync ([safe, o] { if (safe != nullptr) safe->expand (o); }); };
         p->setBounds (juce::Rectangle<float> ((float) o * 365.5f, 0.0f, OscPanel::smallWidth, OscPanel::smallHeight).toNearestInt());
+        p->addMouseListener (this, true);
         addAndMakeVisible (p);
     }
 
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subAlone, &subOctaves, &subRouting, &subStart, &subKnob, &filterPower, &model, &curve, &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subAlone, &subOctaves, &subRouting, &subStart, &subKnob, &filters }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &subPower, &subAlone, &subOctaves, &subRouting, &subStart, &subKnob }) c->addMouseListener (this, false);
     subKnob.setTitle ("Sub Level");
     subStart.setTitle ("Sub Phase");
     subStart.setTooltip ("Phase where the sub starts with each note");
     subAlone.setTooltip ("Hear only the soloed sources. It is not saved in the preset");
-    subRouting.setTooltip ("Direct keeps the low end steady whatever the filter does");
+    subRouting.setTooltip ("Direct keeps the low end steady whatever the filters and the saturation do");
+    routeChoice (s, subRouting);
     subPower.setBounds (196, 302, 24, 24);
     subAlone.setBounds (168, 303, 22, 22);
     subOctaves.setBounds (14, 366, 108, 23);
@@ -198,18 +198,7 @@ SynthPage::SynthPage (Shared& s, Listener& l)
     subStart.setBounds (14, 454, 108, 23);
     subKnob.setBounds (138, 352, 78, 104);
 
-    resonance.setTitle ("Resonance");
-    envAmount.setTooltip ("How far ENV 2 moves the cutoff, in semitones");
-    keyTrack.setTooltip ("At 100 % the cutoff follows the keyboard");
-    mix.setTooltip ("Filtered against unfiltered");
-    model.group = [] (int i) { return juce::String (i <= ladderHigh24 ? "Ladder: warm, squelches when driven" : "SVF: clean, keeps the low end"); };
-    const int fx = 232;
-    filterPower.setBounds (fx + 828, 302, 24, 24);
-    model.setBounds (fx + 62, 302, 176, 24);
-    curve.setBounds (fx + 8, 334, 434, 152);
-    cutoff.setBounds (fx + 446, 346, 92, 124);
-    int i = 0;
-    for (auto* k : { &resonance, &drive, &envAmount, &keyTrack, &mix }) k->setBounds (fx + 538 + 63 * i++, 358, 63, 103);
+    filters.setBounds (232, 296, (int) FilterPanel::width, (int) FilterPanel::height);
 }
 
 void SynthPage::expand (int o)
@@ -223,6 +212,7 @@ void SynthPage::expand (int o)
         editor->onCopy = [this, o] { if (editor != nullptr) copyMenu (o, editor->copy); };
         editor->onExpand = [safe = juce::Component::SafePointer<SynthPage> (this)] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->expand (-1); }); };
         editor->setBounds (0, 0, (int) OscPanel::largeWidth, (int) OscPanel::largeHeight);
+        editor->addMouseListener (this, true);
         largeStill = {};
     }
     for (auto* c : getChildren()) c->setVisible (o < 0);
@@ -235,6 +225,17 @@ int SynthPage::oscillatorAt (juce::Point<int> p) const
     if (expanded >= 0) return editor->getBounds().contains (p) ? expanded : -1;
     for (int o = 0; o < numOscs; ++o) if (oscs[o]->getBounds().contains (p)) return o;
     return -1;
+}
+
+int SynthPage::sourceAt (juce::Point<int> p) const
+{
+    if (const int o = oscillatorAt (p); o >= 0) return o;
+    return expanded < 0 && juce::Rectangle<int> (0, 296, 228, 196).contains (p) ? subSource : -1;
+}
+
+void SynthPage::mouseDown (const juce::MouseEvent& e)
+{
+    if (const int s = sourceAt (e.getEventRelativeTo (this).getPosition()); s >= 0) shared.focus = s;
 }
 
 void SynthPage::showDrop (int o)
@@ -259,19 +260,22 @@ void SynthPage::paint (juce::Graphics& g)
     still.paint (g, *this, [this] (juce::Image& image, float scale)
     {
         panel (image, scale, { 0.0f, 296.0f, 228.0f, 196.0f });
-        panel (image, scale, { 232.0f, 296.0f, 860.0f, 196.0f });
-        screen (image, scale, curve.getBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f));
 
         juce::Graphics t (image);
         t.addTransform (juce::AffineTransform::scale (scale));
         for (int o = 0; o < numOscs; ++o) oscs[o]->drawStill (image, t, scale, { (float) o * 365.5f, 0.0f });
+        filters.drawStill (image, t, scale, filters.getPosition().toFloat());
         heading (t, "Sub", 12.0f, 303.0f);
         icon (t, Icon::sine, { 16.0f, 330.0f, 22.0f, 14.0f }, tone::text, 1.6f);
         words (t, "Sine", { 46.0f, 327.0f, 70.0f, 20.0f });
         words (t, "Octave", { 14.0f, 349.0f, 108.0f, 16.0f });
         words (t, "Route", { 14.0f, 398.0f, 108.0f, 16.0f });
-        heading (t, "Filter", 244.0f, 303.0f);
     });
+    if (subFocused)
+    {
+        g.setColour (tone::ember);
+        g.fillRoundedRectangle (12.0f, 323.0f, widthOf (font (g, 15.0f, true), "Sub"), 2.0f, 1.0f);
+    }
 }
 
 void SynthPage::tick (bool heard)
@@ -285,8 +289,8 @@ void SynthPage::tick (bool heard)
     const auto dim = [] (float alpha, std::initializer_list<juce::Component*> parts) { for (auto* c : parts) if (c->getAlpha() != alpha) c->setAlpha (alpha); };
     for (int o = 0; o < numOscs; ++o) oscs[o]->tick (sounds (o));
     dim (shared.value (subOn) > 0.5f ? (! anySolo || shared.value (subSolo) > 0.5f ? 1.0f : 0.62f) : 0.42f, { &subOctaves, &subRouting, &subStart, &subKnob });
-    dim (shared.value (filterOn) > 0.5f ? 1.0f : 0.42f, { &cutoff, &resonance, &drive, &envAmount, &keyTrack, &mix, &model });
-    curve.tick (listener, heard);
+    filters.tick (listener, heard);
+    if (const bool now = shared.focus == subSource; now != subFocused) { subFocused = now; repaint (0, 318, 80, 12); }
 }
 
 void copyOscillator (Shared& shared, int from, int to, bool swap)
@@ -1249,7 +1253,8 @@ int Canvas::targetAt (juce::Point<int> p)
     for (auto* c = getComponentAt (p); c != nullptr && c != this; c = c->getParentComponent())
     {
         if (auto* control = dynamic_cast<Control*> (c); control != nullptr && control->getDest() != noDest) return control->getDest();
-        if (dynamic_cast<FilterScreen*> (c) != nullptr) return toCutoff;
+        if (auto* f = dynamic_cast<FilterScreen*> (c)) return filterDest (f->getShown(), toCutoff);
+        if (dynamic_cast<SaturationScreen*> (c) != nullptr) return toSatDrive;
     }
     return noDest;
 }

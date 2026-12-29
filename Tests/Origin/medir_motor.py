@@ -59,7 +59,7 @@ def pitch(p):
 
 
 def alias(p):
-    """Aliasing de todas las tablas (menos de −70 dB) y del filtro empujado a fondo."""
+    """Aliasing de todas las tablas (menos de −70 dB) y de los filtros con el Drive a fondo, hasta C8 (menos de −55)."""
     jobs = []
     notes = (36, 60, 72, 84, 96, 103)
     for sr in (44100, 48000):
@@ -67,12 +67,21 @@ def alias(p):
             for n in notes:
                 for pos in (0, 50, 100):
                     jobs.append(dict(name=f"t{t}_{pos}_{n}_{sr}", rate=sr, seconds=1.9, set=dict(BARE, tableA=t, oscAPos=pos), midi=[on(0.02, n)]))
-    for model in (0, 1, 2, 3, 4, 5):
+    top = (*notes, 108)             # hasta C8
+    for model in (0, 1, 2, 3, 4, 5, 7):
         for drive in (0, 12, 36):
-            for n in notes:
+            for n in top:
                 # Paso bajo abierto del todo (el peor caso); el paso banda, dos octavas por encima de la nota; el paso alto, por debajo
-                cut = 135.076 if model not in (2, 3) else (n + 24 if model == 2 else n - 12)
+                cut = 135.076 if model not in (2, 3, 7) else (n + 24 if model == 2 else n - 12)
                 jobs.append(dict(name=f"f{model}_{drive}_{n}", rate=SR, seconds=1.9, set=dict(BARE, filterOn=1, filterModel=model, filterDrive=drive, filterCutoff=cut, oscAPos=50, volume=-12), midi=[on(0.02, n)]))
+    # Con resonancia, los dos en serie y con todo lo que satura a fondo a la vez
+    cut = lambda f: 69 + 12 * np.log2(f / 440)
+    hard = {"ladder a 2 kHz, Res 80": dict(filterOn=1, filterCutoff=cut(2000), filterRes=80), "ladder a 6 kHz, Res 95": dict(filterOn=1, filterCutoff=cut(6000), filterRes=95),
+            "dos ladder en serie": dict(filterOn=1, filter2On=1, filter2Model=0), "los dos y la saturación": dict(filterOn=1, filter2On=1, satOn=1, satTone=135.076, satProtect=15.48682)}
+    for i, (_, extra) in enumerate(hard.items()):
+        for drive in (12, 36):
+            for n in top:
+                jobs.append(dict(name=f"h{i}_{drive}_{n}", rate=SR, seconds=1.9, set=dict(BARE, oscAPos=50, filterDrive=drive, volume=-12, **extra, **({"filter2Drive": drive} if "filter2On" in extra else {}), **({"satDrive": drive} if "satOn" in extra else {})), midi=[on(0.02, n)]))
     _, wav = p.run("aliasing", jobs)
     out = {}
     for j in jobs:
@@ -83,21 +92,30 @@ def alias(p):
     print(f"  tablas: la peor {worst[0]:.1f} dB ({worst[1]})" + check(worst[0] < -70, f"aliasing de las tablas: {worst[0]:.1f} dB en {worst[1]}"))
     for n in notes:
         print(f"    nota {n}: la peor {max(v for k, v in out.items() if k.startswith('t') and f'_{n}_' in k):6.1f} dB")
-    for model in (0, 1, 2, 3, 4, 5):
-        print(f"  filtro {model}: " + " · ".join(f"Drive {d}: " + " ".join(f"{out[f'f{model}_{d}_{n}']:.0f}" for n in notes) for d in (0, 12, 36)) + " dB")
+    for model in (0, 1, 2, 3, 4, 5, 7):
+        got = {d: [out[f"f{model}_{d}_{n}"] for n in top] for d in (0, 12, 36)}
+        print(f"  {FILTERS[model]:12s} " + " · ".join(f"Drive {d}: " + " ".join(f"{x:.0f}" for x in v) for d, v in got.items()) + " dB" + check(max(max(v) for v in got.values()) < -55, f"aliasing de {FILTERS[model]} con Drive: {max(max(v) for v in got.values()):.0f} dB"))
+    for i, k in enumerate(hard):
+        got = {d: [out[f"h{i}_{d}_{n}"] for n in top] for d in (12, 36)}
+        print(f"  {k}: " + " · ".join(f"Drive {d}: " + " ".join(f"{x:.0f}" for x in v) for d, v in got.items()) + " dB" + check(max(max(v) for v in got.values()) < -55, f"aliasing de {k}: {max(max(v) for v in got.values()):.0f} dB"))
     return out
 
 
 FILTERS = ["Ladder LP24", "Ladder LP12", "Ladder BP12", "Ladder HP24", "SVF LP12", "SVF LP24", "SVF BP12", "SVF HP12", "SVF HP24", "SVF Notch"]
 
 
-def ideal(model, ratio):
-    """Lo que tiene que dar cada filtro sin resonancia, en dB, de su fórmula analógica (ratio: frecuencia entre corte)."""
+def transfer(model, ratio):
+    """Lo que tiene que dar cada filtro sin resonancia, de su fórmula analógica (ratio: frecuencia entre corte)."""
     s = 1j * np.asarray(ratio, dtype=float)
     pole, two = 1 / (1 + s), lambda k: 1 / (s * s + k * s + 1)
     h = [pole ** 4, pole ** 2, 2 * (pole - pole ** 2), (s * pole) ** 4, two(2 ** 0.5), two(1.84776) * two(0.76537), s * two(2 ** 0.5) * 2 ** 0.5,
          s * s * two(2 ** 0.5), s ** 4 * two(1.84776) * two(0.76537), (s * s + 1) * two(2 ** 0.5)][model]
-    return 20 * np.log10(np.abs(h) + 1e-9)
+    return h
+
+
+def ideal(model, ratio):
+    """En dB."""
+    return 20 * np.log10(np.abs(transfer(model, ratio)) + 1e-9)
 
 
 def filters(p):
@@ -155,7 +173,7 @@ def clicks(p):
     saw = dict(dark, oscAPos=50, filterCutoff=69 + 12 * np.log2(300 / 440))
     chord = [on(0.02 + 0.03 * i, 40 + i) for i in range(16)]
     a, mono, leg = [on(0.02, 45)], dict(voiceMode=1), dict(voiceMode=2)
-    lfo = dict(lfo1Shape=4, lfo1Sync=0, lfo1Hz=1.0, mod1Source=1, mod1Dest=toDest("Cutoff"), mod1Amount=20)
+    lfo = dict(lfo1Shape=4, lfo1Sync=0, lfo1Hz=1.0, mod1Source=1, mod1Dest=toDest("Filter 1 Cutoff"), mod1Amount=20)
     table = {
         "calma": (sine, a, []),
         "soltar": (dict(sine, env1Release=10), a + [off(1.0, 45)], []),
@@ -218,6 +236,23 @@ def clicks(p):
         "sin_sitio": (dict(sine, oscAUnison=16, oscALevel=-14, oscADetune=5), [on(0.02 + 0.02 * i, 40 + i) for i in range(16)] + [on(1.0, 60)], []),      # caben menos de 16: roba
         "no_caben": (dict(sine, oscALevel=-18, oscADetune=5), chord, [[1.0, "oscAUnison", 16]]),         # con 16 notas puestas se pide más de lo que cabe
     })
+    # Lo de la fase 3: caminos, el segundo filtro, los modelos nuevos y la saturación
+    cut = lambda f: 69 + 12 * np.log2(f / 440)
+    pair, hot = dict(dark, filter2On=1, filter2Cutoff=cut(200)), dict(sine, satOn=1, satDrive=18)
+    ringing = dict(sine, filterOn=1, filterModel=12, filterCutoff=60, filterKey=100, filterRes=60, filterMorph=60)
+    table.update({
+        "A_directo": change(dark, "oscARoute", 1), "A_al_filtro": change(dict(dark, oscARoute=1), "oscARoute", 0), "A_al_segundo": change(pair, "oscARoute", 2), "A_a_los_dos": change(dict(pair, filterLink=1), "oscARoute", 3),
+        "sub_al_filtro": change(dict(dark, subOn=1), "subRoute", 0), "a_paralelo": change(pair, "filterLink", 1), "a_serie": change(dict(pair, filterLink=1), "filterLink", 0),
+        "enciende_filtro_2": change(dict(pair, filter2On=0), "filter2On", 1), "apaga_filtro_2": change(pair, "filter2On", 0), "modelo_del_2": change(pair, "filter2Model", 0), "sube_Drive_del_2": change(pair, "filter2Drive", 30),
+        "corte_del_2": change(pair, "filter2Cutoff", cut(60)), "mezcla_del_2": change(pair, "filter2Mix", 0), "resonancia_del_2": change(pair, "filter2Res", 80),
+        "a_Morph": change(dark, "filterModel", 10), "mueve_Morph": change(dict(dark, filterModel=10), "filterMorph", 100), "a_Formant": change(dark, "filterModel", 11), "mueve_vocal": change(dict(sine, filterOn=1, filterModel=11, filterCutoff=cut(400)), "filterMorph", 100),
+        "a_Comb": change(dict(ringing, filterModel=4), "filterModel", 12), "de_Comb": change(ringing, "filterModel", 4), "Comb_mas_a_menos": change(ringing, "filterModel", 13), "resonancia_del_Comb": change(ringing, "filterRes", 95),
+        "tono_del_Comb": change(ringing, "filterMorph", 100), "Comb_apagado": change(ringing, "filterOn", 0), "Comb_encendido": change(dict(ringing, filterOn=0), "filterOn", 1),
+        "enciende_saturacion": change(dict(hot, satOn=0), "satOn", 1), "apaga_saturacion": change(hot, "satOn", 0), "Warm_a_Soft": change(hot, "satType", 1), "Warm_a_Fold": change(hot, "satType", 2), "Fold_a_Soft": change(dict(hot, satType=2), "satType", 1),
+        "sube_satDrive": change(dict(hot, satDrive=0), "satDrive", 36), "mueve_Bias": change(hot, "satBias", 100), "mueve_Tone": change(hot, "satTone", 70), "mueve_Protect": change(hot, "satProtect", 70), "mueve_Dynamics": change(hot, "satDyn", 100),
+        "mueve_satMix": change(hot, "satMix", 0), "mueve_Output": change(hot, "satOut", -24), "quita_Auto": change(hot, "satAuto", 0), "Bias_del_todo": change(dict(hot, satDrive=36, satBias=-100), "satBias", 100),
+        "saturando_soltar": (dict(hot, satDyn=100, env1Release=10), a + [off(1.0, 45)], []),
+    })
     # Cada cosa, en cuatro momentos: según por dónde pille a la onda, el mismo salto se nota más o menos
     moments = (0, 0.0017, 0.0039, 0.0061)
     late = lambda events, by: [[t + by if t > 0.9 else t, *rest] for t, *rest in events]
@@ -237,12 +272,181 @@ def clicks(p):
     print(f"  el peor {worst:.1f} dBFS")
 
 
+def apart(a, b, top=None, sr=SR):
+    """Lo que se diferencian dos señales, en dB respecto a la primera. top: solo hasta esa frecuencia."""
+    n = min(len(a), len(b))
+    if top:
+        low = signal.firwin(1001, top, fs=sr)
+        a, b = (signal.fftconvolve(x[:n], low[:, None], "valid") for x in (a, b))
+        n = len(a)
+    return float(db(np.sqrt(np.mean((a[:n] - b[:n]) ** 2)) / (np.sqrt(np.mean(a[:n] ** 2)) + 1e-12)))
+
+
+CUT = lambda f: 69 + 12 * np.log2(f / 440)
+
+
+def routing(p):
+    """Los dos filtros: en serie se multiplican, en paralelo se suman, cada fuente va por donde dice y nada se mueve de sitio al encender lo demás."""
+    note, f0 = 36, hz(36)
+    quiet = dict(BARE, oscAPos=50, oscALevel=-24, filterOn=1)                       # flojo: que no sature
+    pairs = {"LP24 y HP12": (5, 1500, 7, 300), "LP12 y BP12": (4, 3000, 6, 900), "ladder LP24 y notch": (0, 4000, 9, 1000), "HP24 y ladder LP12": (8, 200, 1, 2500)}
+    jobs = [dict(name="nada", seconds=2, set=dict(quiet, filterOn=0), midi=[on(0, note)])]
+    for i, (a, fa, b, fb) in enumerate(pairs.values()):
+        for link in (0, 1):
+            s = dict(quiet, filterModel=a, filterCutoff=CUT(fa), filter2On=1, filter2Model=b, filter2Cutoff=CUT(fb), filterLink=link)
+            for route, tag in ((3, "dos"), (0, "uno"), (2, "otro")): jobs.append(dict(name=f"p{i}_{link}_{tag}", seconds=2, set=dict(s, oscARoute=route), midi=[on(0, note)]))
+    # Tres fuentes por tres sitios, juntas y cada una por su lado
+    split = dict(BARE, volume=-20, filterOn=1, filterModel=5, filterCutoff=CUT(900), filter2On=1, filter2Model=7, filter2Cutoff=CUT(600), filter2Res=40, filterLink=1, oscARoute=0, oscBRoute=2, oscCRoute=1, oscAPos=50, oscBPos=60, oscCPos=0, oscBSemi=7, oscCSemi=12, subRoute=3)
+    every = {"A": "oscAOn", "B": "oscBOn", "C": "oscCOn", "sub": "subOn"}
+    for link in (0, 1):
+        jobs.append(dict(name=f"todas{link}", seconds=1.5, set=dict(split, filterLink=link, **{k: 1 for k in every.values()}), midi=[on(0.02, 45)]))
+        for k, ident in every.items(): jobs.append(dict(name=f"sola_{k}{link}", seconds=1.5, set=dict(split, filterLink=link, **{x: int(x == ident) for x in every.values()}), midi=[on(0.02, 45)]))
+    # Encender cosas que no hacen nada no cambia nada: ni el nivel ni el momento
+    plain = dict(BARE, oscAPos=50, filterOn=1, filterModel=4, filterCutoff=CUT(2000))
+    idle = {"el segundo, sin mezcla": dict(filter2On=1, filter2Mix=0), "la saturación, sin mezcla": dict(satOn=1, satMix=0), "todo, sin mezcla": dict(filter2On=1, filter2Mix=0, satOn=1, satMix=0), "en paralelo, con el segundo apagado": dict(filterLink=1)}
+    jobs.append(dict(name="tal cual", seconds=1.2, set=plain, midi=[on(0.02, 45)]))
+    jobs += [dict(name=k, seconds=1.2, set=dict(plain, **v), midi=[on(0.02, 45)]) for k, v in idle.items()]
+    # Lo directo llega a la vez que lo filtrado: con los filtros apagados, los dos caminos son el mismo
+    for q in (2, 4):
+        for sr in (44100, 48000, 96000):
+            for r in (0, 1): jobs.append(dict(name=f"camino{r}_{q}_{sr}", rate=sr, over=q, seconds=0.8, set=dict(BARE, filterOn=0, oscAPos=50, oscARoute=r), midi=[on(0.02, 45)]))
+    _, wav = p.run("rutas", jobs)
+
+    n = 65536
+    lines = np.arange(1, int(12000 / f0)) * f0
+    def level(name):
+        m = spectrum(wav(name)[SR // 2:SR // 2 + n, 0])
+        return np.array([m[max(0, int((x - 8) * n / SR)):int((x + 8) * n / SR) + 1].max() for x in lines])
+    ref = level("nada")
+    for i, (k, (a, fa, b, fb)) in enumerate(pairs.items()):
+        ha, hb = transfer(a, lines / fa), transfer(b, lines / fb)
+        want = {(0, "dos"): ha * hb, (0, "uno"): ha * hb, (0, "otro"): hb, (1, "dos"): ha + hb, (1, "uno"): ha, (1, "otro"): hb}
+        errors = {}
+        for (link, tag), h in want.items():
+            got, target = db(level(f"p{i}_{link}_{tag}") / ref), 20 * np.log10(np.abs(h) + 1e-9)
+            loud = target > max(-40, target.max() - 45)
+            errors[link, tag] = float(np.abs(got - target)[loud].max())
+        print(f"  {k}: en serie a {errors[0, 'dos']:.2f} dB del producto, en paralelo a {errors[1, 'dos']:.2f} dB de la suma, solos a {max(errors[1, 'uno'], errors[1, 'otro'], errors[0, 'otro']):.2f} dB" + check(max(errors.values()) < 0.5, f"los dos filtros no dan lo que tienen que dar: {k}, {max(errors.values()):.2f} dB"))
+    for link in (0, 1):
+        d = apart(wav(f"todas{link}"), sum(wav(f"sola_{k}{link}") for k in every))
+        print(f"  cuatro fuentes por sitios distintos {'en paralelo' if link else 'en serie'}: juntas son la suma de cada una a {d:.0f} dB" + check(d < -90, f"las fuentes se mezclan entre caminos: {d:.0f} dB"))
+    for k in idle:
+        d = apart(wav("tal cual"), wav(k))
+        print(f"  {k}: {d:.0f} dB" + check(d < -100, f"cambia el sonido sin hacer nada: {k}, {d:.0f} dB"))
+    # (pasado el ataque: la envolvente de lo filtrado va 60 µs por delante de la onda)
+    worst = max((apart(wav(f"camino1_{q}_{sr}")[sr // 5:], wav(f"camino0_{q}_{sr}")[sr // 5:], 18000, sr), q, sr) for q in (2, 4) for sr in (44100, 48000, 96000))
+    print(f"  directo y por los filtros apagados, hasta 18 kHz: la mayor diferencia {worst[0]:.0f} dB (a {worst[1]}x y {worst[2]} Hz)" + check(worst[0] < -55, f"lo directo no llega a la vez que lo filtrado: {worst[0]:.0f} dB"))
+
+    # Los modelos nuevos: Morph pasa por los tres de siempre, Formant pone los picos donde las vocales y Comb afina con el teclado
+    morph = [dict(name=f"m{m}", seconds=1.2, set=dict(plain, filterModel=10, filterMorph=m, filterRes=30), midi=[on(0.02, 45)]) for m in (0, 50, 100)] + [dict(name=f"s{m}", seconds=1.2, set=dict(plain, filterModel=x, filterRes=30), midi=[on(0.02, 45)]) for m, x in ((0, 4), (50, 6), (100, 7))]
+    vowels = {"A": (0, 730, 1090, 2440), "E": (25, 530, 1840, 2480), "I": (50, 270, 2290, 3010), "O": (75, 570, 840, 2410), "U": (100, 300, 870, 2240)}
+    voices = [dict(name="fuente", seconds=2.2, set=dict(quiet, filterOn=0), midi=[on(0, 24)])]
+    voices += [dict(name=f"v{k}", seconds=2.2, set=dict(quiet, filterModel=11, filterMorph=v[0], filterRes=100, filterCutoff=CUT(1000)), midi=[on(0, 24)]) for k, v in vowels.items()]
+    # La nota se apaga y se queda sonando su línea
+    strings = [dict(name=f"c{m}_{x}_{sr}_{t}", rate=sr, seconds=1.8, set=dict(BARE, oscAPos=50, filterOn=1, filterModel=m, filterRes=100, filterMorph=t, filterKey=100, filterCutoff=60), midi=[on(0.02, x)], moves=[[0.3, "oscALevel", -60]]) for sr in (44100, 48000, 96000) for m in (12, 13) for x in (36, 48, 60, 72) for t in (0, 50)]
+    _, wav = p.run("modelos", morph + voices + strings)
+    d = max(apart(wav(f"s{m}"), wav(f"m{m}")) for m in (0, 50, 100))
+    print(f"  Morph a 0, 50 y 100 es LP12, BP12 y HP12 a {d:.0f} dB" + check(d < -90, f"Morph no pasa por LP12, BP12 y HP12: {d:.0f} dB"))
+    low, at = hz(24), np.arange(1, 160) * hz(24)
+    line = lambda name: np.array([spectrum(wav(name)[SR // 2:SR // 2 + n, 0])[max(0, int((x - 5) * n / SR)):int((x + 5) * n / SR) + 1].max() for x in at])
+    source, off_by = line("fuente"), 0
+    for k, (_, *formants) in vowels.items():
+        curve, fine = db(line(f"v{k}") / source), np.geomspace(150, 4000, 4000)
+        smooth_ = np.interp(fine, at, curve)
+        for f in formants:
+            near = np.abs(np.log(fine / f)) < 0.12
+            found = fine[near][np.argmax(smooth_[near])]
+            off_by = max(off_by, abs(found - f) / low)          # solo se ve donde hay armónicos: a un armónico y medio como mucho
+    print(f"  Formant: los quince picos, a {off_by:.1f} armónicos de su sitio como mucho" + check(off_by < 1.5, f"Formant no pone los picos en su sitio: {off_by:.1f} armónicos"))
+    cents = 0
+    for j in strings:
+        sr, x = j["rate"], int(j["name"].split("_")[1])
+        y = wav(j["name"])[int(0.45 * sr):int(1.45 * sr), 0]
+        cents = max(cents, abs(1200 * np.log2(fundamental(y, sr, hz(x)) / hz(x))))
+    print(f"  Comb con Key Track: el peor a {cents:.2f} cents de la nota" + check(cents < 3, f"el Comb desafina {cents:.2f} cents"))
+
+
+def saturation(p):
+    """La saturación: sin silbidos, sin continua, al mismo volumen, con el grave intacto y con más cuerpo que filo."""
+    wide = dict(satOn=1, satTone=135.076, satProtect=15.48682)
+    saw, notes = dict(BARE, oscAPos=50, volume=-12), (36, 60, 72, 84, 96, 103, 108)
+    kinds = {"Warm": 0, "Soft Clip": 1, "Fold": 2}
+    jobs = [dict(name=f"a_{k}_{d}_{n}", seconds=1.9, set=dict(saw, **wide, satType=t, satDrive=d), midi=[on(0.02, n)]) for k, t in kinds.items() for d in (12, 24, 36) for n in notes]
+    # Continua: Bias a los dos lados, con el Protect más bajo, que es cuando menos la quita
+    jobs += [dict(name=f"dc_{k}_{b}_{d}", seconds=2.2, set=dict(saw, **wide, satType=t, satDrive=d, satBias=b), midi=[on(0.0, 45)]) for k, t in kinds.items() for b in (-100, 100) for d in (6, 24, 36)]
+    basses = {"seno A1": (dict(BARE, oscAPos=0), 33), "sierra A1 a 800 Hz": (dict(BARE, oscAPos=50, filterOn=1, filterCutoff=CUT(800), filterRes=20), 33), "sierra F1 a 300 Hz": (dict(BARE, oscAPos=50, filterOn=1, filterCutoff=CUT(300), filterRes=30), 29),
+              "dos sierras A1 a 1,5 kHz": (dict(BARE, oscAPos=50, oscBOn=1, oscBPos=50, oscBFine=12, oscALevel=-3, oscBLevel=-3, filterOn=1, filterCutoff=CUT(1500)), 33), "PM G1": (dict(BARE, oscAPos=0, oscBPos=0, oscBOn=1, oscBLevel=-60, oscBSemi=12, oscAModType=1, oscAModAmt=48), 31),
+              "sierra C3 a 3 kHz": (dict(BARE, oscAPos=50, filterOn=1, filterCutoff=CUT(3000)), 48)}
+    states = {"limpio": {}, **{f"{k} {d}": dict(satOn=1, satType=t, satDrive=d) for k, t in kinds.items() for d in (12, 24, 36)}, **{f"plena {d}": dict(wide, satType=1, satDrive=d) for d in (12, 24, 36)}}
+    jobs += [dict(name=f"b{i}_{v}", seconds=2.6, set=dict(s, volume=-10, **x), midi=[on(0.02, n)]) for i, (s, n) in enumerate(basses.values()) for v, x in states.items()]
+    # Dynamics: la misma nota floja y fuerte
+    jobs += [dict(name=f"dyn{y}_{v}", seconds=1.2, set=dict(BARE, velocity=100, oscAPos=0, satOn=1, satType=1, satDrive=18, satDyn=y), midi=[on(0.02, 57, v)]) for y in (0, 100) for v in (40, 127)]
+    # Mezcla: a la mitad, justo entre lo limpio y lo saturado (nada se retrasa ni se cancela cerca del cruce)
+    jobs += [dict(name=f"mix{m}", seconds=1.2, set=dict(basses["sierra A1 a 800 Hz"][0], satOn=1, satDrive=24, satMix=m, satDyn=0), midi=[on(0.02, 33)]) for m in (0, 50, 100)]
+    _, wav = p.run("saturacion", jobs)
+    for k in kinds:
+        got = {d: [] for d in (12, 24, 36)}
+        for d in got:
+            for n in notes:
+                x = wav(f"a_{k}_{d}_{n}")[int(0.4 * SR):int(0.4 * SR) + 65536, 0]
+                got[d].append(aliasing(x, SR, fundamental(x, SR, hz(n)))[0])
+        print(f"  {k:9s} " + " · ".join(f"Drive {d}: " + " ".join(f"{x:.0f}" for x in v) for d, v in got.items()) + " dB" + check(max(max(v) for v in got.values()) < -55, f"aliasing de la saturación {k}: {max(max(v) for v in got.values()):.0f} dB"))
+    def still(name):            # la media, con una ventana sin lóbulos: lo que quede es continua
+        x = wav(name)[int(1.0 * SR):int(1.0 * SR) + 48000, 0]
+        w = signal.windows.kaiser(len(x), 20)
+        return float(db(abs((x * w).sum() / w.sum()) / np.sqrt(np.mean(x ** 2))))
+    worst = max((still(f"dc_{k}_{b}_{d}"), k, b, d) for k in kinds for b in (-100, 100) for d in (6, 24, 36))
+    print(f"  continua con el Bias a fondo: la peor {worst[0]:.0f} dB ({worst[1]}, Bias {worst[2]}, Drive {worst[3]})" + check(worst[0] < -60, f"continua de la saturación: {worst[0]:.0f} dB"))
+
+    def bands(x):
+        m, f = spectrum(x[:, 0]) ** 2, np.arange(32769) * SR / 65536
+        return {k: m[(f >= a) & (f < b)].sum() for k, a, b in (("grave", 20, 100), ("cuerpo", 100, 350), ("filo", 3000, 8000), ("todo", 15, 20000))}
+    gaps, lows, edges, tops = [], [], {}, []
+    for i, (name, (s, n)) in enumerate(basses.items()):
+        cut_ = lambda v: wav(f"b{i}_{v}")[int(0.6 * SR):int(0.6 * SR) + 65536]
+        clean, first = cut_("limpio"), None
+        row = []
+        for v in states:
+            x = cut_(v)
+            gap, b = lufs(x, SR) - lufs(clean, SR), bands(x)
+            body, edge = float(db(np.sqrt(b["cuerpo"] / b["todo"]))), float(db(np.sqrt(b["cuerpo"] / max(b["filo"], 1e-20))))
+            m = spectrum(x[:, 0]); at = int(round(hz(n) * 65536 / SR)); own = float(db(m[at - 6:at + 7].max()))
+            first = own if first is None else first
+            edges[name, v] = (body, edge)
+            if v != "limpio" and not v.startswith("plena"):
+                if not v.startswith("Fold"): gaps.append((abs(gap), gap, name, v))
+                if hz(n) < 60: lows.append((abs(own - first), own - first, name, v))
+                tops.append((float(db(np.abs(x).max() / np.abs(clean).max())), name, v))
+            if v in ("Warm 24", "Soft Clip 24", "Fold 24", "plena 24"): row.append(f"{v} {gap:+.1f} LU, cuerpo {body - edges[name, 'limpio'][0]:+.1f}, cuerpo/filo {edge:.0f}")
+        print(f"  {name}: " + " · ".join(row))
+    g, l, t = max(gaps), max(x for x in lows if not x[3].startswith("Fold")), max(tops)
+    fold = max(x for x in lows if x[3].startswith("Fold"))
+    print(f"  mismo volumen (Warm y Soft Clip, de 12 a 36 dB): el que más se va, {g[1]:+.1f} LU ({g[2]}, {g[3]})" + check(g[0] < 3, f"la saturación cambia el volumen {g[1]:+.1f} LU en {g[2]} con {g[3]}"))
+    print(f"  la fundamental de los graves: la que más se mueve, {l[1]:+.2f} dB ({l[2]}, {l[3]}); con el Fold, {fold[1]:+.2f} dB ({fold[2]}, {fold[3]})" + check(l[0] < 1.5 and fold[0] < 4, f"la saturación mueve el grave {l[1]:+.1f} dB en {l[2]}; el Fold, {fold[1]:+.1f} dB en {fold[2]}"))
+    print(f"  picos al sumar las bandas: como mucho {t[0]:+.1f} dB sobre los del limpio ({t[1]}, {t[2]})" + check(t[0] < 6, f"la saturación sube los picos {t[0]:+.1f} dB"))
+    # Más cuerpo que filo: a igual volumen, Warm deja menos agudos por cada dB de cuerpo que saturarlo todo
+    saws = [k for k in basses if "sierra" in k]
+    gains = [edges[k, f"Warm {d}"][1] - edges[k, f"plena {d}"][1] for k in saws for d in (24, 36)]
+    richer = [edges[k, f"Warm {d}"][0] - edges[k, "limpio"][0] for k in ("sierra A1 a 800 Hz",) for d in (24, 36)]
+    print(f"  Warm frente a saturarlo todo: de {min(gains):+.1f} a {max(gains):+.1f} dB más de cuerpo frente a filo; el cuerpo de la sierra de A1 sube {min(richer):+.1f} a {max(richer):+.1f} dB" + check(min(gains) > 3 and min(richer) > 0, f"Warm no tiene más cuerpo que filo: {min(gains):+.1f}, {min(richer):+.1f} dB"))
+    def third(name):
+        m, at = spectrum(wav(name)[SR // 4:SR // 4 + 32768, 0]), hz(57) * 32768 / SR
+        return float(db(m[int(3 * at) - 5:int(3 * at) + 7].max() / m[int(at) - 5:int(at) + 7].max()))
+    fixed, moving = third("dyn0_127") - third("dyn0_40"), third("dyn100_127") - third("dyn100_40")
+    print(f"  Dynamics: del pianissimo al fortissimo, el tercer armónico cambia {fixed:+.1f} dB a 0 % y {moving:+.1f} dB al 100 %" + check(abs(fixed) < 0.5 and moving > 10, f"Dynamics no hace lo que dice: {fixed:+.1f} y {moving:+.1f} dB"))
+    d = apart(0.5 * (wav("mix0") + wav("mix100")), wav("mix50"))
+    print(f"  Mix al 50 % es la mitad de cada uno a {d:.0f} dB" + check(d < -80, f"Mix no mezcla a la vez lo limpio y lo saturado: {d:.0f} dB"))
+
+
 def toDest(name):
     o = ["Position", "Tune", "Fine", "Level", "Pan"]
-    names = ["Off", "Pitch"] + [f"{c} {w}" for w in o for c in "ABC"] + ["Sub Level", "Cutoff", "Resonance", "Drive", "Filter Env", "Filter Mix"]
+    names = ["Off", "Pitch"] + [f"{c} {w}" for w in o for c in "ABC"] + ["Sub Level"] + [f"Filter 1 {w}" for w in FILTER]
     names += [f"ENV {e} {w}" for e in range(1, 5) for w in ("Attack", "Decay", "Sustain", "Release")] + [f"LFO {l} Rate" for l in range(1, 9)] + ["Volume"]
-    names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"]
-    return names.index(name)
+    names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"] + [f"Filter 2 {w}" for w in FILTER] + [f"Sat {w}" for w in ("Drive", "Bias", "Tone", "Dynamics", "Mix", "Output")] + ["Filter 1 Morph", "Filter 2 Morph"]
+    return names.index(name) if name else len(names) - 1
+
+
+FILTER = ("Cutoff", "Resonance", "Drive", "Env", "Mix")
 
 
 LATER = ("Mod Amount", "Warp", "Fold", "Detune", "Width", "Grain Size", "Density", "Spray", "Grain Pitch", "Tilt", "Odd/Even", "Focus", "Stretch")
@@ -252,7 +456,7 @@ def level(p):
     """Nivel de serie, continua, simetría y repetibilidad con cualquier tamaño de bloque."""
     notes = [on(0.05, 36, 100), off(0.8, 36), on(0.9, 48, 100), on(0.95, 55, 80), on(1.0, 60, 60), off(1.8, 48), off(1.8, 55), off(1.9, 60)]
     busy = dict(oscAPos=40, oscBOn=1, oscBSemi=7, oscBPos=60, oscBPan=-50, subOn=1, filterCutoff=70, filterRes=60, filterDrive=12, filterEnv=30, env2Decay=400,
-                lfo1Sync=0, lfo1Hz=3, mod1Source=1, mod1Dest=toDest("A Position"), mod1Amount=30, lfo2Shape=6, lfo2Trigger=1, mod2Source=2, mod2Dest=toDest("Cutoff"), mod2Amount=15,
+                lfo1Sync=0, lfo1Hz=3, mod1Source=1, mod1Dest=toDest("A Position"), mod1Amount=30, lfo2Shape=6, lfo2Trigger=1, mod2Source=2, mod2Dest=toDest("Filter 1 Cutoff"), mod2Amount=15,
                 mod3Source=27, mod3Dest=toDest("A Pan"), mod3Amount=60, glide=40,
                 lfo3Trigger=1, lfo3Sync=0, lfo3Hz=5, mod4Source=3, mod4Dest=toDest("B Position"), mod4Amount=25, macro1=50, mod5Source=13, mod5Dest=toDest("LFO 3 Rate"), mod5Amount=40,
                 mod6Source=21, mod6Dest=toDest("LFO 3 Rate"), mod6Amount=-20)
@@ -323,10 +527,12 @@ def everything(p):
     """Nada de adorno: cada mando, cada origen y cada destino de la matriz cambian el sonido."""
     notes = [on(0.05, 48, 100), [0.1, 0xb0, 1, 90], [0.1, 0xb0, 74, 70], [0.1, 0xd0, 80, 0], on(0.3, 55, 60), [0.4, 0xe0, 0, 90], off(0.6, 48), off(0.8, 55), on(0.85, 60, 100), off(1.1, 60)]
     base = dict(velocity=50, glide=0, oscAPos=30, oscBOn=1, oscCOn=1, oscBPos=60, oscCPos=45, tableB=3, tableC=8, oscBSemi=7, oscCSemi=12, oscBPan=-40, oscCPan=40, oscARoute=0, subOn=1, subRoute=0,
-                filterModel=0, filterCutoff=78, filterRes=30, filterDrive=8, filterKey=30, filterEnv=24, filterMix=90, volume=-12)
+                filterModel=0, filterCutoff=78, filterRes=30, filterDrive=8, filterKey=30, filterEnv=24, filterMix=90, volume=-12,
+                filter2On=1, filter2Model=7, filter2Cutoff=52, filter2Res=20, filter2Drive=6, filter2Key=30, filter2Env=12, filter2Mix=80,
+                satOn=1, satType=0, satDrive=12, satBias=20, satTone=90, satDyn=50, satMix=80, satOut=-2, satProtect=45, satAuto=1)
     for e in range(1, 5): base.update({f"env{e}Attack": 30, f"env{e}Decay": 150, f"env{e}Sustain": 50, f"env{e}Release": 120, f"env{e}CurveA": 20, f"env{e}CurveD": 30, f"env{e}CurveR": 30})
     for l in range(1, 9): base.update({f"lfo{l}Shape": l % 5, f"lfo{l}Sync": 1, f"lfo{l}Beats": 12, f"lfo{l}Hz": 3})
-    links = [("LFO %d" % l, d) for l, d in zip(range(1, 9), ("A Position", "Cutoff", "B Position", "C Position", "A Pan", "B Pan", "C Pan", "Drive"))] + [("ENV 3", "B Level"), ("ENV 4", "C Level")]
+    links = [("LFO %d" % l, d) for l, d in zip(range(1, 9), ("A Position", "Filter 1 Cutoff", "B Position", "C Position", "A Pan", "B Pan", "C Pan", "Filter 1 Drive"))] + [("ENV 3", "B Level"), ("ENV 4", "C Level")]
     source = lambda name: (["Off"] + [f"LFO {i}" for i in range(1, 9)] + [f"ENV {i}" for i in range(1, 5)] + [f"Macro {i}" for i in range(1, 9)] + ["Velocity", "Note", "Mod Wheel", "Pressure", "Slide", "Pitch Bend", "Random"]).index(name)
     for i, (s, d) in enumerate(links, 1): base.update({f"mod{i}Source": source(s), f"mod{i}Dest": toDest(d), f"mod{i}Amount": 25})
     plain = {k: v for k, v in base.items() if not k.startswith("mod")}
@@ -346,6 +552,7 @@ def everything(p):
         if what in ("ModFrom", "ModAmt"): s.update({f"osc{o}ModType": 1, f"osc{o}ModAmt": 30, f"osc{o}ModFrom": {"A": 1, "B": 2, "C": 0}[o]})
         if what == "WarpAmt": s[f"osc{o}Warp"] = 1
         if what in ("Solo", "Freeze"): s.update({f"osc{o}Spray": 0})
+        if ident.endswith("Morph"): s[ident[:-5] + "Model"] = 10
         return s
     for ident, lo, hi, choices in parameters():
         if ident.startswith(("mod", "macro")): continue
@@ -358,18 +565,19 @@ def everything(p):
         if ident.startswith("table"): new = 14
         compare(ident, s, {**s, ident: new})
     later = dict(zip(LATER, ("ModAmt", "WarpAmt", "Fold", "Detune", "Width", "GrainSize", "Density", "Spray", "GrainPitch", "Tilt", "OddEven", "Focus", "Stretch")))
-    for d in range(1, toDest("Drift") + 1):
+    for d in range(1, toDest("") + 1):
         for free in ((0, 1) if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate") else (0,)):
             new = toDest("A Mod Amount") <= d < toDest("Drift")
             context = fitting(f"osc{'ABC'[(d - toDest('A Mod Amount')) % 3]}{later[LATER[(d - toDest('A Mod Amount')) // 3]]}") if new else base
+            if d in (toDest("Filter 1 Morph"), toDest("Filter 2 Morph")): context = fitting("filterMorph" if d == toDest("Filter 1 Morph") else "filter2Morph")
             s = dict(context, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
             if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate"): s.update({f"lfo{d - toDest('LFO 1 Rate') + 1}Sync": 0, f"lfo{d - toDest('LFO 1 Rate') + 1}Trigger": free})
             compare(f"destino {d}{' con el LFO libre' if free else ''}", s, dict(s, mod16Amount=20 if d != toDest("Pitch") else 5))
     for i in range(1, 28):
-        s = dict(plain, mod1Source=i, mod1Dest=toDest("Cutoff"), **{f"macro{m}": 60 for m in range(1, 9)})
+        s = dict(plain, mod1Source=i, mod1Dest=toDest("Filter 1 Cutoff"), **{f"macro{m}": 60 for m in range(1, 9)})
         compare(f"origen {i}", s, dict(s, mod1Amount=30))
     for r in range(1, 17):
-        s = {**plain, f"mod{r}Source": source("LFO 1"), f"mod{r}Dest": toDest("Cutoff"), f"mod{r}Amount": 40}
+        s = {**plain, f"mod{r}Source": source("LFO 1"), f"mod{r}Dest": toDest("Filter 1 Cutoff"), f"mod{r}Amount": 40}
         compare(f"ruta {r}, su interruptor", s, {**s, f"mod{r}On": 0})
     _, wav = p.run("mandos", jobs)
     dead, least = [], (0, "")
@@ -395,7 +603,7 @@ def fuzz(p, cases=600):
             if rng.random() < 0.4: continue
             if ident.endswith("Solo"): continue         # un Solo en quien está flojo o a −60 dB deja la nota muda, y está bien
             s[ident] = int(rng.integers(0, hi + 1)) if choices else float(lo + (hi - lo) * (rng.random() if rng.random() < 0.8 else rng.integers(0, 2)))
-        s.update(oscAOn=1, oscALevel=0, volume=0, env1Attack=5, env1Sustain=80, velocity=30, filterMix=80, filterOn=int(rng.integers(0, 2)))
+        s.update(oscAOn=1, oscALevel=0, volume=0, env1Attack=5, env1Sustain=80, velocity=30, filterMix=80, filterOn=int(rng.integers(0, 2)), filter2Mix=80)
         s.update(oscADensity=max(12.0, s.get("oscADensity", 25)), oscAGrainSize=max(60.0, s.get("oscAGrainSize", 120)))       # que haya granos: medio por segundo es casi todo silencio
         wild = i % 4 == 3               # uno de cada cuatro, también con la afinación al azar: puede acabar por encima de lo que se oye
         if not wild:
@@ -403,10 +611,10 @@ def fuzz(p, cases=600):
             for r in range(1, 17):
                 if s.get(f"mod{r}Dest", 0) in (toDest("Pitch"), toDest("A Tune")): s[f"mod{r}Amount"] = float(rng.uniform(-10, 10))
         for r in range(1, 17):          # nada que apague la nota a propósito
-            if s.get(f"mod{r}Dest", 0) in (toDest("A Level"), toDest("Volume"), toDest("ENV 1 Sustain"), toDest("ENV 1 Attack"), toDest("Filter Mix"), toDest("A Mod Amount")): s[f"mod{r}On"] = 0
+            if s.get(f"mod{r}Dest", 0) in (toDest("A Level"), toDest("Volume"), toDest("ENV 1 Sustain"), toDest("ENV 1 Attack"), toDest("Filter 1 Mix"), toDest("Filter 2 Mix"), toDest("A Mod Amount")): s[f"mod{r}On"] = 0
         a, b = 36 + i % 48, 40 + i % 40
         moves = [[float(rng.random() * 0.9), specs[k][0], float(specs[k][1] + (specs[k][2] - specs[k][1]) * rng.random()) if not specs[k][3] else int(rng.integers(0, specs[k][2] + 1))]
-                 for k in rng.integers(0, len(specs), 12) if not specs[k][0].startswith(("oscA", "env1", "volume", "filterMix", "filterOn", "mod", "transpose", "bendRange")) and not specs[k][0].endswith("Solo")]
+                 for k in rng.integers(0, len(specs), 12) if not specs[k][0].startswith(("oscA", "env1", "volume", "filterMix", "filterOn", "filter2Mix", "filter2On", "mod", "transpose", "bendRange")) and not specs[k][0].endswith("Solo")]
         jobs.append(dict(name=f"azar{i:03d}", rate=[44100, 48000, 96000][i % 3], over=[2, 2, 2, 4][i % 4], block=[128, 33, 512][i % 3], seconds=1.4, set=s, moves=sorted(moves), playing=i % 2,
                          midi=[on(0.02, a), [0.2, 0xe0, int(rng.integers(0, 128)), int(rng.integers(0, 128))], [0.25, 0xb0, 1, int(rng.integers(0, 128))], [0.25, 0xd0, int(rng.integers(0, 128)), 0], on(0.3, b), off(1.0, a), off(1.0, b)]))
     _, wav = p.run("azar", jobs)
@@ -425,20 +633,23 @@ def parameters():
     out += [(f"macro{m}", 0, 100, 0) for m in range(1, 9)]
     for o in "ABC":
         i = "osc" + o
-        out += [(i + "On", 0, 1, 1), ("table" + o, 0, TABLES - 1, 1), (i + "Pos", 0, 100, 0), (i + "Semi", -48, 48, 0), (i + "Fine", -100, 100, 0), (i + "Level", -60, 6, 0), (i + "Pan", -100, 100, 0), (i + "Phase", 0, 360, 0), (i + "Rand", 0, 100, 0), (i + "Route", 0, 1, 1)]
+        out += [(i + "On", 0, 1, 1), ("table" + o, 0, TABLES - 1, 1), (i + "Pos", 0, 100, 0), (i + "Semi", -48, 48, 0), (i + "Fine", -100, 100, 0), (i + "Level", -60, 6, 0), (i + "Pan", -100, 100, 0), (i + "Phase", 0, 360, 0), (i + "Rand", 0, 100, 0), (i + "Route", 0, 3, 1)]
         out += [(i + "Engine", 0, 2, 1), (i + "Solo", 0, 1, 1), (i + "Unison", 1, 16, 0), (i + "Detune", 0, 100, 0), (i + "Width", 0, 100, 0), (i + "ModType", 0, 5, 1), (i + "ModFrom", 0, 3, 1), (i + "ModAmt", 0, 100, 0),
                 (i + "Warp", 0, 3, 1), (i + "WarpAmt", -100, 100, 0), (i + "Fold", 0, 100, 0),
                 ("texture" + o, 0, TEXTURES - 1, 1), (i + "GrainSize", 5, 1000, 0), (i + "Density", 0.5, 200, 0), (i + "Jitter", 0, 100, 0), (i + "Spray", 0, 2000, 0), (i + "GrainPitch", 0, 24, 0), (i + "GrainShape", 0, 100, 0),
                 (i + "Freeze", 0, 1, 1), (i + "Seed", 0, 999, 0),
                 (i + "Partials", 1, 128, 0), (i + "Tilt", -24, 6, 0), (i + "OddEven", -100, 100, 0), (i + "Focus", 0, 100, 0), (i + "Stretch", -50, 100, 0)]
-    out += [("subOn", 0, 1, 1), ("subLevel", -60, 6, 0), ("subOctave", 0, 2, 1), ("subRoute", 0, 1, 1), ("subPhase", 0, 360, 0), ("subSolo", 0, 1, 1), ("drift", 0, 100, 0), ("variance", 0, 100, 0)]
-    out += [("filterOn", 0, 1, 1), ("filterModel", 0, 9, 1), ("filterCutoff", 15.48682, 135.076233, 0), ("filterRes", 0, 100, 0), ("filterDrive", 0, 36, 0), ("filterKey", -100, 100, 0), ("filterEnv", -96, 96, 0), ("filterMix", 0, 100, 0)]
+    out += [("subOn", 0, 1, 1), ("subLevel", -60, 6, 0), ("subOctave", 0, 2, 1), ("subRoute", 0, 3, 1), ("subPhase", 0, 360, 0), ("subSolo", 0, 1, 1), ("drift", 0, 100, 0), ("variance", 0, 100, 0)]
+    for f in ("filter", "filter2"):
+        out += [(f + "On", 0, 1, 1), (f + "Model", 0, 13, 1), (f + "Cutoff", 15.48682, 135.076233, 0), (f + "Res", 0, 100, 0), (f + "Drive", 0, 36, 0), (f + "Key", -100, 100, 0), (f + "Env", -96, 96, 0), (f + "Mix", 0, 100, 0), (f + "Morph", 0, 100, 0)]
+    out += [("filterLink", 0, 1, 1), ("satOn", 0, 1, 1), ("satType", 0, 2, 1), ("satDrive", 0, 36, 0), ("satBias", -100, 100, 0), ("satTone", 62.37, 135.076233, 0), ("satDyn", 0, 100, 0), ("satMix", 0, 100, 0), ("satOut", -24, 24, 0),
+            ("satProtect", 15.48682, 71.21, 0), ("satAuto", 0, 1, 1)]
     for e in range(1, 5):
         out += [(f"env{e}Attack", 0, 20000, 0), (f"env{e}Decay", 1, 20000, 0), (f"env{e}Sustain", 0, 100, 0), (f"env{e}Release", 1, 20000, 0), (f"env{e}CurveA", -100, 100, 0), (f"env{e}CurveD", -100, 100, 0), (f"env{e}CurveR", -100, 100, 0)]
     for l in range(1, 9):
         out += [(f"lfo{l}Shape", 0, 6, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 1, 1), (f"lfo{l}Polarity", 0, 1, 1)]
     for r in range(1, 17):
-        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, 27, 1), (f"mod{r}Dest", 0, toDest("Drift"), 1), (f"mod{r}Amount", -100, 100, 0)]
+        out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, 27, 1), (f"mod{r}Dest", 0, toDest(""), 1), (f"mod{r}Amount", -100, 100, 0)]
     return out
 
 
@@ -539,7 +750,7 @@ def sweeps(p):
     table = {
         "PM": (dict(amount, oscAModType=1), -65), "FM": (dict(amount, oscAModType=2), -65), "PM propio": (dict(amount, oscAModType=1, oscAModFrom=0), -80), "AM": (dict(amount, oscAModType=3), -80), "Ring": (dict(amount, oscAModType=4), -80),
         "Sync": (dict(amount, oscAModType=5, oscAModFrom=0), -60), "Bend": (dict(warp, oscAWarp=1), -60), "Asym": (dict(warp, oscAWarp=2), -60), "Formant": (dict(warp, oscAWarp=3), -50), "Fold": (dict(oscAFold=50, mod1Dest=toDest("A Fold")), -55),
-        "Position": (dict(mod1Dest=toDest("A Position")), -80), "Level": (dict(oscALevel=-6, mod1Dest=toDest("A Level")), -80), "Cutoff": (dict(filterOn=1, filterCutoff=90, mod1Dest=toDest("Cutoff")), -75),
+        "Position": (dict(mod1Dest=toDest("A Position")), -80), "Level": (dict(oscALevel=-6, mod1Dest=toDest("A Level")), -80), "Cutoff": (dict(filterOn=1, filterCutoff=90, mod1Dest=toDest("Filter 1 Cutoff")), -75),
         "Focus": (dict(oscAEngine=2, oscAFocus=50, mod1Dest=toDest("A Focus")), -80), "Tilt": (dict(oscAEngine=2, mod1Dest=toDest("A Tilt")), -40),
     }
     jobs, turns = [], {}
@@ -670,7 +881,7 @@ def cpu(p, passes=3):
         print(f"  {j['name']:10s} media {v['mean']:5.2f} % · mediana {v['median']:5.2f} % · p99 {v['p99']:5.2f} %")
 
 
-GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, barridos=sweeps, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
+GROUPS = dict(afinacion=pitch, nivel=level, descanso=rested, filtros=filters, rutas=routing, saturacion=saturation, clics=clicks, mandos=everything, azar=fuzz, aliasing=alias, modulacion=modulation, barridos=sweeps, fuentes=sources, deriva=organic, tope=ceiling, cpu=cpu)
 
 if __name__ == "__main__":
     args = sys.argv[1:]

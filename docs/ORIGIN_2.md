@@ -9,7 +9,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`, y la 2, de `c441a65` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). El ORIGIN de siempre no cambia |
 | Último verificado | `3327515`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52432197725), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
-| Siguiente tarea | Fase 3: dos filtros en serie, paralelo o por oscilador, y saturación cálida (§7, «por dónde empezar»). Espera el visto bueno de Alberto |
+| En curso | **Fase 3**, desde `5313383`: motor hecho y medido suelto (dos filtros, caminos, saturación), y su ventana. Falta: presets, medirlo dentro de Valley, estrés, sanitizadores, la CI y contarlo aquí |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.

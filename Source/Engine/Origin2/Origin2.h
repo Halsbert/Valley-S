@@ -37,6 +37,7 @@ namespace valley::origin2
         bool producesAudioWhenNoAudioInput() override           { return true; }
         bool noTail() override                                  { return false; }
         double getTailLength() const override;
+        int latencyInSamples() const override                   { return Engine::latency; }
         bool canSleep() const override                          { return false; }
         void midiPanic() override                               { panic.store (true); }
         void applyToBuffer (const te::PluginRenderContext&) override;
