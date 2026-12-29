@@ -111,9 +111,14 @@ struct OriginProbe
         if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("draw"))
             for (auto& d : job["draw"].getDynamicObject()->getProperties())
             {
-                origin2::Origin2::Shape shape {};
-                for (int i = 0; i < origin2::numPoints; ++i) shape[(size_t) i] = (float) (double) d.value[i];
-                o->setShape (d.name.toString().getIntValue() - 1, shape);
+                juce::String text = d.value.toString();
+                if (d.value.isArray())
+                {
+                    text = {};
+                    for (auto& v : *d.value.getArray()) text << juce::roundToInt ((double) v * 1000.0) << " ";
+                }
+                if (origin2::LfoCurve shape; shape.read (text.toStdString())) o->setShape (d.name.toString().getIntValue() - 1, shape);
+                else std::cout << "  no existe la forma " << text << std::endl;
             }
 
         if (auto* curves = job.getProperty ("curves", {}).getDynamicObject())

@@ -60,6 +60,7 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
             for (int i = 0; i < numParams; ++i)
                 if (synth.getSpecs()[(size_t) i].id == v.name.toString()) synth.getParam (i).setParameter ((float) (double) v.value, juce::sendNotificationSync);
 
+    if (LfoCurve shape; shape.read (options.getProperty ("shape", {}).toString().toStdString())) { synth.setShape (0, shape); synth.setMany ({ { lfo (0, lfoShape), (float) drawn } }, "prueba"); }
     synth.finishLoading();
     Player player (synth);
     Canvas canvas (audio, synth, nullptr);
@@ -106,6 +107,18 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
         write (image, folder.getChildFile ("origin2_editor" + letterOf (o) + "_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
     }
     canvas.getSynthPage().expand (-1);
+
+    // El LFO en grande
+    if (juce::roundToInt (canvas.getShared().value (lfo (juce::jmin (numLfos - 1, canvas.getLfos().getShown()), lfoShape))) >= 0 && canvas.getLfos().getShown() < numLfos)
+    {
+        canvas.openLfoEditor (true);
+        frames (6);
+        const float scale = (float) (double) options.getProperty ("editorScale", 1.0);
+        canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
+        juce::Thread::sleep (160);
+        write (canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale), folder.getChildFile ("origin2_lfo_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
+        canvas.openLfoEditor (false);
+    }
 
     // Mientras se arrastra el LFO 1 hacia Cutoff
     canvas.showPage (0);
@@ -323,6 +336,8 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             canvas.tick();
             look ("Follower y secuenciador");
             canvas.getEnvelopes().pick (0);
+            canvas.getLfos().pick (0);
+            for (int l = 0; l < numLfos; ++l) { canvas.getLfos().pick (l); canvas.openLfoEditor (true); canvas.tick(); look ("editor del LFO " + juce::String (l + 1)); canvas.openLfoEditor (false); }
             canvas.getLfos().pick (0);
             synth->setMany ({ { osc (0, oscEngine), 0.0f }, { osc (1, oscEngine), 0.0f }, { osc (2, oscEngine), 0.0f } }, "prueba");
             canvas.showPage (0);
@@ -564,28 +579,86 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             canvas.showPage (0);
         }
 
-        // ── Dibujar: un LFO empieza por la forma que tenía, y los pasos se pintan de una pasada
+        // ── El editor de LFO, en pequeño y en grande: puntos, curvas, saltos, varios a la vez, pinceles, copiar y punto de bucle
         {
             canvas.getLfos().pick (1);
             synth->setMany ({ { lfo (1, lfoShape), (float) triangle } }, "prueba");
             canvas.tick();
-            auto* shape = find<Choice> (canvas, "LFO 2 Shape");
-            auto* screen = find<LfoScreen> (canvas, "LFO 2 Shape");
-            if (shape != nullptr && shape->onPick) shape->onPick (drawn);
-            canvas.tick();
-            const auto same = [] (const Origin2::Shape& a, const Origin2::Shape& b) { for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > 0.0006f) return false; return true; };
-            const bool begins = juce::roundToInt (value (lfo (1, lfoShape))) == drawn && same (synth->getShape (1), Origin2::shapeOf (triangle));
-            bool painted = false, back = false;
-            if (screen != nullptr)
+            auto* small = find<LfoScreen> (canvas, "LFO 2 Shape");
+            const auto now = [&] { return synth->getShape (1); };
+            const auto isDrawn = [&] { return juce::roundToInt (value (lfo (1, lfoShape))) == drawn; };
+            const auto near = [] (float a, float b) { return std::abs (a - b) < 0.012f; };
+            const auto twiceOn = [&] (LfoScreen& s, juce::Point<float> at) { s.mouseDown (mouse.event (s, at, at, false, 2)); s.mouseUp (mouse.event (s, at, at, false, 2)); canvas.tick(); };
+            bool moved = false, whole = false;
+            if (small != nullptr)
             {
-                const auto w = (float) screen->getWidth() - 30.0f, h = (float) screen->getHeight();
-                mouse.drag (*screen, { 30.0f + w * 0.25f, 12.0f }, { 30.0f + w * 0.5f, h - 12.0f });
-                const auto s = synth->getShape (1);
-                painted = s[8] > 0.95f && s[16] < -0.95f && std::abs (s[12]) < 0.1f && std::abs (s[20] - Origin2::shapeOf (triangle)[20]) < 0.0006f;
+                // Un triángulo: el pico, a la rejilla de al lado
+                const auto at = small->pointAt (1);
+                mouse.drag (*small, at, at.translated (small->pointAt (2).x - small->pointAt (1).x, 0).withX (at.x + 0.25f * (small->pointAt (2).x - at.x)));
+                canvas.tick();
+                moved = isDrawn() && now().size == 4 && near (now().points[1].x, 0.375f) && near (now().points[1].y, 1.0f);
                 undo.undo();
-                back = same (synth->getShape (1), Origin2::shapeOf (triangle));
+                canvas.tick();
+                whole = ! isDrawn();
             }
-            say (begins && painted && back, txt ("ventana: al elegir Drawn, el dibujo empieza por la forma que había; se pinta con el ratón y se deshace de una vez"));
+            say (moved && whole, txt ("ventana: mover el pico de un triángulo lo convierte en dibujado y cae en la rejilla; se deshace de una vez"));
+
+            canvas.openLfoEditor (true);
+            canvas.tick();
+            auto& big = canvas.getLfoEditor().getScreen();
+            synth->setMany ({ { lfo (1, lfoShape), (float) sawUp } }, "prueba");
+            canvas.tick();
+            const auto a0 = big.pointAt (0), a1 = big.pointAt (1);
+            const auto spot = [&] (float x, float y) { return juce::Point<float> (a0.x + x * (a1.x - a0.x), a0.y + (y + 1.0f) * 0.5f * (a1.y - a0.y)); };
+            twiceOn (big, spot (0.51f, 0.45f));
+            const bool added = isDrawn() && now().size == 3 && near (now().points[1].x, 0.5f) && near (now().points[1].y, 0.5f);
+            mouse.drag (big, big.handleAt (0), big.handleAt (0).translated (0, -33.0f));
+            canvas.tick();
+            const bool curved = near (now().points[0].bend, 0.3f) && now().points[1].bend == 0.0f;
+            twiceOn (big, big.pointAt (1));
+            const bool gone = now().size == 2;
+            undo.undo(); undo.undo(); undo.undo();
+            canvas.tick();
+            say (added && curved && gone && ! isDrawn(), "ventana: doble clic pone un punto (en la rejilla) y lo quita, el tirador curva solo su tramo, y cada cosa se deshace");
+
+            // Elegir varios de un barrido y moverlos juntos; duplicar, copiar a otro LFO y dar la vuelta
+            LfoCurve c;
+            c.read ("# -1 0 -1000 0 24000 0 0 48000 500 0 72000 0 0 96000 -1000 0");
+            synth->setMany ({ { lfo (1, lfoShape), (float) drawn } }, "prueba");
+            synth->setShape (1, c);
+            canvas.tick();
+            mouse.drag (big, spot (0.2f, 0.8f), spot (0.8f, -0.3f));
+            mouse.drag (big, big.pointAt (2), big.pointAt (2).translated (0, 0.25f * (a1.y - a0.y)));
+            canvas.tick();
+            const auto lifted = now();
+            const bool together = near (lifted.points[1].y, 0.5f) && near (lifted.points[2].y, 1.0f) && near (lifted.points[3].y, 0.5f) && near (lifted.points[0].y, -1.0f) && near (lifted.points[1].x, 0.25f);
+            big.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            big.keyPressed (juce::KeyPress ('C', juce::ModifierKeys::commandModifier, 0));
+            big.keyPressed (juce::KeyPress ('D', juce::ModifierKeys::commandModifier, 0));
+            const bool doubled = now().size == 9 && near (now().at (0.25f), 1.0f) && near (now().at (0.75f), 1.0f);
+            canvas.getLfos().pick (2);
+            canvas.tick();
+            big.keyPressed (juce::KeyPress ('V', juce::ModifierKeys::commandModifier, 0));
+            const bool pasted = juce::roundToInt (value (lfo (2, lfoShape))) == drawn && synth->getShape (2) == lifted;
+            say (together && doubled && pasted, "ventana: varios puntos se eligen de un barrido y se mueven juntos; Ctrl+D dobla la forma y Ctrl+C y Ctrl+V la llevan a otro LFO");
+
+            // Un pincel: tres rampas de una pasada, y lo de al lado no cambia
+            canvas.getLfos().pick (1);
+            synth->setShape (1, c);
+            canvas.tick();
+            if (auto* brush = find<Push> (canvas, "Ramp Down")) brush->onClick();
+            mouse.drag (big, spot (0.30f, 0.98f), spot (0.55f, 0.98f));
+            canvas.tick();
+            const auto painted = now();
+            const bool ramps = near (painted.at (0.25f), 1.0f) && near (painted.before (0.375f), -1.0f) && near (painted.at (0.375f), 1.0f) && near (painted.at (0.5f), 1.0f) && near (painted.at (0.7f), c.at (0.7f)) && near (painted.at (0.1f), c.at (0.1f));
+            undo.undo();
+            canvas.tick();
+            const bool clean = now() == c;
+            if (auto* pointer = find<Push> (canvas, "Points")) pointer->onClick();
+            say (ramps && clean, "ventana: el pincel pinta una rampa por columna sin tocar lo de al lado, y se deshace de una vez");
+            canvas.openLfoEditor (false);
+            synth->setMany ({ { lfo (1, lfoShape), (float) triangle } }, "prueba");
+            canvas.tick();
 
             canvas.getLfos().pick (numLfos);
             canvas.tick();

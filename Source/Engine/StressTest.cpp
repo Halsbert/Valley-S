@@ -936,10 +936,14 @@ void StressTest::step()
         {
             // El secuenciador y un LFO dibujado, con Curve y Via en una ruta
             origin2::Origin2::Shape shape {};
-            for (auto& x : shape) x = 2.0f * rnd.nextFloat() - 1.0f;
+            std::vector<origin2::LfoCurve::Point> points { { 0, 2.0f * rnd.nextFloat() - 1.0f, 0 } };
+            for (int i = 2 + rnd.nextInt (100); --i > 0;) points.push_back ({ std::min (1.0f, points.back().x + 0.04f * rnd.nextFloat() * (float) rnd.nextInt (2)), 2.0f * rnd.nextFloat() - 1.0f, 2.0f * rnd.nextFloat() - 1.0f });
+            points.push_back ({ 1.0f, 0, 0 });
+            shape.fill (points);
+            shape.loop = rnd.nextInt (shape.size) - 1;
             const int l = rnd.nextInt (origin2::numLfos), r = rnd.nextInt (origin2::numRoutes);
             o.setShape (l, shape);
-            std::vector<std::pair<int, float>> values { { origin2::lfo (l, origin2::lfoShape), (float) origin2::drawn }, { origin2::lfo (l, origin2::lfoTrigger), (float) rnd.nextInt (3) }, { origin2::lfo (l, origin2::lfoSmooth), 100.0f * rnd.nextFloat() },
+            std::vector<std::pair<int, float>> values { { origin2::lfo (l, origin2::lfoShape), (float) origin2::drawn }, { origin2::lfo (l, origin2::lfoTrigger), (float) rnd.nextInt (3) }, { origin2::lfo (l, origin2::lfoSmooth), 100.0f * rnd.nextFloat() }, { origin2::lfo (l, origin2::lfoDelay), rnd.nextBool() ? 0.0f : 500.0f * rnd.nextFloat() }, { origin2::lfo (l, origin2::lfoRise), rnd.nextBool() ? 0.0f : 900.0f * rnd.nextFloat() },
                                                         { origin2::seqLength, (float) (1 + rnd.nextInt (16)) }, { origin2::seqBeats, (float) rnd.nextInt (20) }, { origin2::seqTrigger, (float) rnd.nextInt (2) },
                                                         { origin2::route (r, origin2::routeSource), (float) (rnd.nextBool() ? (int) origin2::fromSeq : (int) origin2::fromFollower) }, { origin2::route (r, origin2::routeDest), (float) rnd.nextInt (origin2::numDests) },
                                                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeCurve), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeVia), (float) rnd.nextInt (origin2::numSources) } };

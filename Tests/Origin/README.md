@@ -35,7 +35,7 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `rutas` | Los dos filtros en serie y en paralelo, cada fuente por su sitio, que lo que no hace nada no cambie nada, y los modelos nuevos (Morph, vocales, Comb) | Las curvas, a 0,5 dB; las fuentes juntas y sumadas aparte, −90 dB; Comb, 1 cent |
 | `saturacion` | Aliasing, continua, volumen, cuerpo frente a filo, fundamental de los graves, picos y Dynamics de las tres curvas | −55 dB en C8; −60 dB; 3 LU; Warm, más cuerpo que saturándolo todo |
 | `clics` | Ciento ochenta y siete cosas que se tocan o se mueven con la nota puesta, cada una en cuatro momentos de la onda | −80 dBFS por encima de 9 kHz (si lo nuevo ya trae agudos, 3 dB más que ellos) |
-| `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (550 casos) | −60 dB de diferencia como poco |
+| `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (566 casos) | −60 dB de diferencia como poco |
 | `descanso` | Que el techo de la salida no se acuerde de lo de antes de un silencio, y que una nota en la primera muestra de la canción suene como las demás, también con un comb o con todo encendido | 0,05 dB; −100 dBFS |
 | `azar` | 600 ajustes al azar | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
 | `aliasing` | Las 19 tablas, de C2 a G7; y los filtros con el Drive a fondo, resonando, los dos seguidos y con la saturación, de C2 a C8 | −70 dB las tablas; −55 los filtros |
@@ -44,6 +44,7 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `matriz` | Curve, Via y Bypass, frente a la cuenta; y que quitar una ruta no mueva las demás | −90 dBFS |
 | `transporte` | LFO y secuenciador con saltos, bucles, tres tempos y doce horas de canción, frente a haber estado siempre ahí | −80 dBFS |
 | `secuencia` | Lo que vale y lo que dura cada paso, con siete divisiones, Swing y Glide | 0,1 dB; 0,5 ms |
+| `dibujos` | LFO de puntos libres: rectas, curvas, saltos, punto de bucle, Delay y Rise, frente a la cuenta | 1 % |
 | `seguidor`, `lfos` | Lo que vale el Follower; el LFO dibujado, Once y Smooth | 5 %; 4 % |
 | `efectos` | Que apagados o sin Mix no hagan nada, los dos carriles en fase, el EQ y los cruces frente a su curva, el Drive limpio y al mismo volumen, y el orden | −90 dB; 0,3 dB; −55 dB; 3 LU |
 | `colas` | Tiempos del Delay y de la Reverb, Tails (también en el carril B), silencio al final y todo a tope 20 s | 0,05 ms; 12 %; 0 dBFS |

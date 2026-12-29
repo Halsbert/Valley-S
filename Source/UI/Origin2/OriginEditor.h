@@ -2,6 +2,7 @@
 
 #include "OriginEffects.h"
 #include "OriginFilters.h"
+#include "OriginLfoEditor.h"
 #include "OriginSources.h"
 #include "OriginView.h"
 #include "UI/AudioDrop.h"
@@ -111,7 +112,10 @@ namespace valley::origin2::ui
     class LfoPanel  : public juce::Component
     {
     public:
-        explicit LfoPanel (Shared&);
+        LfoPanel (Shared&, LfoTools&);
+        int getShown() const                    { return which; }
+        std::function<void()> onExpand;         // abrir (o cerrar) el editor grande
+        std::function<void (int)> onShow;
         void tick();
         /** 0–7, los LFO; 8, el secuenciador. */
         void pick (int lfo);
@@ -129,7 +133,7 @@ namespace valley::origin2::ui
         Switch sync;
         Box rate, phase, soft, depth;
         Segments trigger, polarity;
-        Push target;
+        Push target, expand;
         // El secuenciador
         SeqScreen steps;
         Choice stepRate;
@@ -211,6 +215,8 @@ namespace valley::origin2::ui
         Shared& getShared()                                     { return shared; }
         FxPage& getFxPage()                                     { return static_cast<FxPage&> (*pages[3]); }
         EnvPanel& getEnvelopes()                                { return envelopes; }
+        LfoEditor& getLfoEditor()                               { return lfoEditor; }
+        void openLfoEditor (bool);
         LfoPanel& getLfos()                                     { return lfos; }
         SynthPage& getSynthPage()                               { return static_cast<SynthPage&> (*pages[0]); }
 
@@ -248,7 +254,9 @@ namespace valley::origin2::ui
         Knob output;
         OutputMeter meter;
         EnvPanel envelopes;
+        LfoTools lfoTools;
         LfoPanel lfos;
+        LfoEditor lfoEditor;
         Keys keys;
         Wheel pitchWheel, modWheel;
 

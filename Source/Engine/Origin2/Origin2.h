@@ -82,11 +82,11 @@ namespace valley::origin2
         void setMany (const std::vector<std::pair<int, float>>&, const juce::String& undoName, bool newStep = true);
 
         // ── Lo dibujado en cada LFO (para la forma Drawn)
-        using Shape = std::array<float, numPoints>;
+        using Shape = LfoCurve;
         Shape getShape (int lfo) const;
         /** Un solo paso de deshacer, o dentro del que ya está abierto. */
         void setShape (int lfo, const Shape&, bool newStep = true);
-        /** Un punto de cualquiera de las otras formas, para empezar a dibujar desde ella. */
+        /** Cualquiera de las otras formas, en los puntos justos: para empezar a dibujar desde ella. */
         static Shape shapeOf (int lfoShape);
 
         /** Cómo se llama cada macro («Macro 1» si no se le ha puesto nombre). */
@@ -165,6 +165,17 @@ namespace valley::origin2
 
         JUCE_DECLARE_WEAK_REFERENCEABLE (Origin2)
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Origin2)
+    };
+
+    /** Las formas de LFO guardadas: las de fábrica y las del usuario, en Documentos/Valley S/ORIGIN/LFO Shapes. */
+    struct LfoShapes
+    {
+        struct Item { juce::String name, group; LfoCurve shape; juce::File file; };
+        static const std::vector<Item>& factory();
+        static juce::File folder();
+        static std::vector<Item> user();
+        static constexpr const char* extension = ".lfo";
+        static bool write (const juce::File&, const LfoCurve&, juce::String& error);
     };
 
     void registerOrigin2 (te::Engine&, AudioEngine&);

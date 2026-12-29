@@ -656,10 +656,10 @@ void EnvPanel::tick()
 }
 
 //==============================================================================
-LfoPanel::LfoPanel (Shared& s)
-    : shared (s), screen (s), shape (s, lfo (0, lfoShape), "Shape"), division (s, lfo (0, lfoBeats), "Rate"), sync (s, lfo (0, lfoSync), "Sync", "Sync"),
+LfoPanel::LfoPanel (Shared& s, LfoTools& tools)
+    : shared (s), screen (s, tools, false), shape (s, lfo (0, lfoShape), "Shape"), division (s, lfo (0, lfoBeats), "Rate"), sync (s, lfo (0, lfoSync), "Sync", "Sync"),
       rate (s, lfo (0, lfoHz), "Rate", 0), phase (s, lfo (0, lfoPhase), "Phase", 0), soft (s, lfo (0, lfoSmooth), "Smooth", 0), depth (s, route (0, routeAmount), "Depth", 0),
-      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free", "Once" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Uni" }), target ("Destination", "Where this LFO goes"),
+      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free", "Once" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Uni" }), target ("Destination", "Where this LFO goes"), expand ("Open LFO Editor", "Edit this LFO in a large view, with brushes, a grid and saved shapes", Icon::expand),
       steps (s), stepRate (s, seqBeats, "Sequencer Rate"), length (s, seqLength, "Sequencer Length", 0), glideTime (s, seqGlide, "Sequencer Glide", 0), swing (s, seqSwing, "Sequencer Swing", 0),
       stepTrigger (s, seqTrigger, "Sequencer Trigger", { "Note", "Song" }), patterns ("Patterns", "Start from a pattern")
 {
@@ -696,7 +696,10 @@ LfoPanel::LfoPanel (Shared& s)
     target.textSize = 12.5f;
     target.onClick = [this] { openTargets(); };
     depth.words = [this] (float) { return current < 0 ? txt ("—") : fx::Effect::format (depth.spec(), depth.real()); };
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &depth, &trigger, &polarity, &target }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &depth, &trigger, &polarity, &target, &expand }) addAndMakeVisible (c);
+    expand.flat = true;
+    expand.onClick = [this] { if (onExpand) onExpand(); };
+    expand.setBounds (626, 6, 24, 24);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &steps, &stepRate, &length, &glideTime, &swing, &stepTrigger, &patterns }) addChildComponent (c);
     steps.setBounds (8, 36, 412, 142);
     patterns.setBounds (502, 6, 148, 24);
@@ -706,7 +709,7 @@ LfoPanel::LfoPanel (Shared& s)
     swing.setBounds (590, 68, 60, 24);
     stepTrigger.setBounds (470, 96, 116, 24);
     screen.setBounds (8, 36, 412, 142);
-    shape.setBounds (502, 6, 148, 24);
+    shape.setBounds (502, 6, 120, 24);
     sync.setBounds (432, 40, 52, 24);
     division.setBounds (538, 40, 112, 24);
     rate.setBounds (538, 40, 112, 24);
@@ -724,10 +727,11 @@ void LfoPanel::pick (int l)
     which = l;
     current = -1;
     const bool sequence = l == numLfos;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &trigger, &polarity }) c->setVisible (! sequence);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &trigger, &polarity, &expand }) c->setVisible (! sequence);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &steps, &stepRate, &length, &glideTime, &swing, &stepTrigger, &patterns }) c->setVisible (sequence);
     for (auto* t : tabs) t->repaint();
     repaint();
+    if (onShow) onShow (l);
     if (sequence)
     {
         target.setTitle ("Sequencer Destination");
@@ -1120,7 +1124,7 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
       presets (shared), slotA ("A", "Sound A"), slotB ("B", "Sound B"), copySlot ("Copy to the Other Slot", "Copy this sound to the other slot", Icon::copy), compare ("Compare", "Hear the preset as it was loaded. Click again to go back to your sound; changes made in between are dropped (Undo brings them back)"),
       saveButton ("Save", "Save this sound as a preset"), undoButton ("Undo", "Undo", Icon::undo), redoButton ("Redo", "Redo", Icon::redo),
       mode (shared, origin2::mode, "Voice Mode", { "Poly", "Mono", "Legato" }), driftBox (shared, drift, "Drift", 34, toDrift), varianceBox (shared, variance, "Variance", 56), voices (shared, polyphony, "Voices", 48), glideBox (shared, glide, "Glide", 40), bend (shared, bendRange, "Bend", 38),
-      output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
+      output (shared, volume, "Output", toVolume, 38.0f, true), envelopes (shared), lfos (shared, lfoTools), lfoEditor (shared, lfoTools), keys (shared, a.getKeyboardState()), pitchWheel (shared, true), modWheel (shared, false)
 {
     setTitle ("ORIGIN 2");
     setWantsKeyboardFocus (true);
@@ -1200,6 +1204,11 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     meter.setBounds (1251, 216, 62, 358);
     envelopes.setBounds (4, 586, 650, 184);
     lfos.setBounds (658, 586, 658, 184);
+    lfoEditor.setBounds (4, 90, 1092, 492);
+    addChildComponent (lfoEditor);
+    lfoEditor.onClose = [this] { openLfoEditor (false); };
+    lfos.onExpand = [this] { openLfoEditor (! lfoEditor.isVisible()); };
+    lfos.onShow = [this] (int l) { if (l < numLfos) lfoEditor.show (l); else openLfoEditor (false); };
     pitchWheel.setBounds (14, 780, 42, 94);
     modWheel.setBounds (60, 780, 42, 94);
     keys.setKeyWidth (1194.0f / 43.0f);
@@ -1213,8 +1222,20 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
 
 Canvas::~Canvas()       { stopTimer(); }
 
+/** El LFO en grande tapa la página: mientras, ella no se dibuja. */
+void Canvas::openLfoEditor (bool open)
+{
+    if (open == lfoEditor.isVisible()) return;
+    if (open) lfoEditor.show (lfos.getShown());
+    lfoEditor.setVisible (open);
+    pages[page]->setVisible (! open);
+    if (open) lfoEditor.getScreen().grabKeyboardFocus();
+    repaint();
+}
+
 void Canvas::showPage (int p)
 {
+    lfoEditor.setVisible (false);
     page = p;
     for (int i = 0; i < 4; ++i)
     {
@@ -1315,7 +1336,12 @@ void Canvas::tick()
 {
     shared.refresh();
     const bool heard = listener.read();
-    if (page == 0)
+    if (lfoEditor.isVisible())
+    {
+        lfoEditor.tick();
+        if (! heard) listener.spectrum.fall (4.0f);
+    }
+    else if (page == 0)
     {
         auto& synthPage = getSynthPage();
         if (shared.carried != noSource) synthPage.getFilters().waitOver (synthPage.getFilters().getLocalPoint (this, carriedAt));
@@ -1369,6 +1395,7 @@ void Canvas::tick()
 bool Canvas::keyPressed (const juce::KeyPress& k)
 {
     const auto mods = k.getModifiers();
+    if (k == juce::KeyPress::escapeKey && lfoEditor.isVisible()) { openLfoEditor (false); return true; }
     if (k == juce::KeyPress::spaceKey) { pressInValley (k); return true; }
     if (mods.isCommandDown() && ! mods.isAltDown())
         if (const int c = juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) k.getKeyCode()); c == 'Z' || c == 'Y' || c == 'S')
@@ -1389,7 +1416,7 @@ int Canvas::dropAt (juce::Point<int> p) const
 
 void Canvas::audioOver (juce::Point<int> p, bool over)
 {
-    if (over && page != 0) showPage (0);            // para que se vea dónde va a caer
+    if (over && (page != 0 || lfoEditor.isVisible())) showPage (0);            // para que se vea dónde va a caer
     static_cast<SynthPage&> (*pages[0]).showDrop (over ? dropAt (p) : -1);
 }
 
@@ -1428,6 +1455,7 @@ int Canvas::targetAt (juce::Point<int> p)
 
 void Canvas::carry (int source, juce::Point<int> at, bool dropped)
 {
+    if (lfoEditor.isVisible() && ! dropped) openLfoEditor (false);          // para que se vean los mandos en los que soltar
     const int over = targetAt (at);
     const auto old = carriedAt;
     if (shared.carried != source || shared.carriedOver != over)

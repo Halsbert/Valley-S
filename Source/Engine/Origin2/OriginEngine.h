@@ -2,6 +2,7 @@
 
 #include "OriginFilter.h"
 #include "OriginFx.h"
+#include "OriginLfo.h"
 
 #include <atomic>
 #include <cstdint>
@@ -107,9 +108,9 @@ namespace valley::origin2
         /** Suma n muestras a L y R. */
         void render (float* L, float* R, int n, const float* params, const Clock&);
         bool isSilent() const                                   { return active == 0 && tail <= 0 && rack.isSilent(); }
-        /** Un punto (0–31) de lo dibujado en un LFO, de −1 a 1. Desde cualquier hilo. */
-        void setPoint (int l, int point, float v)               { points[(size_t) l][(size_t) point].store (v, std::memory_order_relaxed); }
-        void publish (Display&) const;
+        /** La forma dibujada de un LFO. Desde el hilo de la ventana. */
+        void setCurve (int l, const LfoCurve& c)                { curveBoxes[(size_t) l].write (c); }
+        void publish (Display&, const float* params) const;
 
         /** Un LFO en esa fase (−1 a 1). Los dos al azar no salen de aquí. */
         static float lfoWave (int shape, double phase);
@@ -119,7 +120,7 @@ namespace valley::origin2
     private:
         enum Way { toFirst, toSecond, straightOut, numWays };
         /** Ciclos andados, sin quitar los enteros: el azar de cada uno sale de su número, así que se repite igual. */
-        struct LfoState { double phase = 0; uint32_t seed = 1; float value = 0; };
+        struct LfoState { double phase = 0; uint32_t seed = 1; float value = 0, age = 0; };        // age: segundos desde que empezó la nota
 
         /** Un paseo lento que siempre vuelve: cada tramo deshace el anterior, así que su media es cero. */
         struct Wander
@@ -233,6 +234,8 @@ namespace valley::origin2
         }
         static void pan (float amount, float gain, float& left, float& right);
         float lfoValue (int index, const LfoState&, const float* params) const;
+        /** Por dónde va de la forma dibujada, de 0 a 1, con su punto de bucle. */
+        float curvePlace (int index, double turns, int trigger) const;
         double lfoRate (int index, const float* params, float offset) const;    // ciclos por muestra
 
         /** Lo que cuesta una nota, en lecturas de tabla, y lo que cuestan todas las que suenan. */
@@ -293,7 +296,10 @@ namespace valley::origin2
         Base base;
         std::array<float, numParams> lately {}, ahead {};       // por dónde van los mandos que se mueven despacio, y el paso de en medio
         bool gliding = false, fresh = true;
-        std::array<std::array<std::atomic<float>, numPoints>, numLfos> points {};    // los LFO dibujados
+        // Los LFO dibujados: lo que llega de la ventana y con lo que se está tocando
+        std::array<LfoCurveBox, numLfos> curveBoxes;
+        std::array<LfoCurve, numLfos> curves;
+        std::array<unsigned, numLfos> curvesSeen {};
         double freeSeq = 0;
         // Follower: lo que suena antes de los efectos. Las notas lo leen con 32 muestras de retraso, para que dé igual cómo se corten los bloques
         static constexpr int followLag = 32;

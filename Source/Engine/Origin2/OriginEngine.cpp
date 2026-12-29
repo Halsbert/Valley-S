@@ -263,6 +263,18 @@ float Engine::lfoWave (int shape, double phase)
     }
 }
 
+float Engine::curvePlace (int l, double turns, int trigger) const
+{
+    const auto& c = curves[(size_t) l];
+    // Con punto de bucle, la primera vuelta va entera, como una envolvente, y después repite desde ahí
+    if (trigger == perNote && c.loop > 0 && c.loop < c.size - 1 && turns >= 1.0)
+    {
+        const double from = c.points[(size_t) c.loop].x, long_ = 1.0 - from;
+        if (long_ > 1.0e-4) return (float) (from + std::fmod (turns - 1.0, long_));
+    }
+    return (float) (turns - std::floor (turns));
+}
+
 float Engine::lfoValue (int l, const LfoState& s, const float* p) const
 {
     const bool once = choice (p[lfo (l, lfoTrigger)]) == oneShot;
@@ -275,14 +287,7 @@ float Engine::lfoValue (int l, const LfoState& s, const float* p) const
         v = dice (s.seed, (int64_t) cycle);
         if (shape == smoothRandom) v += (dice (s.seed, (int64_t) cycle + 1) - v) * smooth ((float) (at - cycle));
     }
-    else if (shape == drawn)
-    {
-        // Rectas de punto a punto. En una sola vuelta, el último se queda; si no, enlaza con el primero
-        const double turn = (at - std::floor (at)) * numPoints;
-        const int i = std::min (numPoints - 1, (int) turn), next = i + 1 < numPoints ? i + 1 : once ? i : 0;
-        const float a = points[(size_t) l][(size_t) i].load (std::memory_order_relaxed), b = points[(size_t) l][(size_t) next].load (std::memory_order_relaxed);
-        v = a + (b - a) * (float) (turn - i);
-    }
+    else if (shape == drawn) v = curves[(size_t) l].at (curvePlace (l, at, choice (p[lfo (l, lfoTrigger)])));
     else v = lfoWave (shape, at);
     return p[lfo (l, lfoPolarity)] > 0.5f ? 0.5f + 0.5f * v : v;
 }
@@ -590,6 +595,7 @@ void Engine::begin (const float* p, const Clock& clock_)
     gliding = std::any_of (slowParams.begin(), slowParams.end(), [&] (int i) { return lately[(size_t) i] != p[i] || ahead[(size_t) i] != p[i]; });
     measure (p, base);
 
+    for (int l = 0; l < numLfos; ++l) curveBoxes[(size_t) l].read (curves[(size_t) l], curvesSeen[(size_t) l]);
     for (int l = 0; l < numLfos; ++l)
         if (clock_.playing && p[lfo (l, lfoSync)] > 0.5f)
         {
@@ -865,10 +871,20 @@ void Engine::aim (Voice& v, const float* p, int offset, float seconds, bool jump
         const double speed = lfoRate (l, p, free ? freeOffset[(size_t) l] : touched[(size_t) (toLfoRate + l)] ? v.offset[(size_t) (toLfoRate + l)] : 0.0f);
         if (free) own.phase = freeLfos[(size_t) l].phase + speed * (offset + period);
         else      own.phase += speed * rate * seconds;
+        // Delay y Rise, por nota: mientras espera no se mueve (ni anda, si empieza con ella), y después entra poco a poco
+        const float wait = p[lfo (l, lfoDelay)] * 0.001f, rise = p[lfo (l, lfoRise)] * 0.001f;
+        float entered = 1;
+        if (jump) own.age = 0;
+        if (wait > 0 || rise > 0)
+        {
+            own.age += seconds;
+            if (! free && own.age < wait) own.phase = 0;
+            entered = own.age < wait ? 0.0f : rise > 0 ? std::min (1.0f, (own.age - wait) / rise) : 1.0f;
+        }
         // Los que no mueven nada, solo en la nota que se dibuja
         if (used[(size_t) (fromLfo + l)] || v.order == counter)
         {
-            const float x = lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p), soft = p[lfo (l, lfoSmooth)];
+            const float x = entered * lfoValue (l, free ? LfoState { own.phase, freeLfos[(size_t) l].seed } : own, p), soft = p[lfo (l, lfoSmooth)];
             // Smooth: tarda en llegar hasta un cuarto de vuelta
             const float near = soft > 0 && ! jump ? 1.0f - fast::exp2 (-seconds * (float) (speed * rate) * 577.0f / soft) : 1.0f;
             src[(size_t) (fromLfo + l)] = own.value += near * (x - own.value);
@@ -1522,7 +1538,7 @@ void Engine::render (float* L, float* R, int n, const float* p, const Clock& son
     }
 }
 
-void Engine::publish (Display& d) const
+void Engine::publish (Display& d, const float* p) const
 {
     const Voice* v = nullptr;
     uint32_t sounding[4] {};
@@ -1540,7 +1556,10 @@ void Engine::publish (Display& d) const
     for (int l = 0; l < numLfos; ++l)
     {
         const double phase = v != nullptr ? v->lfos[(size_t) l].phase : freeLfos[(size_t) l].phase;
-        d.lfoPhase[l].store ((float) (phase - std::floor (phase)), std::memory_order_relaxed);
+        // En las dibujadas, el sitio de la forma por el que va; en las demás, la vuelta
+        const bool once = choice (p[lfo (l, lfoTrigger)]) == oneShot;
+        const double turns = once ? std::min (phase, 1.0 - 1.0e-9) : phase;
+        d.lfoPhase[l].store (choice (p[lfo (l, lfoShape)]) == drawn ? curvePlace (l, turns + p[lfo (l, lfoPhase)] / 360.0, choice (p[lfo (l, lfoTrigger)])) : (float) (turns - std::floor (turns)), std::memory_order_relaxed);
         d.lfoValue[l].store (v != nullptr ? v->lfos[(size_t) l].value : 0.0f, std::memory_order_relaxed);
     }
     for (int e = 0; e < numEnvs; ++e)

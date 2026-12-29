@@ -502,19 +502,19 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         s->flushPluginStateToValueTree();
         auto older = s->state.createCopy();
         int removed = 0;
-        const auto isNew = [] (const juce::String& id) { return id.startsWith ("fx") || id.startsWith ("seq") || id.startsWith ("follow") || (id.startsWith ("lfo") && id.endsWith ("Smooth")) || (id.startsWith ("mod") && (id.endsWith ("Curve") || id.endsWith ("Via"))); };
+        const auto isNew = [] (const juce::String& id) { return id.startsWith ("fx") || id.startsWith ("seq") || id.startsWith ("follow") || (id.startsWith ("lfo") && (id.endsWith ("Smooth") || id.endsWith ("Delay") || id.endsWith ("Rise"))) || (id.startsWith ("mod") && (id.endsWith ("Curve") || id.endsWith ("Via"))); };
         for (auto& spec : specs) if (isNew (spec.id)) { older.removeProperty (juce::Identifier (spec.id), nullptr); ++removed; }
         auto p = loose (older), q = loose (s->state.createCopy());
         const auto x = play (*fresh (p), { on (0, 48), on (0, 55) }, 60), y = play (*fresh (q), { on (0, 48), on (0, 55) }, 60);
-        say (removed == numFxParams + numSteps + 5 + 3 + numLfos + 2 * numRoutes && level (x, 10, 60) > 0.02f && apart (x, y) == 0.0f && fresh (p)->getParam (fxp (fxSlot + 6)).getCurrentValue() == 6.0f,
+        say (removed == numFxParams + numSteps + 5 + 3 + 3 * numLfos + 2 * numRoutes && level (x, 10, 60) > 0.02f && apart (x, y) == 0.0f && fresh (p)->getParam (fxp (fxSlot + 6)).getCurrentValue() == 6.0f,
              fmt ("un sonido de antes de la fase 4 se abre con sus %d mandos nuevos en su sitio y suena igual", removed));
         for (auto& each : { p, q }) each->baseClassDeinitialise();
 
         // Lo dibujado: al preset, al proyecto, a cada lado de A/B, y se deshace
         s->loadPreset (Presets::factory()[0].patch, ignored);
-        Origin2::Shape steep {};
-        for (int i = 0; i < numPoints; ++i) steep[(size_t) i] = 0.001f * (float) (i < 10 ? 750 : i - 500);       // en milésimas, como se guarda
-        const auto same = [] (const Origin2::Shape& a, const Origin2::Shape& b) { for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > 0.0006f) return false; return true; };
+        LfoCurve steep;
+        steep.read ("# 2 0 750 -300 32000 -500 0 32000 1000 450 71999 120 0 96000 -1000 0");
+        const auto same = [] (const LfoCurve& a, const LfoCurve& b) { return a == b; };
         const auto before = s->getShape (3);
         s->setShape (3, steep);
         const bool set = same (s->getShape (3), steep) && s->isEdited();
@@ -533,6 +533,42 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         const bool cleared = same (s->getShape (3), Origin2::shapeOf (sine));
         s->loadPreset (patch, ignored);
         say (set && other && back && travels && cleared && same (s->getShape (3), steep), fmt ("un LFO dibujado va con el preset, con el proyecto y con cada lado de A/B  (%d%d%d%d%d)", (int) set, (int) other, (int) back, (int) travels, (int) cleared));
+
+        // Las formas de fábrica y las guardadas, y veinte mil ediciones al azar: siempre en orden, de 0 a 1, y partir un tramo no cambia la forma
+        {
+            bool fine = LfoShapes::factory().size() >= 20;
+            for (auto& item : LfoShapes::factory()) { LfoCurve c; fine = fine && item.shape.size >= 2 && c.read (item.shape.text()) && std::abs (c.at (0.37f) - item.shape.at (0.37f)) < 0.01f; }
+            const auto file = folder.getChildFile ("formas/Prueba.lfo");
+            juce::String problem;
+            LfoCurve again, broken = steep;
+            fine = fine && LfoShapes::write (file, steep, problem) && again.read (file.loadFileAsString().trim().toStdString()) && again == steep && ! broken.read ("# 1 0 nada") && ! broken.read ("") && broken == steep;
+            say (fine, fmt ("las %d formas de LFO de fábrica se guardan y se abren igual, y una que no se entiende no toca nada  ", (int) LfoShapes::factory().size()) + problem);
+
+            juce::Random rnd (2026);
+            LfoCurve c = steep;
+            juce::String wrong;
+            for (int i = 0; i < 20000 && wrong.isEmpty(); ++i)
+            {
+                const float x = rnd.nextFloat(), y = 2.0f * rnd.nextFloat() - 1.0f;
+                const int what = rnd.nextInt (9);
+                std::vector<bool> marked;
+                for (int k = 0; k < c.size; ++k) marked.push_back (rnd.nextInt (4) == 0);
+                const auto old = c;
+                if (what == 0 && c.split (x) >= 0) { for (int k = 0; k <= 50; ++k) if (std::abs (c.at ((float) k / 50.0f) - old.at ((float) k / 50.0f)) > 0.002f && std::abs (old.before ((float) k / 50.0f) - old.at ((float) k / 50.0f)) < 0.002f) wrong = "partir cambia la forma"; }
+                else if (what == 1) c.remove (marked);
+                else if (what == 2) c.move (marked, 0.5f * y, x - 0.5f);
+                else if (what == 3) c.flipAcross();
+                else if (what == 4) c.twice();
+                else if (what == 5) c.stamp (std::min (x, 0.9f), std::min (1.0f, x + 0.1f + 0.2f * rnd.nextFloat()), { { 0, y, y }, { 0.5f, -y, 0 }, { 0.5f, y, 0 }, { 1, 0, 0 } });
+                else if (what == 6) { LfoCurve d; if (! d.read (c.text())) wrong = "no se vuelve a leer"; c = d; }
+                else if (what == 7) c.points[(size_t) rnd.nextInt (c.size)].bend = y;
+                else c.loop = rnd.nextInt (c.size) - 1;
+                if (c.size < 2 || c.size > LfoCurve::most || c.points[0].x != 0.0f || c.points[(size_t) c.size - 1].x != 1.0f || c.loop >= c.size) wrong = fmt ("tamaño o extremos, al hacer %d", what);
+                for (int k = 1; k < c.size; ++k) if (! (c.points[(size_t) k].x >= c.points[(size_t) k - 1].x) || std::abs (c.points[(size_t) k].y) > 1.0001f) wrong = fmt ("orden, al hacer %d", what);
+                if (! std::isfinite (c.at (x)) || std::abs (c.at (x)) > 1.0001f) wrong = fmt ("valor, al hacer %d", what);
+            }
+            say (wrong.isEmpty(), "veinte mil ediciones de LFO al azar dejan la forma en orden  " + wrong);
+        }
 
         // Un LFO cuadrado y el secuenciador, enganchados a la canción, con un cambio de tempo en medio: cada corte cae donde dice la canción
         auto& tempo = track->edit.tempoSequence;

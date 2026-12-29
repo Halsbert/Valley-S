@@ -14,7 +14,7 @@
 */
 namespace valley::origin2
 {
-    inline constexpr int numOscs = 3, numFilters = 2, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16, numSteps = 16, numPoints = 32;       // pasos del secuenciador; y puntos de un LFO dibujado
+    inline constexpr int numOscs = 3, numFilters = 2, numEnvs = 4, numLfos = 8, numMacros = 8, numRoutes = 16, numSteps = 16;       // pasos del secuenciador; y puntos de un LFO dibujado
 
     /** Cómo se escribe un valor. */
     enum class Shown { percent, bipolar, dB, steps, semitones, cents, pan, degrees, ms, hz, pitch, choice, toggle, count, rate, slope, oddEven, plain };
@@ -35,7 +35,7 @@ namespace valley::origin2
            oscParams };
     enum { fltOn, fltModel, fltCutoff, fltRes, fltDrive, fltKey, fltEnv, fltMix, fltMorph, fltParams };
     enum { envAttack, envDecay, envSustain, envRelease, envAttackCurve, envDecayCurve, envReleaseCurve, envParams };
-    enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoSmooth, lfoParams };
+    enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoSmooth, lfoDelay, lfoRise, lfoParams };
     enum { routeOn, routeSource, routeDest, routeAmount, routeCurve, routeVia, routeParams };
 
     /** Los efectos, en el orden en el que salen de serie. Cada uno, con sus mandos seguidos. */

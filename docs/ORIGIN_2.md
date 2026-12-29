@@ -621,7 +621,7 @@ Parte de `be6b9a7`.
 | `Source/UI/Origin2/OriginEffects.*` | La página Effects: el camino, la pantalla de cada efecto y sus mandos |
 | `Tests/Origin/medir_fase4.py` | Sus medidas: matriz, transporte, secuenciador, Follower, LFO, efectos, colas y graves. Las lleva `medir_motor.py` |
 
-ORIGIN 2 pasa de 300 a 442 parámetros, de 100 a 121 destinos y de 27 a 29 orígenes. Lo guardado antes se abre igual, con lo nuevo apagado.
+ORIGIN 2 pasa de 300 a 458 parámetros, de 100 a 121 destinos y de 27 a 29 orígenes. Lo guardado antes se abre igual, con lo nuevo apagado.
 
 ### Contra lo pedido
 Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mismo.
@@ -642,7 +642,7 @@ Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mis
 | EQ: siete curvas frente a la de libro | A menos de 0,01 dB | — |
 | Multiband sin comprimir | Plano, a menos de 0,01 dB | — |
 | Delay: nueve tiempos · Reverb: seis duraciones, a 44,1, 48 y 96 kHz | 0,007 ms · a menos del 6 % | — |
-| Mandos, orígenes y destinos que no cambian nada | 0 de 550 | 0 |
+| Mandos, orígenes y destinos que no cambian nada | 0 de 566 | 0 |
 | Seiscientos ajustes al azar | Sin NaN ni notas mudas | — |
 | Los 33 presets que ya había | Iguales (−140 dBFS), 30 muestras más tarde. En Gate Chords y Rust Gate la puerta cae hasta 0,5 ms después; el nivel, el mismo | Iguales |
 | CPU, con una nota (un núcleo del servidor) | 1,0 %; con los siete efectos, **3,8 %** (Multiband 0,8; Drive 0,7; Reverb 0,6; los demás, 0,1 a 0,3). Ocho voces de tres osciladores, 5,0 %, como antes | — |
@@ -657,7 +657,21 @@ Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mis
 ### Moduladores nuevos
 - **SEQ:** 16 pasos que se dibujan, con largo, división, Glide y Swing. Con la nota o con la canción. Un paso nunca salta en seco: tarda el 2 % de lo que dura.
 - **Follower:** sigue lo que suena antes de los efectos. Sirve para que el eco o la reverb se aparten mientras se toca (Nightbus Keys, Comet Tail).
-- **LFO:** forma **Drawn**, con 32 puntos que se pintan (empieza por la forma que hubiera); **Smooth**; y **Once**, que da una vuelta y se queda.
+- **LFO:** se editan encima (abajo, «El editor de LFO»); **Smooth**; y **Once**, que da una vuelta y se queda.
+
+### El editor de LFO
+Añadido después, a petición de Alberto, que echaba de menos el de Serum 2. La forma son hasta 128 puntos libres (`OriginLfo.h`, sin JUCE: la usan igual el motor, la ventana y las pruebas); la pantalla, en
+`Source/UI/Origin2/OriginLfoEditor.*`, vale en su hueco y en grande.
+
+- **Puntos:** doble clic los pone y los quita. Dos en el mismo sitio son un salto en seco. Al tocar un seno o una sierra se convierte en dibujo con los puntos justos (el seno, con cuatro curvas: a un 4 % como mucho del de verdad).
+- **Curvas:** un tirador en mitad de cada tramo. Hacia arriba abomba siempre hacia arriba; con Alt, todos a la vez. Partir un tramo no cambia la forma: la curva se reparte.
+- **Rejilla:** columnas y filas por separado, con imán. Alt hace lo contrario; Shift, fino.
+- **Varios a la vez:** se eligen de un barrido y se mueven juntos. Copiar, pegar (también en otro LFO), duplicar, borrar y las flechas.
+- **Pinceles:** a mano, escalón, rampas, pico y puerta, uno por columna. **Formas:** veinte de fábrica, y las propias, en `Documentos/Valley S/ORIGIN/LFO Shapes`.
+- **Punto de bucle:** la primera vuelta va entera, como una envolvente, y después repite desde ahí. Solo si el LFO empieza con la nota.
+- **Delay y Rise,** por nota: espera, y entra poco a poco.
+- **Medido:** rectas, curvas y saltos, a 0,003 de 2 de su forma; con punto de bucle, 0,017 (en los saltos); con Delay y Rise, 0,005. Los 40 presets suenan igual (−125 dBFS). Veinte mil ediciones al azar, sin una forma rota.
+- **No está:** los modos de caos y el dibujo en un plano XY de Serum 2, ni la velocidad por encima de 40 Hz.
 
 ### Los efectos
 Drive, EQ, Multiband, Chorus, Phaser, Delay y Reverb, después de la suma de las voces. Se arrastran a cualquier sitio de la fila y a cualquiera de los dos carriles: el B parte de la misma señal y se suma con su nivel.

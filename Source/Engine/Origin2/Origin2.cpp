@@ -359,61 +359,118 @@ void Origin2::setMacroName (int m, const juce::String& name)
 }
 
 //==============================================================================
-// Lo dibujado se guarda en milésimas, una lista por LFO: «0 195 382 …|…». Vacía: la de serie, un seno.
+// Lo dibujado se guarda como texto, uno por LFO y separados por «|» (LfoCurve::text). Vacío: el de serie, un seno. Los primeros dibujos, de 32 puntos fijos, se siguen leyendo.
 Origin2::Shape Origin2::shapeOf (int shape)
 {
-    Shape points {};
-    for (int i = 0; i < numPoints; ++i) points[(size_t) i] = shape < sampleHold ? Engine::lfoWave (shape, ((double) i + (shape == square || shape == sawUp || shape == sawDown ? 0.001 : 0.0)) / numPoints) : 0.0f;
-    // Al azar: unos pasos, siempre los mismos
-    if (shape == sampleHold || shape == smoothRandom)
+    constexpr float round = 0.188f;             // un cuarto de seno, a un 4 % como mucho
+    switch (shape)
     {
-        static constexpr float steps[] = { 0.6f, -0.35f, 0.9f, -0.8f, 0.15f, -0.1f, 0.7f, -0.55f };
-        for (int i = 0; i < numPoints; ++i)
+        case triangle: return LfoCurve::of ({ { 0, 0 }, { 0.25f, 1 }, { 0.75f, -1 }, { 1, 0 } });
+        case sawUp:    return LfoCurve::of ({ { 0, -1 }, { 1, 1 } });
+        case sawDown:  return LfoCurve::of ({ { 0, 1 }, { 1, -1 } });
+        case square:   return LfoCurve::of ({ { 0, 1 }, { 0.5f, 1 }, { 0.5f, -1 }, { 1, -1 } });
+        case sampleHold:
+        case smoothRandom:
         {
-            const int k = i / 4;
-            const float t = (float) (i % 4) / 4.0f;
-            points[(size_t) i] = shape == sampleHold ? steps[k] : steps[k] + (steps[(k + 1) % 8] - steps[k]) * t * t * (3.0f - 2.0f * t);
+            // Al azar: unos pasos, siempre los mismos
+            static constexpr float steps[] = { 0.6f, -0.35f, 0.9f, -0.8f, 0.15f, -0.1f, 0.7f, -0.55f };
+            std::vector<LfoCurve::Point> all;
+            for (int i = 0; i < 8; ++i)
+            {
+                all.push_back ({ (float) i / 8.0f, steps[i], 0 });
+                if (shape == sampleHold) all.push_back ({ (float) (i + 1) / 8.0f, steps[i], 0 });
+            }
+            if (shape == smoothRandom) all.push_back ({ 1, steps[0], 0 });
+            LfoCurve c;
+            c.fill (all);
+            return c;
         }
+        default:       return LfoCurve::of ({ { 0, 0, round }, { 0.25f, 1, -round }, { 0.5f, 0, round }, { 0.75f, -1, -round }, { 1, 0 } });
     }
-    return points;
 }
 
 Origin2::Shape Origin2::getShape (int l) const
 {
-    const auto list = juce::StringArray::fromTokens (state.getProperty (ids::shapes, {}).toString(), "|", {});
-    const auto points = juce::StringArray::fromTokens (list[l], " ", {});
-    if (points.size() != numPoints) return shapeOf (sine);
-    Shape s {};
-    for (int i = 0; i < numPoints; ++i) s[(size_t) i] = juce::jlimit (-1.0f, 1.0f, (float) points[i].getIntValue() * 0.001f);
-    return s;
-}
-
-static juce::String shapeText (const Origin2::Shape& s)
-{
-    juce::StringArray points;
-    for (float x : s) points.add (juce::String (juce::roundToInt (juce::jlimit (-1.0f, 1.0f, x) * 1000.0f)));
-    return points.joinIntoString (" ");
+    LfoCurve c;
+    if (! c.read (juce::StringArray::fromTokens (state.getProperty (ids::shapes, {}).toString(), "|", {})[l].toStdString())) return shapeOf (sine);
+    return c;
 }
 
 void Origin2::setShape (int l, const Shape& shape, bool newStep)
 {
     auto* um = getUndoManager();
-    if (um != nullptr && newStep) um->beginNewTransaction (txt ("Draw LFO"));
+    if (um != nullptr && newStep) um->beginNewTransaction (txt ("Edit LFO Shape"));
     auto list = juce::StringArray::fromTokens (state.getProperty (ids::shapes, {}).toString(), "|", {});
     while (list.size() < numLfos) list.add ({});
-    const auto text = shapeText (shape);
-    list.set (l, text == shapeText (shapeOf (sine)) ? juce::String() : text);
+    list.set (l, shape == shapeOf (sine) ? juce::String() : juce::String (shape.text()));
     const auto all = list.joinIntoString ("|");
     state.setProperty (ids::shapes, all.containsOnly ("|") ? juce::String() : all, um);
 }
 
+const std::vector<LfoShapes::Item>& LfoShapes::factory()
+{
+    static const auto list = []
+    {
+        std::vector<Item> items;
+        const auto add = [&items] (const char* group, const char* name, std::vector<LfoCurve::Point> points, float loop = -1)
+        {
+            LfoCurve c;
+            c.fill (std::move (points));
+            for (int i = 0; loop >= 0 && i < c.size; ++i) if (std::abs (c.points[(size_t) i].x - loop) < 1.0e-5f) c.loop = i;
+            items.push_back ({ name, group, c, {} });
+        };
+        for (auto [name, shape] : { std::pair { "Sine", (int) sine }, { "Triangle", (int) triangle }, { "Saw Up", (int) sawUp }, { "Saw Down", (int) sawDown }, { "Square", (int) square } }) items.push_back ({ name, "Basic", Origin2::shapeOf (shape), {} });
+        add ("Basic", "Pulse 25 %", { { 0, 1 }, { 0.25f, 1 }, { 0.25f, -1 }, { 1, -1 } });
+        // Para apartar el volumen o el filtro con el bombo
+        add ("Duck", "Soft Pump", { { 0, -1, 0.35f }, { 0.6f, 1, 0 }, { 1, 1 } });
+        add ("Duck", "Hard Pump", { { 0, -1, 0 }, { 0.12f, -1, -0.25f }, { 0.45f, 1, 0 }, { 1, 1 } });
+        add ("Duck", "Late Swell", { { 0, -1, -0.45f }, { 1, 1 } });
+        add ("Bass", "Talk", { { 0, -1, -0.2f }, { 0.2f, 1, 0.2f }, { 0.4f, -0.2f, 0.2f }, { 0.6f, 0.7f, 0.25f }, { 1, -1 } });
+        add ("Bass", "Double Growl", { { 0, -1, 0.25f }, { 0.25f, 0.9f, -0.2f }, { 0.5f, -1, 0.25f }, { 0.65f, 1, 0.3f }, { 1, -1 } });
+        add ("Bass", "Pluck and Hold", { { 0, 1, 0.55f }, { 0.35f, -0.4f, 0 }, { 0.8f, -0.4f, 0.2f }, { 1, -1 } });
+        for (int n : { 4, 8, 16 })
+        {
+            std::vector<LfoCurve::Point> gate, stairs;
+            for (int i = 0; i < n; ++i)
+            {
+                const float a = (float) i / (float) n, b = (float) (i + 1) / (float) n, half = 0.5f * (a + b), y = -1.0f + 2.0f * (float) i / (float) (n - 1);
+                for (LfoCurve::Point p : { LfoCurve::Point { a, 1 }, { half, 1 }, { half, -1 }, { b, -1 } }) gate.push_back (p);
+                stairs.push_back ({ a, y });
+                stairs.push_back ({ b, y });
+            }
+            add ("Rhythm", ("Gate x" + std::to_string (n)).c_str(), gate);
+            if (n < 16) add ("Rhythm", ("Stairs x" + std::to_string (n)).c_str(), stairs);
+        }
+        add ("Rhythm", "Dotted Pulses", { { 0, 1, 0.4f }, { 0.375f, -1 }, { 0.375f, 1, 0.4f }, { 0.75f, -1 }, { 0.75f, 1, 0.4f }, { 1, -1 } });
+        add ("Envelope", "Hit, then Wobble", { { 0, 1, 0.5f }, { 0.4f, -0.6f, 0 }, { 0.55f, 0.1f, 0 }, { 0.7f, -0.6f, 0 }, { 0.85f, 0.1f, 0 }, { 1, -0.6f } }, 0.4f);
+        add ("Envelope", "Rise, then Pulse", { { 0, -1, -0.3f }, { 0.5f, 1, 0.3f }, { 0.75f, 0, 0 }, { 0.75f, 1, 0.3f }, { 1, 0 } }, 0.5f);
+        return items;
+    }();
+    return list;
+}
+
+juce::File LfoShapes::folder()      { return Presets::folder().getChildFile ("LFO Shapes"); }
+
+std::vector<LfoShapes::Item> LfoShapes::user()
+{
+    std::vector<Item> items;
+    auto files = folder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension);
+    std::sort (files.begin(), files.end(), [] (auto& a, auto& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+    for (auto& f : files)
+        if (LfoCurve c; f.getSize() < 65536 && c.read (f.loadFileAsString().trim().toStdString())) items.push_back ({ f.getFileNameWithoutExtension(), "User", c, f });
+    return items;
+}
+
+bool LfoShapes::write (const juce::File& f, const LfoCurve& c, juce::String& error)
+{
+    if (f.getParentDirectory().createDirectory().wasOk() && f.replaceWithText (juce::String (c.text()) + "\n", false, false, "\n")) return true;
+    error = "The shape could not be saved in " + f.getParentDirectory().getFullPathName();
+    return false;
+}
+
 void Origin2::refreshShapes()
 {
-    for (int l = 0; l < numLfos; ++l)
-    {
-        const auto s = getShape (l);
-        for (int i = 0; i < numPoints; ++i) engine.setPoint (l, i, s[(size_t) i]);
-    }
+    for (int l = 0; l < numLfos; ++l) engine.setCurve (l, getShape (l));
 }
 
 //==============================================================================
@@ -495,7 +552,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
 
     juce::StringArray shapes;
     const auto drawn_ = patch.getProperty ("shapes", {});
-    for (int l = 0; l < numLfos; ++l) shapes.add (l < drawn_.size() ? drawn_[l].toString().retainCharacters ("-0123456789 ").trim() : juce::String());
+    for (int l = 0; l < numLfos; ++l) shapes.add (l < drawn_.size() ? drawn_[l].toString().retainCharacters ("#-0123456789 ").trim() : juce::String());
     const auto drawing = shapes.joinIntoString ("|");
     state.setProperty (ids::shapes, drawing.containsOnly ("|") ? juce::String() : drawing, um);
 
@@ -656,7 +713,7 @@ void Origin2::applyToBuffer (const te::PluginRenderContext& fc)
     }
 
     Effect::applyToBuffer (fc);
-    engine.publish (view);
+    engine.publish (view, now.data());
 }
 
 void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)

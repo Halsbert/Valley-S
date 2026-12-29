@@ -129,6 +129,8 @@ namespace valley::origin2
             pick (lfo (l, lfoTrigger), id + "Trigger", name + "Trigger", { "Note", "Free", "One Shot" }, perNote);
             pick (lfo (l, lfoPolarity), id + "Polarity", name + "Polarity", { "Bipolar", "Unipolar" }, 0);
             put (lfo (l, lfoSmooth), id + "Smooth", name + "Smooth", 0, 100, 0, Shown::percent);
+            put (lfo (l, lfoDelay), id + "Delay", name + "Delay", 0, 10000, 0, Shown::ms, 800);
+            put (lfo (l, lfoRise), id + "Rise", name + "Rise", 0, 10000, 0, Shown::ms, 800);
         }
 
         for (int r = 0; r < numRoutes; ++r)

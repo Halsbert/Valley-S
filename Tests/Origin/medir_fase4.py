@@ -9,7 +9,7 @@ BEATS = [32, 16, 8, 4, 6, 3, 2, 8 / 3, 1.5, 1, 4 / 3, 0.75, 0.5, 2 / 3, 0.375, 0
 
 def groups(names):
     globals().update({k: v for k, v in names.items() if not k.startswith("__")})
-    return dict(matriz=matrix, transporte=transport, secuencia=sequencer, seguidor=follower, lfos=lfos, efectos=effects, colas=tails, graves=lows)
+    return dict(dibujos=shapes, matriz=matrix, transporte=transport, secuencia=sequencer, seguidor=follower, lfos=lfos, efectos=effects, colas=tails, graves=lows)
 
 
 def gap(a, b, start=0.0, end=None, sr=48000):
@@ -179,7 +179,7 @@ def lfos(p):
     y = read("una")
     t2 = (np.arange(len(y)) - LATENCY) / SR
     first = (t2 > 0.05) & (t2 < 0.95)
-    one, last = float(np.abs(y[first] - want[:len(first)][first[:len(want)]]).max()), float(np.abs(y[(t2 > 1.1) & (t2 < 2.4)] - points[-1]).max())
+    one, last = float(np.abs(y[first] - want[:len(first)][first[:len(want)]]).max()), float(np.abs(y[(t2 > 1.1) & (t2 < 2.4)] - points[0]).max())        # el dibujo de 32 puntos se cierra en el primero
     print(f"  One Shot: la primera vuelta a {one:.3f}, y se queda en el último punto a {last:.3f}" + check(one < 0.08 and last < 0.03, f"One Shot no se queda donde acaba: {one:.3f}, {last:.3f}"))
     times = []
     for s in (0, 50, 100):
@@ -188,6 +188,39 @@ def lfos(p):
         near = (z - lo) / (hi - lo)
         times.append(float((np.flatnonzero(near < 0.37)[0]) / SR * 1000 - 50))
     print(f"  Smooth a 0, 50 y 100 %, con una cuadrada de 1 Hz: tarda {times[0]:.0f}, {times[1]:.0f} y {times[2]:.0f} ms" + check(times[0] < 6 < 60 < times[1] < times[2] < 400, f"Smooth no suaviza como dice: {times}"))
+
+
+def shapes(p):
+    """Los LFO de puntos libres: rectas, curvas y saltos en su sitio, el punto de bucle, Delay y Rise, y que los presets de antes no cambien."""
+    base = dict(BARE, oscAPos=0, oscALevel=-10, lfo1Shape=7, lfo1Sync=0, lfo1Hz=1, mod1Source=1, mod1Dest=toDest("A Level"), mod1Amount=10)
+    a = [on(0.0, 96, 100)]
+    # x, y y curva. Con un salto en 0,6 y tramos doblados a los dos lados
+    points = [(0, -0.8, 0.5), (0.25, 0.9, -0.6), (0.6, -0.2, 0), (0.6, 0.7, 0), (0.8, 0.7, 0.3), (1, -0.8, 0)]
+    text = lambda ps, loop=-1: f"# {loop} " + " ".join(f"{round(x * 96000)} {round(y * 1000)} {round(b * 1000)}" for x, y, b in ps)
+    def wave(ps, x):
+        out = np.zeros_like(x)
+        for (x0, y0, b), (x1, y1, _) in zip(ps, ps[1:]):
+            if x1 <= x0: continue
+            w = (x >= x0) & (x <= x1) if x1 == 1 else (x >= x0) & (x < x1)
+            out[w] = y0 + (y1 - y0) * bend((x[w] - x0) / (x1 - x0), 100 * b)
+        return out
+    jobs = [dict(name="libre", seconds=2.2, set=base, midi=a, draw={"1": text(points)}), dict(name="bucle", seconds=3.6, set=base, midi=a, draw={"1": text(points, 2)}), dict(name="espera", seconds=3.2, set=dict(base, lfo1Delay=500, lfo1Rise=1000), midi=a, draw={"1": text(points)}),
+            dict(name="bucle_libre", seconds=2.2, set=dict(base, lfo1Trigger=1), midi=a, draw={"1": text(points, 2)}), dict(name="sin_bucle_libre", seconds=2.2, set=dict(base, lfo1Trigger=1), midi=a, draw={"1": text(points)})]
+    jobs += [dict(name=f"fijo{i}", seconds=0.3, set=dict(base, mod1Source=13, macro1=100, mod1Amount=10 * v), midi=a) for i, v in enumerate(np.linspace(-1, 1, 9))]
+    _, wav = p.run("dibujos", jobs)
+    ruler = [float(np.median(loudness(wav(f"fijo{i}")[:, 0])[6000:12000])) for i in range(9)]
+    read = lambda name: np.interp(loudness(wav(name)[:, 0]), ruler, np.linspace(-1, 1, 9))
+    def off_by(name, want_of, first=0.05):
+        x = read(name)
+        t = (np.arange(len(x)) - LATENCY) / SR
+        want = signal.filtfilt(*signal.butter(2, 400, fs=SR), want_of(np.maximum(t, 0)))
+        w = (t > first) & (t < t[-1] - 0.1)
+        return float(np.sqrt(np.mean((x[w] - want[w]) ** 2)))
+    d = [off_by("libre", lambda t: wave(points, t % 1)), off_by("bucle", lambda t: wave(points, np.where(t < 1, t, 0.6 + (t - 1) % 0.4))),
+         off_by("espera", lambda t: np.where(t < 0.5, 0, np.minimum(1, t - 0.5) * wave(points, (t - 0.5) % 1)))]
+    print(f"  rectas, curvas y un salto, a {d[0]:.4f} de 2; con punto de bucle, {d[1]:.4f}; con Delay y Rise, {d[2]:.4f}" + check(max(d) < 0.02, f"el LFO de puntos libres no sigue su forma: {d}"))
+    g = gap(wav("bucle_libre"), wav("sin_bucle_libre"))
+    print(f"  con Free, el punto de bucle no cuenta: {g:.0f} dBFS" + check(g < -120, f"el punto de bucle cambia un LFO libre: {g:.0f}"))
 
 
 def shelf(f, gain, corner_, high):

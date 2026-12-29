@@ -160,32 +160,6 @@ namespace valley::origin2::ui
         int quiet = 1000;
     };
 
-    /** Un ciclo del LFO y por dónde va. Los que van al azar enseñan lo que ha salido de verdad. */
-    class LfoScreen  : public juce::Component, public juce::SettableTooltipClient
-    {
-    public:
-        explicit LfoScreen (Shared&);
-        void show (int lfo);
-        void paint (juce::Graphics&) override;
-        // Con la forma Drawn, se dibuja encima
-        void mouseDown (const juce::MouseEvent&) override;
-        void mouseDrag (const juce::MouseEvent&) override;
-        void mouseUp (const juce::MouseEvent&) override         { last = -1; }
-        void tick();
-
-    private:
-        juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (1.0f); }
-        void put (juce::Point<float>, bool snap);
-        int last = -1;
-        float lastValue = 0;
-        Origin2::Shape points {};
-        Shared& shared;
-        int which = 0;
-        std::array<float, lfoParams> seen {};
-        float phase = -1, value = 0;
-        std::vector<float> history;
-    };
-
     /** El nivel de salida, de −60 a 0 dBFS, con el pico más alto escrito. Un clic lo pone a cero. */
     class OutputMeter  : public juce::Component, public juce::SettableTooltipClient
     {

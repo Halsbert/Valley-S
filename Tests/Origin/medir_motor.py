@@ -717,7 +717,7 @@ def parameters():
     for e in range(1, 5):
         out += [(f"env{e}Attack", 0, 20000, 0), (f"env{e}Decay", 1, 20000, 0), (f"env{e}Sustain", 0, 100, 0), (f"env{e}Release", 1, 20000, 0), (f"env{e}CurveA", -100, 100, 0), (f"env{e}CurveD", -100, 100, 0), (f"env{e}CurveR", -100, 100, 0)]
     for l in range(1, 9):
-        out += [(f"lfo{l}Shape", 0, 7, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 2, 1), (f"lfo{l}Polarity", 0, 1, 1), (f"lfo{l}Smooth", 0, 100, 0)]
+        out += [(f"lfo{l}Shape", 0, 7, 1), (f"lfo{l}Sync", 0, 1, 1), (f"lfo{l}Hz", 0.01, 40, 0), (f"lfo{l}Beats", 0, 19, 1), (f"lfo{l}Phase", 0, 360, 0), (f"lfo{l}Trigger", 0, 2, 1), (f"lfo{l}Polarity", 0, 1, 1), (f"lfo{l}Smooth", 0, 100, 0), (f"lfo{l}Delay", 0, 10000, 0), (f"lfo{l}Rise", 0, 10000, 0)]
     for r in range(1, 17):
         out += [(f"mod{r}On", 0, 1, 1), (f"mod{r}Source", 0, FOLLOWER, 1), (f"mod{r}Dest", 0, toDest(""), 1), (f"mod{r}Amount", -100, 100, 0), (f"mod{r}Curve", -100, 100, 0), (f"mod{r}Via", 0, FOLLOWER, 1)]
     out += [(f"seqStep{s}", -100, 100, 0) for s in range(1, 17)] + [("seqLength", 1, 16, 0), ("seqBeats", 0, 19, 1), ("seqGlide", 0, 100, 0), ("seqSwing", 0, 100, 0), ("seqTrigger", 0, 1, 1), ("followGain", -24, 24, 0), ("followAttack", 0.5, 200, 0), ("followRelease", 5, 2000, 0)]

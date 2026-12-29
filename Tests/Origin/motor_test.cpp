@@ -80,12 +80,25 @@ int main (int argc, char** argv)
             }
         }
 
-        // Los LFO dibujados: "draw": { "1": [32 puntos de −1 a 1] }
+        // Los LFO dibujados: "draw": { "1": [32 puntos de −1 a 1] }, o su texto («# −1 0 1000 0 …»)
         for (int l = 0; l < numLfos; ++l)
         {
             const auto key = std::to_string (l + 1);
-            for (int i = 0; i < numPoints; ++i)
-                engine->setPoint (l, i, job.hasObjectMember ("draw") && job["draw"].hasObjectMember (key) ? (float) job["draw"][key][(uint32_t) i].getWithDefault<double> (0) : 0.0f);
+            LfoCurve c;
+            std::string text = "0";
+            for (int i = 1; i < 32; ++i) text += " 0";
+            if (job.hasObjectMember ("draw") && job["draw"].hasObjectMember (key))
+            {
+                const auto given = job["draw"][key];
+                if (given.isString()) text = std::string (given.getString());
+                else
+                {
+                    text.clear();
+                    for (uint32_t i = 0; i < 32; ++i) text += " " + std::to_string (std::lround (given[i].getWithDefault<double> (0) * 1000.0));
+                }
+            }
+            if (! c.read (text)) std::printf ("no existe la forma %s\n", text.c_str());
+            engine->setCurve (l, c);
         }
         // La canción: "song": [[segundos, negra, bpm], …], para saltos, bucles y cambios de tempo
         struct Jump { int at; double beat, bpm; };
