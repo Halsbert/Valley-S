@@ -200,7 +200,7 @@ PRESETS = [
     ("Nightbus Keys", "Keys", "A soft tine through a slow phaser. The echoes step back while you play", ("basic", "basic"), {"Bell": 35, "Distance": 30},
      [("Velocity", "A Mod Amount", 20), ("ENV 3", "A Mod Amount", 16), ("Macro 1", "A Mod Amount", 22), ("Macro 2", "Delay Mix", 35), ("Follower", "Delay Mix", -22, 30), ("Macro 2", "Reverb Mix", 25)],
      dict(oscAPos=0, oscAModType=PM, oscAModFrom=B, oscAModAmt=5, oscBPos=0, oscBOn=1, oscBSemi=24, oscBLevel=-60, velocity=60, **ladder("Ladder LP12", 5200, 0, 2), **env(1, 1, 2400, 0, 500), **env(3, 0, 420, 0, 300),
-          **fx("Phaser", Stages=0, Rate=0.22, Depth=45, Center=1100, Feedback=25, Mix=45, Width=60), **echo("1/4", Mode=1, Feedback=38, Mix=26, Low=300, High=3600), **fx("Reverb", Size=45, Decay=2000, Mix=16), followGain=6, followRelease=420), MELODY),
+          **fx("Phaser", Stages=0, Rate=0.22, Depth=45, Center=1100, Feedback=25, Mix=45, Width=60), **echo("1/4", Mode=1, Feedback=38, Mix=26, Low=300, High=3600), **fx("Reverb", Size=45, Decay=2000, Mix=16), followGain=6, followRelease=420, less=3), MELODY),
     ("Drowned Chapel", "Pad", "Voices under a vault that keeps ringing after you let go", ("vowels", "breath"), {"Depth": 40, "Tide": 30},
      [("Macro 1", "Reverb Mix", 40), ("Macro 1", "Reverb Decay", 25), ("Macro 2", "Chorus Depth", 40), ("LFO 1", "A Position", 32), ("LFO 1", "Filter 1 Cutoff", 10), ("LFO 2", "B Level", 18)],
      dict(oscAPos=40, oscAUnison=4, oscADetune=9, oscAWidth=35, oscARand=100, oscALevel=-4, oscBOn=1, oscBPos=45, oscBLevel=-20, oscBRand=100, **ladder("SVF LP12", 2600, 5, 0), **env(1, 700, 900, 85, 1200),
@@ -213,7 +213,7 @@ PRESETS = [
      [("Macro 1", "FX Lane B Level", 45), ("Macro 2", "Filter 1 Env", 25), ("Follower", "FX Lane B Level", -22), ("Velocity", "Filter 1 Env", 8)],
      dict(oscAUnison=3, oscADetune=10, oscAWidth=50, oscALevel=-3, oscBOn=1, oscBSemi=7, oscBPos=75, oscBLevel=-7, **ladder("Ladder LP24", 760, 18, 10), filterEnv=32, filterKey=40, **env(1, 1, 420, 32, 160), **env(2, 0, 260, 12, 160), env2CurveD=55,
           followGain=6, followRelease=220, **fx("Reverb", Size=30, Decay=1100, Pre=0, Low=60, Damp=2600, Mix=100), **fx("Drive", Type=TUBE, Amount=20, Low=30, Tone=1800), **fx("Eq", Cut=45, HighHz=1800, HighGain=-9),
-          **chain("Reverb", "Drive", "Eq", b=("Reverb", "Drive", "Eq"), level=-6)), CHORD),
+          **chain("Reverb", "Drive", "Eq", b=("Reverb", "Drive", "Eq"), level=-6), less=3), CHORD),
 ]
 
 

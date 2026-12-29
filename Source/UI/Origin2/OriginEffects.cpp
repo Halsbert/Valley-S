@@ -594,7 +594,7 @@ void FxScreen::paintPhaser (juce::Graphics& g)
         return curve (420, [&, a] (float s)
         {
             const float hz = xToHz (s), w = tau * hz / (float) rate();
-            const std::complex<float> z (std::cos (w), -std::sin (w)), one = (a + z) / (1.0f + a * z), chain = std::pow (one, stages), wet = chain / (1.0f - back * z * chain);
+            const std::complex<float> z (std::cos (w), -std::sin (w)), one = (a + z) / (1.0f + a * z), chain = std::pow (one, (float) stages), wet = chain / (1.0f - back * z * chain);
             const float q = keep / hz, high = 1.0f / std::sqrt (1.0f + std::pow (q, 8.0f));
             const float size = std::abs (1.0f + mixed * high * (wet - 1.0f));
             return juce::Point<float> (r.getX() + s * r.getWidth(), juce::jlimit (r.getY() - 6.0f, r.getBottom() + 6.0f, y (juce::Decibels::gainToDecibels (size, -80.0f))));

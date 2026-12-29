@@ -114,8 +114,8 @@ namespace valley::origin2
         std::array<float, numFx> onState {};
         std::array<Ramp2, numFx> on, feed, heard;           // on: encendido y en su sitio; feed: lo que entra en sus líneas; heard: lo que sale de ellas, con Tails también apagado
         std::array<bool, numFx> sleeping {}, woke {};
-        Ramp2 laneB, tails;
-        float laneBState = 0, tailsState = 1, cutState = 0;
+        Ramp2 laneB, enterB, tails;             // el carril B: lo que sale y lo que entra
+        float laneBState = 0, enterBState = 0, tailsState = 1, cutState = 0;
         float peakIn[numFx] {}, peakOut[numFx] {};
 
         // Espera del camino sin Drive

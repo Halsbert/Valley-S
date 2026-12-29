@@ -6,10 +6,10 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | | |
 |---|---|
 | Rama | `propuesta/origin-2` |
-| Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`, y la 3, de `5313383` |
-| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). El ORIGIN de siempre no cambia |
+| Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
+| Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). El ORIGIN de siempre no cambia |
 | Último verificado | `9e6028d`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52486787506), con la autoprueba, el estrés, el ORIGIN de siempre a 0,00 dB de su referencia y el motor nuevo dentro de todos los límites. En Linux, además, RealtimeSanitizer, AddressSanitizer y UBSan sin avisos |
-| Siguiente tarea | Fase 4: matriz con Curve y Via, secuenciador por pasos y efectos (§7, «por dónde empezar»). Espera el visto bueno de Alberto, que antes tiene que probar y escuchar la 2 y la 3 |
+| Siguiente tarea | Fase 5: presets y banco de escucha (§7, «por dónde empezar»). Espera el visto bueno de Alberto, una grabación suya y un golpe de piano suyo |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -321,18 +321,17 @@ el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y f
 | **1. Sección vertical** (hecha, §9) | Tocar un sonido nuevo completo en una ventana como la de la maqueta: OSC A con tablas, filtro con su curva, ENV, LFO, arrastrar el LFO a Cutoff, teclado y ruedas, guardar y abrir | Classic idéntico. OSC A por debajo de −70 dB. Corte real a menos del 3 % hasta 16 kHz en 44,1, 48 y 96 kHz. Todos los clics por debajo de −80 dBFS. Un gesto, un paso de deshacer. Textos a 4,5:1 o más | Máximo | ~3 h |
 | **2. Fuentes** (hecha, §10) | OSC B y C, granos (Position, Size, Density, Jitter, Spray, Pitch, Freeze y semilla), armónico, Sub directo, unison, deriva y ataque por separado, FM, PM, AM, Ring, Sync, Warp y Fold | FM afinada y por debajo de −60 dB hasta C7. Modo estable: golpe idéntico. Modo orgánico: media a menos de 1 cent en 20 s. Tope de CPU | Máximo | ~3 h |
 | **3. Filtros y saturación** (hecha, §11) | Dos filtros en serie, paralelo o por oscilador; saturación cálida con Drive, Bias, Tone, Dynamics, Mix y Output | A 2x, menos de −55 dB en C8. Sin continua (−60 dB). Más cuerpo que filo: energía de 100–350 Hz frente a 3–8 kHz, a igual volumen | Máximo | ~4 h |
-| **4. Modulación y efectos** | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos de Valley (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
+| **4. Modulación y efectos** (hecha, §12) | LFO libres o enganchados al transporte, por voz o globales; matriz con Curve, Via y Bypass; secuenciador por pasos; efectos (EQ, multibanda, reverb…) con orden libre y en paralelo | Bucles, saltos y cambios de tempo sin deriva. Quitar un origen no mueve los demás. Graves en mono intactos | Alto | ~3 h |
 | **5. Presets y banco de escucha** | Init, favoritos, presets propios, variaciones con semilla y bloqueos, muestras que viajan con el proyecto y los seis sonidos del encargo con su MIDI y su WAV | Abrir en otra carpeta y recuperar la muestra. Presets a ±2 LU. Escucha de Alberto | Alto | ~3 h |
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
-### La fase 4, por dónde empezar
-1. **La matriz, primero:** a cada una de las dieciséis rutas le faltan Curve y Via (Bypass ya está). Son parámetros nuevos al final de la lista, con `routeParams` como hoy; la fila de Mod Matrix
-   tiene sitio a la derecha del destino. Con Via, una ruta se multiplica por otro origen: hay que decidir si el aro del mando enseña el recorrido máximo o el de ahora.
-2. **Secuenciador por pasos:** un origen nuevo, al final de `Source`. Mismo reloj que los LFO con Sync (`Clock`), por nota o con la canción.
-3. **LFO con el transporte:** hoy, con Sync y en marcha, siguen a la canción. Falta medir bucles, saltos y cambios de tempo dentro de Valley, y que no haya deriva.
-4. **Efectos:** los de Valley ya existen (`Source/Engine/Effects/`) y tienen su cara. Hay que decidir dónde viven: dentro de ORIGIN 2, para que vayan con el preset, o en la pista. Después de la suma de
-   voces, con orden libre y en paralelo. La latencia que añadan se declara entera y siempre la misma, estén encendidos o no; `Origin2::latencyInSamples()` es el único sitio.
-5. **La pestaña FX** sale cuando haga algo (§9).
+### La fase 5, por dónde empezar
+1. **Antes de nada, lo que Alberto diga de oído** de las fases 2, 3 y 4: qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera.
+2. **Las muestras que viajan con el preset**, no solo con el proyecto: hoy `makePatch` guarda el identificador y el nombre de la muestra, no el audio (`Origin2::getTextureId`). Hace falta un formato con el audio dentro
+   (o una carpeta al lado del `.origin`) y la preescucha al arrastrar.
+3. **Favoritos y búsqueda por categoría**: el menú de presets sale de `Presets::factory()` y `Presets::user()` (`PresetBar::menu`).
+4. **Variaciones con semilla y bloqueos** por zonas (fuentes, filtros, moduladores, efectos): los tramos de `enum Index` ya las separan.
+5. **Los seis sonidos del encargo**, con su MIDI y su WAV. Dos necesitan material de Alberto.
 
 **Lo que hace falta de Alberto**
 - Antes de la fase 5: una grabación propia (Glass Insects) y un golpe de piano propio (Slow Fault).
@@ -348,7 +347,9 @@ De ORIGIN 2, además:
 - **La presión y el Slide (CC 74) con un controlador de verdad**, y la ventana en Windows con el ratón de Alberto.
 - **Lo fluida que va la ventana en su PC.** En la CI de Windows, que no tiene tarjeta gráfica y emula Direct2D con el procesador, cada fotograma cuesta de 14 a 32 ms, según la máquina que toque. Con tarjeta tiene que ser mucho
   menos, pero no está medido.
-- **Si los treinta y tres presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
+- **Los efectos, de oído.** Están medidos (§12); si la reverb es bonita, si el multibanda aprieta donde toca y si el Drive tiene el carácter que se busca, lo dice Alberto.
+- **Cómo quedan frente a los de Valley.** Son otros, hechos para ir dentro del sonido (§12), y no se han comparado con Estuario ni con los demás.
+- **Si los cuarenta presets gustan.** Se han medido y se han mirado sus espectrogramas; escucharlos, no se han escuchado.
 - **La compensación de volumen de Bend y Asym, y el Auto de la saturación, de oído.** Igualan la energía; que se note parejo lo dice quien escucha.
 - **Que la saturación suene cálida.** Está medido que añade cuerpo y no filo (§11). Si gusta, y si el punto de partida (Warm, 12 dB, hasta 2,5 kHz) es el bueno, lo dice Alberto.
 - **Oír una muestra antes de soltarla.** El encargo pide preescucha al arrastrar: hoy se suelta, suena y, si no gusta, Ctrl+Z. Va en la fase 5, con las muestras que viajan con el proyecto.
@@ -609,3 +610,73 @@ Va detrás de los filtros, en cada voz: **sale lo limpio más lo que la curva a�
   no se ha hecho, porque con una sola voz no ayuda.
 - El Fold a fondo se queda en −60 dB en C3 y C8: pasa, pero es lo más sucio.
 - El Comb no baja de 32 Hz.
+
+## 12. Fase 4: modulación y efectos
+
+Parte de `be6b9a7`.
+
+| Archivo | Qué es |
+|---|---|
+| `Source/Engine/Origin2/OriginFx.*` | Los siete efectos y sus dos carriles. Sin JUCE |
+| `Source/UI/Origin2/OriginEffects.*` | La página Effects: el camino, la pantalla de cada efecto y sus mandos |
+| `Tests/Origin/medir_fase4.py` | Sus medidas: matriz, transporte, secuenciador, Follower, LFO, efectos, colas y graves. Las lleva `medir_motor.py` |
+
+ORIGIN 2 pasa de 300 a 442 parámetros, de 100 a 121 destinos y de 27 a 29 orígenes. Lo guardado antes se abre igual, con lo nuevo apagado.
+
+### Contra lo pedido
+Motor suelto a 48 kHz, salvo donde se dice otra cosa. Dentro de Valley da lo mismo.
+
+| Criterio | Ahora | Pedido |
+|---|---|---|
+| Saltos, bucles, cambios de tempo y doce horas de canción: LFO y secuenciador, frente a haber estado siempre ahí | −103 dBFS de diferencia, el peor | Sin deriva |
+| Lo mismo dentro de Valley, exportando con dos cambios de tempo: 54 cortes | En su sitio; entre el primero y el último, 1,2 ms | Sin deriva |
+| Quitar el origen de una ruta, su destino o apagarla | Las demás no se mueven: −115 dBFS | No mueve los demás |
+| 21 rutas con Curve y Via, frente a la cuenta | −115 dBFS, la peor | — |
+| Subgrave (por debajo de 60 Hz) tras cada efecto estéreo, con sus mandos a lo ancho | Los lados, a −28 dB o menos; en mono cambia 0,4 dB como mucho | Intacto |
+| Los cuatro estéreo a la vez | Los lados, a −27 dB; en mono, 0,5 dB | — |
+| Retardo que declara | 39 muestras, con cualquier cosa encendida, en cualquier orden y carril | Compensada |
+| Carril A más carril B iguales | El doble, bit a bit | — |
+| El peor clic de 60 cosas de los efectos con la nota puesta (encender, apagar, mover de sitio y de carril, cada mando) | −82 dBFS | −80 |
+| Drive: lo que no es de la nota, con una sierra de C2 a C7 y a fondo | −65 dB, el peor de cuatro tipos | −55 (el de la saturación) |
+| Volumen con Drive de 6 a 36 dB | Se mueve 1,6 LU como mucho | — |
+| EQ: siete curvas frente a la de libro | A menos de 0,01 dB | — |
+| Multiband sin comprimir | Plano, a menos de 0,01 dB | — |
+| Delay: nueve tiempos · Reverb: seis duraciones, a 44,1, 48 y 96 kHz | 0,007 ms · a menos del 6 % | — |
+| Mandos, orígenes y destinos que no cambian nada | 0 de 550 | 0 |
+| Seiscientos ajustes al azar | Sin NaN ni notas mudas | — |
+| Los 33 presets que ya había | Iguales (−140 dBFS), 30 muestras más tarde. En Gate Chords y Rust Gate la puerta cae hasta 0,5 ms después; el nivel, el mismo | Iguales |
+| CPU, con una nota (un núcleo del servidor) | CPU_TABLA | — |
+
+### La matriz
+- **Cada fila:** Bypass, Source, Amount, Curve, Via y Destination. **Curve** dobla el origen (a los dos lados del cero por igual). **Via** es otro origen que la multiplica, siempre de 0 a 1: con la rueda en Via, el vibrato solo
+  entra al subirla. Un origen de dos lados, como Via, va de 0 (abajo) a 1 (arriba); el secuenciador deja pasar lo que tenga por encima de cero.
+- El menú separa los orígenes **de cada nota** de los que son **de todas**. Un LFO o el secuenciador cambian de grupo según empiecen con la nota o sigan a la canción.
+- **Ciclos:** no hay ninguno que rechazar. Lo único que puede apuntarse a sí mismo es un LFO a su propio Rate, y funciona: usa el valor de 0,7 ms antes. Los osciladores en círculo son de la fase 2 (§10).
+- Los efectos son uno para todas las notas. Un origen de cada nota (su ENV, su LFO) los mueve con la **última**; al acabar, las ENV quedan a cero.
+
+### Moduladores nuevos
+- **SEQ:** 16 pasos que se dibujan, con largo, división, Glide y Swing. Con la nota o con la canción. Un paso nunca salta en seco: tarda el 2 % de lo que dura.
+- **Follower:** sigue lo que suena antes de los efectos. Sirve para que el eco o la reverb se aparten mientras se toca (Nightbus Keys, Comet Tail).
+- **LFO:** forma **Drawn**, con 32 puntos que se pintan (empieza por la forma que hubiera); **Smooth**; y **Once**, que da una vuelta y se queda.
+
+### Los efectos
+Drive, EQ, Multiband, Chorus, Phaser, Delay y Reverb, después de la suma de las voces. Se arrastran a cualquier sitio de la fila y a cualquiera de los dos carriles: el B parte de la misma señal y se suma con su nivel.
+
+- **¿Por qué no los de Valley?** Son plugins de la pista: no caben dentro de un preset, y cada uno añade su propia latencia. Estos viajan con el sonido. Los de la pista siguen ahí para después.
+- **Siempre tardan 30 muestras**, las que Drive necesita para no ensuciar; el carril sin Drive las espera. Así, mover o encender algo no desplaza la nota y los dos carriles se suman en fase.
+- **Encender, apagar o mover de sitio** se cruza en 14 ms. Con **Tails**, el eco y la reverb acaban de sonar al apagarlos.
+- **Mono Below** (120 Hz de serie): Chorus y Phaser no tocan nada por debajo, y Delay y Reverb lo dejan en el centro. A 82 Hz (Mi1), que está cerca de ese límite, algo llega a los lados.
+- **Drive** es como la saturación de las voces (§11): sale lo limpio más lo que añade la curva, solo entre Protect y Tone. La diferencia es que aquí se saturan juntas todas las notas, y eso crea intermodulación: es lo que se busca, o no.
+- Lo que mueve la matriz en Volume va delante de los efectos, y el mando, detrás: una puerta corta la nota y deja sonar la cola.
+
+### Fallos que han salido por el camino
+- **Al medir:** encender Drive con la nota puesta daba NaN; Chorus entraba con un clic de −33 dBFS; al mover de carril el Delay, −40; Drive dejaba −17 dB de suciedad (las imágenes de lo que entra por encima de 24 kHz se
+  mezclaban con la nota); y Chorus y Phaser mandaban el subgrave a los lados.
+- **De la fase 3:** el volumen que mueve la matriz dependía de cómo se cortaran los bloques (hasta −24 dBFS de diferencia). Ahora va sobre una rejilla de 32 muestras.
+- **Al releer el código, con todo en verde:** con la reverb en el carril B, apagarla cortaba la cola aunque estuviera Tails. Tiene su prueba, y fallaba.
+
+### Lo que no llega a más
+- La reverb es algorítmica, con ocho líneas. Para espacios de verdad está Estuario, en la pista.
+- El Delay no pasa de 4 segundos: una división más larga a un tempo lento se queda ahí.
+- El EQ tiene un corte de graves, dos estantes y dos campanas; no hay corte de agudos aparte.
+- En Drive, con una sierra muy aguda, el mando cede: a partir de cierto brillo, cada vuelta más trae agudos que ya no cabrían.

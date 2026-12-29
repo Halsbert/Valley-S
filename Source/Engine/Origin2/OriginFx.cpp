@@ -135,6 +135,8 @@ void Rack::reset()
     swap = 1;
     laneBState = 0;
     laneB.jump (0);
+    enterBState = 0;
+    enterB.jump (0);
     asleep = fresh = true;
     quiet = 1 << 30;
 }
@@ -217,11 +219,12 @@ void Rack::aim (const float* p, double bpm, bool jump)
     }
     const float apart = step (swap, wantedOrder == order && wantedLanes == lanes);
     const float tailsNow = step (tailsState, v[fxTails] > 0.5f);
-    bool anyB = false;
+    bool anyB = false, ringing = false;
     for (int k = 0; k < numFx; ++k)
     {
         const bool wanted = v[fxOnParam[k]] > 0.5f;
         anyB = anyB || (wanted && lanes[(size_t) k] == 1);
+        ringing = ringing || (hasTail (k) && ! sleeping[(size_t) k] && lanes[(size_t) k] == 1);
         woke[(size_t) k] = jump || (wanted && sleeping[(size_t) k]);
         if (wanted && sleeping[(size_t) k]) { clear (k); sleeping[(size_t) k] = false; }
         const float own = step (onState[(size_t) k], wanted);
@@ -229,7 +232,9 @@ void Rack::aim (const float* p, double bpm, bool jump)
         go (feed[(size_t) k], own);
         go (heard[(size_t) k], apart * (own + (1.0f - own) * tailsNow));
     }
-    go (laneB, step (laneBState, anyB) * apart * dbToGain (v[fxParallel]));
+    // Al apagar lo último del carril B deja de entrar sonido, y lo que ya estaba dando vueltas acaba de salir
+    go (enterB, step (enterBState, anyB));
+    go (laneB, step (laneBState, anyB || ringing) * apart * dbToGain (v[fxParallel]));
     go (tails, tailsNow);
     go (keepG, corner (v[fxMono]));
 
@@ -356,7 +361,7 @@ void Rack::process (float* L, float* R, int n, int at)
     for (int i = 0; i < n; ++i) loudest = std::max (loudest, std::max (std::abs (L[i]), std::abs (R[i])));
     float bl[grid], br[grid];
     const bool other = ! laneB.isZero();
-    if (other || lanes[fxDrive] == 1) { std::copy_n (L, n, bl); std::copy_n (R, n, br); }
+    if (other || lanes[fxDrive] == 1) for (int i = 0; i < n; ++i) { const float g = enterB.at ((float) (at + i)); bl[i] = g * L[i]; br[i] = g * R[i]; }
     lane (0, L, R, n, at);
     // El B también anda si Drive está en él, aunque no suene: su espera tiene que llevar lo último
     if (other || lanes[fxDrive] == 1)

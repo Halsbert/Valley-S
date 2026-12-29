@@ -840,6 +840,10 @@ def sweeps(p):
         "Morph": (dict(filterOn=1, filterModel=10, filterMorph=50, filterCutoff=85, mod1Dest=toDest("Filter 1 Morph")), -60), "Vocal": (dict(filterOn=1, filterModel=11, filterMorph=50, filterRes=60, filterCutoff=CUT(1000), mod1Dest=toDest("Filter 1 Morph")), -60),
         "Comb": (dict(filterOn=1, filterModel=12, filterCutoff=60, filterRes=60, mod1Amount=10, mod1Dest=toDest("Filter 1 Cutoff")), -50),
         **{x: (dict(satOn=1, satDrive=18, mod1Dest=toDest(x)), -70) for x in ("Sat Drive", "Sat Bias", "Sat Tone", "Sat Dynamics")},
+        # Los efectos: sus mandos se miran cada 32 muestras y entre medias van en recta. (Chorus y Reverb no están: se mueven solos, y eso no se repite con el LFO)
+        **{x: (dict(oscAPos=50, oscALevel=-6, **{f"fx{o}On": 1}, **k, mod1Dest=toDest(x)), -60) for x, o, k in (("FX Drive Amount", "Drive", dict(fxDriveAmount=18)), ("FX Drive Mix", "Drive", dict(fxDriveAmount=18, fxDriveMix=50)),
+           ("EQ Mid 1 Freq", "Eq", dict(fxEqMid1Gain=12, fxEqMid1Hz=CUT(700), fxEqMid1Q=3)), ("EQ Mid 1 Gain", "Eq", {}), ("Multiband Mix", "Multi", dict(fxMultiMix=50)), ("Phaser Center", "Phaser", dict(fxPhaserDepth=0, fxPhaserWidth=0)),
+           ("Delay Mix", "Delay", dict(fxDelaySync=0, fxDelayTime=30, fxDelayMix=30)), ("Delay Time", "Delay", dict(fxDelaySync=0, fxDelayTime=30, fxDelayMix=30, fxDelayFeedback=20, mod1Amount=4)))},
     }
     jobs, turns = [], {}
     for k, (s, _) in table.items():
@@ -856,7 +860,7 @@ def sweeps(p):
             heard = (f > 30) & (f < 20000)
             between = heard & (np.abs(f / r - np.round(f / r)) * r > 2)
             dirt.append(float(10 * np.log10(power[between].sum() * heard.sum() / between.sum() / power[heard].sum() + 1e-30)))
-        print(f"  {k:12s} C2 {dirt[0]:6.1f} · C4 {dirt[1]:6.1f} · C6 {dirt[2]:6.1f} dB" + check(max(dirt) < limit, f"barrido de {k}: {max(dirt):.1f} dB"))
+        print(f"  {k:15s} C2 {dirt[0]:6.1f} · C4 {dirt[1]:6.1f} · C6 {dirt[2]:6.1f} dB" + check(max(dirt) < limit, f"barrido de {k}: {max(dirt):.1f} dB"))
 
 
 def sources(p):
@@ -963,6 +967,7 @@ def cpu(p, passes=3):
     add("granos_8", 8, oscAEngine=1)
     add("armonico_8", 8, oscAEngine=2)
     add("pm_fold_8", 8, oscBOn=1, oscAModType=1, oscAModFrom=1, oscAFold=30, oscAWarp=1)
+    add("uno_1", 1)
     for k in FX: add(f"fx_{k}", 1, **{f"fx{k}On": 1})
     add("fx_todos", 1, **{f"fx{k}On": 1 for k in FX})
     runs = [p.run("cpu", jobs)[0] for _ in range(passes)]

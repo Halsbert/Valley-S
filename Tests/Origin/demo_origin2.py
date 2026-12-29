@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN 2, con el MIDI de cada frase, y una comparación con el ORIGIN de siempre al mismo volumen.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -71,6 +71,16 @@ THIRD = [
     ("Valve Bars", 104, 16, line([65, 68, 72, 75, 72, 68, 65, 63], 0.5, 0.95, vel=90) + [(b + 4, d, n, 96) for b, d, ns in ((0, 1.9, [53, 60, 65, 68]), (2, 1.9, [51, 58, 63, 67]), (4, 1.9, [49, 56, 61, 65]), (6, 0.9, [51, 58, 63, 67]), (7, 4.4, [53, 60, 65, 68, 72])) for n in ns], ramp(1, [(4, 0), (11, 0), (15, 110)])),
 ]
 
+FOURTH = [
+    ("Rail Yard", 146, 16, [(0, 1.45, 41, 112), (1.5, 0.45, 41, 92), (2, 1.9, 44, 104), (4, 1.45, 39, 110), (5.5, 0.45, 51, 94), (6, 1.9, 36, 108), (8, 1.45, 41, 112), (9.5, 0.45, 53, 94), (10, 1.9, 46, 104), (12, 3.6, 36, 114)], ramp(1, [(0, 0), (7, 0), (8, 90), (15, 127)]), [(b, "macro2", 20 + 70 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Step Ritual", 142, 16, [(0, 7.9, 41, 110), (8, 3.9, 44, 108), (12, 3.6, 39, 112)], [], [(b, "macro2", 10 + 80 * max(0, (b - 6) / 10)) for b in np.arange(0, 16, 0.25)]),
+    ("Loose Change", 124, 16, [(0, 3.9, 65, 100), (4, 3.9, 61, 98), (8, 3.9, 68, 102), (12, 3.6, 63, 98)], []),
+    ("Nightbus Keys", 86, 16, [(b + 0.012 * i, d, n, v) for b, d, ns, v in ((0, 1.8, [41, 60, 63, 68], 82), (2.5, 0.8, [72], 90), (4, 1.8, [37, 60, 63, 65], 80), (6.5, 0.8, [75], 92), (8, 1.8, [44, 60, 63, 67], 84), (10.5, 0.8, [79], 98), (12, 3.0, [39, 58, 62, 65], 80)) for i, n in enumerate(ns)], []),
+    ("Drowned Chapel", 70, 16, [(b, 3.6, n, 88) for b, ns in CHORDS for n in ns[1:]], [], [(b, "macro2", 20 + 60 * b / 16) for b in np.arange(0, 16, 0.25)]),
+    ("Comet Tail", 134, 16, [(0, 1.45, 65, 108), (1.5, 0.45, 68, 96), (2, 1.45, 72, 108), (3.5, 0.45, 70, 96), (4, 2.0, 68, 108), (8, 1.45, 65, 108), (9.5, 0.45, 68, 96), (10, 1.45, 75, 110), (11.5, 0.45, 73, 96), (12, 2.0, 72, 110)], ramp(1, [(4.5, 0), (5.5, 110), (6, 0), (12.5, 0), (13.5, 120)])),
+    ("Under the Floor", 140, 16, [(b + o, 0.3, n, v) for o in (0, 8) for b, ns, v in ((0, (53, 60, 65, 68), 112), (1.5, (53, 60, 65, 68), 92), (3.5, (51, 58, 63, 67), 100), (4.75, (51, 58, 63, 67), 88), (6.5, (49, 56, 61, 65), 106)) for n in ns], [], [(b, "macro1", 20 + 70 * b / 16) for b in np.arange(0, 16, 0.25)]),
+]
+
 
 def save(path, x):
     y = np.clip(np.round(x * 8388607), -8388608, 8388607).astype(np.int32)
@@ -119,6 +129,28 @@ def main(exe, out, phase=0):
     if phase in (0, 1): play(p, out, FIRST, "frases", "ORIGIN 2 - tablas y filtro.wav", 1); compare(p, out)
     if phase in (0, 2): play(p, out, SECOND, "frases2", "ORIGIN 2 - fuentes nuevas.wav", len(FIRST) + 1)
     if phase in (0, 3): play(p, out, THIRD, "frases3", "ORIGIN 2 - filtros y saturacion.wav", len(FIRST) + len(SECOND) + 1); curves(p, out)
+
+    if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN 2 - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
+
+
+def effects(p, out):
+    """La misma frase, seca y con cada efecto, al mismo volumen."""
+    notes = [e for b, d, ns in ((0, 0.4, (48, 60, 63, 67)), (0.75, 0.25, (48, 60, 63, 67)), (1.5, 0.9, (44, 60, 63, 68))) for n in ns for e in ([b + 0.05, 0x90, n, 100], [b + d + 0.05, 0x80, n, 0])]
+    base = dict(BARE, oscAUnison=3, oscADetune=9, oscAWidth=50, oscALevel=-6, filterOn=1, filterCutoff=92, filterRes=12, env1Decay=300, env1Sustain=70, env1Release=90)
+    how = {"seco": {}, "Drive": dict(fxDriveAmount=20), "EQ": dict(fxEqLowGain=5, fxEqMid1Gain=-7, fxEqHighGain=6), "Multiband": dict(fxMultiDown=80, fxMultiUp=60), "Chorus": dict(fxChorusMix=60, fxChorusDepth=55), "Phaser": dict(fxPhaserMix=60, fxPhaserRate=0.6),
+           "Delay": dict(fxDelayMode=1, fxDelayMix=35, fxDelaySync=0, fxDelayTime=280), "Reverb": dict(fxReverbMix=35)}
+    jobs = [dict(name=k, type="valleyOrigin2", seconds=4.6, midi=notes, set=dict(base, **({f"fx{dict(EQ='Eq', Multiband='Multi').get(k, k)}On": 1} if x else {}), **x)) for k, x in how.items()]
+    _, wav = p.run("efectos", jobs)
+    pieces, at = [], 0.0
+    for k in how:
+        x = wav(k)
+        x = x * np.minimum(1, np.linspace(9, 0, len(x)))[:, None]
+        trim = -18 - lufs(x[:3 * SR], SR)
+        x = x * 10 ** (trim / 20)
+        print(f"  {int(at // 60)}:{int(at % 60):02d}  {k} (ajuste {trim:+.1f} dB)")
+        pieces.append(x); at += len(x) / SR
+    y = np.concatenate(pieces)
+    save(os.path.join(out, "Los siete efectos, uno a uno.wav"), y * min(1, 0.89 / np.abs(y).max()))
 
 
 def curves(p, out):

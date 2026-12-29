@@ -58,6 +58,11 @@ Si llega un preset nuevo antes de acabar el anterior, se cancela el viejo.
 - **Un número medido sobre la marcha** (un pico, un volumen) que decide algo del sonido tiene que quedarse quieto si nada cambia, y no ir por ventanas a su aire: al barrer, tiembla. En `Hold`.
 - **Un sí o no que cambia una cuenta** (estar en un círculo, por ejemplo) también es un salto, aunque ningún mando se mueva: se pasa de un valor a otro en 10 ms.
 
+- **Un efecto que se enciende** entra con sus mandos ya en su sitio (una rampa desde cero es dividir por cero) y con lo que le entra también en rampa: el primer eco de una línea vacía es un clic.
+- **Al apagarlo**, la ganancia va después de sus filtros, no antes: si no, queda un filtro a medias.
+- **Subir de frecuencia antes de una curva:** lo que hay cerca de la mitad de la frecuencia de muestreo deja su imagen al lado, y la curva las mezcla. Que a la curva le llegue solo hasta unos 17 kHz: de −45 a −65 dB.
+- **Nada depende de cómo se corte el bloque:** lo que se mira cada N muestras va sobre una rejilla del reloj del motor, no del bloque. Pruébalo con bloques de 1 y de 441.
+
 ## 5. Números
 - Los estados de cada modelo, con su tamaño comprobado al compilar (`static_assert`): Formant guardaba seis en sitio de cinco y ensuciaba al vecino. AddressSanitizer no ve eso, porque es dentro de la misma estructura; se encontró releyendo.
 - Memoria que casi nadie usa (líneas de retardo largas): `calloc` y sin tocarla. No ocupa hasta que suena (los Comb de ORIGIN 2 eran 4 MB por instrumento).

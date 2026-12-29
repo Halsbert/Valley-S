@@ -34,13 +34,20 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 | `filtros` | Corte real de los diez filtros y afinación al autooscilar | 3 % hasta 16 kHz |
 | `rutas` | Los dos filtros en serie y en paralelo, cada fuente por su sitio, que lo que no hace nada no cambie nada, y los modelos nuevos (Morph, vocales, Comb) | Las curvas, a 0,5 dB; las fuentes juntas y sumadas aparte, −90 dB; Comb, 1 cent |
 | `saturacion` | Aliasing, continua, volumen, cuerpo frente a filo, fundamental de los graves, picos y Dynamics de las tres curvas | −55 dB en C8; −60 dB; 3 LU; Warm, más cuerpo que saturándolo todo |
-| `clics` | Ciento veintiocho cosas que se tocan o se mueven con la nota puesta, cada una en cuatro momentos de la onda | −80 dBFS por encima de 9 kHz (si lo nuevo ya trae agudos, 3 dB más que ellos) |
-| `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (385 casos) | −60 dB de diferencia como poco |
+| `clics` | Ciento ochenta y siete cosas que se tocan o se mueven con la nota puesta, cada una en cuatro momentos de la onda | −80 dBFS por encima de 9 kHz (si lo nuevo ya trae agudos, 3 dB más que ellos) |
+| `mandos` | Que cada mando, cada origen y cada destino de la matriz cambien el sonido (550 casos) | −60 dB de diferencia como poco |
 | `descanso` | Que el techo de la salida no se acuerde de lo de antes de un silencio, y que una nota en la primera muestra de la canción suene como las demás, también con un comb o con todo encendido | 0,05 dB; −100 dBFS |
 | `azar` | 600 ajustes al azar | Sin NaN, sin notas mudas, sin pasar de 0 dBFS |
 | `aliasing` | Las 19 tablas, de C2 a G7; y los filtros con el Drive a fondo, resonando, los dos seguidos y con la saturación, de C2 a C8 | −70 dB las tablas; −55 los filtros |
 | `modulacion` | PM, FM, AM, Ring, Sync, Bend, Asym, Formant y Fold, solos y mezclados, de C2 a C7 y a 44,1, 48 y 96 kHz; que PM y FM no desafinen; que Bend y Asym no cambien el volumen; y 400 cadenas de tres osciladores al azar | −60 dB; 0,1 cents; 3 dB al 50 %; en las cadenas, el 95 % por debajo de −60 |
-| `barridos` | Un LFO de 11 Hz que recorre medio mando, en veinticinco destinos: todo lo que suena se repite cada vuelta, y lo que no, es ruido del movimiento | De −50 a −80 dB, según el destino (Tilt, −40) |
+| `barridos` | Un LFO de 11 Hz que recorre medio mando, en treinta y tres destinos: todo lo que suena se repite cada vuelta, y lo que no, es ruido del movimiento | De −50 a −80 dB, según el destino (Tilt, −40) |
+| `matriz` | Curve, Via y Bypass, frente a la cuenta; y que quitar una ruta no mueva las demás | −90 dBFS |
+| `transporte` | LFO y secuenciador con saltos, bucles, tres tempos y doce horas de canción, frente a haber estado siempre ahí | −80 dBFS |
+| `secuencia` | Lo que vale y lo que dura cada paso, con siete divisiones, Swing y Glide | 0,1 dB; 0,5 ms |
+| `seguidor`, `lfos` | Lo que vale el Follower; el LFO dibujado, Once y Smooth | 5 %; 4 % |
+| `efectos` | Que apagados o sin Mix no hagan nada, los dos carriles en fase, el EQ y los cruces frente a su curva, el Drive limpio y al mismo volumen, y el orden | −90 dB; 0,3 dB; −55 dB; 3 LU |
+| `colas` | Tiempos del Delay y de la Reverb, Tails (también en el carril B), silencio al final y todo a tope 20 s | 0,05 ms; 12 %; 0 dBFS |
+| `graves` | Lo que hay por debajo de 60 Hz después de cada efecto estéreo: en el centro y entero | Los lados, −20 dB; 0,5 dB (los cuatro juntos, 1) |
 | `fuentes` | Harmonic (Tilt, Odd/Even, Stretch), las ocho texturas, Density, Seed y Unison | Tilt a 0,1 dB; pares, −80 dB; Density cambia menos de 3 dB el volumen; misma semilla, −120 dBFS; unison, ±1,5 dB y los lados a 1 dB |
 | `deriva` | El golpe repetido con Drift y Variance a cero, y la media de la afinación en 20 s con Drift | −120 dBFS; 1 cent |
 | `tope` | Lo que cuestan las peores combinaciones | Doce veces lo de ocho voces normales |
@@ -49,7 +56,7 @@ Acaba en `== MOTOR DE ORIGIN 2 BIEN ==` o dice qué no llega y sale con 1. Los l
 - `VALLEY_SELFTEST_SOLO=origin "Valley S" --selftest <carpeta>`: presets, guardar y abrir, deshacer, A/B, Compare, y los gestos de la ventana (arrastrar, Shift, escribir valores).
 - `presets_origin2.py <Origin_motor_test> <carpeta>`: escribe `Resources/Origin/Origin2Presets.json`. El volumen de cada preset sale de medirlo (los que no han
   cambiado conservan el suyo); los sonidos se cambian ahí, no en el JSON.
-- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen.
+- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI) y la comparación con el ORIGIN de siempre, igualados en volumen. Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno.
 - `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
 - Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0],"tab":2}}` (`tab`: 0 y 1, los filtros; 2, la saturación; `set`, mandos por su id).
 

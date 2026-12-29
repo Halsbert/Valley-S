@@ -294,6 +294,10 @@ def tails(p):
     long = dict(BARE, **everything_, fxDelayFeedback=60, fxReverbDecay=1500)
     jobs.append(dict(name="silencio", seconds=12, set=long, midi=[on(0.0, 48), off(0.2, 48)]))
     for t in (0, 1): jobs.append(dict(name=f"cola{t}", seconds=2.5, set=dict(long, fxTails=t), midi=[on(0.0, 48), off(0.3, 48)], moves=[[0.6, "fxDelayOn", 0], [0.6, "fxReverbOn", 0]]))
+    # Lo mismo con la reverb en el carril B: al apagarla sigue su cola, sola, sin que la nota pase dos veces
+    room = dict(BARE, oscAPos=50, fxReverbOn=1, fxReverbMix=100, fxReverbDecay=2500, fxLane7=1, fxParallel=0)
+    jobs += [dict(name="b_cola", seconds=1.6, set=room, midi=[on(0.0, 48), off(0.5, 48)], moves=[[0.7, "fxReverbOn", 0]]), dict(name="b_sigue", seconds=1.6, set=room, midi=[on(0.0, 48), off(0.5, 48)]),
+             dict(name="b_nota", seconds=2.0, set=room, midi=[on(0.0, 48)], moves=[[0.4, "fxReverbDecay", 100], [0.5, "fxReverbOn", 0]]), dict(name="b_sin", seconds=2.0, set=dict(BARE, oscAPos=50), midi=[on(0.0, 48)])]
     # Volume movido por la matriz corta la nota, no la cola
     gate = dict(long, mod1Source=11, mod1Dest=toDest("Volume"), mod1Amount=-100, macro1=0)
     jobs.append(dict(name="puerta", seconds=1.6, set=dict(long, mod1Source=13, mod1Dest=toDest("Volume"), mod1Amount=-100, macro1=0), midi=[on(0.0, 48)], moves=[[0.6, "macro1", 100]]))
@@ -329,6 +333,9 @@ def tails(p):
     print(f"  se calla del todo a los {end:.1f} s" + check(end < 11 and np.abs(x).max() > 0.01, f"los efectos no se callan: {end:.1f} s"))
     left = [float(db(np.sqrt(np.mean(wav(f"cola{t}")[int(0.7 * SR):int(1.1 * SR)] ** 2)) + 1e-9)) for t in (0, 1)]
     print(f"  al apagarlos, con Tails la cola sigue ({left[1]:.0f} dBFS) y sin él se corta ({left[0]:.0f})" + check(left[1] > -50 and left[0] < -90, f"Tails no hace lo que dice: {left}"))
+    level_ = lambda name, a_, b_: float(db(np.sqrt(np.mean(wav(name)[int(a_ * SR):int(b_ * SR)] ** 2)) + 1e-9))
+    stays, dry = level_("b_cola", 0.8, 1.2) - level_("b_sigue", 0.8, 1.2), level_("b_nota", 1.6, 1.9) - level_("b_sin", 1.6, 1.9)
+    print(f"  en el carril B: al apagar la reverb, su cola se queda a {stays:+.1f} dB, y la nota, a {dry:+.2f} dB de como suena sola" + check(abs(stays) < 1 and abs(dry) < 0.05, f"en el carril B la cola no sigue o la nota pasa dos veces: {stays:+.1f}, {dry:+.2f} dB"))
     gate_ = [float(db(np.sqrt(np.mean(wav("puerta")[int(q * SR):int((q + 0.1) * SR)] ** 2)))) for q in (0.5, 0.75, 1.3)]
     print(f"  cortando con la matriz, la cola sigue: {gate_[0]:.0f}, {gate_[1]:.0f} y {gate_[2]:.0f} dBFS" + check(gate_[0] - 45 < gate_[1] < gate_[0] - 3 and gate_[2] < gate_[1] - 3, f"cortar con la matriz corta también la cola: {gate_}"))
     top = max(float(np.abs(wav(f"loco{i}")).max()) for i in (0, 1))
