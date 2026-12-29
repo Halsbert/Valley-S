@@ -1205,7 +1205,7 @@ juce::String Effect::format (const ParamSpec& s, float v)
     {
         case Unit::dB:       return v <= s.min + 0.05f && s.min <= -59.0f ? juce::String ("-inf dB") : juce::String (v, 1) + " dB";
         // Con 100 o más, sin decimales (juce::String (v, 0) no los quita: escribe «519.997»)
-        case Unit::hz:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : (v < 99.95f ? juce::String (v, v < 10.0f ? 2 : 1) : juce::String (juce::roundToInt (v))) + " Hz";
+        case Unit::hz:       return v >= 999.5f ? juce::String (v / 1000.0f, 2) + " kHz" : (v < 99.95f ? juce::String (v, v < 10.0f ? 2 : 1) : juce::String (juce::roundToInt (v))) + " Hz";
         case Unit::ms:       return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : (v < 99.95f ? juce::String (v, v < 10.0f ? 2 : 1) : juce::String (juce::roundToInt (v))) + " ms";
         case Unit::percent:  return juce::String (juce::roundToInt (v)) + " %";
         case Unit::degrees:  return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("°");
@@ -1222,7 +1222,7 @@ juce::String Effect::format (const ParamSpec& s, float v)
         case Unit::cents:    return (v > 0.05f && s.min < 0 ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " ct";
         case Unit::pan:      return std::abs (v) < 0.5f ? juce::String ("C") : juce::String (juce::roundToInt (std::abs (v))) + (v < 0 ? " L" : " R");
         case Unit::bipolar:  return (v >= 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, std::abs (v - std::round (v)) < 0.05f ? 0 : 1) + " %";
-        case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : (hz < 99.95f ? juce::String (hz, 1) : juce::String (juce::roundToInt (hz))) + " Hz"; }
+        case Unit::pitch:    { const float hz = 440.0f * std::exp2 ((v - 69.0f) / 12.0f); return hz >= 999.5f ? juce::String (hz / 1000.0f, hz < 10000.0f ? 2 : 1) + " kHz" : (hz < 99.95f ? juce::String (hz, 1) : juce::String (juce::roundToInt (hz))) + " Hz"; }
         case Unit::perSecond: return (v < 9.95f ? juce::String (v, 1) : juce::String (juce::roundToInt (v))) + " /s";
         case Unit::slope:    return (v > 0.05f ? "+" : "") + juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " dB/oct";
         case Unit::oddEven:  return std::abs (v) < 0.5f ? juce::String ("All") : (v > 0 ? "Odd " : "Even ") + juce::String (juce::roundToInt (std::abs (v))) + " %";

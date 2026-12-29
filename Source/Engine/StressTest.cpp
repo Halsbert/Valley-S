@@ -873,8 +873,8 @@ void StressTest::step()
         }
 
         auto& o = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (13);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros" }[what]);
+        const int what = rnd.nextInt (15);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros", "efectos", "dibujar" }[what]);
         juce::String text;
         const auto& presets = origin2::Presets::factory();
 
@@ -919,6 +919,31 @@ void StressTest::step()
             for (int f = 0; f < origin2::numFilters; ++f)
                 for (auto [param, value] : { std::pair { origin2::fltOn, (float) rnd.nextInt (2) }, { origin2::fltModel, (float) rnd.nextInt (origin2::numFilterModels) }, { origin2::fltRes, 100.0f * rnd.nextFloat() }, { origin2::fltDrive, 36.0f * rnd.nextFloat() } })
                     values.push_back ({ origin2::flt (f, param), value });
+            o.setMany (values, "ORIGIN 2");
+        }
+        else if (what == 13)
+        {
+            // Los efectos: encender, apagar, cambiar de sitio y de carril, con cualquier ajuste
+            std::vector<std::pair<int, float>> values;
+            for (int i = 0; i < origin2::numFxParams; ++i)
+            {
+                const auto& s = o.getSpecs()[(size_t) origin2::fxp (i)];
+                if (rnd.nextInt (3) == 0) values.push_back ({ origin2::fxp (i), s.choices.isEmpty() && s.unit != valley::fx::Unit::toggle ? s.min + (s.max - s.min) * rnd.nextFloat() : (float) rnd.nextInt ((int) (s.max - s.min) + 1) + s.min });
+            }
+            o.setMany (values, "ORIGIN 2");
+        }
+        else if (what == 14)
+        {
+            // El secuenciador y un LFO dibujado, con Curve y Via en una ruta
+            origin2::Origin2::Shape shape {};
+            for (auto& x : shape) x = 2.0f * rnd.nextFloat() - 1.0f;
+            const int l = rnd.nextInt (origin2::numLfos), r = rnd.nextInt (origin2::numRoutes);
+            o.setShape (l, shape);
+            std::vector<std::pair<int, float>> values { { origin2::lfo (l, origin2::lfoShape), (float) origin2::drawn }, { origin2::lfo (l, origin2::lfoTrigger), (float) rnd.nextInt (3) }, { origin2::lfo (l, origin2::lfoSmooth), 100.0f * rnd.nextFloat() },
+                                                        { origin2::seqLength, (float) (1 + rnd.nextInt (16)) }, { origin2::seqBeats, (float) rnd.nextInt (20) }, { origin2::seqTrigger, (float) rnd.nextInt (2) },
+                                                        { origin2::route (r, origin2::routeSource), (float) (rnd.nextBool() ? (int) origin2::fromSeq : (int) origin2::fromFollower) }, { origin2::route (r, origin2::routeDest), (float) rnd.nextInt (origin2::numDests) },
+                                                        { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeCurve), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeVia), (float) rnd.nextInt (origin2::numSources) } };
+            for (int i = 0; i < origin2::numSteps; ++i) values.push_back ({ origin2::seqStep0 + i, 200.0f * rnd.nextFloat() - 100.0f });
             o.setMany (values, "ORIGIN 2");
         }
         else if (what == 10) o.setTextureId (rnd.nextInt (origin2::numOscs), origin2::Textures::id (rnd.nextInt (origin2::Textures::count())));

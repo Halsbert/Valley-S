@@ -366,10 +366,37 @@ public:
     }
 };
 
-MatrixPage::Row::Row (Shared& s, int r)
-    : on (s, route (r, routeOn), "Slot " + juce::String (r + 1) + " On"), from ("Source", "Choose what modulates"), to ("Destination", "Choose what is modulated"),
-      remove ("Remove", "Remove this modulation", Icon::close), amount (std::make_unique<Amount> (s, r))
+/** La curva de una ruta: el dibujo de cómo pasa el origen y su valor. */
+class MatrixPage::Bend  : public Control
 {
+public:
+    Bend (Shared& s, int r)  : Control (s, route (r, routeCurve), "Slot " + juce::String (r + 1) + " Curve"), slot (r)
+    {
+        setTooltip ("How the source moves the destination: at 0 % in a straight line, above it reacts sooner, below it reacts later");
+    }
+    juce::Rectangle<int> valueArea() const override     { return getLocalBounds().withTrimmedLeft (36); }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
+        well (g, r, isActive(), isHot());
+        const auto box = r.removeFromLeft (34.0f).reduced (5.0f, 4.0f);
+        const float c = real();
+        const auto path = curve (24, [&] (float t) { return juce::Point<float> (box.getX() + t * box.getWidth(), box.getBottom() - Envelope::bend (t, c) * box.getHeight()); });
+        line (g, path, isActive() ? tone::amber : tone::ember, 1.6f);
+        paintValue (g, r, 12.0f);
+        if (showsFocus()) focusRing (g, getLocalBounds().toFloat());
+    }
+private:
+    int slot;
+};
+
+MatrixPage::Row::Row (Shared& s, int r)
+    : on (s, route (r, routeOn), "Slot " + juce::String (r + 1) + " On"), from ("Source", "Choose what modulates"), via ("Via", "A second source that scales this row: the mod wheel, a macro, velocity…"), to ("Destination", "Choose what is modulated"),
+      remove ("Remove", "Remove this modulation", Icon::close), amount (std::make_unique<Amount> (s, r)), bend (std::make_unique<Bend> (s, r))
+{
+    via.setTitle ("Slot " + juce::String (r + 1) + " Via");
+    via.setTooltip (txt ("A second source that scales this row: the mod wheel, a macro, velocity…"));
+    via.textSize = 12.5f;
     from.setTitle ("Slot " + juce::String (r + 1) + " Source");
     to.setTitle ("Slot " + juce::String (r + 1) + " Destination");
     remove.setTitle ("Remove Slot " + juce::String (r + 1));
@@ -385,11 +412,13 @@ MatrixPage::MatrixPage (Shared& s)  : shared (s)
         auto* row = rows.add (new Row (s, r));
         const int y = 62 + 26 * r;
         row->on.setBounds (44, y, 26, 24);
-        row->from.setBounds (92, y + 1, 220, 22);
-        row->amount->setBounds (326, y, 400, 24);
-        row->to.setBounds (744, y + 1, 240, 22);
-        row->remove.setBounds (1000, y, 24, 24);
-        for (juce::Component* c : std::initializer_list<juce::Component*> { &row->on, &row->from, row->amount.get(), &row->to, &row->remove }) addAndMakeVisible (c);
+        row->from.setBounds (82, y + 1, 164, 22);
+        row->amount->setBounds (254, y, 312, 24);
+        row->bend->setBounds (578, y, 98, 24);
+        row->via.setBounds (688, y + 1, 148, 22);
+        row->to.setBounds (848, y + 1, 194, 22);
+        row->remove.setBounds (1052, y, 24, 24);
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &row->on, &row->from, row->amount.get(), row->bend.get(), &row->via, &row->to, &row->remove }) addAndMakeVisible (c);
 
         const auto safe = juce::Component::SafePointer<MatrixPage> (this);
         // La fila se queda a medias hasta que tiene origen y destino: entonces empieza a mover
@@ -406,8 +435,13 @@ MatrixPage::MatrixPage (Shared& s)  : shared (s)
         };
         row->from.onClick = [this, r, row, set]
         {
-            sourceMenu (shared.synth, shared.wires[(size_t) r].source, [set] (int v) { set (routeSource, v); })
+            sourceMenu (shared, shared.wires[(size_t) r].source, [set] (int v) { set (routeSource, v); })
                 .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (row->from).withDeletionCheck (*this));
+        };
+        row->via.onClick = [this, r, row, safe]
+        {
+            sourceMenu (shared, shared.wires[(size_t) r].via, [safe, r] (int v) { if (safe != nullptr) safe->shared.synth.setMany ({ { route (r, routeVia), (float) v } }, "Modulation Via"); }, true)
+                .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (row->via).withDeletionCheck (*this));
         };
         row->to.onClick = [this, r, row, set]
         {
@@ -427,9 +461,11 @@ void MatrixPage::paint (juce::Graphics& g)
         t.addTransform (juce::AffineTransform::scale (scale));
         heading (t, "Mod Matrix", 14.0f, 9.0f);
         words (t, "Drag an ENV, an LFO or a macro name onto any control to add a row here.", { 124.0f, 10.0f, 600.0f, 20.0f }, juce::Justification::centredLeft, 12.5f, tone::soft);
-        words (t, "Source", { 92.0f, 38.0f, 220.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
-        words (t, "Amount", { 330.0f, 38.0f, 330.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
-        words (t, "Destination", { 744.0f, 38.0f, 240.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
+        words (t, "Source", { 82.0f, 38.0f, 164.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
+        words (t, "Amount", { 258.0f, 38.0f, 240.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
+        words (t, "Curve", { 578.0f, 38.0f, 98.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
+        words (t, "Via", { 688.0f, 38.0f, 148.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
+        words (t, "Destination", { 848.0f, 38.0f, 194.0f, 18.0f }, juce::Justification::centred, 12.0f, tone::soft);
         for (int r = 0; r < numRoutes; ++r)
         {
             const float y = 62.0f + 26.0f * (float) r;
@@ -460,12 +496,14 @@ void MatrixPage::fill (int r)
     auto& row = *rows[r];
     const auto& w = shared.wires[(size_t) r];
     row.from.setButtonText (w.source == noSource ? txt ("—") : sourceName (shared.synth, w.source));
+    row.via.setButtonText (w.via == noSource ? txt ("—") : sourceName (shared.synth, w.via));
     row.to.setButtonText (w.dest == noDest ? txt ("—") : juce::String (destNames()[(size_t) w.dest]));
     const bool any = w.source != noSource || w.dest != noDest;
     row.on.setEnabled (any);
     row.on.setAlpha (any ? 1.0f : 0.35f);
     row.amount->setEnabled (any);
     row.amount->setAlpha (any ? 1.0f : 0.35f);
+    for (juce::Component* c : { (juce::Component*) row.bend.get(), (juce::Component*) &row.via }) { c->setEnabled (any); c->setAlpha (any ? 1.0f : 0.35f); }
     row.remove.setVisible (any);
 }
 
@@ -557,7 +595,8 @@ void SettingsPage::tick()
 
 //==============================================================================
 EnvPanel::EnvPanel (Shared& s)
-    : shared (s), screen (s), attack (s, env (0, envAttack), "A", 18), decay (s, env (0, envDecay), "D", 18), sustain (s, env (0, envSustain), "S", 18), release (s, env (0, envRelease), "R", 18)
+    : shared (s), screen (s), attack (s, env (0, envAttack), "A", 18), decay (s, env (0, envDecay), "D", 18), sustain (s, env (0, envSustain), "S", 18), release (s, env (0, envRelease), "R", 18),
+      level (s), gain (s, followGain, "Gain", 50), rise (s, followAttack, "Attack", 50), fall (s, followRelease, "Release", 50)
 {
     setInterceptsMouseClicks (false, true);
     const char* const names[] = { "ENV 1  Amp", "ENV 2  Filter", "ENV 3", "ENV 4" };
@@ -572,8 +611,20 @@ EnvPanel::EnvPanel (Shared& s)
         x += widths[e] + 4;
         addAndMakeVisible (t);
     }
+    auto* follow = tabs.add (new Tab (s, fromFollower, "Follower", [this] { pick (numEnvs); }));
+    follow->chosen = [this] { return which == numEnvs; };
+    follow->setTooltip ("Follows how loud the sound is before the effects. Drag onto a control to modulate it");
+    follow->setBounds (x, 6, 86, 24);
+    addAndMakeVisible (follow);
     addAndMakeVisible (screen);
+    addChildComponent (level);
     screen.setBounds (8, 36, 504, 142);
+    level.setBounds (8, 36, 504, 142);
+    gain.setTitle ("Follower Gain");
+    rise.setTitle ("Follower Attack");
+    fall.setTitle ("Follower Release");
+    int yb = 41;
+    for (auto* b : { &gain, &rise, &fall }) { b->setBounds (522, yb, 122, 25); yb += 35; addChildComponent (b); }
     int y = 41;
     for (auto* b : { &attack, &decay, &sustain, &release }) { b->setBounds (526, y, 116, 25); y += 35; addAndMakeVisible (b); }
     pick (0);
@@ -582,6 +633,13 @@ EnvPanel::EnvPanel (Shared& s)
 void EnvPanel::pick (int e)
 {
     which = e;
+    const bool follows = e == numEnvs;
+    screen.setVisible (! follows);
+    level.setVisible (follows);
+    for (auto* b : { &attack, &decay, &sustain, &release }) b->setVisible (! follows);
+    for (auto* b : { &gain, &rise, &fall }) b->setVisible (follows);
+    for (auto* t : tabs) t->repaint();
+    if (follows) return;
     const auto n = "ENV " + juce::String (e + 1) + " ";
     attack.setIndex (env (e, envAttack), toEnv + 4 * e);
     decay.setIndex (env (e, envDecay), toEnv + 4 * e + 1);
@@ -589,16 +647,21 @@ void EnvPanel::pick (int e)
     release.setIndex (env (e, envRelease), toEnv + 4 * e + 3);
     attack.setTitle (n + "Attack"); decay.setTitle (n + "Decay"); sustain.setTitle (n + "Sustain"); release.setTitle (n + "Release");
     screen.show (e);
-    for (auto* t : tabs) t->repaint();
 }
 
-void EnvPanel::tick()       { screen.tick(); }
+void EnvPanel::tick()
+{
+    level.tick();                               // también cuando no se ve: al abrirlo, los últimos segundos ya están
+    if (which < numEnvs) screen.tick();
+}
 
 //==============================================================================
 LfoPanel::LfoPanel (Shared& s)
     : shared (s), screen (s), shape (s, lfo (0, lfoShape), "Shape"), division (s, lfo (0, lfoBeats), "Rate"), sync (s, lfo (0, lfoSync), "Sync", "Sync"),
-      rate (s, lfo (0, lfoHz), "Rate", 0), phase (s, lfo (0, lfoPhase), "Phase", 0), depth (s, route (0, routeAmount), "Depth", 0),
-      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Unipolar" }), target ("Destination", "Where this LFO goes")
+      rate (s, lfo (0, lfoHz), "Rate", 0), phase (s, lfo (0, lfoPhase), "Phase", 0), soft (s, lfo (0, lfoSmooth), "Smooth", 0), depth (s, route (0, routeAmount), "Depth", 0),
+      trigger (s, lfo (0, lfoTrigger), "Trigger", { "Note", "Free", "Once" }), polarity (s, lfo (0, lfoPolarity), "Polarity", { "Bipolar", "Uni" }), target ("Destination", "Where this LFO goes"),
+      steps (s), stepRate (s, seqBeats, "Sequencer Rate"), length (s, seqLength, "Sequencer Length", 0), glideTime (s, seqGlide, "Sequencer Glide", 0), swing (s, seqSwing, "Sequencer Swing", 0),
+      stepTrigger (s, seqTrigger, "Sequencer Trigger", { "Note", "Song" }), patterns ("Patterns", "Start from a pattern")
 {
     setInterceptsMouseClicks (false, true);
     for (int l = 0; l < numLfos; ++l)
@@ -606,22 +669,51 @@ LfoPanel::LfoPanel (Shared& s)
         auto* t = tabs.add (new Tab (s, fromLfo + l, "LFO " + juce::String (l + 1), [this, l] { pick (l); }));
         t->chosen = [this, l] { return which == l; };
         t->setTooltip ("Click to edit. Drag onto a control to modulate it");
-        t->setBounds (8 + 61 * l, 6, 59, 24);
+        t->setBounds (8 + 54 * l, 6, 53, 24);
         addAndMakeVisible (t);
     }
-    trigger.setTooltip ("Note starts the cycle with every note. Free is one cycle for all of them and, with Sync, follows the song. Only macros and MIDI can move the rate of a Free LFO");
+    auto* sequence = tabs.add (new Tab (s, fromSeq, "SEQ", [this] { pick (numLfos); }));
+    sequence->chosen = [this] { return which == numLfos; };
+    sequence->setTooltip ("The step sequencer. Click to edit. Drag onto a control to modulate it");
+    sequence->setBounds (8 + 54 * numLfos, 6, 53, 24);
+    addAndMakeVisible (sequence);
+    trigger.setTooltip ("Note starts the cycle with every note. Once plays a single cycle and stays at its end. Free is one cycle for all of them and, with Sync, follows the song. Only macros and MIDI can move the rate of a Free LFO");
+    polarity.setTooltip ("Bipolar goes from -100 to +100 %. Uni goes from 0 to 100 %");
+    soft.setTooltip ("Rounds the steps and corners of the shape");
+    stepTrigger.setTooltip ("Note starts at step 1 with every note. Song follows the position of the song, so all notes share the step");
+    length.setTooltip ("How many steps before it starts over");
+    swing.setTooltip ("Delays every second step. At 100 % the first one lasts twice as long");
+    glideTime.setTooltip ("Slides into each step instead of jumping");
+    shape.onPick = [this] (int v)
+    {
+        // Al pasar a Drawn, el dibujo empieza por la forma que había; si ya hay uno hecho, se queda
+        const int old = shared.choice (lfo (which, lfoShape));
+        shared.synth.setMany ({ { lfo (which, lfoShape), (float) v } }, "LFO Shape");
+        if (v == drawn && old != drawn && shared.synth.getShape (which) == Origin2::shapeOf (sine)) shared.synth.setShape (which, Origin2::shapeOf (old), false);
+    };
+    patterns.onClick = [this] { openPatterns(); };
+    patterns.textSize = 12.5f;
     target.textSize = 12.5f;
     target.onClick = [this] { openTargets(); };
     depth.words = [this] (float) { return current < 0 ? txt ("—") : fx::Effect::format (depth.spec(), depth.real()); };
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &depth, &trigger, &polarity, &target }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &depth, &trigger, &polarity, &target }) addAndMakeVisible (c);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &steps, &stepRate, &length, &glideTime, &swing, &stepTrigger, &patterns }) addChildComponent (c);
+    steps.setBounds (8, 36, 412, 142);
+    patterns.setBounds (502, 6, 148, 24);
+    stepRate.setBounds (470, 40, 90, 24);
+    length.setBounds (610, 40, 40, 24);
+    glideTime.setBounds (470, 68, 60, 24);
+    swing.setBounds (590, 68, 60, 24);
+    stepTrigger.setBounds (470, 96, 116, 24);
     screen.setBounds (8, 36, 412, 142);
     shape.setBounds (502, 6, 148, 24);
     sync.setBounds (432, 40, 52, 24);
     division.setBounds (538, 40, 112, 24);
     rate.setBounds (538, 40, 112, 24);
-    phase.setBounds (538, 68, 112, 24);
-    trigger.setBounds (432, 96, 88, 24);
-    polarity.setBounds (524, 96, 126, 24);
+    phase.setBounds (474, 68, 56, 24);
+    soft.setBounds (590, 68, 60, 24);
+    trigger.setBounds (432, 96, 120, 24);
+    polarity.setBounds (558, 96, 92, 24);
     target.setBounds (484, 125, 166, 24);
     depth.setBounds (538, 153, 112, 24);
     pick (0);
@@ -631,25 +723,86 @@ void LfoPanel::pick (int l)
 {
     which = l;
     current = -1;
+    const bool sequence = l == numLfos;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &screen, &shape, &division, &sync, &rate, &phase, &soft, &trigger, &polarity }) c->setVisible (! sequence);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &steps, &stepRate, &length, &glideTime, &swing, &stepTrigger, &patterns }) c->setVisible (sequence);
+    for (auto* t : tabs) t->repaint();
+    repaint();
+    if (sequence)
+    {
+        target.setTitle ("Sequencer Destination");
+        depth.setTitle ("Sequencer Depth");
+        tick();
+        return;
+    }
     const auto n = "LFO " + juce::String (l + 1) + " ";
     shape.setIndex (lfo (l, lfoShape));
     division.setIndex (lfo (l, lfoBeats));
     sync.setIndex (lfo (l, lfoSync));
     rate.setIndex (lfo (l, lfoHz), toLfoRate + l);
     phase.setIndex (lfo (l, lfoPhase));
+    soft.setIndex (lfo (l, lfoSmooth));
+    soft.setTitle (n + "Smooth");
     trigger.setIndex (lfo (l, lfoTrigger));
     polarity.setIndex (lfo (l, lfoPolarity));
     shape.setTitle (n + "Shape"); division.setTitle (n + "Division"); sync.setTitle (n + "Sync"); rate.setTitle (n + "Rate"); phase.setTitle (n + "Phase");
     trigger.setTitle (n + "Trigger"); polarity.setTitle (n + "Polarity"); target.setTitle (n + "Destination"); depth.setTitle (n + "Depth");
     screen.show (l);
-    for (auto* t : tabs) t->repaint();
     tick();
+}
+
+void LfoPanel::paint (juce::Graphics& g)
+{
+    const auto label = [&g] (const char* t, float x, float y, float w) { words (g, t, { x, y, w, 24.0f }); };
+    if (which < numLfos)
+    {
+        label ("Rate", 494, 40, 42);
+        label ("Phase", 432, 68, 42);
+        label ("Smooth", 538, 68, 52);
+    }
+    else
+    {
+        label ("Rate", 432, 40, 38);
+        label ("Steps", 570, 40, 40);
+        label ("Glide", 432, 68, 38);
+        label ("Swing", 542, 68, 48);
+        label ("Start", 432, 96, 38);
+    }
+    label ("Dest", 432, 125, 50);
+    label ("Depth", 494, 153, 42);
+}
+
+/** Puntos de partida, en un paso de deshacer. */
+void LfoPanel::openPatterns()
+{
+    const auto safe = juce::Component::SafePointer<LfoPanel> (this);
+    juce::PopupMenu m;
+    const auto add = [&] (const char* name, std::function<float (int, int)> of)
+    {
+        m.addItem (name, [safe, of, name]
+        {
+            if (safe == nullptr) return;
+            std::vector<std::pair<int, float>> values;
+            const int length = juce::jmax (1, safe->shared.choice (seqLength));
+            for (int i = 0; i < numSteps; ++i) values.push_back ({ seqStep0 + i, juce::jlimit (-100.0f, 100.0f, std::round (of (i, length))) });
+            safe->shared.synth.setMany (values, juce::String ("Pattern: ") + name);
+        });
+    };
+    add ("Ramp Up", [] (int i, int n) { return n < 2 ? 100.0f : -100.0f + 200.0f * (float) (i % n) / (float) (n - 1); });
+    add ("Ramp Down", [] (int i, int n) { return n < 2 ? 100.0f : 100.0f - 200.0f * (float) (i % n) / (float) (n - 1); });
+    add ("Up and Down", [] (int i, int n) { const float t = (float) (i % n) / (float) n; return 100.0f - 400.0f * std::abs (t - 0.5f) + 0.0f; });
+    add ("Alternate", [] (int i, int) { return i % 2 == 0 ? 100.0f : -100.0f; });
+    add ("Every Fourth", [] (int i, int) { return i % 4 == 0 ? 100.0f : 0.0f; });
+    add ("Random", [random = std::make_shared<juce::Random>()] (int, int) { return random->nextFloat() * 200.0f - 100.0f; });
+    m.addSeparator();
+    add ("Clear", [] (int, int) { return 0.0f; });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (patterns).withDeletionCheck (*this));
 }
 
 void LfoPanel::openTargets()
 {
     const auto safe = juce::Component::SafePointer<LfoPanel> (this);
-    const auto routes = shared.routesFrom (fromLfo + which);
+    const auto routes = shared.routesFrom (source());
     juce::PopupMenu m;
     for (int r : routes)
         m.addItem (juce::String (destNames()[(size_t) shared.wires[(size_t) r].dest]), true, r == current, [safe, r] { if (safe != nullptr) { safe->current = r; safe->tick(); } });
@@ -657,7 +810,7 @@ void LfoPanel::openTargets()
     m.addSubMenu ("Add Destination", destinationMenu (noDest, [safe] (int d)
     {
         if (safe == nullptr) return;
-        if (const int r = safe->shared.connect (fromLfo + safe->which, d); r >= 0) safe->current = r;
+        if (const int r = safe->shared.connect (safe->source(), d); r >= 0) safe->current = r;
         safe->tick();
     }));
     if (current >= 0) m.addItem ("Remove " + juce::String (destNames()[(size_t) shared.wires[(size_t) current].dest]), [safe] { if (safe != nullptr) { safe->shared.disconnect (safe->current); safe->current = -1; safe->tick(); } });
@@ -666,12 +819,16 @@ void LfoPanel::openTargets()
 
 void LfoPanel::tick()
 {
-    screen.tick();
-    const bool synced = shared.value (lfo (which, lfoSync)) > 0.5f;
-    division.setVisible (synced);
-    rate.setVisible (! synced);
+    if (which < numLfos)
+    {
+        screen.tick();
+        const bool synced = shared.value (lfo (which, lfoSync)) > 0.5f;
+        division.setVisible (synced);
+        rate.setVisible (! synced);
+    }
+    else steps.tick();
 
-    const auto routes = shared.routesFrom (fromLfo + which);
+    const auto routes = shared.routesFrom (source());
     if (std::find (routes.begin(), routes.end(), current) == routes.end()) current = routes.empty() ? -1 : routes.front();
     const auto text = current < 0 ? juce::String ("None") : juce::String (destNames()[(size_t) shared.wires[(size_t) current].dest]) + (routes.size() > 1 ? "  +" + juce::String ((int) routes.size() - 1) : juce::String());
     if (target.getButtonText() != text) target.setButtonText (text);
@@ -993,17 +1150,16 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     undoButton.onClick = [] { pressInValley ({ 'Z', juce::ModifierKeys::commandModifier, 0 }); };
     redoButton.onClick = [] { pressInValley ({ 'Z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0 }); };
 
-    const char* const names[] = { "Synth", "Mod Matrix", "Settings" };
-    const int widths[] = { 82, 108, 88 };
-    int x = 12;
-    for (int i = 0; i < 3; ++i)
+    // FX va detrás del sinte, aunque llegara la última
+    const char* const names[] = { "Synth", "Mod Matrix", "Settings", "Effects" };
+    const int lefts[] = { 12, 184, 296, 98 }, widths[] = { 82, 108, 88, 82 };
+    for (int i = 0; i < 4; ++i)
     {
         auto* t = pageTabs.add (new Push (names[i], {}));
         t->flat = true;
         t->textSize = 14.0f;
         t->onClick = [this, i] { showPage (i); };
-        t->setBounds (x, 53, widths[i], 30);
-        x += widths[i] + 4;
+        t->setBounds (lefts[i], 53, widths[i], 30);
         addAndMakeVisible (t);
     }
     driftBox.setBounds (572, 56, 94, 24);
@@ -1023,6 +1179,7 @@ Canvas::Canvas (AudioEngine& a, Origin2& s, std::function<void (float)> onSize)
     pages[0] = std::make_unique<SynthPage> (shared, listener);
     pages[1] = std::make_unique<MatrixPage> (shared);
     pages[2] = std::make_unique<SettingsPage> (shared, std::move (onSize));
+    pages[3] = std::make_unique<FxPage> (shared, listener);
     for (auto& p : pages) { p->setBounds (4, 90, 1092, 492); addChildComponent (*p); }
 
     for (int m = 0; m < numMacros; ++m)
@@ -1059,7 +1216,7 @@ Canvas::~Canvas()       { stopTimer(); }
 void Canvas::showPage (int p)
 {
     page = p;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         pages[i]->setVisible (i == p);
         pageTabs[i]->setToggleState (i == p, juce::dontSendNotification);
@@ -1101,11 +1258,6 @@ void Canvas::paint (juce::Graphics& g)
         t.drawText ("ORIGIN 2", juce::Rectangle<float> (152, 11, 160, 28), juce::Justification::centredLeft, false);
 
         words (t, "Macros", { 1100, 97, 142, 20 }, juce::Justification::centred, 13.5f);
-        const auto& f = lfos.getPosition();
-        words (t, "Rate", { (float) f.x + 494, (float) f.y + 40, 42, 24 });
-        words (t, "Phase", { (float) f.x + 494, (float) f.y + 68, 42, 24 });
-        words (t, "Dest", { (float) f.x + 432, (float) f.y + 125, 50, 24 });
-        words (t, "Depth", { (float) f.x + 494, (float) f.y + 153, 42, 24 });
     });
 
     // Lo que cambia: la pestaña elegida, el piloto de MIDI y las voces
@@ -1170,8 +1322,14 @@ void Canvas::tick()
         synthPage.tick (heard);
     }
     else if (page == 1) static_cast<MatrixPage&> (*pages[1]).tick();
-    else static_cast<SettingsPage&> (*pages[2]).tick();
-    if (page != 0 && ! heard) listener.spectrum.fall (4.0f);
+    else if (page == 2) static_cast<SettingsPage&> (*pages[2]).tick();
+    else
+    {
+        auto& effects = getFxPage();
+        if (shared.carried != noSource) effects.waitOver (effects.getLocalPoint (this, carriedAt));
+        effects.tick (heard);
+    }
+    if (page != 0 && page != 3 && ! heard) listener.spectrum.fall (4.0f);
     meter.tick (listener, heard);
     envelopes.tick();
     lfos.tick();
@@ -1260,6 +1418,8 @@ int Canvas::targetAt (juce::Point<int> p)
         if (auto* control = dynamic_cast<Control*> (c); control != nullptr && control->getDest() != noDest) return control->getDest();
         if (auto* f = dynamic_cast<FilterScreen*> (c)) return filterDest (f->getShown(), toCutoff);
         if (dynamic_cast<SaturationScreen*> (c) != nullptr) return toSatDrive;
+        if (auto* x = dynamic_cast<FxScreen*> (c)) return x->getDest();
+        if (auto* x = dynamic_cast<FxModule*> (c)) return x->getDest();
         // En el camino de la señal: a lo principal de cada sitio
         if (auto* n = dynamic_cast<PathNode*> (c)) return n->getDest();
     }

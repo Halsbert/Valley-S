@@ -156,6 +156,20 @@ void well (juce::Graphics& g, juce::Rectangle<float> r, bool active, bool hot)
     g.drawRoundedRectangle (r, 3.0f, 0.9f);
 }
 
+void clipTo (juce::Graphics& g, juce::Rectangle<float> r, float corner)
+{
+    juce::Path p;
+    p.addRoundedRectangle (r, corner);
+    g.reduceClipRegion (p);
+}
+
+void axisText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Justification j)
+{
+    g.setFont (font (g, 11.5f));
+    g.setColour (tone::text);
+    g.drawText (t, r, j, false);
+}
+
 void focusRing (juce::Graphics& g, juce::Rectangle<float> r, float corner)
 {
     g.setColour (tone::light);

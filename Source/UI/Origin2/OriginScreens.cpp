@@ -6,18 +6,6 @@ using namespace faces;
 
 namespace
 {
-    void clipTo (juce::Graphics& g, juce::Rectangle<float> r, float corner = 5.0f)
-    {
-        juce::Path p;
-        p.addRoundedRectangle (r, corner);
-        g.reduceClipRegion (p);
-    }
-    void axisText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Justification j)
-    {
-        g.setFont (font (g, 11.5f));
-        g.setColour (tone::text);
-        g.drawText (t, r, j, false);
-    }
     const juce::String minus = juce::String::charToString ((juce::juce_wchar) 0x2212);
 }
 
@@ -638,10 +626,28 @@ void LfoScreen::paint (juce::Graphics& g)
     }
 
     const float offset = shared.value (lfo (which, lfoPhase)) / 360.0f;
-    const auto valueAt = [&] (float t) { const float v = Engine::lfoWave (shape, t); return up ? 0.5f + 0.5f * v : v; };
+    const auto valueAt = [&] (float t)
+    {
+        float v;
+        if (shape == drawn)
+        {
+            const float x = (t - std::floor (t)) * (float) numPoints;
+            const int a = juce::jmin (numPoints - 1, (int) x);
+            v = points[(size_t) a] + (points[(size_t) ((a + 1) % numPoints)] - points[(size_t) a]) * (x - (float) a);
+        }
+        else v = Engine::lfoWave (shape, t);
+        return up ? 0.5f + 0.5f * v : v;
+    };
     const auto path = faces::curve (240, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), yOf (valueAt (t + offset))); });
     fillUnder (g, path, yOf (0), r.getY(), tone::amber.withAlpha (0.20f), tone::amber.withAlpha (0.12f));
     glow (g, path, tone::amber, 2.0f, 4.0f);
+    if (shape == drawn)
+        for (int i = 0; i < numPoints; ++i)
+        {
+            float t = (float) i / (float) numPoints - offset;
+            t -= std::floor (t);
+            dot (g, { r.getX() + t * r.getWidth(), yOf (valueAt (t + offset)) }, 2.4f, tone::amber, juce::Colour (0xff4a2410), 0.8f);
+        }
     if (phase >= 0)
     {
         const float x = r.getX() + phase * r.getWidth();
@@ -651,6 +657,40 @@ void LfoScreen::paint (juce::Graphics& g)
     }
 }
 
+/** Dibujar a mano: el punto de debajo del ratón, y los que se haya saltado entre un momento y otro. Con Shift, a cuartos. */
+void LfoScreen::put (juce::Point<float> at, bool snap)
+{
+    const auto r = plot(), in = r.reduced (0.0f, 10.0f);
+    const bool up = shared.value (lfo (which, lfoPolarity)) > 0.5f;
+    float v = juce::jlimit (-1.0f, 1.0f, up ? 2.0f * (in.getBottom() - at.y) / in.getHeight() - 1.0f : (in.getCentreY() - at.y) / (0.5f * in.getHeight()));
+    if (snap) v = std::round (v * 4.0f) * 0.25f;
+    const float x = juce::jlimit (0.0f, 1.0f, (at.x - r.getX()) / r.getWidth()) + shared.value (lfo (which, lfoPhase)) / 360.0f;
+    const int point = juce::roundToInt (x * (float) numPoints);
+    auto shape = shared.synth.getShape (which);
+    const int from = last < 0 ? point : last, way = point >= from ? 1 : -1;
+    for (int i = from;; i += way)
+    {
+        const float t = point == from ? 1.0f : (float) (i - from) / (float) (point - from);
+        shape[(size_t) (i % numPoints)] = last < 0 ? v : lastValue + (v - lastValue) * t;
+        if (i == point) break;
+    }
+    shared.synth.setShape (which, shape, last < 0);
+    last = point;
+    lastValue = v;
+    tick();
+}
+
+void LfoScreen::mouseDown (const juce::MouseEvent& e)
+{
+    last = -1;
+    if (! e.mods.isPopupMenu() && shared.choice (lfo (which, lfoShape)) == drawn) put (e.position, e.mods.isShiftDown());
+}
+
+void LfoScreen::mouseDrag (const juce::MouseEvent& e)
+{
+    if (last >= 0) put (e.position, e.mods.isShiftDown());
+}
+
 void LfoScreen::tick()
 {
     std::array<float, lfoParams> now;
@@ -658,6 +698,9 @@ void LfoScreen::tick()
     if (now[lfoShape] != seen[lfoShape]) history.clear();
     bool changed = now != seen;
     seen = now;
+    if (juce::roundToInt (now[lfoShape]) == drawn)
+        if (const auto p = shared.synth.getShape (which); p != points) { points = p; changed = true; }
+    setMouseCursor (juce::roundToInt (now[lfoShape]) == drawn ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
 
     const auto& view = shared.synth.getView();
     const float p = shared.sounding ? view.lfoPhase[which].load (std::memory_order_relaxed) : -1.0f;
@@ -742,5 +785,135 @@ void OutputMeter::paint (juce::Graphics& g)
         g.setColour (tone::text);
         g.drawText ((db < 0 ? minus : juce::String()) + juce::String (std::abs (db)), juce::Rectangle<float> (x + 3.0f, y - 7.0f, 21.0f, 14.0f), juce::Justification::centredRight, false);
     }
+}
+
+//==============================================================================
+SeqScreen::SeqScreen (Shared& s)  : shared (s)
+{
+    seen.fill (-1000);
+    setTitle ("Sequencer Steps");
+    setTooltip ("Drag across to draw the steps. Shift snaps to quarters. Double-click sets a step to 0");
+    setWantsKeyboardFocus (true);
+    setMouseCursor (juce::MouseCursor::CrosshairCursor);
+}
+
+void SeqScreen::paint (juce::Graphics& g)
+{
+    const auto r = plot(), in = r.reduced (0.0f, 10.0f);
+    const auto yOf = [in] (float v) { return in.getCentreY() - v * 0.005f * in.getHeight(); };
+    for (int v = -100; v <= 100; v += 50) axisText (g, (v > 0 ? "+" : v < 0 ? minus : juce::String()) + juce::String (std::abs (v)), { 0.0f, yOf ((float) v) - 6.0f, 26.0f, 12.0f }, juce::Justification::centredRight);
+    juce::Graphics::ScopedSaveState state (g);
+    clipTo (g, r.reduced (0.8f));
+    g.setColour (tone::grid);
+    for (int v = -100; v <= 100; v += 50) g.fillRect (r.getX(), yOf ((float) v), r.getWidth(), 0.8f);
+    const float w = r.getWidth() / (float) numSteps;
+    for (int i = 4; i < numSteps; i += 4) g.fillRect (r.getX() + w * (float) i - 0.5f, r.getY(), 1.4f, r.getHeight());
+    const int length = shared.choice (seqLength);
+    for (int i = 0; i < numSteps; ++i)
+    {
+        const float v = shared.value (seqStep0 + i), y = yOf (v), zero = yOf (0);
+        const auto cell = juce::Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight()).reduced (1.5f, 0.0f);
+        const bool used = i < length;
+        if (i == step) { g.setColour (tone::light.withAlpha (0.12f)); g.fillRect (cell); }
+        const auto colour = used ? tone::amber : tone::faint.withAlpha (0.35f);
+        g.setColour (colour.withMultipliedAlpha (0.30f));
+        g.fillRect (cell.withY (juce::jmin (y, zero)).withHeight (std::abs (y - zero)));
+        g.setColour (i == step ? tone::light : colour);
+        g.fillRect (cell.withY (y - 1.3f).withHeight (2.6f));
+        if (hasKeyboardFocus (false) && i == cursor) { g.setColour (tone::amber); g.drawRect (cell.reduced (0.0f, 2.0f), 1.0f); }
+    }
+    g.setColour (tone::faint.withAlpha (0.5f));
+    g.fillRect (r.getX(), yOf (0), r.getWidth(), 1.0f);
+}
+
+void SeqScreen::put (juce::Point<float> at, bool snap)
+{
+    const auto r = plot(), in = r.reduced (0.0f, 10.0f);
+    float v = juce::jlimit (-100.0f, 100.0f, (in.getCentreY() - at.y) / (0.005f * in.getHeight()));
+    v = snap ? std::round (v * 0.04f) * 25.0f : std::round (v);
+    const int i = juce::jlimit (0, numSteps - 1, (int) ((at.x - r.getX()) / r.getWidth() * (float) numSteps)), from = last < 0 ? i : last, way = i >= from ? 1 : -1;
+    std::vector<std::pair<int, float>> values;
+    for (int k = from;; k += way)
+    {
+        values.push_back ({ seqStep0 + k, last < 0 || i == from ? v : std::round (lastValue + (v - lastValue) * (float) (k - from) / (float) (i - from)) });
+        if (k == i) break;
+    }
+    shared.synth.setMany (values, "Draw Steps", last < 0);
+    last = cursor = i;
+    lastValue = v;
+    repaint();
+}
+
+void SeqScreen::mouseDown (const juce::MouseEvent& e)
+{
+    last = -1;
+    if (! e.mods.isPopupMenu()) put (e.position, e.mods.isShiftDown());
+}
+
+void SeqScreen::mouseDrag (const juce::MouseEvent& e)       { if (last >= 0) put (e.position, e.mods.isShiftDown()); }
+
+void SeqScreen::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const auto r = plot();
+    last = -1;
+    shared.synth.setMany ({ { seqStep0 + juce::jlimit (0, numSteps - 1, (int) ((e.position.x - r.getX()) / r.getWidth() * (float) numSteps)), 0.0f } }, "Reset Step");
+}
+
+bool SeqScreen::keyPressed (const juce::KeyPress& k)
+{
+    const int x = k == juce::KeyPress::rightKey ? 1 : k == juce::KeyPress::leftKey ? -1 : 0, y = k.isKeyCode (juce::KeyPress::upKey) ? 1 : k.isKeyCode (juce::KeyPress::downKey) ? -1 : 0;
+    if (x == 0 && y == 0) return false;
+    cursor = juce::jlimit (0, numSteps - 1, cursor + x);
+    if (y != 0) shared.synth.setMany ({ { seqStep0 + cursor, juce::jlimit (-100.0f, 100.0f, shared.value (seqStep0 + cursor) + (float) y * (k.getModifiers().isShiftDown() ? 1.0f : 5.0f)) } }, "Edit Step");
+    repaint();
+    return true;
+}
+
+void SeqScreen::tick()
+{
+    std::array<float, numSteps + 1> now;
+    for (int i = 0; i < numSteps; ++i) now[(size_t) i] = shared.value (seqStep0 + i);
+    now[numSteps] = shared.value (seqLength);
+    const auto& view = shared.synth.getView();
+    int at = -1;
+    if (shared.sounding)
+    {
+        // La misma cuenta que el motor: el Swing alarga el primero de cada dos
+        const double place = view.seqPlace.load (std::memory_order_relaxed), pair = std::floor (place * 0.5);
+        const auto walked = (juce::int64) (2.0 * pair) + (place - 2.0 * pair >= 1.0 + 0.0066667 * shared.value (seqSwing) ? 1 : 0);
+        const int length = juce::jmax (1, shared.choice (seqLength));
+        at = (int) (((walked % length) + length) % length);
+    }
+    if (now != seen || at != step) { seen = now; step = at; repaint(); }
+}
+
+//==============================================================================
+FollowScreen::FollowScreen (Shared& s)  : shared (s)    { setTitle ("Follower Level"); }
+
+void FollowScreen::paint (juce::Graphics& g)
+{
+    const auto r = plot(), in = r.reduced (0.0f, 10.0f);
+    const auto yOf = [in] (float v) { return in.getBottom() - v * in.getHeight(); };
+    for (int v = 0; v <= 100; v += 25) axisText (g, juce::String (v), { 0.0f, yOf ((float) v * 0.01f) - 6.0f, 26.0f, 12.0f }, juce::Justification::centredRight);
+    juce::Graphics::ScopedSaveState state (g);
+    clipTo (g, r.reduced (0.8f));
+    g.setColour (tone::grid);
+    for (int v = 0; v <= 100; v += 25) g.fillRect (r.getX(), yOf ((float) v * 0.01f), r.getWidth(), 0.8f);
+    for (int i = 1; i < 6; ++i) g.fillRect (r.getX() + r.getWidth() * (float) i / 6.0f, r.getY(), 0.8f, r.getHeight());
+    const auto path = curve ((int) history.size() - 1, [&] (float t) { return juce::Point<float> (r.getX() + t * r.getWidth(), yOf (history[(at + (size_t) juce::roundToInt (t * (float) (history.size() - 1))) % history.size()])); });
+    fillUnder (g, path, r.getBottom(), r.getY(), tone::trace.withAlpha (0.24f), tone::trace.withAlpha (0.04f));
+    line (g, path, tone::trace, 1.6f);
+    g.setFont (font (g, 11.0f));
+    g.setColour (tone::faint);
+    g.drawText ("Level before the effects, last 6 seconds", r.reduced (8.0f, 5.0f), juce::Justification::topLeft, false);
+}
+
+void FollowScreen::tick()
+{
+    const float v = shared.synth.getView().follower.load (std::memory_order_relaxed);
+    history[at] = v;
+    at = (at + 1) % history.size();
+    quiet = v > 0.001f ? 0 : quiet + 1;
+    if (quiet <= (int) history.size()) repaint();
 }
 }

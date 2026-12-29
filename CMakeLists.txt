@@ -164,6 +164,7 @@ target_sources(ValleyS PRIVATE
     Source/UI/Origin2/OriginControls.cpp
     Source/UI/Origin2/OriginScreens.cpp
     Source/UI/Origin2/OriginSources.cpp
+    Source/UI/Origin2/OriginEffects.cpp
     Source/UI/Origin2/OriginFilters.cpp
     Source/UI/Origin2/OriginEditor.cpp
     Source/UI/Origin2/OriginWindowTest.cpp

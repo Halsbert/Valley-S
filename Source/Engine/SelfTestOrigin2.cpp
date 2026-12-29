@@ -494,6 +494,127 @@ void runOrigin2Tests (AudioEngine& audio, const juce::File& folder, const SelfTe
         say (moved.isEmpty(), fmt ("el retardo que declara (%d muestras) es el que se compensa al exportar  ", s->latencyInSamples()) + moved.joinIntoString (" / "));
     }
 
+    //--- La fase 4 dentro de Valley: lo que ya había suena igual, lo dibujado viaja, el transporte no se despega y la cola se exporta entera
+    {
+        s->getParam (filterCutoff).getCurve().clear (nullptr);
+        juce::String ignored;
+        s->loadPreset (Presets::factory()[7].patch, ignored);
+        s->flushPluginStateToValueTree();
+        auto older = s->state.createCopy();
+        int removed = 0;
+        const auto isNew = [] (const juce::String& id) { return id.startsWith ("fx") || id.startsWith ("seq") || id.startsWith ("follow") || (id.startsWith ("lfo") && id.endsWith ("Smooth")) || (id.startsWith ("mod") && (id.endsWith ("Curve") || id.endsWith ("Via"))); };
+        for (auto& spec : specs) if (isNew (spec.id)) { older.removeProperty (juce::Identifier (spec.id), nullptr); ++removed; }
+        auto p = loose (older), q = loose (s->state.createCopy());
+        const auto x = play (*fresh (p), { on (0, 48), on (0, 55) }, 60), y = play (*fresh (q), { on (0, 48), on (0, 55) }, 60);
+        say (removed == numFxParams + numSteps + 5 + 3 + numLfos + 2 * numRoutes && level (x, 10, 60) > 0.02f && apart (x, y) == 0.0f && fresh (p)->getParam (fxp (fxSlot + 6)).getCurrentValue() == 6.0f,
+             fmt ("un sonido de antes de la fase 4 se abre con sus %d mandos nuevos en su sitio y suena igual", removed));
+        for (auto& each : { p, q }) each->baseClassDeinitialise();
+
+        // Lo dibujado: al preset, al proyecto, a cada lado de A/B, y se deshace
+        s->loadPreset (Presets::factory()[0].patch, ignored);
+        Origin2::Shape steep {};
+        for (int i = 0; i < numPoints; ++i) steep[(size_t) i] = 0.001f * (float) (i < 10 ? 750 : i - 500);       // en milésimas, como se guarda
+        const auto same = [] (const Origin2::Shape& a, const Origin2::Shape& b) { for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > 0.0006f) return false; return true; };
+        const auto before = s->getShape (3);
+        s->setShape (3, steep);
+        const bool set = same (s->getShape (3), steep) && s->isEdited();
+        const auto patch = s->makePatch();
+        const bool side = s->isOnB();
+        s->chooseSlot (! side);
+        s->setShape (3, before);
+        const bool other = same (s->getShape (3), before);
+        s->chooseSlot (side);
+        const bool back = same (s->getShape (3), steep);
+        s->flushPluginStateToValueTree();
+        auto copy = loose (s->state.createCopy());
+        const bool travels = same (fresh (copy)->getShape (3), steep);
+        copy->baseClassDeinitialise();
+        s->loadPreset (Presets::factory()[1].patch, ignored);
+        const bool cleared = same (s->getShape (3), Origin2::shapeOf (sine));
+        s->loadPreset (patch, ignored);
+        say (set && other && back && travels && cleared && same (s->getShape (3), steep), fmt ("un LFO dibujado va con el preset, con el proyecto y con cada lado de A/B  (%d%d%d%d%d)", (int) set, (int) other, (int) back, (int) travels, (int) cleared));
+
+        // Un LFO cuadrado y el secuenciador, enganchados a la canción, con un cambio de tempo en medio: cada corte cae donde dice la canción
+        auto& tempo = track->edit.tempoSequence;
+        const auto bare = [&] (std::vector<std::pair<int, float>> more)
+        {
+            auto* init = new juce::DynamicObject();
+            init->setProperty ("format", "valley.origin2");
+            juce::var none (init);
+            if (! s->applyPatch (none, "prueba", ignored)) say (false, "el sonido de serie se puede poner con un preset vacío: " + ignored);
+            std::vector<std::pair<int, float>> values_ { { filterOn, 0.0f }, { osc (0, oscPosition), 0.0f }, { env (0, envAttack), 0.0f }, { env (0, envRelease), 5.0f }, { volume, 0.0f } };
+            values_.insert (values_.end(), more.begin(), more.end());
+            s->setMany (values_, "prueba");
+            s->finishLoading();
+        };
+        const auto notes = [&] (double beats, int note)
+        {
+            while (! track->getClips().isEmpty()) track->getClips().getLast()->removeFromParent();
+            if (auto clip = track->insertMIDIClip ("fase4", tempo.toTime (te::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (beats + 1.0))), nullptr))
+                clip->getSequence().addNote (note, te::BeatPosition(), te::BeatDuration::fromBeats (beats), 127, 0, nullptr);
+            s->flushPluginStateToValueTree();
+        };
+        juce::StringArray late;
+        double worst = 0, drift = 0;
+        int cuts = 0;
+        for (int which = 0; which < 2; ++which)
+        {
+            std::vector<std::pair<int, float>> values_ { { route (0, routeDest), (float) toLevel }, { route (0, routeAmount), -60.0f } };
+            if (which == 0) for (auto v : { std::pair { route (0, routeSource), (float) fromLfo }, { lfo (0, lfoShape), (float) square }, { lfo (0, lfoSync), 1.0f }, { lfo (0, lfoBeats), 9.0f }, { lfo (0, lfoTrigger), (float) freeRunning } }) values_.push_back (v);
+            else
+            {
+                values_.push_back ({ route (0, routeSource), (float) fromSeq });
+                values_.push_back ({ seqBeats, 12.0f });
+                for (int i = 0; i < numSteps; ++i) values_.push_back ({ seqStep0 + i, i % 2 == 0 ? 100.0f : -100.0f });
+            }
+            bare (values_);
+            notes (15.0, 84);
+            const auto oldBpm = tempo.getTempo (0)->getBpm();
+            tempo.getTempo (0)->setBpm (120.0);
+            auto second = tempo.insertTempo (te::BeatPosition::fromBeats (4.0), 87.0, 0.0f), third = tempo.insertTempo (te::BeatPosition::fromBeats (9.0), 163.0, 0.0f);
+            notes (15.0, 84);
+            const auto b = render (*track, folder.getChildFile ("tempo.wav"), 7.0);
+            std::pair<double, double> range[2] { { 1.0e9, -1.0e9 }, { 1.0e9, -1.0e9 } };
+            // Cada media negra, el nivel sube o baja: se busca el corte alrededor de donde le toca
+            for (int half = 1; half < 28; ++half)
+            {
+                const int at = (int) (tempo.toTime (te::BeatPosition::fromBeats (0.5 * half)).inSeconds() * rate);
+                if (at + 1200 >= b.getNumSamples()) break;
+                const auto level_ = [&] (int from) { return b.getRMSLevel (0, from, 48); };
+                const float left = b.getRMSLevel (0, at - 1000, 700), right = b.getRMSLevel (0, at + 300, 700), middle = std::sqrt (left * right);
+                int crossing = -1;
+                for (int i = at - 600; i < at + 600 && crossing < 0; i += 4) if ((level_ (i) > middle) != (left > middle)) crossing = i + 24;
+                if (crossing < 0 || std::max (left, right) < 4.0f * std::min (left, right)) late.add (fmt ("%d: no hay corte en %.1f", which, 0.5 * half));
+                else
+                {
+                    // El secuenciador llega a cada paso en el 2 % de lo que dura (en seco sería un clic): su mitad cae un 1 % después
+                    const double due = at + (which == 1 ? 0.01 * (tempo.toTime (te::BeatPosition::fromBeats (0.5 * half + 0.5)).inSeconds() * rate - at) : 0.0);
+                    const double off = (crossing - due) / rate * 1000.0;
+                    worst = std::max (worst, std::abs (off));
+                    // Al subir y al bajar se cruza en sitios distintos: la deriva se mira entre los que van en el mismo sentido
+                    auto& [least, most] = range[half % 2];
+                    least = std::min (least, off);
+                    most = std::max (most, off);
+                    drift = std::max (drift, most - least);
+                    ++cuts;
+                }
+            }
+            third->removeFromEdit();
+            second->removeFromEdit();
+            tempo.getTempo (0)->setBpm (oldBpm);
+        }
+        say (late.isEmpty() && cuts >= 50 && worst < 3.0 && drift < 1.5, fmt ("con dos cambios de tempo, los %d cortes de un LFO y del secuenciador caen en su sitio (el que más se va, %.2f ms; entre el primero y el último, %.2f)  ", cuts, worst, drift) + late.joinIntoString (" / "));
+
+        // La cola: el instrumento la declara, y al exportar está
+        bare ({ { fxp (revOn), 1.0f }, { fxp (revDecay), 3000.0f }, { fxp (revMix), 60.0f }, { fxp (dlyOn), 1.0f }, { fxp (dlySync), 0.0f }, { fxp (dlyTime), 400.0f }, { fxp (dlyFeedback), 60.0f } });
+        const double tail = s->getTailLength();
+        notes (1.0, 48);
+        const auto rung = render (*track, folder.getChildFile ("cola.wav"), 8.0);
+        const float after = rung.getMagnitude (0, (int) (2.5 * rate), 4800), gone = rung.getMagnitude (0, rung.getNumSamples() - 4800, 4800);
+        s->setMany ({ { fxp (revOn), 0.0f }, { fxp (dlyOn), 0.0f } }, "prueba");
+        say (tail > 6.0 && tail < 12.0 && s->getTailLength() < 1.0 && after > 0.003f && gone < 0.2f * after, fmt ("la reverb y el delay dejan su cola al exportar, y la declaran (%.1f s)", tail));
+    }
+
     ui::checkWindow (audio, *track, folder, say);
     keep = nullptr;
     audio.newProject();

@@ -6,12 +6,6 @@ using namespace faces;
 
 namespace
 {
-    void clipTo (juce::Graphics& g, juce::Rectangle<float> r, float corner = 5.0f)
-    {
-        juce::Path p;
-        p.addRoundedRectangle (r, corner);
-        g.reduceClipRegion (p);
-    }
     juce::String sourceLetter (int source)              { return source == subSource ? juce::String ("S") : letterOf (source); }
     juce::String sourceTitle (int source)               { return source == subSource ? juce::String ("Sub") : "OSC " + letterOf (source); }
     int onParamOf (int source)                          { return source == subSource ? (int) subOn : osc (source, oscOn); }

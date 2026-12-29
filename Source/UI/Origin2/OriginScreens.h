@@ -120,17 +120,65 @@ namespace valley::origin2::ui
         float dotX = -1, dotLevel = 0;
     };
 
-    /** Un ciclo del LFO y por dónde va. Los que van al azar enseñan lo que ha salido de verdad. */
-    class LfoScreen  : public juce::Component
+    /** Los dieciséis pasos del secuenciador: se arrastra por encima para dibujarlos. */
+    class SeqScreen  : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        explicit LfoScreen (Shared&);
-        void show (int lfo);
+        explicit SeqScreen (Shared&);
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override         { last = -1; repaint(); }
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        bool keyPressed (const juce::KeyPress&) override;
+        void focusGained (FocusChangeType) override             { repaint(); }
+        void focusLost (FocusChangeType) override               { repaint(); }
+        void tick();
+
+    private:
+        juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (1.0f); }
+        void put (juce::Point<float>, bool snap);
+        Shared& shared;
+        std::array<float, numSteps + 1> seen {};
+        int last = -1, step = -1, cursor = 0;
+        float lastValue = 0;
+    };
+
+    /** Lo que ha hecho el Follower en los últimos segundos. */
+    class FollowScreen  : public juce::Component
+    {
+    public:
+        explicit FollowScreen (Shared&);
         void paint (juce::Graphics&) override;
         void tick();
 
     private:
         juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (1.0f); }
+        Shared& shared;
+        std::array<float, 180> history {};      // seis segundos
+        size_t at = 0;
+        int quiet = 1000;
+    };
+
+    /** Un ciclo del LFO y por dónde va. Los que van al azar enseñan lo que ha salido de verdad. */
+    class LfoScreen  : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit LfoScreen (Shared&);
+        void show (int lfo);
+        void paint (juce::Graphics&) override;
+        // Con la forma Drawn, se dibuja encima
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override         { last = -1; }
+        void tick();
+
+    private:
+        juce::Rectangle<float> plot() const     { return getLocalBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (1.0f); }
+        void put (juce::Point<float>, bool snap);
+        int last = -1;
+        float lastValue = 0;
+        Origin2::Shape points {};
         Shared& shared;
         int which = 0;
         std::array<float, lfoParams> seen {};

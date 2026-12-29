@@ -33,12 +33,29 @@ namespace valley::origin2::ui
     inline float angleOf (float value)                  { return knobFrom + (knobTo - knobFrom) * juce::jlimit (0.0f, 1.0f, value); }
     juce::Path arc (juce::Point<float> centre, float radius, float fromValue, float toValue);
 
+    /** Lo que no se mueve (metal, paneles, letreros), en una imagen a los píxeles de la pantalla. Al cambiar de tamaño se estira la
+        que hay y se rehace cuando la ventana se queda quieta. */
+    class Still
+    {
+    public:
+        void paint (juce::Graphics&, juce::Component&, const std::function<void (juce::Image&, float scale)>& make);
+
+    private:
+        juce::Image image;
+        float scale = 0, wanted = 0;
+        juce::uint32 since = 0;
+    };
+
     // ── Piezas dibujadas
     /** Un botón o una casilla de metal, hundida (elegida) o en relieve. */
     void plate (juce::Graphics&, juce::Rectangle<float>, bool pressed, bool hot, float corner = 3.5f);
     /** Una casilla de valor: hueco oscuro si se está editando. */
     void well (juce::Graphics&, juce::Rectangle<float>, bool active, bool hot);
     void focusRing (juce::Graphics&, juce::Rectangle<float>, float corner = 4.0f);
+    /** Lo que se dibuje después no se sale de ese hueco. */
+    void clipTo (juce::Graphics&, juce::Rectangle<float>, float corner = 5.0f);
+    /** Un número de una escala, fuera de la pantalla. */
+    void axisText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Justification);
 
     enum class Icon { power, left, right, down, copy, grip, undo, redo, more, close, sine, triangle, sawUp, sawDown, square, hold, wander, expand, shrink };
     void icon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour, float width = 1.4f);

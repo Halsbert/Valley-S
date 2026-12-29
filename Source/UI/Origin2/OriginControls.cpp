@@ -9,14 +9,14 @@ bool Shared::refresh()
     bool changed = false;
     for (int r = 0; r < numRoutes; ++r)
     {
-        const Wire w { choice (route (r, routeSource)), choice (route (r, routeDest)), value (route (r, routeAmount)) * 0.01f, value (route (r, routeOn)) > 0.5f };
+        const Wire w { choice (route (r, routeSource)), choice (route (r, routeDest)), value (route (r, routeAmount)) * 0.01f, value (route (r, routeOn)) > 0.5f, value (route (r, routeCurve)) * 0.01f, choice (route (r, routeVia)) };
         if (! (w == wires[(size_t) r])) { wires[(size_t) r] = w; changed = true; }
     }
     if (changed) ++version;
 
     const auto& view = synth.getView();
     sounding = view.voices.load (std::memory_order_relaxed) > 0;
-    for (size_t d = 0; d < offset.size(); ++d) offset[d] = sounding ? view.offset[d].load (std::memory_order_relaxed) : 0.0f;
+    for (size_t d = 0; d < offset.size(); ++d) offset[d] = sounding || isFxDest ((int) d) ? view.offset[d].load (std::memory_order_relaxed) : 0.0f;      // los efectos siguen con su cola
     return changed;
 }
 
@@ -307,7 +307,7 @@ void Control::showMenu()
             one.addItem ("Remove", act ([r] (Shared& s) { s.disconnect (r); }));
             m.addSubMenu (sourceName (shared.synth, w.source) + "   " + fx::Effect::format (shared.synth.getSpecs()[(size_t) route (r, routeAmount)], w.amount * 100.0f) + (w.on ? "" : "  (muted)"), one);
         }
-        m.addSubMenu ("Modulate with", sourceMenu (shared.synth, noSource, [safe] (int s) { if (safe != nullptr) { safe->shared.connect (s, safe->dest); safe->sync(); } }));
+        m.addSubMenu ("Modulate with", sourceMenu (shared, noSource, [safe] (int s) { if (safe != nullptr) { safe->shared.connect (s, safe->dest); safe->sync(); } }));
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withDeletionCheck (*this));
 }
@@ -887,18 +887,27 @@ juce::String sourceName (const Origin2& synth, int s)
     return juce::String (sourceNames()[(size_t) s]);
 }
 
-juce::PopupMenu sourceMenu (const Origin2& synth, int ticked, std::function<void (int)> done)
+juce::PopupMenu sourceMenu (const Shared& shared, int ticked, std::function<void (int)> done, bool none)
 {
-    juce::PopupMenu m, macros, midi;
-    const auto add = [&] (juce::PopupMenu& to, int s) { to.addItem (sourceName (synth, s), true, s == ticked, [done, s] { done (s); }); };
-    for (int s = fromLfo; s < fromEnv; ++s) add (m, s);
-    m.addSeparator();
+    juce::PopupMenu m, macros, midi, voice;
+    const auto add = [&] (juce::PopupMenu& to, int s) { to.addItem (sourceName (shared.synth, s), true, s == ticked, [done, s] { done (s); }); };
+    if (none) { m.addItem ("None", true, ticked == noSource, [done] { done (noSource); }); }
+    const auto free = [&shared] (int s) { return shared.choice (lfo (s - fromLfo, lfoTrigger)) == freeRunning; };
+    const bool song = shared.choice (seqTrigger) == 1;
+    m.addSectionHeader ("Per Voice");
+    for (int s = fromLfo; s < fromEnv; ++s) if (! free (s)) add (m, s);
     for (int s = fromEnv; s < fromMacro; ++s) add (m, s);
-    m.addSeparator();
+    if (! song) add (m, fromSeq);
+    for (int s : { (int) fromVelocity, (int) fromNote, (int) fromRandom }) add (voice, s);
+    m.addSubMenu ("Note & Random", voice, true, nullptr, ticked == fromVelocity || ticked == fromNote || ticked == fromRandom);
+    m.addSectionHeader ("Global");
+    for (int s = fromLfo; s < fromEnv; ++s) if (free (s)) add (m, s);
+    if (song) add (m, fromSeq);
+    add (m, fromFollower);
     for (int s = fromMacro; s < fromVelocity; ++s) add (macros, s);
-    for (int s = fromVelocity; s < numSources; ++s) add (midi, s);
     m.addSubMenu ("Macros", macros, true, nullptr, ticked >= fromMacro && ticked < fromVelocity);
-    m.addSubMenu ("MIDI & Random", midi, true, nullptr, ticked >= fromVelocity);
+    for (int s : { (int) fromWheel, (int) fromPressure, (int) fromSlide, (int) fromBend }) add (midi, s);
+    m.addSubMenu ("MIDI", midi, true, nullptr, ticked == fromWheel || ticked == fromPressure || ticked == fromSlide || ticked == fromBend);
     return m;
 }
 
@@ -938,6 +947,19 @@ juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
     juce::PopupMenu rates;
     for (int l = 0; l < numLfos; ++l) add (rates, toLfoRate + l, name (toLfoRate + l));
     m.addSubMenu ("LFO Rate", rates, true, nullptr, ticked >= toLfoRate && ticked < toVolume);
+    juce::PopupMenu effects;
+    for (int d = toFx; d < numDests; ++d)
+    {
+        // Un título por efecto; dentro, sin repetir su nombre
+        static constexpr int firsts[] = { toDriveAmount, toEqOneHz, toMultibandMix, toChorusRate, toPhaserCentre, toDelayTime, toReverbSize };
+        static constexpr int skips[] = { 9, 3, 10, 7, 7, 6, 7 };
+        const int kind = d == toParallel ? -1 : (int) (std::upper_bound (std::begin (firsts), std::end (firsts), d) - std::begin (firsts)) - 1;
+        if (d == toChorusRate) effects.addColumnBreak();
+        if (kind >= 0 && firsts[kind] == d) effects.addSectionHeader (fxName (kind));
+        if (kind < 0) effects.addSectionHeader ("Lane B");
+        add (effects, d, kind < 0 ? juce::String ("B Level") : name (d).substring (skips[kind]));
+    }
+    m.addSubMenu ("Effects", effects, true, nullptr, isFxDest (ticked));
     add (m, toDrift, "Drift");
     add (m, toVolume, "Volume");
     return m;

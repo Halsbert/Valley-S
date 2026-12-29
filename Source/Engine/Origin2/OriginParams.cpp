@@ -152,7 +152,7 @@ namespace valley::origin2
         put (seqGlide, "seqGlide", "Seq Glide", 0, 100, 0, Shown::percent);
         put (seqSwing, "seqSwing", "Seq Swing", 0, 100, 0, Shown::percent);
         pick (seqTrigger, "seqTrigger", "Seq Trigger", { "Note", "Song" }, 1);
-        put (followGain, "followGain", "Follower Gain", -24, 24, 6, Shown::dB);
+        put (followGain, "followGain", "Follower Gain", -24, 24, 0, Shown::dB);
         put (followAttack, "followAttack", "Follower Attack", 0.5f, 200, 5, Shown::ms, 15);
         put (followRelease, "followRelease", "Follower Release", 5, 2000, 150, Shown::ms, 150);
 

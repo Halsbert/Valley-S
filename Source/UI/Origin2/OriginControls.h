@@ -13,8 +13,10 @@ namespace valley::origin2::ui
         int source = noSource, dest = noDest;
         float amount = 0;               // −1 a 1
         bool on = true;
+        float curve = 0;                // −1 a 1
+        int via = noSource;
         bool used() const               { return source != noSource && dest != noDest; }
-        bool operator== (const Wire& w) const   { return source == w.source && dest == w.dest && amount == w.amount && on == w.on; }
+        bool operator== (const Wire& w) const   { return source == w.source && dest == w.dest && amount == w.amount && on == w.on && curve == w.curve && via == w.via; }
     };
 
     /** Lo que comparten todos los mandos de una ventana. */
@@ -293,6 +295,7 @@ namespace valley::origin2::ui
     inline juce::String letterOf (int oscillator)       { return juce::String::charToString ((juce::juce_wchar) ('A' + oscillator)); }
     /** Los destinos en submenús (OSC A, Filter, ENV 1…). done recibe el elegido. */
     juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done);
-    juce::PopupMenu sourceMenu (const Origin2&, int ticked, std::function<void (int)> done);
+    /** Los orígenes, separados en los que son de cada nota y los que son de todas. none: con «None» delante. */
+    juce::PopupMenu sourceMenu (const Shared&, int ticked, std::function<void (int)> done, bool none = false);
     juce::String sourceName (const Origin2&, int source);
 }

@@ -9,12 +9,6 @@ namespace
 {
     enum { onTables = 1, onGrains = 2, onPartials = 4, onAll = 7 };
 
-    void clipTo (juce::Graphics& g, juce::Rectangle<float> r, float corner = 5.0f)
-    {
-        juce::Path p;
-        p.addRoundedRectangle (r, corner);
-        g.reduceClipRegion (p);
-    }
     /** El valor de un mando con lo que le suma ahora la matriz. */
     float liveValue (const Shared& s, int index, int dest)
     {

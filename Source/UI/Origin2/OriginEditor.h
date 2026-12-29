@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OriginEffects.h"
 #include "OriginFilters.h"
 #include "OriginSources.h"
 #include "OriginView.h"
@@ -7,19 +8,6 @@
 
 namespace valley::origin2::ui
 {
-    /** Lo que no se mueve (metal, paneles, letreros), en una imagen a los píxeles de la pantalla. Al cambiar de tamaño se estira la
-        que hay y se rehace cuando la ventana se queda quieta. */
-    class Still
-    {
-    public:
-        void paint (juce::Graphics&, juce::Component&, const std::function<void (juce::Image&, float scale)>& make);
-
-    private:
-        juce::Image image;
-        float scale = 0, wanted = 0;
-        juce::uint32 since = 0;
-    };
-
     /** Un oscilador entero en el sitio de otro, con su tabla y su audio. Al cambiarlos, también lo que los modula: suena igual. */
     void copyOscillator (Shared&, int from, int to, bool swap);
 
@@ -70,12 +58,14 @@ namespace valley::origin2::ui
 
     private:
         class Amount;
+        class Bend;
         struct Row
         {
             Row (Shared&, int index);
             Switch on;
-            Push from, to, remove;
+            Push from, via, to, remove;
             std::unique_ptr<Amount> amount;
+            std::unique_ptr<Bend> bend;
             Wire seen;
         };
         void fill (int row);
@@ -104,6 +94,7 @@ namespace valley::origin2::ui
     public:
         explicit EnvPanel (Shared&);
         void tick();
+        /** 0–3, las envolventes; 4, el Follower. */
         void pick (int envelope);
 
     private:
@@ -112,6 +103,9 @@ namespace valley::origin2::ui
         juce::OwnedArray<Tab> tabs;
         EnvScreen screen;
         Box attack, decay, sustain, release;
+        // El Follower, en su pestaña
+        FollowScreen level;
+        Box gain, rise, fall;
     };
 
     class LfoPanel  : public juce::Component
@@ -119,19 +113,29 @@ namespace valley::origin2::ui
     public:
         explicit LfoPanel (Shared&);
         void tick();
+        /** 0–7, los LFO; 8, el secuenciador. */
         void pick (int lfo);
+        void paint (juce::Graphics&) override;
 
     private:
         void openTargets();
+        void openPatterns();
+        int source() const                      { return which < numLfos ? fromLfo + which : (int) fromSeq; }
         Shared& shared;
         int which = 0, current = -1;                        // current: la ruta que mueve Depth
         juce::OwnedArray<Tab> tabs;
         LfoScreen screen;
         Choice shape, division;
         Switch sync;
-        Box rate, phase, depth;
+        Box rate, phase, soft, depth;
         Segments trigger, polarity;
         Push target;
+        // El secuenciador
+        SeqScreen steps;
+        Choice stepRate;
+        Box length, glideTime, swing;
+        Segments stepTrigger;
+        Push patterns;
     };
 
     /** Las teclas y las dos ruedas. Tocan la pista de este instrumento; enseñan también lo que llega de fuera. */
@@ -205,6 +209,9 @@ namespace valley::origin2::ui
         /** Un fotograma. Lo llaman el reloj y las pruebas. */
         void tick();
         Shared& getShared()                                     { return shared; }
+        FxPage& getFxPage()                                     { return static_cast<FxPage&> (*pages[3]); }
+        EnvPanel& getEnvelopes()                                { return envelopes; }
+        LfoPanel& getLfos()                                     { return lfos; }
         SynthPage& getSynthPage()                               { return static_cast<SynthPage&> (*pages[0]); }
 
         // Soltar audio: en el oscilador de debajo del ratón, que pasa a Granular
@@ -235,7 +242,7 @@ namespace valley::origin2::ui
         juce::OwnedArray<Push> pageTabs;
         Segments mode;
         Box driftBox, varianceBox, voices, glideBox, bend;
-        std::unique_ptr<juce::Component> pages[3];
+        std::unique_ptr<juce::Component> pages[4];        // Synth, Mod Matrix, Settings y FX
         int page = 0;
         juce::OwnedArray<Knob> macros;
         Knob output;

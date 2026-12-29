@@ -66,13 +66,16 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
     canvas.setVisible (true);
     canvas.getSynthPage().getFilters().show (options.getProperty ("tab", 0));                      // 0 y 1, los filtros; 2, la saturación
     canvas.getShared().focus = options.getProperty ("focus", 0);
+    canvas.getFxPage().show (options.getProperty ("fx", 0));                                        // el efecto, 0–6
+    canvas.getEnvelopes().pick (options.getProperty ("env", 0));                                    // 4: el Follower
+    canvas.getLfos().pick (options.getProperty ("lfo", 0));                                         // 8: el secuenciador
     std::vector<juce::MidiMessage> notes;
     for (int n : { 48, 55, 60 }) notes.push_back (juce::MidiMessage::noteOn (1, n, 0.8f));
     player.run (30, notes);
     const auto frames = [&] (int n) { for (int i = 0; i < n; ++i) { player.run (3); canvas.tick(); } };
 
     for (auto& s : *options.getProperty ("scales", juce::Array<juce::var> { 1.0 }).getArray())
-        for (int page = 0; page < 3; ++page)
+        for (int page = 0; page < 4; ++page)
         {
             const float scale = (float) (double) s;
             canvas.showPage (page);
@@ -83,7 +86,7 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
             frames (2);
             const double t = juce::Time::getMillisecondCounterHiRes();
             image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
-            const char* const names[] = { "synth", "matrix", "settings" };
+            const char* const names[] = { "synth", "matrix", "settings", "effects" };
             report (juce::String (names[page]) + "@" + juce::String (scale, 2), juce::Time::getMillisecondCounterHiRes() - t);
             write (image, folder.getChildFile ("origin2_" + juce::String (names[page]) + "_" + juce::String (juce::roundToInt (scale * 100)) + ".png"));
         }
@@ -311,6 +314,16 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             canvas.getSynthPage().getFilters().show (0);
             synth->setMany ({ { filterModel, (float) ladderLow24 }, { flt (1, fltModel), (float) ladderLow24 } }, "prueba");
             for (int page = 1; page < 3; ++page) { canvas.showPage (page); canvas.tick(); look (page == 1 ? "Mod Matrix" : "Settings"); }
+            // Los siete efectos, el Follower y el secuenciador
+            canvas.showPage (3);
+            for (int k = 0; k < numFx; ++k) { canvas.getFxPage().show (k); canvas.tick(); look ("efecto " + juce::String (fxName (k))); }
+            canvas.getFxPage().show (0);
+            canvas.getEnvelopes().pick (numEnvs);
+            canvas.getLfos().pick (numLfos);
+            canvas.tick();
+            look ("Follower y secuenciador");
+            canvas.getEnvelopes().pick (0);
+            canvas.getLfos().pick (0);
             synth->setMany ({ { osc (0, oscEngine), 0.0f }, { osc (1, oscEngine), 0.0f }, { osc (2, oscEngine), 0.0f } }, "prueba");
             canvas.showPage (0);
             canvas.tick();
@@ -327,13 +340,24 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
                     collect (canvas, all);
                     for (auto* x : all) if (x->isShowing() || dynamic_cast<LfoPanel*> (x->getParentComponent()) != nullptr) reached.insert (x->getIndex());
                 }
+                // Los que no son un mando: los pasos se dibujan, los efectos se arrastran a su sitio, y Via es un menú
+                canvas.getLfos().pick (numLfos);
+                canvas.getEnvelopes().pick (numEnvs);
+                std::vector<Control*> all;
+                collect (canvas, all);
+                for (auto* x : all) if (x->isShowing()) reached.insert (x->getIndex());
+                if (auto* steps = find<SeqScreen> (canvas, "Sequencer Steps"); steps != nullptr && steps->isShowing()) for (int i = 0; i < numSteps; ++i) reached.insert (seqStep0 + i);
+                for (int k = 0; k < numFx; ++k) if (canvas.getFxPage().getModule (k).isShowing()) { reached.insert (fxp (fxSlot + k)); reached.insert (fxp (fxLane + k)); }
+                for (int r = 0; r < numRoutes; ++r) if (auto* v = find<Push> (canvas, "Slot " + juce::String (r + 1) + " Via"); v != nullptr && v->isShowing()) reached.insert (valley::origin2::route (r, routeVia));
+                canvas.getLfos().pick (0);
+                canvas.getEnvelopes().pick (0);
             });
             juce::StringArray missing;
             for (int i = 0; i < numParams; ++i)
             {
                 const auto id = synth->getSpecs()[(size_t) i].id;
                 // Las curvas se arrastran en el dibujo; el origen y el destino, en sus menús
-                const bool elsewhere = id.contains ("Curve") || (id.startsWith ("mod") && (id.endsWith ("Source") || id.endsWith ("Dest")));
+                const bool elsewhere = (id.startsWith ("env") && id.contains ("Curve")) || (id.startsWith ("mod") && (id.endsWith ("Source") || id.endsWith ("Dest")));
                 if (reached.count (i) == 0 && ! elsewhere) missing.add (id);
             }
             say (missing.isEmpty(), txt ("ventana: todos los parámetros tienen su mando a la vista  ") + missing.joinIntoString (" "));
@@ -484,6 +508,99 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             panel.show (0);
             synth->loadPreset (Presets::factory()[0].patch, ignored);
             canvas.tick();
+        }
+
+        // ── Los efectos: se arrastran a otro sitio y a otro carril, la curva del EQ se mueve con el ratón, y un LFO llega a cualquiera
+        {
+            canvas.showPage (3);
+            auto& effects = canvas.getFxPage();
+            const auto orderNow = [&] { std::array<float, numFxParams> p {}; for (int i = 0; i < numFx; ++i) p[(size_t) (fxSlot + i)] = value (fxp (fxSlot + i)); return Rack::orderOf (p.data()); };
+            const auto was = orderNow();
+            auto& driveBox = effects.getModule (fxDrive);
+            const auto middleOf = [] (juce::Component& c) { return c.getLocalBounds().getCentre().toFloat(); };
+            mouse.drag (driveBox, middleOf (driveBox), middleOf (driveBox) + (effects.cell (2, 1).getCentre() - effects.cell (0, 0).getCentre()).toFloat());
+            canvas.tick();
+            const auto then = orderNow();
+            const bool moved = then[0] == fxEq && then[1] == fxMultiband && then[2] == fxDrive && then[3] == fxChorus && juce::roundToInt (value (fxp (fxLane + fxDrive))) == 1 && driveBox.getBounds() == effects.cell (2, 1);
+            undo.undo();
+            canvas.tick();
+            say (moved && orderNow() == was && value (fxp (fxLane + fxDrive)) == 0.0f && driveBox.getBounds() == effects.cell (0, 0), txt ("ventana: arrastrar Drive lo pone el tercero y en el carril B, los demás se corren, y se deshace de una vez"));
+            effects.getModule (fxReverb).keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+            effects.getModule (fxReverb).keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            const auto keyed = orderNow();
+            say (keyed[5] == fxReverb && keyed[6] == fxDelay && value (fxp (fxLane + fxReverb)) == 1.0f, "ventana: y con las flechas, igual");
+            undo.undo();
+            undo.undo();
+
+            effects.show (fxEq);
+            synth->setMany ({ { fxp (eqOn), 1.0f }, { fxp (eqOneHz), hzToPitch (400) }, { fxp (eqOneGain), 0.0f } }, "prueba");
+            canvas.tick();
+            if (auto* eq = find<FxScreen> (canvas, "EQ Display"))
+            {
+                const auto h = eq->handles()[2];
+                const float octave = (float) (eq->getWidth() - 30) / std::log2 (1000.0f);
+                mouse.drag (*eq, h.at, h.at.translated (octave, -6.0f / h.perPoint));
+                const float hz = pitchToHz (value (fxp (eqOneHz))), db = value (fxp (eqOneGain));
+                undo.undo();
+                say (std::abs (hz - 800.0f) < 8.0f && std::abs (db - 6.0f) < 0.1f && std::abs (pitchToHz (value (fxp (eqOneHz))) - 400.0f) < 0.5f && value (fxp (eqOneGain)) == 0.0f, fmt ("ventana: un punto del EQ, una octava a la derecha y 6 dB arriba (%.0f Hz, %.1f dB), y se deshace de una vez", hz, db));
+            }
+            else say (false, txt ("ventana: está la pantalla del EQ"));
+
+            // Un LFO, encima de la caja de la reverb: va a su Mix; parado, la abre y llega a sus mandos
+            const auto placeOf = [&] (juce::Component& c) { return canvas.getLocalPoint (&c, c.getLocalBounds().getCentre()); };
+            const auto wiredTo = [&] (int source, int dest) { bool any = false; for (int r = 0; r < numRoutes; ++r) any = any || (juce::roundToInt (value (valley::origin2::route (r, routeSource))) == source && juce::roundToInt (value (valley::origin2::route (r, routeDest))) == dest); return any; };
+            undo.beginNewTransaction();
+            canvas.getShared().onCarry (fromSeq, placeOf (effects.getModule (fxReverb)), true);
+            const bool onBox = wiredTo (fromSeq, toReverbMix);
+            undo.undo();
+            canvas.getShared().onCarry (fromLfo + 1, placeOf (effects.getModule (fxReverb)), false);
+            canvas.tick();
+            wait (420);
+            canvas.tick();
+            const bool opened = effects.getShown() == fxReverb;
+            if (auto* decay = find<Knob> (effects, "Reverb Decay")) canvas.getShared().onCarry (fromLfo + 1, placeOf (*decay), true);
+            say (onBox && opened && wiredTo (fromLfo + 1, toReverbDecay), "ventana: el SEQ se suelta en la caja de la reverb, y un LFO la abre si espera encima y llega a Decay");
+            undo.undo();
+            canvas.showPage (0);
+        }
+
+        // ── Dibujar: un LFO empieza por la forma que tenía, y los pasos se pintan de una pasada
+        {
+            canvas.getLfos().pick (1);
+            synth->setMany ({ { lfo (1, lfoShape), (float) triangle } }, "prueba");
+            canvas.tick();
+            auto* shape = find<Choice> (canvas, "LFO 2 Shape");
+            auto* screen = find<LfoScreen> (canvas, "LFO 2 Shape");
+            if (shape != nullptr && shape->onPick) shape->onPick (drawn);
+            canvas.tick();
+            const auto same = [] (const Origin2::Shape& a, const Origin2::Shape& b) { for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > 0.0006f) return false; return true; };
+            const bool begins = juce::roundToInt (value (lfo (1, lfoShape))) == drawn && same (synth->getShape (1), Origin2::shapeOf (triangle));
+            bool painted = false, back = false;
+            if (screen != nullptr)
+            {
+                const auto w = (float) screen->getWidth() - 30.0f, h = (float) screen->getHeight();
+                mouse.drag (*screen, { 30.0f + w * 0.25f, 12.0f }, { 30.0f + w * 0.5f, h - 12.0f });
+                const auto s = synth->getShape (1);
+                painted = s[8] > 0.95f && s[16] < -0.95f && std::abs (s[12]) < 0.1f && std::abs (s[20] - Origin2::shapeOf (triangle)[20]) < 0.0006f;
+                undo.undo();
+                back = same (synth->getShape (1), Origin2::shapeOf (triangle));
+            }
+            say (begins && painted && back, txt ("ventana: al elegir Drawn, el dibujo empieza por la forma que había; se pinta con el ratón y se deshace de una vez"));
+
+            canvas.getLfos().pick (numLfos);
+            canvas.tick();
+            auto* steps = find<SeqScreen> (canvas, "Sequencer Steps");
+            bool drew = false, undone = false;
+            if (steps != nullptr)
+            {
+                const auto w = (float) steps->getWidth() - 30.0f, h = (float) steps->getHeight();
+                mouse.drag (*steps, { 30.0f + w * 0.5f / 16.0f, 11.0f }, { 30.0f + w * 8.5f / 16.0f, h - 11.0f });
+                drew = value (seqStep0) > 95.0f && value (seqStep0 + 8) < -95.0f && std::abs (value (seqStep0 + 4)) < 8.0f && value (seqStep0 + 9) == 0.0f;
+                undo.undo();
+                undone = value (seqStep0) == 0.0f && value (seqStep0 + 8) == 0.0f;
+            }
+            say (drew && undone, "ventana: arrastrar por los pasos los dibuja todos, y se deshace de una vez");
+            canvas.getLfos().pick (0);
         }
 
         // ── Soltar un audio en OSC B: se ilumina, pasa a Granular y se deshace de una vez
