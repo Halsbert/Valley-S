@@ -743,6 +743,21 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
 void registerOrigin2 (te::Engine& e, AudioEngine& a)
 {
     Origin2::owner = &a;
+    // Las grabaciones de fábrica van dentro del programa
+    Textures::setRecordings ([] (const std::string& id, std::vector<float>& l, std::vector<float>& r, double& sampleRate)
+    {
+        const bool piano = id == "piano";
+        juce::FlacAudioFormat flac;
+        std::unique_ptr<juce::AudioFormatReader> reader (flac.createReaderFor (new juce::MemoryInputStream (piano ? BinaryData::piano_flac : BinaryData::glasses_flac, (size_t) (piano ? BinaryData::piano_flacSize : BinaryData::glasses_flacSize), false), true));
+        if (reader == nullptr) return false;
+        const int n = (int) reader->lengthInSamples;
+        juce::AudioBuffer<float> audio (2, n);
+        if (! reader->read (&audio, 0, n, 0, true, true)) return false;
+        l.assign (audio.getReadPointer (0), audio.getReadPointer (0) + n);
+        r.assign (audio.getReadPointer (1), audio.getReadPointer (1) + n);
+        sampleRate = reader->sampleRate;
+        return true;
+    });
     e.getPluginManager().createBuiltInType<Origin2>();
 }
 

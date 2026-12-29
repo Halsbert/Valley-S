@@ -256,7 +256,9 @@ juce_add_binary_data(ValleySData SOURCES
     Resources/Grillo/Grillo.html
     Resources/Grillo/GrilloBridge.js
     Resources/Grillo/GrilloDemo.json
-    Resources/Origin/Origin2Presets.json)
+    Resources/Origin/Origin2Presets.json
+    Resources/Origin/Samples/glasses.flac
+    Resources/Origin/Samples/piano.flac)
 
 target_link_libraries(ValleyS PRIVATE
     ValleySData

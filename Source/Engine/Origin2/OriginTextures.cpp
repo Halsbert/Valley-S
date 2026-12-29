@@ -254,7 +254,8 @@ namespace
 
     struct Entry { const char* id; const char* name; Stereo (*make)(); float root; };
     const Entry entries[] = { { "choir", "Choir", choir, (float) c3 }, { "strings", "Strings", strings, (float) c3 }, { "glass", "Bowed Glass", glass, (float) c3 * 2 }, { "breath", "Breath", breath, (float) c3 * 2 },
-                              { "metal", "Metal Hits", metal, (float) c3 }, { "felt", "Felt String", felt, (float) c3 }, { "circuit", "Talking Circuit", circuit, (float) c3 }, { "rain", "Rain", rain, 0.0f } };
+                              { "metal", "Metal Hits", metal, (float) c3 }, { "felt", "Felt String", felt, (float) c3 }, { "circuit", "Talking Circuit", circuit, (float) c3 }, { "rain", "Rain", rain, 0.0f },
+                              { "glasses", "Glass Taps", nullptr, 0.0f }, { "piano", "Piano C1", nullptr, 32.7032f } };      // grabaciones de VCSL (CC0), hechas con Tests/Origin/muestras_libres.py
     constexpr int numEntries = (int) std::size (entries);
 }
 
@@ -357,6 +358,7 @@ int Textures::indexOf (const std::string& id)           { for (int i = 0; i < nu
 namespace
 {
     struct Slot { std::mutex lock; std::shared_ptr<const Texture> texture; std::atomic<bool> ready { false }; };
+    Textures::Recording& recordings()       { static Textures::Recording r; return r; }
     Slot& slotOf (int i)    { static Slot slots[numEntries]; return slots[(size_t) i]; }
 }
 
@@ -366,12 +368,18 @@ std::shared_ptr<const Texture> Textures::get (int i)
     const std::lock_guard<std::mutex> hold (slot.lock);
     if (slot.texture == nullptr)
     {
-        auto audio = entries[(size_t) i].make();
-        slot.texture = Texture::make (entries[(size_t) i].id, entries[(size_t) i].name, std::move (audio.l), std::move (audio.r), rate, entries[(size_t) i].root);
+        const auto& e = entries[(size_t) i];
+        Stereo audio (e.make != nullptr ? 0.01 : 1.0);              // sin la grabación, un segundo de silencio
+        double sampleRate = rate;
+        if (e.make != nullptr) audio = e.make();
+        else if (std::vector<float> l, r; recordings() && recordings() (e.id, l, r, sampleRate)) { audio.l = std::move (l); audio.r = std::move (r); }
+        else sampleRate = rate;
+        slot.texture = Texture::make (e.id, e.name, std::move (audio.l), std::move (audio.r), sampleRate, e.root);
         slot.ready.store (true, std::memory_order_release);
     }
     return slot.texture;
 }
 
+void Textures::setRecordings (Recording r)              { recordings() = std::move (r); }
 bool Textures::isReady (int i)                          { return slotOf (i).ready.load (std::memory_order_acquire); }
 }

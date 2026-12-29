@@ -2,10 +2,12 @@
 // (float32 estéreo), igual que `--origin-probe`. Las cuentas las hace Tests/Origin/medir_motor.py.
 //     Origin_motor_test trabajos.json carpeta
 #include "../../Source/Engine/Origin2/OriginEngine.h"
+#include "choc/audio/choc_AudioFileFormat_FLAC.h"
 #include "choc/text/choc_JSON.h"
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -35,6 +37,22 @@ int main (int argc, char** argv)
     const auto root = choc::json::parse (text.str());
     const std::string folder = std::string (argv[2]) + "/";
     std::ofstream report (folder + "resultado.jsonl");
+
+    // Las grabaciones de fábrica, de su carpeta
+    Textures::setRecordings ([] (const std::string& id, std::vector<float>& l, std::vector<float>& r, double& rate)
+    {
+        const auto file = std::filesystem::path (__FILE__).parent_path() / ".." / ".." / "Resources" / "Origin" / "Samples" / (id + ".flac");
+        choc::audio::FLACAudioFileFormat<false> flac;
+        auto reader = std::filesystem::exists (file) ? flac.createReader (file) : nullptr;
+        if (reader == nullptr) { std::cerr << "No se lee " << file << "\n"; return false; }
+        const auto& about = reader->getProperties();
+        choc::buffer::ChannelArrayBuffer<float> audio (about.numChannels, (choc::buffer::FrameCount) about.numFrames);
+        if (! reader->readFrames (0, audio.getView())) return false;
+        rate = about.sampleRate;
+        l.resize ((size_t) about.numFrames); r.resize (l.size());
+        for (size_t i = 0; i < l.size(); ++i) { l[i] = audio.getSample (0, (choc::buffer::FrameCount) i); r[i] = audio.getSample (about.numChannels > 1 ? 1 : 0, (choc::buffer::FrameCount) i); }
+        return true;
+    });
 
     Factory factory;
     auto engine = std::make_unique<Engine>();

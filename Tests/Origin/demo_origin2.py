@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN 2, con el MIDI de cada frase, y una comparación con el ORIGIN de siempre al mismo volumen.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas, el filtro y la comparación; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -81,6 +81,19 @@ FOURTH = [
     ("Under the Floor", 140, 16, [(b + o, 0.3, n, v) for o in (0, 8) for b, ns, v in ((0, (53, 60, 65, 68), 112), (1.5, (53, 60, 65, 68), 92), (3.5, (51, 58, 63, 67), 100), (4.75, (51, 58, 63, 67), 88), (6.5, (49, 56, 61, 65), 106)) for n in ns], [], [(b, "macro1", 20 + 70 * b / 16) for b in np.arange(0, 16, 0.25)]),
 ]
 
+# Los seis del encargo. Slow Fault y Glass Insects llevan las grabaciones de VCSL (CC0)
+PRESSURE = [(0, 1.9, 41, 110), (2, 0.9, 41, 96), (3, 0.9, 44, 100), (4, 2.9, 39, 110), (7, 0.9, 36, 104), (8, 1.9, 41, 112), (10, 1.9, 46, 100), (12, 3.6, 36, 114)]
+BANK = [
+    ("Basalt Motion", 140, 24, [(0, 7.6, 36, 110)] + [(8 + b, d, n, v) for o in (0, 8) for b, d, n, v in ((o, 0.7, 41, 112), (o + 0.75, 0.4, 41, 92), (o + 1.5, 0.9, 44, 104), (o + 2.75, 0.2, 53, 88), (o + 3, 0.9, 41, 104), (o + 4.5, 0.4, 39, 100), (o + 5, 0.7, 39, 110), (o + 6.25, 0.2, 51, 90), (o + 6.5, 1.3, 36, 112))], [],
+     [(b, "macro1", 10 + 80 * b / 8 if b < 8 else 35) for b in np.arange(0, 9, 0.125)] + [(b, "macro2", 25 + 60 * max(0, np.sin((b - 16) / 8 * np.pi))) for b in np.arange(16, 24, 0.125)]),
+    ("Low Pressure Clean", 140, 16, PRESSURE, []), ("Low Pressure", 140, 16, PRESSURE, []), ("Low Pressure Extreme", 140, 16, PRESSURE, []),
+    ("Split Current", 174, 32, [(0, 3.1, 41, 110), (3, 1.1, 44, 100), (4, 3.9, 39, 110), (8, 0.3, 41, 112), (8.75, 0.3, 41, 96), (9.5, 0.3, 53, 104), (10.5, 0.3, 41, 100), (11.25, 0.3, 44, 96), (12, 1.6, 39, 110), (14, 1.6, 51, 104),
+                                (16, 0.9, 36, 112), (17, 0.9, 48, 100), (18, 0.9, 36, 108), (19, 0.9, 48, 100), (20, 3.9, 41, 110), (24, 7.4, 36, 112)], [], [(b, "macro1", 100 * max(0, (b - 20) / 11)) for b in np.arange(0, 32, 0.25)]),
+    ("Glass Insects", 128, 24, [(0, 7.9, 60, 100), (8, 1.4, 60, 104), (10, 0.4, 65, 96), (11, 0.9, 60, 100), (12, 3.9, 56, 100), (16, 7.6, 63, 104)], [], [(b, "macro2", 100 * ((int(b * 4) * 7) % 11) / 10 if b >= 16 else 30) for b in np.arange(12, 24, 0.25)]),
+    ("Slow Fault", 60, 40, [(0, 30, 36, 115)], []),
+    ("Warm Circuit", 84, 32, [(b + o + 0.01 * i, 3.6, n, v) for o, v in ((0, 52), (16, 112)) for b, ns in CHORDS for i, n in enumerate(ns)], [], [(b, "macro1", 0 if b < 16 else 45) for b in np.arange(0, 32, 1.0)]),
+]
+
 
 def save(path, x):
     y = np.clip(np.round(x * 8388607), -8388608, 8388607).astype(np.int32)
@@ -131,6 +144,25 @@ def main(exe, out, phase=0):
     if phase in (0, 3): play(p, out, THIRD, "frases3", "ORIGIN 2 - filtros y saturacion.wav", len(FIRST) + len(SECOND) + 1); curves(p, out)
 
     if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN 2 - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
+    if phase in (0, 5): play(p, out, BANK, "banco", "ORIGIN 2 - banco de escucha.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + 1); states(p, out)
+
+
+def states(p, out):
+    """La misma frase en parejas, al mismo volumen: Low Pressure con sus tres saturaciones, y Warm Circuit estable y orgánico."""
+    beat = 60 / 140
+    bass = [e for b, d, n, v in PRESSURE[:5] for e in ([b * beat + 0.05, 0x90, n, v], [(b + d) * beat + 0.05, 0x80, n, 0])]
+    chords = [e for b, ns in CHORDS[:2] for n in ns for e in ([b * 0.6 + 0.05, 0x90, n, 92], [b * 0.6 + 2.2, 0x80, n, 0])]
+    still = dict(drift=0, variance=0, macro1=0)
+    jobs = [("Low Pressure, limpio", "Low Pressure Clean", bass, {}), ("Low Pressure, cálido", "Low Pressure", bass, {}), ("Low Pressure, extremo", "Low Pressure Extreme", bass, {}), ("Warm Circuit, estable", "Warm Circuit", chords, still), ("Warm Circuit, orgánico", "Warm Circuit", chords, dict(drift=60, variance=60))]
+    _, wav = p.run("estados", [dict(name=f"e{i}", type="valleyOrigin2", preset=PRESETS.index(n) + 1, bpm=140, seconds=5.2, midi=m, set=x) for i, (_, n, m, x) in enumerate(jobs)])
+    pieces, at = [], 0.0
+    for i, (title, *_) in enumerate(jobs):
+        x = wav(f"e{i}")
+        x = x * np.minimum(1, np.linspace(12, 0, len(x)))[:, None] * 10 ** ((-18 - lufs(x, SR)) / 20)
+        print(f"  {int(at // 60)}:{int(at % 60):02d}  {title}")
+        pieces += [x, np.zeros((SR // 4, 2))]; at += len(x) / SR + 0.25
+    y = np.concatenate(pieces)
+    save(os.path.join(out, "Banco de escucha - A y B al mismo volumen.wav"), y * min(1, 0.89 / np.abs(y).max()))
 
 
 def effects(p, out):
