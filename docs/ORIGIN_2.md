@@ -448,7 +448,7 @@ Motor suelto, 48 kHz, de C2 a C7, salvo donde se dice otra cosa.
 | Afinación con PM y FM | — | 0,0006 cents | 0,1 |
 | Modo estable: un golpe y el siguiente | Idénticos en Sine; hasta −1 dB de diferencia en otros | −187 dBFS de diferencia | Idéntico |
 | Modo orgánico: lo que se aparta la media en 20 s, con Drift al 100 % | — | 0,39 cents, y cada nota se pasea ±12 | 1 cent |
-| Tope de CPU: 16 voces × 3 osciladores × 16 de unison | 192 % de un núcleo (granos) | 43 % | Que lo haya |
+| Tope de CPU: lo peor que se ha encontrado, con 16 notas puestas | 192 % de un núcleo (granos con unison) | 34 % | Que lo haya |
 | CPU con 8 voces de tres osciladores, sin nada nuevo | 12,2 % | 4,4 % (3,9 en la fase 1) | — |
 | El peor clic de 88 cosas que se mueven o cambian con la nota puesta, cada una en cuatro momentos de la onda | −22 dBFS | −81 dBFS | −80 |
 | Mandos, orígenes y destinos que no cambian nada | Sin medir | 0 de 351 | 0 |
@@ -499,7 +499,7 @@ En mono, una sierra con siete voces abiertas pierde 3 dB, como tiene que ser. El
 
 ### Tope de CPU
 Cada voz tiene un coste, según el motor, el unison y lo aguda que sea. Cuando no caben más, se apaga la que se está soltando o la más floja, en 5 ms. La ventana lo dice: «3 of 9 voices». Lo peor que se
-ha encontrado cuesta 10,3 veces lo que ocho voces normales, un 43 % de un núcleo de este servidor.
+ha encontrado cuesta 8 veces lo que ocho voces normales: un 34 % de un núcleo de este servidor.
 
 ### Un fallo de Valley que ha salido por el camino
 Con la rueda o las flechas, Tracktion partía el gesto en varios pasos de deshacer a los 350 ms: Ctrl+Z devolvía el sonido, pero el proyecto se quedaba con el valor de después. Pasaba en las caras de

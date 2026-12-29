@@ -75,7 +75,9 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
             const float scale = (float) (double) s;
             canvas.showPage (page);
             frames (4);
-            auto image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);       // el fondo se calcula aquí
+            auto image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
+            juce::Thread::sleep (160);                                                              // el fondo se rehace cuando el tamaño lleva un momento quieto
+            image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);
             frames (2);
             const double t = juce::Time::getMillisecondCounterHiRes();
             image = canvas.createComponentSnapshot (canvas.getLocalBounds(), true, scale);

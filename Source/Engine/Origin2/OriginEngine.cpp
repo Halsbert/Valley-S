@@ -62,8 +62,8 @@ namespace
         return list;
     }();
 
-    /** Lo que cuesta como mucho todo lo que suena a la vez, en lecturas de tabla (una voz de unison sin nada): el 42 % de un núcleo del servidor donde
-        se mide, a 48 kHz. Con mucho unison o muchos granos caben menos voces, y se dice en la ventana. */
+    /** Lo que se gasta como mucho en todo lo que suena a la vez: 700 son un 34 % de un núcleo del servidor donde se mide, a 48 kHz (algo más en la CI de Windows).
+        Con mucho unison o muchos granos caben menos voces, y se dice en la ventana. */
     constexpr float budget = 700.0f;
 }
 
@@ -644,11 +644,11 @@ void Engine::planOscillators (const float* p)
         const int type = plan.shape.modType, warp = plan.shape.warp;
         const bool folding = p[osc (o, oscFold)] > 0, edges = type == syncMod || (warp == formantWarp && std::abs (p[osc (o, oscWarpAmount)]) < 9.0f);
         const float lines = (float) Oscillator::voicesFor (plan);
-        float each = plan.shape.engine == harmonic ? 1.2f + 0.075f * p[osc (o, partials)] : 1.0f;
+        const bool plain = type == noMod && warp == noWarp && ! folding;
+        float each = plan.shape.engine == harmonic ? 1.2f + 0.075f * p[osc (o, partials)] + (plain ? 0.0f : 0.7f) : plain ? 1.35f : 1.7f;      // una tabla sola casi todo lo gasta en ir a por los datos
         if (plan.shape.engine == granular) each = 1.0f + 1.2f * std::min (0.9f * (float) maxGrains, p[osc (o, grainDensity)] * p[osc (o, grainSize)] * 0.001f);
         else
         {
-            if (type != noMod || warp != noWarp || folding) each += 0.7f;
             if (warp == bendWarp || warp == asymWarp)       each += 1.0f;
             if (type == syncMod || warp == formantWarp)     each += 0.8f;
             if (edges)

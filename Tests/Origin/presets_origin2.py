@@ -3,7 +3,7 @@
 
     python Tests/Origin/presets_origin2.py <Origin_motor_test> <carpeta>
 
-Cada uno se toca con el motor suelto y se le pone el volumen para que todos suenen igual de fuertes (−16 LUFS en su frase; los graves, −17).
+Cada uno se toca con el motor suelto y se le pone el volumen para que todos suenen igual de fuertes (−16 LUFS en su frase; los graves, −17), sin que ningún pico pase de −3,5 dBFS.
 Los que ya estaban y no han cambiado conservan su volumen: un preset publicado no se mueve porque cambie la medida.
 """
 import json, os, sys
@@ -178,8 +178,8 @@ if __name__ == "__main__":
             loud, peak = lufs(y[int(0.05 * SR):int(2.6 * SR)], SR), float(db(np.abs(y).max()))
             if turn == 2: print(f"  {x['name']:14s} {loud:6.1f} LUFS · pico {peak:6.1f} dBFS · volumen {x['params'].get('volume', -6):+.1f} dB · {colour(y)}")
             elif x["name"] not in kept:
-                goal = {"Bass": -17, "Pluck": -20}.get(x["category"], -16)       # un pluck suena más seguido que en esta frase
-                x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -1.5 - peak), -40, 6)), 1)
+                goal = {"Bass": -17, "Pluck": -20, "Texture": -18}.get(x["category"], -16)       # un pluck suena más seguido que en esta frase
+                x["params"]["volume"] = round(float(np.clip(x["params"].get("volume", -6) + min(goal - loud, -3.5 - peak), -40, 6)), 1)
     with open(out, "w", encoding="utf8", newline="\n") as f:
         f.write("[\n" + ",\n".join("  " + json.dumps(x, ensure_ascii=False) for x in patches) + "\n]\n")
     print(f"{len(patches)} presets en {os.path.normpath(out)}")
