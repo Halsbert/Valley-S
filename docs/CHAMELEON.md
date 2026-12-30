@@ -1,6 +1,6 @@
 # Chameleon, el sampler
 
-Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick Sampler), para tocar una muestra o montar instrumentos con muchas. Rama `propuesta/chameleon`, que sale de la de ORIGIN. `main`, cuando él lo diga.
+Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick Sampler), para tocar una muestra o montar instrumentos con muchas. En `main` desde el 30-12-2026.
 
 ## Qué hace
 - **Quick:** una muestra. Se suelta, busca su nota y se toca. Classic, One-Shot o Slice (cortes por golpes o en partes iguales, uno por tecla desde C1). Principio, final, bucle con cruce y del revés.

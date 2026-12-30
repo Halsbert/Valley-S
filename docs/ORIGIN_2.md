@@ -8,7 +8,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 
 | | |
 |---|---|
-| Rama | `propuesta/origin-2` |
+| Rama | `main`, desde el 30-12-2026 (antes, `propuesta/origin-2` y `propuesta/chameleon`) |
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). **Fase 5:** el banco de escucha del encargo, buscador con etiquetas y favoritos, variaciones con semilla y candados, y muestras dentro del preset (§13). El ORIGIN de siempre no cambia |
 | Último verificado | `dc879d0`, en `propuesta/chameleon`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52675880646), con la autoprueba (también un VST3 que se cae a propósito dentro de ORIGIN), el estrés metiendo y quitando efectos, Granite Keys como su referencia y el motor dentro de todos los límites. En Linux, además, los sanitizadores de §15 |
@@ -316,7 +316,7 @@ Mirados sin sacar nada distinto: Vital y Falcon. Sin mirar todavía: Reaktor, Ze
 
 ## 7. Plan por fases
 
-Cada fase acaba subida a `propuesta/origin-2`, con la CI en verde, capturas y audio para escuchar. **Ninguna empieza sin el visto bueno de Alberto.** El tiempo es
+Cada fase acaba subida a `main`, con la CI en verde, capturas y audio para escuchar. **Ninguna empieza sin el visto bueno de Alberto.** El tiempo es
 el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y fueron 5).
 
 | Fase | Qué se podrá hacer al acabar | Se da por buena si | Esfuerzo | Tiempo |
