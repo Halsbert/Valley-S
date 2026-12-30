@@ -25,10 +25,20 @@ Encargo de Alberto del 29-12-2026: un sampler como el de Logic (Sampler y Quick 
 
 ## SFZ, biblioteca e instrumentos guardados (fase 2)
 - **SFZ:** teclas, fuerza, cruces, tomas, bucles (también el que trae el WAV), afinación, envolvente de volumen, grupos, sonidos de soltar, cambios de articulación por tecla, `#include`, `#define` y mandos MIDI donde están de serie. No hace: filtros por zona, curvas de fuerza, anchura ni lo que se mueve con un mando MIDI. Lo que no hace, lo dice al abrirlo. De los 258 SFZ de VCSL y VSCO 2 CE, ninguno pide nada que falte.
-- **Biblioteca:** 256 instrumentos libres (179 de VCSL, 75 de VSCO 2 CE, Splendid Grand Piano y Virtuosity Drums; todos CC0 o de dominio público). Se baja cada uno de su GitHub al pulsarlo, a Documentos/Valley S/Chameleon, de una versión fija. El catálogo sale de `Tests/Chameleon/catalogo.py`. Fuera quedan los cuatro del salterio de VCSL: su SFZ pide archivos que no están.
+- **Biblioteca:** 343 instrumentos libres: 179 de VCSL, 75 de VSCO 2 CE, Splendid Grand Piano, Virtuosity Drums y, desde el 30-12-2026, 87 del mundo y experimentales (más abajo). Todos CC0 o de dominio público, menos el gamelán (Artistic License 2.0). Se baja cada uno de su GitHub al pulsarlo, a Documentos/Valley S/Chameleon, de una versión fija. El catálogo sale de `Tests/Chameleon/catalogo.py`. Fuera quedan los cuatro del salterio de VCSL: su SFZ pide archivos que no están.
 - **Varias articulaciones en una carpeta:** se elige una, o todas con teclas para cambiar.
 - **Instrumentos guardados:** un `.chameleon` con todos los mandos y, a su lado, una carpeta con las muestras que iban en el proyecto.
 - Los pianos grandes ocupan mucha memoria: el Steinway de VCSL son 543 MB en el disco y más en memoria.
+
+## Del mundo y experimentales (30-12-2026)
+Pedido por Alberto: más étnicos, sobre todo **de viento y raros**, y más experimentales. Son 87, unos 3,1 GB si se bajan todos, en cuatro familias nuevas (World Winds, World Strings, World Percussion y Experimental), a las que también se han pasado los que ya había (didgeridoo, ocarinas, dan tranh, mbira…). Los pone en el catálogo `Tests/Chameleon/mundo.py`.
+- **De dónde:** Karoryfer Samples, FreePats, Simone Piervergili, pattingthestar, Botskiz, Dr. Narayan Bhagawan Raikar, Sonic Pi/Freesound y el gamelán de la Casa da Música de Oporto.
+- **SoundFont:** varios vientos asiáticos solo vienen en `.sf2`, así que Chameleon ahora los abre (`ChameleonSf2.*`), también los de Alberto: arrastrados o con Open Samples. Se sacan a Documentos/Valley S/Chameleon/SoundFonts en WAV y un SFZ por instrumento. No hace los filtros ni los LFO del SoundFont, ni los comprimidos (`.sf3`).
+- **Mapas propios:** a los que eran muestras sueltas (gamelán, tabla, botellas, ambientes de Sonic Pi) se les ha hecho el SFZ, que va dentro del catálogo. Y a los que sonaban desafinados o en otra octava que la tecla (ganjo, bansuri, flauta de bambú, kora, erhu, cithara, shehnai, cítara húngara, birimbao de boca), se les ha corregido con lo medido en cada muestra.
+- **Gamelán:** sus dos escalas no caben en las doce teclas. **Pelog en las blancas** (Do a Si, del 1 al 7) y **slendro en las negras** (1, 2, 3, 5 y 6), con su afinación de verdad. Hay teclas sin sonido porque esa nota no existe o no está grabada. Los gongs cambian de golpe con la fuerza; en el kenong, las notas apagadas están dos octavas por debajo.
+- **Medido:** las 6705 direcciones existen; y los 87, bajados con el código de Valley desde un servidor local, abiertos y tocados en diez teclas cada uno: ninguno falta, se cuelga ni se pasa de 0 dB con una nota. **Nadie los ha escuchado.**
+- **Suenan más sencillos que en su programa** los de Karoryfer con muchos mandos MIDI (Squynth, Sxnth, Tubaborg, String Cyborgs, Cowsynth, Caveman Cosmonaut): no se hacen sus filtros ni sus LFO por zona, pero están los de Chameleon.
+- **Fuera:** los 16 paquetes de signaturesounds.org (la red de este servidor no llega), caracola, shofar, tubos de PVC y duduk (en Freesound, que pide cuenta), Open Samples (su licencia no deja redistribuir), Mellotron, Kudu Shofar y GTown Church (sin licencia), MF Tin Whistle (no comercial), la cithara rasgueada (necesita retardos por mando MIDI), y el guzheng, el xiao y la suona de XSXB (el primero, mal recortado; los otros dos son una flauta dulce y un oboe retocados).
 
 ## Que haga caso (30-12-2026)
 Alberto lo probó y dijo: «tengo la sensación que no me hace ni caso en general», que de la biblioteca no se podía volver, que Start y End no cambiaban nada y que quería legato. Esto era:
@@ -54,7 +64,7 @@ La prueba «cada mando de la ventana cambia lo que suena o dice por qué no» lo
 - No son transiciones grabadas, como en las librerías de cuerda grandes: es una muestra que se convierte en otra. Si un SFZ trae las suyas (`trigger=legato`), suenan.
 
 ## Pendiente
-0. **Más librerías, sobre todo experimentales y étnicas:** lo pidió Alberto el 29-12-2026 para más adelante. Recordárselo.
+0. **Las que quedan fuera** (arriba, «Del mundo y experimentales»): los de signaturesounds.org y los de Freesound, si Alberto los baja y los pasa.
 1. Que Alberto lo escuche y lo pruebe con su teclado y su tarjeta, y que baje algún instrumento (la descarga de verdad, por HTTPS, solo se puede probar en Windows; aquí, con un servidor local).
 2. El editor de LFO de ORIGIN aquí dentro. Los efectos de ORIGIN no: la pista ya tiene los suyos.
 3. Leer del disco las librerías muy grandes, en vez de cargarlas enteras.

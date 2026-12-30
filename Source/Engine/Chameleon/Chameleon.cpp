@@ -1,4 +1,5 @@
 #include "Chameleon.h"
+#include "ChameleonLibrary.h"
 #include "Engine/AudioEngine.h"
 #include "Engine/Kick/KickSamples.h"
 
@@ -731,6 +732,7 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
         juce::Array<juce::File> files, sfz;
+        bool fonts = false;                                         // vienen de un SoundFont: ya traen su orden
         constexpr int most = 4000;
         for (auto& f : dropped)
         {
@@ -743,6 +745,12 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
                 }
             }
             else if (f.hasFileExtension ("sfz")) sfz.add (f);
+            else if (f.hasFileExtension ("sf2"))                    // sus instrumentos, como los SFZ de una carpeta
+            {
+                const auto made = Library::unpack (f, result.error, *stop);
+                if (made.size() > 1) fonts = true;
+                sfz.addArray (made);
+            }
             else if (AudioEngine::isAudioFile (f)) files.add (f);
         }
         const auto deliver = [&]
@@ -760,13 +768,14 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
         // Con un SFZ ya está repartido por quien la hizo; si hay varios, se elige como las articulaciones
         if (! sfz.isEmpty())
         {
-            std::sort (sfz.begin(), sfz.end(), [] (auto& a, auto& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
+            if (! fonts) std::sort (sfz.begin(), sfz.end(), [] (auto& a, auto& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
             const int which = juce::jlimit (0, sfz.size() - 1, articulation);
             result = fromSfz (sfz[which], formats, *stop);
             if (sfz.size() > 1) for (auto& f : sfz) { result.stems.add (f.getFileNameWithoutExtension()); result.files.push_back (0); }
             deliver();
             return;
         }
+        if (result.error.isNotEmpty() && files.isEmpty()) { deliver(); return; }
         std::sort (files.begin(), files.end(), [] (auto& a, auto& b) { return a.getFullPathName().compareNatural (b.getFullPathName()) < 0; });
 
         // La carpeta de la que cuelga todo

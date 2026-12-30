@@ -129,6 +129,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Chameleon/ChameleonEngine.cpp
     Source/Engine/Chameleon/ChameleonImport.cpp
     Source/Engine/Chameleon/ChameleonSfz.cpp
+    Source/Engine/Chameleon/ChameleonSf2.cpp
     Source/Engine/Chameleon/Chameleon.cpp
     Source/Engine/Chameleon/ChameleonLibrary.cpp
     Source/Engine/Grillo/Grillo.cpp
@@ -381,7 +382,7 @@ if (VALLEY_BUILD_ORIGIN_TESTS)
     target_include_directories(Origin_motor_test PRIVATE libs/tracktion_engine/modules/3rd_party/choc)
 
     # El motor de Chameleon, igual (Tests/Chameleon/README.md)
-    add_executable(Chameleon_motor_test Tests/Chameleon/motor_test.cpp Source/Engine/Chameleon/ChameleonEngine.cpp Source/Engine/Chameleon/ChameleonMap.cpp Source/Engine/Chameleon/ChameleonImport.cpp Source/Engine/Chameleon/ChameleonSfz.cpp)
+    add_executable(Chameleon_motor_test Tests/Chameleon/motor_test.cpp Source/Engine/Chameleon/ChameleonEngine.cpp Source/Engine/Chameleon/ChameleonMap.cpp Source/Engine/Chameleon/ChameleonImport.cpp Source/Engine/Chameleon/ChameleonSfz.cpp Source/Engine/Chameleon/ChameleonSf2.cpp)
     target_include_directories(Chameleon_motor_test PRIVATE Source)
 
     if (MSVC)

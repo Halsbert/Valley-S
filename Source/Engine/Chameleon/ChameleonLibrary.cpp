@@ -1,5 +1,6 @@
 #include "ChameleonLibrary.h"
 #include "BinaryData.h"
+#include "ChameleonSf2.h"
 #include "Engine/AudioEngine.h"
 
 namespace valley::chameleon
@@ -35,6 +36,8 @@ const std::vector<LibraryItem>& Library::catalogue()
                 item.name = x["name"].toString();
                 item.group = x["group"].toString();
                 item.path = x["path"].toString();
+                item.map = x["sfz"].toString();
+                item.font = x["sf2"].toString();
                 item.files = x["files"];
                 item.bytes = (juce::int64) x["bytes"];
                 item.local = Chameleon::libraryFolder().getChildFile (item.set).getChildFile (item.path);
@@ -159,6 +162,8 @@ void Library::run (Download& d)
     if (! sfzFile.isAChildOf (root)) return fail ("Wrong path.");
     const auto pathOf = [&root] (const juce::File& f) { return f.getRelativePathFrom (root).replaceCharacter ('\\', '/'); };
 
+    if (d.item.font.isNotEmpty()) return runFont (d, root, sfzFile);
+
     // El SFZ y lo que incluya, en memoria: se escriben los últimos, así que si están, está todo
     std::vector<std::pair<juce::File, juce::MemoryBlock>> texts;
     const auto read = [&] (const std::string& name, std::string& text)
@@ -166,7 +171,9 @@ void Library::run (Download& d)
         const auto f = folder.getChildFile (juce::String::fromUTF8 (name.c_str()));
         if (! f.isAChildOf (root)) return false;
         juce::MemoryBlock data;
-        if (! fetch (d, pathOf (f), f, &data)) return false;
+        // El que hemos escrito nosotros viene en el catálogo: de allí solo se bajan las muestras
+        if (f == sfzFile && d.item.map.isNotEmpty()) data = { d.item.map.toRawUTF8(), d.item.map.getNumBytesAsUTF8() };
+        else if (! fetch (d, pathOf (f), f, &data)) return false;
         text.assign (static_cast<const char*> (data.getData()), data.getSize());
         texts.push_back ({ f, std::move (data) });
         return true;
@@ -196,6 +203,101 @@ void Library::run (Download& d)
 
     for (size_t i = texts.size(); i-- > 0;)                         // el SFZ, el último
         if (texts[i].first.getParentDirectory().createDirectory().failed() || ! texts[i].first.replaceWithData (texts[i].second.getData(), texts[i].second.getSize())) return fail (texts[i].first.getFullPathName() + " could not be written.");
+    d.state.store (Download::done);
+}
+
+//==============================================================================
+juce::Array<juce::File> Library::unpack (const juce::MemoryBlock& data, const juce::File& folder, const juce::String& name, juce::String& error, const std::atomic<bool>& stop)
+{
+    juce::Array<juce::File> made;
+    const auto samples = folder.getChildFile (name + " Samples");
+    const auto font = readSf2 (data.getData(), data.getSize(), samples.getFileName().toStdString());
+    if (! font.error.empty()) { error = juce::String (font.error); return {}; }
+    juce::int64 size = 0;
+    for (auto& s : font.samples) size += (juce::int64) s.length * (s.stereo ? 4 : 2);
+    if (samples.createDirectory().failed()) { error = samples.getFullPathName() + " could not be created."; return {}; }
+    if (const auto space = samples.getBytesFreeOnVolume(); space > 0 && space < size + 200 * 1024 * 1024) { error = "There is not enough space on the disk."; return {}; }
+    juce::WavAudioFormat wav;
+    juce::AudioBuffer<float> block (2, 32768);
+    for (auto& s : font.samples)
+    {
+        if (stop.load()) return {};
+        const auto to = samples.getChildFile (juce::String (s.name));
+        juce::TemporaryFile part (to);
+        {
+            std::unique_ptr<juce::OutputStream> out = part.getFile().createOutputStream();
+            const auto writer = out == nullptr ? nullptr : wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (s.rate).withNumChannels (s.stereo ? 2 : 1).withBitsPerSample (16));
+            if (writer == nullptr) { error = to.getFullPathName() + " could not be written."; return {}; }
+            for (size_t at = 0; at < s.length;)
+            {
+                const int n = (int) juce::jmin ((size_t) block.getNumSamples(), s.length - at);
+                for (int i = 0; i < n; ++i)
+                {
+                    block.setSample (0, i, (float) font.at (s.left + at + (size_t) i) / 32768.0f);
+                    if (s.stereo) block.setSample (1, i, (float) font.at (s.right + at + (size_t) i) / 32768.0f);
+                }
+                if (! writer->writeFromAudioSampleBuffer (block, 0, n)) { error = to.getFullPathName() + " could not be written."; return {}; }
+                at += (size_t) n;
+            }
+        }
+        if (! part.overwriteTargetFileWithTemporary()) { error = to.getFullPathName() + " could not be written."; return {}; }
+    }
+    for (auto& p : font.presets)                                    // los SFZ, los últimos: si están, está todo
+    {
+        const auto f = folder.getChildFile (juce::String (p.name) + ".sfz");
+        if (! f.replaceWithText (juce::String (p.sfz), false, false, "\n")) { error = f.getFullPathName() + " could not be written."; return {}; }
+        made.add (f);
+    }
+    return made;
+}
+
+juce::Array<juce::File> Library::unpack (const juce::File& f, juce::String& error, const std::atomic<bool>& stop)
+{
+    const auto name = juce::File::createLegalFileName (f.getFileNameWithoutExtension()).trim();
+    const auto folder = Chameleon::libraryFolder().getChildFile ("SoundFonts").getChildFile (name);
+    // Lo que se sacó la otra vez, con el tamaño y la fecha del original: si es el mismo, vale
+    const auto mark = folder.getChildFile ("SoundFont.txt");
+    const auto stamp = f.getFullPathName() + "\n" + juce::String (f.getSize()) + " " + juce::String (f.getLastModificationTime().toMilliseconds());
+    auto lines = juce::StringArray::fromLines (mark.loadFileAsString());
+    juce::Array<juce::File> made;
+    if (lines.size() > 2 && lines[0] + "\n" + lines[1] == stamp)
+    {
+        lines.removeRange (0, 2);
+        lines.removeEmptyStrings();
+        for (auto& l : lines) if (folder.getChildFile (l).existsAsFile()) made.add (folder.getChildFile (l));
+        if (made.size() == lines.size()) return made;
+    }
+    juce::MemoryBlock data;
+    if (f.getSize() > (juce::int64) 2000 * 1024 * 1024 || ! f.loadFileAsData (data)) { error = "The file could not be read."; return {}; }
+    made = unpack (data, folder, name, error, stop);
+    if (made.isEmpty()) return {};
+    auto text = stamp;
+    for (auto& m : made) text << "\n" << m.getFileName();
+    mark.replaceWithText (text, false, false, "\n");
+    return made;
+}
+
+void Library::runFont (Download& d, const juce::File& root, const juce::File& sfz)
+{
+    const auto fail = [&d] (const juce::String& why)
+    {
+        d.error = why;
+        d.state.store (d.stop.load() ? Download::cancelled : Download::failed);
+    };
+    d.total.store (1);
+    juce::MemoryBlock data;
+    if (! fetch (d, d.item.font, root, &data)) return fail ("No connection, or the instrument is not there any more.");
+    // Se saca aparte, y se queda con el nombre del catálogo
+    const auto folder = sfz.getParentDirectory();
+    const auto name = sfz.getFileNameWithoutExtension();
+    juce::String error;
+    const auto made = unpack (data, folder, name, error, d.stop);
+    if (made.isEmpty()) return fail (error);
+    if (d.item.map.isNotEmpty()) { if (! sfz.replaceWithText (d.item.map, false, false, "\n")) return fail (sfz.getFullPathName() + " could not be written."); }
+    else if (made[0] != sfz && ! made[0].copyFileTo (sfz)) return fail (sfz.getFullPathName() + " could not be written.");
+    for (auto& m : made) if (m != sfz) m.deleteFile();
+    d.finished.store (1);
+    d.bytes.store ((juce::int64) data.getSize());
     d.state.store (Download::done);
 }
 }

@@ -368,7 +368,9 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         std::set<juce::String> paths;
         bool fine = true;
         for (auto& i : all) { fine = fine && i.files > 0 && i.name.isNotEmpty() && i.base.startsWith ("https://raw.githubusercontent.com/") && i.path.endsWith (".sfz") && i.local.isAChildOf (Chameleon::libraryFolder()); paths.insert (i.set + "/" + i.path); }
-        say (fine && all.size() > 250 && paths.size() == all.size() && Library::groups().size() >= 8, fmt ("el catálogo trae %d instrumentos", (int) all.size()));
+        int maps = 0, fonts = 0;
+        for (auto& i : all) { maps += i.map.isNotEmpty(); fonts += i.font.isNotEmpty(); fine = fine && i.by.isNotEmpty() && i.license.isNotEmpty() && i.group != "Other" && (i.font.isEmpty() || i.font.endsWith (".sf2")); }
+        say (fine && maps > 25 && fonts > 8 && all.size() > 340 && paths.size() == all.size() && Library::groups().size() >= 8, fmt ("el catálogo trae %d instrumentos", (int) all.size()));
 
         Server server (shelf);
         LibraryItem item;
@@ -400,7 +402,126 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         d = library_.start (item);
         waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
         say (d->state.load() == Library::Download::failed && d->error.isNotEmpty(), txt ("si no hay conexión, se dice: ") + d->error);
+
+        const auto earlier = s->getProgram();
+        bool done = false;
+        Chameleon::ImportResult r;
+        // Con el mapa en el catálogo: solo se bajan las muestras
+        const int before = server.requests.load();
+        item.path = "Muestras #1/Hecho aquí.sfz";
+        item.map = "<region> sample=Con bucle.wav key=60\n<region> sample=Largo Do.wav key=61\n";
+        item.local = here.getChildFile (item.path);
         here.deleteRecursively();
+        d = library_.start (item);
+        waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        say (d->state.load() == Library::Download::done && server.requests.load() - before == 2 && item.local.loadFileAsString() == item.map && s->importSource (item.local) && s->getProgram().zones.size() == 2, txt ("con el mapa en el catálogo, se bajan sus muestras y se abre  ") + d->error);
+
+        // Un SoundFont: el de la biblioteca y uno del usuario
+        const auto font = shelf.getChildFile ("Prueba.sf2");
+        {
+            juce::MemoryOutputStream pcm, shdr, whole;
+            for (int i = 0; i < 48000; ++i) pcm.writeShort ((short) (12000 * std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / 48000)));
+            const auto name = [] (juce::OutputStream& o, const char* n) { char t[20] {}; std::strncpy (t, n, 19); o.write (t, 20); };
+            const auto shorts = [] (juce::OutputStream& o, std::initializer_list<int> v) { for (int x : v) o.writeShort ((short) x); };
+            const auto chunk = [] (juce::OutputStream& o, const char* id, const juce::MemoryOutputStream& body) { o.write (id, 4); o.writeInt ((int) body.getDataSize()); o.write (body.getData(), body.getDataSize()); };
+            name (shdr, "La");
+            for (int x : { 0, 48000, 0, 48000, 48000 }) shdr.writeInt (x);
+            shdr.writeByte (69); shdr.writeByte (0); shorts (shdr, { 0, 1 });
+            shdr.write (juce::MemoryBlock (46, true).getData(), 46);
+            juce::MemoryOutputStream phdr, pbag, pgen, inst, ibag, igen, sdta, pdta;
+            for (int i = 0; i < 3; ++i) { name (phdr, i == 0 ? "Uno" : i == 1 ? "Dos" : "EOP"); shorts (phdr, { i, 0, i, 0, 0, 0, 0, 0, 0 }); shorts (pbag, { i, 0 }); }
+            shorts (pgen, { 41, 0, 41, 1, 0, 0 });
+            for (int i = 0; i < 3; ++i) { name (inst, "I"); shorts (inst, { i }); shorts (ibag, { i, 0 }); }
+            shorts (igen, { 53, 0, 53, 0, 0, 0 });
+            sdta.write ("sdta", 4); chunk (sdta, "smpl", pcm);
+            pdta.write ("pdta", 4);
+            for (auto [id, body] : { std::pair { "phdr", &phdr }, { "pbag", &pbag }, { "pgen", &pgen }, { "inst", &inst }, { "ibag", &ibag }, { "igen", &igen }, { "shdr", &shdr } }) chunk (pdta, id, *body);
+            whole.write ("sfbk", 4); chunk (whole, "LIST", sdta); chunk (whole, "LIST", pdta);
+            juce::FileOutputStream out (font);
+            chunk (out, "RIFF", whole);
+        }
+        item.path = "Fuente.sfz";
+        item.map = {};
+        item.font = "Prueba.sf2";
+        item.local = here.getChildFile (item.path);
+        d = library_.start (item);
+        waitFor ([&] { return d->state.load() > Library::Download::running; }, 20000);
+        const bool opened = d->state.load() == Library::Download::done && s->importSource (item.local);
+        say (opened && here.findChildFiles (juce::File::findFiles, false).size() == 1 && std::abs (pitchOf (play (*s, { on (0, 69) }, 60), 10, 50) - 69) < 0.05, "un SoundFont de la biblioteca se baja, se saca y suena  " + d->error);
+        play (*s, { stop() }, 20);
+        done = false;
+        s->import ({ font }, 1, [&] (Chameleon::ImportResult x) { r = x; done = true; });
+        waitFor ([&] { return done; }, 15000);
+        const auto unpacked = Chameleon::libraryFolder().getChildFile ("SoundFonts").getChildFile ("Prueba");
+        const auto when = unpacked.getChildFile ("Dos.sfz").getLastModificationTime();
+        done = false;
+        auto first_ = r;
+        s->import ({ font }, 0, [&] (Chameleon::ImportResult x) { r = x; done = true; });
+        waitFor ([&] { return done; }, 15000);
+        say (first_.stems.size() == 2 && first_.program.name == "Dos" && r.program.name == "Uno" && r.program.zones.size() == 1 && when == unpacked.getChildFile ("Dos.sfz").getLastModificationTime(), "y uno que se abre a mano: se elige el instrumento, y no se saca dos veces  " + r.error);
+        unpacked.deleteRecursively();
+        font.deleteFile();
+        here.deleteRecursively();
+        s->setProgram (earlier, "prueba");
+        waitFor ([&] { return s->getNumLoading() == 0; }, 8000);
+    }
+
+    //--- Todo el catálogo, con sus repositorios en una carpeta: bajarlo, abrirlo y tocarlo como lo haría Alberto
+    if (const juce::File repos (juce::SystemStats::getEnvironmentVariable ("VALLEY_CHAMELEON_CATALOGO", {})); repos.isDirectory())
+    {
+        Server server (repos);
+        const auto earlier = s->getProgram();
+        Library lib;
+        int count = 0, bad = 0;
+        for (auto i : Library::catalogue())
+        {
+            const auto place = juce::StringArray::fromTokens (i.base, "/", {})[4];
+            if (! repos.getChildFile (place).isDirectory()) continue;
+            i.set = "Autoprueba";
+            i.base = server.address() + place + "/";
+            i.local = Chameleon::libraryFolder().getChildFile (i.set).getChildFile (i.path);
+            i.local.deleteFile();
+            const auto t = juce::Time::getMillisecondCounterHiRes();
+            auto d = lib.start (i);
+            waitFor ([&] { return d->state.load() > Library::Download::running; }, 120000);
+            const bool open = d->state.load() == Library::Download::done && s->importSource (i.local);
+            const auto took = juce::Time::getMillisecondCounterHiRes() - t;
+            // Diez teclas repartidas: el nivel de cada una, lo que tarda en oírse y si sigue sonando mucho después de soltar
+            float peak = 0;
+            juce::MemoryBlock heard;
+            int silent = 0, held = 0, asked = 0;
+            const auto prog = s->getProgram();
+            std::set<int> notes;
+            for (auto& z : prog.zones) if (z.trigger != Trigger::release) for (int k = z.lowKey; k <= z.highKey; ++k) if (k >= 21 && k <= 108) notes.insert (k);
+            const std::vector<int> all_ (notes.begin(), notes.end());
+            for (int n = 0; open && n < juce::jmin (10, (int) all_.size()); ++n)
+            {
+                const int note = all_[(size_t) n * (all_.size() - 1) / (size_t) juce::jmax (1, juce::jmin (10, (int) all_.size()) - 1)];
+                const auto x = play (*s, { on (0, note, 0.8f) }, 60);
+                const float m = x.getMagnitude (0, x.getNumSamples());
+                ++asked;
+                {
+                    // Lo que ha sonado, en crudo (16 bits, estéreo): para oírlos sin abrir Valley
+                    juce::MemoryOutputStream o (heard, true);
+                    for (int k = 0; k < x.getNumSamples(); ++k) for (int c = 0; c < 2; ++c) o.writeShort ((short) juce::jlimit (-32767, 32767, juce::roundToInt (x.getSample (juce::jmin (c, x.getNumChannels() - 1), k) * 32767.0f * juce::jmin (1.0f, (float) (x.getNumSamples() - k) / 2000.0f))));
+                }
+                silent += m < 0.002f;
+                peak = juce::jmax (peak, m);
+                const auto tail = play (*s, { off (0, note) }, 1000);
+                held += tail.getMagnitude (tail.getNumSamples() - 4000, 4000) > 0.01f;
+                play (*s, { stop() }, 20);
+            }
+            folder.getChildFile ("catalogo").createDirectory();
+            folder.getChildFile ("catalogo").getChildFile (juce::File::createLegalFileName (i.name) + ".pcm").replaceWithData (heard.getData(), heard.getSize());
+            const bool good = open && s->getNumMissing() == 0 && peak < 4.0f && silent * 2 < asked && held == 0;
+            ++count;
+            bad += ! good;
+            std::cout << (good ? "  ..    " : "  MAL   ") << i.name << ": " << prog.zones.size() << " zonas, pico " << juce::String (juce::Decibels::gainToDecibels (peak), 1) << " dB, mudas " << silent << "/" << asked << ", colgadas " << held << ", " << juce::String (took / 1000, 1) << " s, " << juce::roundToInt (s->getMegabytes()) << " MB  " << d->error << std::endl;
+            Chameleon::libraryFolder().getChildFile ("Autoprueba").deleteRecursively();
+        }
+        s->setProgram (earlier, "prueba");
+        waitFor ([&] { return s->getNumLoading() == 0; }, 8000);
+        say (count > 0 && bad == 0, fmt ("%d instrumentos del catálogo, bajados, abiertos y tocados (%d mal)", count, bad));
     }
 
     //--- Cambiar de instrumento sin parar mientras suena
@@ -536,6 +657,25 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         const int strings = panel.getNumShown();
         canvas.tick();
         picture (canvas, folder.getChildFile ("chameleon_biblioteca.png"));
+        {
+            // Todas las familias se ven y se pueden pulsar: ni fuera de la ventana, ni debajo de otra cosa, ni demasiado bajas
+            juce::StringArray hidden;
+            auto names = Library::groups();
+            names.addArray ({ "All", "Installed", "My Instruments" });
+            for (auto& n : names)
+            {
+                bool seen = false;
+                for (auto* c : panel.getChildren())
+                    if (auto* b = dynamic_cast<ui::Push*> (c); b != nullptr && b->getName() == n)
+                        seen = b->getHeight() >= 15 && panel.getLocalBounds().contains (b->getBounds()) && panel.getComponentAt (b->getBounds().getCentre()) == b
+                               && std::none_of (panel.getChildren().begin(), panel.getChildren().end(), [b] (auto* o) { return o != b && o->isVisible() && o->getBounds().intersects (b->getBounds()); });
+                if (! seen) hidden.add (n);
+            }
+            say (hidden.isEmpty() && names.contains ("World Winds"), fmt ("las %d familias de la biblioteca se ven  ", names.size()) + hidden.joinIntoString (", "));
+        }
+        panel.pick ("World Winds");
+        canvas.tick();
+        picture (canvas, folder.getChildFile ("chameleon_vientos.png"));
         say (everything > 250 && strings > 20 && strings < 60, fmt ("la biblioteca, por familias (%d, y %d de cuerda)", everything, strings));
         canvas.showLibrary (false);
 

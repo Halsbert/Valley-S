@@ -27,3 +27,5 @@ Sanitizadores (Clang 20): los tres `.cpp` y la prueba con `-fsanitize=address,un
 `demo_legato.py "<Valley S>" <carpeta> <archivo.sfz>`: una frase suelta, en Mono, en Legato y con Glide, y lo que baja el volumen en cada unión.
 
 Dentro de Valley: `VALLEY_SELFTEST_SOLO=chameleon`. Incluye las pruebas de uso: volver de la biblioteca, que lo que se toca sea lo que se ve, y que cada mando cambie lo que suena o diga por qué no. Con `VALLEY_CHAMELEON_LIBRERIA=<carpeta>` prueba además una librería de verdad (o un SFZ) y deja una captura.
+
+Los del mundo y experimentales: `python3 Tests/Chameleon/mundo.py <repositorios> <Chameleon_motor_test> Resources/Chameleon/Library.json` los vuelve a poner en el catálogo. Los repositorios se clonan en una carpeta, cada uno con su nombre y en la versión que dice el script. Con `VALLEY_CHAMELEON_CATALOGO=<esa carpeta>`, la autoprueba de Chameleon los baja de un servidor local, los abre, los toca y deja lo que suena en `catalogo/` (en crudo, 16 bits, estéreo, 48 kHz). `Chameleon_motor_test --sf2 <archivo> <carpeta>` saca un SoundFont.

@@ -2,6 +2,7 @@
 #include "Engine/Chameleon/ChameleonEngine.h"
 #include "Engine/Chameleon/ChameleonImport.h"
 #include "Engine/Chameleon/ChameleonSfz.h"
+#include "Engine/Chameleon/ChameleonSf2.h"
 
 #include <algorithm>
 #include <chrono>
@@ -911,15 +912,123 @@ int showSfz (const std::string& path)
     for (auto& i : r.ignored) ignored += " " + i;
     std::printf ("%-60s %4d zonas %4d muestras %3d fuera; cambios %d–%d (%d); no hace:%s %s\n", file.filename().string().c_str(), (int) r.zones.size(), (int) r.samples.size(), r.skipped, r.switches.low, r.switches.high, (int) r.switchNames.size(), ignored.c_str(), r.error.c_str());
     if (std::getenv ("LISTA")) for (auto& s : r.samples) std::puts (s.path.c_str());
+    if (std::getenv ("ZONAS")) for (auto& z : r.zones) std::printf ("Z\t%s\t%d\t%g\t%d\t%d\t%g\t%d\t%d\t%g\t%d\t%d\n", r.samples[(size_t) z.sample].path.c_str(), z.root, z.tune, z.lowKey, z.highKey, z.keyTrack, (int) z.trigger, z.switchKey, z.gain, z.start, z.group);
     return r.error.empty() ? 0 : 1;
+}
+
+/** Un SoundFont hecho a mano: dos presets, una muestra estéreo y una mono. Con presets a false, solo los instrumentos. */
+static std::string soundFont (bool withPresets)
+{
+    const auto le = [] (std::string& s, uint32_t x, int bytes) { for (int i = 0; i < bytes; ++i) s += (char) (x >> (8 * i)); };
+    const auto chunk = [&] (const char* id, const std::string& body) { std::string s = id; le (s, (uint32_t) body.size(), 4); s += body; if (body.size() % 2) s += '\0'; return s; };
+    const auto name = [] (std::string n) { n.resize (20); return n; };
+    using Gen = std::pair<int, int>;
+    using Zones = std::vector<std::vector<Gen>>;
+    const auto range = [] (int a, int b) { return a | (b << 8); };
+    std::string pcm;
+    for (int i = 0; i < 3000; ++i) le (pcm, (uint32_t) (uint16_t) (int16_t) (i < 1000 ? i : i < 2000 ? -(i - 1000) : 5), 2);
+    std::string shdr;
+    const auto sample = [&] (const char* n, uint32_t a, uint32_t b, uint32_t l1, uint32_t l2, int root, int cents, int link, int type) { shdr += name (n); for (auto x : { a, b, l1, l2, 44100u }) le (shdr, x, 4); shdr += (char) root; shdr += (char) cents; le (shdr, (uint32_t) link, 2); le (shdr, (uint32_t) type, 2); };
+    sample ("Flauta: Do L", 0, 1000, 100, 900, 60, 7, 1, 4);
+    sample ("Flauta: Do R", 1000, 2000, 1100, 1900, 60, 7, 0, 2);
+    sample ("Golpe", 2000, 3000, 2000, 2000, 255, 0, 0, 1);
+    sample ("EOS", 0, 0, 0, 0, 0, 0, 0, 0);
+    // El primer instrumento, con una zona global; el segundo, con una sola
+    const std::vector<std::pair<std::string, Zones>> insts {
+        { "Flauta", { { { 38, 1200 }, { 48, 100 } }, { { 43, range (50, 70) }, { 17, 65036 }, { 54, 1 }, { 53, 0 } }, { { 43, range (50, 70) }, { 17, 500 }, { 54, 1 }, { 53, 1 } }, { { 43, range (71, 90) }, { 44, range (64, 127) }, { 58, 76 }, { 51, 65535 }, { 8, 6000 }, { 53, 2 } } } },
+        { "Caja", { { { 57, 3 }, { 56, 0 }, { 53, 2 } } } } };
+    const std::vector<std::pair<std::string, Zones>> presets { { "Flauta / dulce", { { { 48, 50 } }, { { 43, range (60, 80) }, { 52, 10 }, { 41, 0 } } } }, { "Caja", { { { 41, 1 } } } } };
+    const auto lists = [&] (const std::vector<std::pair<std::string, Zones>>& all, bool preset, std::string& head, std::string& bags, std::string& gens)
+    {
+        int bag = 0, gen = 0, k = 0;
+        for (auto& [n, zones] : all)
+        {
+            head += name (n);
+            if (preset) { le (head, (uint32_t) (10 - k), 2); le (head, 0, 2); }
+            le (head, (uint32_t) bag, 2);
+            if (preset) head += std::string (12, '\0');
+            for (auto& z : zones) { le (bags, (uint32_t) gen, 2); le (bags, 0, 2); ++bag; for (auto [id, x] : z) { le (gens, (uint32_t) id, 2); le (gens, (uint32_t) x, 2); ++gen; } }
+            ++k;
+        }
+        head += name ("EOS");
+        if (preset) le (head, 0, 4);
+        le (head, (uint32_t) bag, 2);
+        if (preset) head += std::string (12, '\0');
+        le (bags, (uint32_t) gen, 2);
+        le (bags, 0, 2);
+        le (gens, 0, 4);
+    };
+    std::string phdr, pbag, pgen, inst, ibag, igen;
+    lists (withPresets ? presets : std::vector<std::pair<std::string, Zones>> {}, true, phdr, pbag, pgen);
+    lists (insts, false, inst, ibag, igen);
+    const auto all = "sfbk" + chunk ("LIST", "INFO" + chunk ("INAM", std::string ("Prueba"))) + chunk ("LIST", "sdta" + chunk ("smpl", pcm))
+                   + chunk ("LIST", "pdta" + chunk ("phdr", phdr) + chunk ("pbag", pbag) + chunk ("pmod", std::string (10, '\0')) + chunk ("pgen", pgen) + chunk ("inst", inst) + chunk ("ibag", ibag) + chunk ("imod", std::string (10, '\0')) + chunk ("igen", igen) + chunk ("shdr", shdr));
+    return chunk ("RIFF", all);
+}
+
+static void soundfonts()
+{
+    std::puts ("· SoundFont");
+    const auto data = soundFont (true);
+    const auto f = readSf2 (data.data(), data.size(), "Muestras");
+    bool good = f.error.empty() && f.presets.size() == 2 && f.samples.size() == 2 && f.ignored;
+    good = good && f.samples[0].stereo && f.samples[0].length == 1000 && f.at (f.samples[0].left + 10) == 10 && f.at (f.samples[0].right + 10) == -10 && f.samples[0].name == "Flauta_ Do.wav";
+    say (good, "sus instrumentos y muestras, con las dos mitades de una estéreo juntas");
+    const auto zonesOf = [] (const std::string& text) { return readSfz ("x", [&text] (const std::string& n, std::string& t) { t = text; return n == "x"; }); };
+    if (good)
+    {
+        // Va por número de programa: primero la caja (9), después la flauta (10)
+        const auto a = zonesOf (f.presets[0].sfz), b = zonesOf (f.presets[1].sfz);
+        good = f.presets[0].name == "Caja" && f.presets[1].name == "Flauta _ dulce" && a.zones.size() == 1 && a.zones[0].group == 3 && a.zones[0].offBy == 3 && a.zones[0].keyTrack == 0 && a.zones[0].root == 60;
+        good = good && b.ignored.empty() && b.zones.size() == 2 && b.zones[0].lowKey == 60 && b.zones[0].highKey == 70 && b.zones[0].tune == 17 && b.zones[0].loop == Loop::forward && b.zones[0].loopStart == 100 && b.zones[0].loopEnd == 900 && std::abs (b.zones[0].gain + 6) < 0.01 && std::abs (b.zones[0].release - 2000) < 1;
+        good = good && b.zones[1].lowKey == 71 && b.zones[1].highKey == 80 && b.zones[1].lowVel == 64 && b.zones[1].root == 76 && b.zones[1].tune == -90 && b.zones[1].loop == Loop::off;
+        say (good, "teclas, fuerza, afinación, bucle, volumen y envolvente: lo del preset recorta y suma");
+    }
+    const auto bare = soundFont (false);
+    const auto g = readSf2 (bare.data(), bare.size(), "Muestras");
+    say (g.error.empty() && g.presets.size() == 2 && g.presets[0].name == "Flauta", "sin presets, uno por instrumento");
+    std::mt19937 rng (5);
+    int alive = 0;
+    for (int i = 0; i < 6000; ++i)
+    {
+        auto broken = i % 2 ? data : bare;
+        for (int k = 1 + (int) (rng() % 6); k > 0; --k) broken[i % 3 ? broken.size() - 1 - rng() % 700 : rng() % broken.size()] = (char) rng();
+        if (i % 5 == 0) broken.resize (rng() % broken.size());
+        const auto h = readSf2 (broken.data(), broken.size(), "M");
+        for (auto& s : h.samples) for (size_t at : { size_t (0), s.length / 2, s.length }) (void) (h.at (s.left + at) + h.at (s.right + at));
+        for (auto& x : h.presets) for (auto& q : zonesOf (x.sfz).zones) alive += q.lowKey <= q.highKey && q.highKey <= 127;
+    }
+    say (alive > 1000 && ! readSf2 ("RIFF", 4, "M").error.empty() && ! readSf2 (nullptr, 0, "M").error.empty(), "6000 archivos rotos no lo tiran (%d zonas buenas)", alive);
+}
+
+/** Saca un SoundFont a una carpeta, como lo hace Valley: para mirarlo y para hacer el catálogo. */
+static int unpackSf2 (const std::string& file, const std::string& folder)
+{
+    std::ifstream in (file, std::ios::binary);
+    const std::string data ((std::istreambuf_iterator<char> (in)), {});
+    const auto font = readSf2 (data.data(), data.size(), "Samples");
+    if (! font.error.empty()) { std::puts (font.error.c_str()); return 1; }
+    std::filesystem::create_directories (folder + "/Samples");
+    for (auto& s : font.samples)
+    {
+        std::ofstream out (folder + "/Samples/" + s.name, std::ios::binary);
+        const uint32_t ch = s.stereo ? 2 : 1, n = (uint32_t) s.length * ch * 2;
+        const auto put = [&] (uint32_t x, int bytes) { for (int i = 0; i < bytes; ++i) out.put ((char) (x >> (8 * i))); };
+        out << "RIFF"; put (n + 36, 4); out << "WAVEfmt "; put (16, 4); put (1, 2); put (ch, 2); put ((uint32_t) s.rate, 4); put ((uint32_t) s.rate * ch * 2, 4); put (ch * 2, 2); put (16, 2); out << "data"; put (n, 4);
+        for (size_t i = 0; i < s.length; ++i) { put ((uint32_t) (font.at (s.left + i) & 0xffff), 2); if (s.stereo) put ((uint32_t) (font.at (s.right + i) & 0xffff), 2); }
+    }
+    for (auto& p : font.presets) std::ofstream (folder + "/" + p.name + ".sfz") << p.sfz;
+    std::printf ("%d instrumentos, %d muestras%s\n", (int) font.presets.size(), (int) font.samples.size(), font.ignored ? "; hay filtros o LFO que no se hacen" : "");
+    return 0;
 }
 
 int main (int argc, char** argv)
 {
+    if (argc > 3 && std::string (argv[1]) == "--sf2") return unpackSf2 (argv[2], argv[3]);
     if (argc > 2 && std::string (argv[1]) == "--sfz") { int bad = 0; for (int i = 2; i < argc; ++i) bad += showSfz (argv[i]); return bad; }
     if (argc > 2 && std::string (argv[1]) == "--carpeta") return folder (argv[2]);
     const std::string only = argc > 1 ? argv[1] : "";
-    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "ligar", tying }, { "voces", robust }, { "importar", importing }, { "sfz", sfz }, { "coste", cost } };
+    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "ligar", tying }, { "voces", robust }, { "importar", importing }, { "sfz", sfz }, { "sf2", soundfonts }, { "coste", cost } };
     for (auto& [name, run] : all) if (only.empty() || only == name) run();
     std::puts (wrong == 0 ? "== MOTOR DE CHAMELEON BIEN ==" : "== HAY FALLOS ==");
     return wrong == 0 ? 0 : 1;

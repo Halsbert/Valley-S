@@ -22,28 +22,28 @@
 },
 {
 "name":"Balafon - Hard Mallet",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Struck Idiophones/Balafon - Hard Mallet.sfz",
 "files":18,
 "bytes":3353168
 },
 {
 "name":"Balafon - Keyswitch",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Struck Idiophones/Balafon - Keyswitch.sfz",
 "files":54,
 "bytes":9552624
 },
 {
 "name":"Balafon - Soft Mallet",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Struck Idiophones/Balafon - Soft Mallet.sfz",
 "files":18,
 "bytes":2971632
 },
 {
 "name":"Balafon - Traditional Mallet",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Struck Idiophones/Balafon - Traditional Mallet.sfz",
 "files":18,
 "bytes":3227824
@@ -288,56 +288,56 @@
 },
 {
 "name":"Dan Tranh - FX",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - FX.sfz",
 "files":7,
 "bytes":5901926
 },
 {
 "name":"Dan Tranh - Gliss",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - Gliss.sfz",
 "files":12,
 "bytes":14208876
 },
 {
 "name":"Dan Tranh - Keyswitch",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - Keyswitch.sfz",
 "files":115,
 "bytes":100963649
 },
 {
 "name":"Dan Tranh - Normal",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - Normal.sfz",
 "files":48,
 "bytes":35339346
 },
 {
 "name":"Dan Tranh - Tremolo",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - Tremolo.sfz",
 "files":16,
 "bytes":25498385
 },
 {
 "name":"Dan Tranh - Vibrato",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Zithers/Dan Tranh - Vibrato.sfz",
 "files":32,
 "bytes":20015116
 },
 {
 "name":"Darbuka",
-"group":"Drums & Percussion",
+"group":"World Percussion",
 "path":"Membranophones/Struck Membranophones/Darbuka.sfz",
 "files":20,
 "bytes":2512276
 },
 {
 "name":"Didgeridoo",
-"group":"Brass",
+"group":"World Winds",
 "path":"Aerophones/Lip Aerophones/Didgeridoo.sfz",
 "files":12,
 "bytes":27334440
@@ -624,14 +624,14 @@
 },
 {
 "name":"Kalimba, Kenya",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Plucked Idiophones/Kalimba, Kenya.sfz",
 "files":15,
 "bytes":22303536
 },
 {
 "name":"Kalimba, Tanzania",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Plucked Idiophones/Kalimba, Tanzania.sfz",
 "files":27,
 "bytes":24183456
@@ -694,63 +694,63 @@
 },
 {
 "name":"Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Plucked Idiophones/Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B.sfz",
 "files":24,
 "bytes":25104426
 },
 {
 "name":"Mbira Mavembe (Gandanga), Zimbabwe, Low G",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Plucked Idiophones/Mbira Mavembe (Gandanga), Zimbabwe, Low G.sfz",
 "files":24,
 "bytes":37811268
 },
 {
 "name":"Nyunga Nyunga, Mozambique, Low F",
-"group":"Mallets & Bells",
+"group":"World Percussion",
 "path":"Idiophones/Plucked Idiophones/Nyunga Nyunga, Mozambique, Low F.sfz",
 "files":19,
 "bytes":19786318
 },
 {
 "name":"Ocarina, Small - Keyswitch",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Keyswitch.sfz",
 "files":23,
 "bytes":43704040
 },
 {
 "name":"Ocarina, Small - Staccato",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Staccato.sfz",
 "files":13,
 "bytes":957824
 },
 {
 "name":"Ocarina, Small - Sustain",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Small - Sustain.sfz",
 "files":10,
 "bytes":42746216
 },
 {
 "name":"Ocarina, Typical - Keyswitch",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - Keyswitch.sfz",
 "files":42,
 "bytes":44618964
 },
 {
 "name":"Ocarina, Typical - Sus",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - Sus.sfz",
 "files":22,
 "bytes":21235196
 },
 {
 "name":"Ocarina, Typical - SusVib",
-"group":"Woodwinds",
+"group":"World Winds",
 "path":"Aerophones/Edge-blown Aerophones/Ocarina, Typical - SusVib.sfz",
 "files":20,
 "bytes":23383768
@@ -946,7 +946,7 @@
 },
 {
 "name":"Strumstick",
-"group":"Plucked Strings",
+"group":"World Strings",
 "path":"Chordophones/Composite Chordophones/Strumstick.sfz",
 "files":57,
 "bytes":89522826
@@ -1821,6 +1821,925 @@
 "path":"Programs/01-basic-kit.sfz",
 "files":1659,
 "bytes":442411669
+}
+]
+},
+{
+"name":"Aliexpress Erhu",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/aliexpress-erhu/6615047b2fd06126877483e97b8bb4af9d00b080/",
+"items":[
+{
+"name":"Erhu Long",
+"group":"World Strings",
+"path":"Programs/Erhu Long.sfz",
+"sfz":"// 02-erhu_long.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"02-erhu_long.sfz\"\n",
+"files":40,
+"bytes":28256378
+},
+{
+"name":"Erhu Short",
+"group":"World Strings",
+"path":"Programs/Erhu Short.sfz",
+"sfz":"// 03-erhu_short.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"03-erhu_short.sfz\"\n",
+"files":80,
+"bytes":19386070
+},
+{
+"name":"Erhu Marcato",
+"group":"World Strings",
+"path":"Programs/Erhu Marcato.sfz",
+"sfz":"// 04-erhu_marcato.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"04-erhu_marcato.sfz\"\n",
+"files":120,
+"bytes":47642448
+},
+{
+"name":"Erhu Sul Tasto",
+"group":"World Strings",
+"path":"Programs/Erhu Sul Tasto.sfz",
+"sfz":"<control>\nnote_offset=12\n<control>\nlabel_cc1=Dynamics\nlabel_cc21=Vibrato Depth\nlabel_cc31=Width\nlabel_cc34=Octave\nlabel_cc100=Unison Vol\nlabel_cc101=Unison Width\nlabel_cc105=Mono Switch\nlabel_cc112=Vibrato Speed\nlabel_cc115=Vibrato Delay\nlabel_cc116=Vibrato Fade\nlabel_cc117=Humanize\nset_cc1=100\nset_cc31=127\nset_cc101=100\nset_cc112=50\nset_cc115=45\nset_cc116=45\nset_cc117=32\n<global>\nglobal_tune=-36\nglobal_volume=0\n#include \"modules/controls/common.sfz\"\n#include \"modules/controls/erhu_vibrato.sfz\"\n<master>\nlocc105=64\ngroup=11\noff_by=11\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=first\n#include \"modules/maps/erhu_st_map.sfz\"\n<master>\nlocc105=64\ngroup=11\noff_by=11\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=legato\noffset=10000\nampeg_attack=0.25\n#include \"modules/maps/erhu_st_map.sfz\"\n<master>\nhicc105=63\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\n#include \"modules/maps/erhu_st_map.sfz\"\n<global>\nglobal_tune=-36\nglobal_volume=0\n#include \"modules/controls/common.sfz\"\namplitude_oncc100=100\nlocc100=1\npan_oncc101=-100\n#include \"modules/controls/erhu_t1_vibrato.sfz\"\n<master>\nlocc105=64\ngroup=21\noff_by=21\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=first\n#include \"modules/maps/t1/erhu_st_map.sfz\"\n<master>\nlocc105=64\ngroup=21\noff_by=21\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=legato\noffset=10000\nampeg_attack=0.25\n#include \"modules/maps/t1/erhu_st_map.sfz\"\n<master>\nhicc105=63\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\n#include \"modules/maps/t1/erhu_st_map.sfz\"\n<global>\nglobal_tune=-36\nglobal_volume=0\n#include \"modules/controls/common.sfz\"\namplitude_oncc100=100\nlocc100=1\npan_oncc101=100\n#include \"modules/controls/erhu_t2_vibrato.sfz\"\n<master>\nlocc105=64\ngroup=31\noff_by=31\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=first\n#include \"modules/maps/t2/erhu_st_map.sfz\"\n<master>\nlocc105=64\ngroup=31\noff_by=31\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\ntrigger=legato\noffset=10000\nampeg_attack=0.25\n#include \"modules/maps/t2/erhu_st_map.sfz\"\n<master>\nhicc105=63\namplitude_oncc1=100\namp_veltrack=0\namplitude_smoothcc1=70\ntune=37\n#include \"modules/maps/t2/erhu_st_map.sfz\"\n#include \"modules/controls/curves.sfz\"\n",
+"files":40,
+"bytes":38065154
+}
+]
+},
+{
+"name":"Cithara Barbarica",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/cithara-barbarica/a47c10dc4a26538a8a56d31d3436488138292ca2/",
+"items":[
+{
+"name":"Cithara Barbarica Finger",
+"group":"World Strings",
+"path":"Programs/Cithara Finger.sfz",
+"sfz":"// 02-cithara_barbarica_finger.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"02-cithara_barbarica_finger.sfz\"\n",
+"files":40,
+"bytes":76643084
+},
+{
+"name":"Cithara Barbarica Nail",
+"group":"World Strings",
+"path":"Programs/Cithara Nail.sfz",
+"sfz":"// 03-cithara_barbarica_nail.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"03-cithara_barbarica_nail.sfz\"\n",
+"files":40,
+"bytes":77080124
+},
+{
+"name":"Cithara Barbarica Finger Muted",
+"group":"World Strings",
+"path":"Programs/Cithara Finger Muted.sfz",
+"sfz":"// 04-cithara_barbarica_finger_muted.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"04-cithara_barbarica_finger_muted.sfz\"\n",
+"files":40,
+"bytes":16588058
+},
+{
+"name":"Cithara Barbarica Nail Muted",
+"group":"World Strings",
+"path":"Programs/Cithara Nail Muted.sfz",
+"sfz":"// 05-cithara_barbarica_nail_muted.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"05-cithara_barbarica_nail_muted.sfz\"\n",
+"files":40,
+"bytes":16252160
+},
+{
+"name":"Cithara Barbarica Sul Tasto",
+"group":"World Strings",
+"path":"Programs/Cithara Sul Tasto.sfz",
+"sfz":"// 06-cithara_barbarica_sul_tasto.sfz, 12 keys up: the key played is the note heard\n<control>\nnote_offset=12\n#include \"06-cithara_barbarica_sul_tasto.sfz\"\n",
+"files":40,
+"bytes":52144322
+}
+]
+},
+{
+"name":"Hungarian Zither",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/hungarian_zither/973d9445ba890661a4f4cd8e417d36134fb5f337/",
+"items":[
+{
+"name":"Hungarian Zither Strums",
+"group":"World Strings",
+"path":"Programs/hungarian_zither.sfz",
+"files":210,
+"bytes":178270703
+},
+{
+"name":"Hungarian Zither Melody Strings",
+"group":"World Strings",
+"path":"Programs/Melody Strings.sfz",
+"sfz":"<control>\nnote_offset=24\n<control>\nset_cc31=127\nset_cc107=40\nset_cc114=40\nlabel_cc31=Width\nlabel_cc107=Release time\nlabel_cc111=Guitar vibrato\nlabel_cc112=Violin vibrato\nlabel_cc114=Vibrato speed\nlabel_cc116=Vibrato delay\nlabel_cc117=Vibrato humanize\n<global>\nglobal_tune=23\nglobal_volume=0\nwidth=0\nwidth_oncc31=100\nampeg_release=0.2\nampeg_release_oncc107=1\nlfo02_pitch_oncc111=100\npitcheg_depth_oncc111=100\nlfo01_pitch_oncc112=60\nlfo01_freq=0.5\nlfo01_freq_oncc114=9.5\nlfo01_delay_oncc116=1\nlfo02_freq=0.5\nlfo02_freq_oncc114=6\nlfo02_phase=0.75\nlfo02_delay_oncc116=1\npitcheg_delay_oncc116=1\nlfo03_wave=1\nlfo03_phase=0.3\nlfo03_phase_oncc131=1\nlfo03_freq=0.01\nlfo03_freq_oncc117=1\nlfo03_pitch_oncc117=6\nlfo03_freq_lfo01_oncc117=1.3\nlfo03_freq_lfo02_oncc117=1.3\nlfo04_wave=1\nlfo04_phase=0.871\nlfo04_phase_oncc131=0.129\nlfo04_freq=0.5\nlfo04_freq_oncc117=-0.4\nlfo04_freq_oncc136=0.1\nlfo04_freq_lfo3_oncc117=1\nlfo04_pitch_oncc117=-4\n#include \"mappings/mel.sfz\"\n",
+"files":90,
+"bytes":48691812
+}
+]
+},
+{
+"name":"Horse Pulse",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/Karoryfer.HorsePulse/6f4749d54512d762098ca726a3cbd13444562904/",
+"items":[
+{
+"name":"Bass Tagelharpa Pluck",
+"group":"World Strings",
+"path":"Programs/03-pluck.sfz",
+"files":223,
+"bytes":84660882
+},
+{
+"name":"Bass Tagelharpa Scrape",
+"group":"World Strings",
+"path":"Programs/04-scrape.sfz",
+"files":167,
+"bytes":59207478
+},
+{
+"name":"Bass Tagelharpa Soft Scrape",
+"group":"World Strings",
+"path":"Programs/05-soft_scrape.sfz",
+"files":111,
+"bytes":40196828
+},
+{
+"name":"Bass Tagelharpa Nail",
+"group":"World Strings",
+"path":"Programs/06-nail.sfz",
+"files":167,
+"bytes":60579984
+},
+{
+"name":"Bass Tagelharpa Flam",
+"group":"World Strings",
+"path":"Programs/07-flam.sfz",
+"files":111,
+"bytes":39026432
+},
+{
+"name":"Bass Tagelharpa FX",
+"group":"World Strings",
+"path":"Programs/08-fx.sfz",
+"files":55,
+"bytes":23117176
+}
+]
+},
+{
+"name":"Ganjo",
+"by":"SFZ Instruments",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/ganjo/ccff5cd5cd3b513873a48994c07724d9d3c39e1c/",
+"items":[
+{
+"name":"Ganjo (Guitar Banjo)",
+"group":"World Strings",
+"path":"Ganjo Tuned.sfz",
+"sfz":"<global>\nampeg_release=0.25\n<region>\nsample=Common/Banjo_Common - D#3.wav\ntune=-42\nlokey=38\nhikey=39\npitch_keycenter=39\n<region>\nsample=Common/Banjo_Common - E3.wav\ntune=-42\nlokey=40\nhikey=40\npitch_keycenter=40\n<region>\nsample=Common/Banjo_Common - F3.wav\ntune=-42\nlokey=41\nhikey=41\npitch_keycenter=41\n<region>\nsample=Common/Banjo_Common - F#3.wav\ntune=-42\nlokey=42\nhikey=42\nseq_length=2\npitch_keycenter=42\n<region>\nsample=Common/Banjo_Common - F#3_2.wav\ntune=-42\nlokey=42\nhikey=42\nseq_length=2\nseq_position=2\npitch_keycenter=42\n<region>\nsample=Common/Banjo_Common - G3.wav\ntune=-42\nlokey=43\nhikey=43\npitch_keycenter=43\n<region>\nsample=Common/Banjo_Common - G#3.wav\ntune=-42\nlokey=44\nhikey=44\nseq_length=2\npitch_keycenter=44\n<region>\nsample=Common/Banjo_Common - G#3_2.wav\ntune=-42\nlokey=44\nhikey=44\nseq_length=2\nseq_position=2\npitch_keycenter=44\n<region>\nsample=Common/Banjo_Common - A3.wav\ntune=-42\nlokey=45\nhikey=45\nseq_length=2\npitch_keycenter=45\n<region>\nsample=Common/Banjo_Common - A3_2.wav\ntune=-42\nlokey=45\nhikey=45\nseq_length=2\nseq_position=2\npitch_keycenter=45\n<region>\nsample=Common/Banjo_Common - A#3.wav\ntune=-42\nlokey=46\nhikey=46\npitch_keycenter=46\n<region>\nsample=Common/Banjo_Common - B3.wav\ntune=-42\nlokey=47\nhikey=47\npitch_keycenter=47\n<region>\nsample=Common/Banjo_Common - C#4.wav\ntune=-42\nlokey=48\nhikey=49\nseq_length=2\npitch_keycenter=49\n<region>\nsample=Common/Banjo_Common - C#4_2.wav\ntune=-42\nlokey=48\nhikey=49\nseq_length=2\nseq_position=2\npitch_keycenter=49\n<region>\nsample=Common/Banjo_Common - D4.wav\ntune=-42\nlokey=50\nhikey=50\npitch_keycenter=50\n<region>\nsample=Common/Banjo_Common - D#4.wav\ntune=-42\nlokey=51\nhikey=51\npitch_keycenter=51\n<region>\nsample=Common/Banjo_Common - E4.wav\ntune=-42\nlokey=52\nhikey=52\npitch_keycenter=52\n<region>\nsample=Common/Banjo_Common - F4.wav\ntune=-42\nlokey=53\nhikey=53\npitch_keycenter=53\n<region>\nsample=Common/Banjo_Common - F#4_2.wav\ntune=-42\nlokey=54\nhikey=54\nseq_length=5\npitch_keycenter=54\n<region>\nsample=Common/Banjo_Common - F#4_3.wav\ntune=-42\nlokey=54\nhikey=54\nseq_length=5\nseq_position=2\npitch_keycenter=54\n<region>\nsample=Common/Banjo_Common - F#4_5.wav\ntune=-42\nlokey=54\nhikey=54\nseq_length=5\nseq_position=3\npitch_keycenter=54\n<region>\nsample=Common/Banjo_Common - F#4_6.wav\ntune=-42\nlokey=54\nhikey=54\nseq_length=5\nseq_position=4\npitch_keycenter=54\n<region>\nsample=Common/Banjo_Common - F#4_7.wav\ntune=-42\nlokey=54\nhikey=54\nseq_length=5\nseq_position=5\npitch_keycenter=54\n<region>\nsample=Common/Banjo_Common - G4.wav\ntune=-42\nlokey=55\nhikey=55\nseq_length=2\npitch_keycenter=55\n<region>\nsample=Common/Banjo_Common - G4_2.wav\ntune=-42\nlokey=55\nhikey=55\nseq_length=2\nseq_position=2\npitch_keycenter=55\n<region>\nsample=Common/Banjo_Common - G#4.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - G#4_2.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\nseq_position=2\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - G#4_3.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\nseq_position=3\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - G#4_4.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\nseq_position=4\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - G#4_5.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\nseq_position=5\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - G#4_6.wav\ntune=-42\nlokey=56\nhikey=56\nseq_length=6\nseq_position=6\npitch_keycenter=56\n<region>\nsample=Common/Banjo_Common - A4.wav\ntune=-42\nlokey=57\nhikey=57\nseq_length=3\npitch_keycenter=57\n<region>\nsample=Common/Banjo_Common - A4_2.wav\ntune=-42\nlokey=57\nhikey=57\nseq_length=3\nseq_position=2\npitch_keycenter=57\n<region>\nsample=Common/Banjo_Common - A4_3.wav\ntune=-42\nlokey=57\nhikey=57\nseq_length=3\nseq_position=3\npitch_keycenter=57\n<region>\nsample=Common/Banjo_Common - A#4.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_2.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=2\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_3.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=3\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_4.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=4\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_5.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=5\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_6.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=6\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_7.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=7\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_8.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=8\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_9.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=9\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_10.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=10\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - A#4_11.wav\ntune=-42\nlokey=58\nhikey=58\nseq_length=11\nseq_position=11\npitch_keycenter=58\n<region>\nsample=Common/Banjo_Common - B4.wav\ntune=-42\nlokey=59\nhikey=59\nseq_length=5\npitch_keycenter=59\n<region>\nsample=Common/Banjo_Common - B4_2.wav\ntune=-42\nlokey=59\nhikey=59\nseq_length=5\nseq_position=2\npitch_keycenter=59\n<region>\nsample=Common/Banjo_Common - B4_3.wav\ntune=-42\nlokey=59\nhikey=59\nseq_length=5\nseq_position=3\npitch_keycenter=59\n<region>\nsample=Common/Banjo_Common - B4_4.wav\ntune=-42\nlokey=59\nhikey=59\nseq_length=5\nseq_position=4\npitch_keycenter=59\n<region>\nsample=Common/Banjo_Common - B4_5.wav\ntune=-42\nlokey=59\nhikey=59\nseq_length=5\nseq_position=5\npitch_keycenter=59\n<region>\nsample=Common/Banjo_Common - C5.wav\ntune=-42\nlokey=60\nhikey=60\n<region>\nsample=Common/Banjo_Common - C#5.wav\ntune=-42\nlokey=61\nhikey=62\npitch_keycenter=61\n<region>\nsample=Common/Banjo_Common - D#5_2.wav\ntune=-42\nlokey=63\nhikey=65\npitch_keycenter=63\n<region>\nsample=Common/Banjo_Common - G5.wav\ntune=-42\nlokey=66\nhikey=67\npitch_keycenter=67\n<region>\nsample=Common/Banjo_Common - G#5.wav\ntune=-42\nlokey=68\nhikey=69\nseq_length=2\npitch_keycenter=68\n<region>\nsample=Common/Banjo_Common - G#5_2.wav\ntune=-42\nlokey=68\nhikey=69\nseq_length=2\nseq_position=2\npitch_keycenter=68\n<region>\nsample=Common/Banjo_Common - A#5.wav\ntune=-42\nlokey=70\nhikey=70\npitch_keycenter=70\n<region>\nsample=Common/Banjo_Common - B5.wav\ntune=-42\nlokey=71\nhikey=72\npitch_keycenter=71\n",
+"files":58,
+"bytes":22724032
+}
+]
+},
+{
+"name":"Steel Drum",
+"by":"Jeff Learman",
+"license":"Public Domain (Unlicense)",
+"base":"https://raw.githubusercontent.com/sfzinstruments/jlearman.SteelDrum/dc15a36ad69a43b0d240fcbd0cc78fbc61b2b47e/",
+"items":[
+{
+"name":"Steel Drum",
+"group":"World Percussion",
+"path":"jSteelDrum.sfz",
+"files":368,
+"bytes":38469730
+}
+]
+},
+{
+"name":"Body Percussion",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/body_percussion/4ac9d8966679c648b62fa10a188179e186b97f24/",
+"items":[
+{
+"name":"Body Percussion",
+"group":"World Percussion",
+"path":"Programs/body.sfz",
+"files":202,
+"bytes":61685672
+}
+]
+},
+{
+"name":"Gogodze Phu",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/7452f62060cd3a468c78bc361d96a4dfb30879c9/",
+"items":[
+{
+"name":"Bobobo Drums (Ghana)",
+"group":"World Percussion",
+"path":"Programs/Bobobo.sfz",
+"files":144,
+"bytes":23183536
+},
+{
+"name":"Cajon (Gogodze Phu)",
+"group":"World Percussion",
+"path":"Programs/Cajon.sfz",
+"files":380,
+"bytes":64598120
+}
+]
+},
+{
+"name":"Squidpipes",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.squidpipes/b258528c8f49d6389ec2b4ec04a8b10013169dd9/",
+"items":[
+{
+"name":"Squidpipes (Bagpipes on a Squid)",
+"group":"World Winds",
+"path":"Programs/01-squidpipes.sfz",
+"files":420,
+"bytes":51744756
+},
+{
+"name":"Squidotron",
+"group":"Experimental",
+"path":"Programs/02-squidotron.sfz",
+"files":420,
+"bytes":51744756
+},
+{
+"name":"Squynth",
+"group":"Experimental",
+"path":"Programs/03-squynth.sfz",
+"files":84,
+"bytes":38938982
+}
+]
+},
+{
+"name":"Cowsynth",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.cowsynth/5a5b5afc2dabbe54cf9d75ab64711ce01862b42c/",
+"items":[
+{
+"name":"Medieval Bagpipes",
+"group":"World Winds",
+"path":"Medieval Bagpipes.sfz",
+"sfz":"<control>\nnote_offset=0\n<global>\nglobal_tune=0\nglobal_volume=-6\n<group>\nsw_lokey=41\nsw_hikey=41\ngroup=1\noff_by=1\nloop_mode=loop_continuous\nbend_up=0\nbend_down=0\nampeg_attack=0.030\nampeg_release=0.300\namp_velcurve_1=1\n<region>\nsample=natural\\f3.wav\nlokey=53\nhikey=53\noffset_random=44444\npitch_keycenter=53\n<region>\nsample=natural\\g3.wav\nlokey=55\nhikey=55\noffset_random=45555\npitch_keycenter=55\n<region>\nsample=natural\\a3.wav\nlokey=57\nhikey=57\noffset_random=46666\npitch_keycenter=57\n<region>\nsample=natural\\c4.wav\nlokey=60\nhikey=60\noffset_random=47777\n<group>\nsw_lokey=41\nsw_hikey=41\nsw_down=41\nbend_up=0\nbend_down=0\nampeg_attack=0.030\nampeg_decay=0.030\nampeg_sustain=0\nampeg_release=0.300\n<region>\nsample=natural\\cchirp_1.wav\nlokey=64\nhikey=64\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=64\nhikey=64\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=64\nhikey=64\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=64\nhikey=64\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=64\nhikey=64\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=62\nhikey=62\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=62\nhikey=62\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=62\nhikey=62\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=62\nhikey=62\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=62\nhikey=62\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=53\nhikey=53\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=53\nhikey=53\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=53\nhikey=53\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=53\nhikey=53\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=53\nhikey=53\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=67\nhikey=67\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=67\nhikey=67\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=67\nhikey=67\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=67\nhikey=67\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=67\nhikey=67\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=60\nhikey=60\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=60\nhikey=60\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=60\nhikey=60\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=60\nhikey=60\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=60\nhikey=60\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=55\nhikey=55\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=55\nhikey=55\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=55\nhikey=55\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=55\nhikey=55\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=55\nhikey=55\nlorand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_1.wav\nlokey=57\nhikey=57\nhirand=0.200\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_2.wav\nlokey=57\nhikey=57\nlorand=0.200\nhirand=0.400\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_3.wav\nlokey=57\nhikey=57\nlorand=0.400\nhirand=0.600\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_4.wav\nlokey=57\nhikey=57\nlorand=0.600\nhirand=0.800\noffset_random=1111\nvolume=6\n<region>\nsample=natural\\cchirp_5.wav\nlokey=57\nhikey=57\nlorand=0.800\noffset_random=1111\nvolume=6\n<group>\nsw_lokey=41\nsw_hikey=41\ngroup=1\noff_by=1\nloop_mode=loop_continuous\nbend_up=0\nbend_down=0\nampeg_attack=0.030\nampeg_release=0.300\namp_velcurve_1=1\n<region>\nsample=natural\\d4.wav\nlokey=62\nhikey=62\noffset_random=48888\npitch_keycenter=62\n<region>\nsample=natural\\e4.wav\nlokey=64\nhikey=64\noffset_random=49999\npitch_keycenter=64\n<region>\nsample=natural\\e4.wav\nlokey=67\nhikey=67\noffset_random=38888\ntune=2\npitch_keycenter=64\n<region>\nsample=natural\\g5_trill.wav\nlokey=79\nhikey=79\npitch_keycenter=79\n<region>\nsample=natural\\g5_trill.wav\nlokey=77\nhikey=77\npitch_keycenter=79\n<region>\nsample=natural\\b5_trill.wav\nlokey=83\nhikey=83\npitch_keycenter=83\n<region>\nsample=natural\\b5_trill.wav\nlokey=81\nhikey=81\npitch_keycenter=83\n<region>\nsample=natural\\c5_trill.wav\nlokey=84\nhikey=84\npitch_keycenter=84\n<region>\nsample=natural\\c5_trill.wav\nlokey=86\nhikey=86\npitch_keycenter=84\n<region>\nsample=natural\\c5_trill.wav\nlokey=88\nhikey=88\npitch_keycenter=84\n<group>\nsw_lokey=41\nsw_hikey=41\nloop_mode=loop_continuous\nbend_up=0\nbend_down=0\nampeg_attack=0.030\nampeg_release=0.700\namp_velcurve_1=1\n<region>\nsample=natural\\g2.wav\nlokey=43\nhikey=43\noffset_random=22222\npitch_keycenter=43\n<region>\nsample=natural\\a2.wav\nlokey=45\nhikey=45\noffset_random=33333\npitch_keycenter=45\n",
+"files":16,
+"bytes":6501418
+},
+{
+"name":"Cowsynth Asthmatic Pad",
+"group":"Experimental",
+"path":"Cowsynth Asthmatic Pad.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc100=Attack\nset_cc100=22\nlabel_cc101=Hold\nset_cc101=0\nlabel_cc102=Decay\nset_cc102=0\nlabel_cc103=Sustain\nset_cc103=127\nlabel_cc104=Release\nset_cc104=40\nlabel_cc105=Vibrato Depth\nset_cc105=0\nlabel_cc106=Vibrato Speed\nset_cc106=0\nlabel_cc107=Cutoff\nset_cc107=127\nlabel_cc108=Resonance\nset_cc108=0\nlabel_cc109=Wheeze Switch\nset_cc109=0\n<global>\nglobal_tune=0\nglobal_volume=-6\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.001\nampeg_attack_oncc100=5\nampeg_hold_oncc101=2\nampeg_decay_oncc102=10\nampeg_sustain_oncc103=100\nampeg_release_oncc104=10\npitchlfo_depthcc105=10\npitchlfo_freqcc106=10\ncutoff=220\ncutoff_cc107=6000\nresonance=0\nresonance_cc108=24\nfil_keytrack=100\nfil_veltrack=2400\nbend_up=1200\nbend_down=-1200\n<group>\nloop_mode=loop_continuous\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\g2.wav\nhikey=78\noffset_random=15351\ntune=-5\npitch_keycenter=43\npan=-15\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\a2.wav\nhikey=80\noffset_random=17777\ntune=1\npitch_keycenter=45\npan=15\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\f3.wav\nhikey=88\noffset_random=25264\ntune=-15\npitch_keycenter=53\npan=-35\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\g3.wav\nhikey=90\noffset_random=26264\ntune=5\npitch_keycenter=55\npan=35\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\a3.wav\nhikey=92\noffset_random=28345\ntune=8\npitch_keycenter=57\npan=-60\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\c4.wav\nhikey=95\noffset_random=29345\ntune=-6\npan=60\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\d4.wav\nhikey=97\noffset_random=31264\ntune=-5\npitch_keycenter=62\npan=-90\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\e4.wav\nhikey=99\noffset_random=32373\ntune=4\npitch_keycenter=64\npan=90\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\ntune=-5\npitch_keycenter=79\npan=-15\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\ntune=1\npitch_keycenter=81\npan=15\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-15\npitch_keycenter=89\npan=-35\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=5\npitch_keycenter=91\npan=35\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=8\npitch_keycenter=93\npan=-60\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=-6\npitch_keycenter=96\npan=60\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-5\npitch_keycenter=98\npan=-90\n<region>\nlocc109=0\nhicc109=64\nsample=natural\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=4\npitch_keycenter=100\npan=90\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\g2.wav\nhikey=78\noffset_random=15351\npitch_keycenter=43\npan=-15\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\a2.wav\nhikey=80\noffset_random=17777\npitch_keycenter=45\npan=15\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\f3.wav\nhikey=88\noffset_random=25264\npitch_keycenter=53\npan=-35\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\g3.wav\nhikey=90\noffset_random=26264\npitch_keycenter=55\npan=35\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\a3.wav\nhikey=92\noffset_random=28345\npitch_keycenter=57\npan=-60\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\c4.wav\nhikey=95\noffset_random=29345\npan=60\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\d4.wav\nhikey=97\noffset_random=31264\npitch_keycenter=62\npan=-90\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\e4.wav\nhikey=99\noffset_random=32373\npitch_keycenter=64\npan=90\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\npitch_keycenter=79\npan=-15\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\npitch_keycenter=81\npan=15\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\npitch_keycenter=89\npan=-35\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\npitch_keycenter=91\npan=35\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\npitch_keycenter=93\npan=-60\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\npitch_keycenter=96\npan=60\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\npitch_keycenter=98\npan=-90\n<region>\nlocc109=65\nhicc109=127\nsample=natural\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\npitch_keycenter=100\npan=90\n",
+"files":16,
+"bytes":6748090
+},
+{
+"name":"Cowsynth Fancy Pad",
+"group":"Experimental",
+"path":"Cowsynth Fancy Pad.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc100=Attack\nset_cc100=22\nlabel_cc101=Hold\nset_cc101=0\nlabel_cc102=Decay\nset_cc102=0\nlabel_cc103=Sustain\nset_cc103=127\nlabel_cc104=Release\nset_cc104=40\nlabel_cc105=Vibrato Depth\nset_cc105=0\nlabel_cc106=Vibrato Speed\nset_cc106=0\nlabel_cc107=Cutoff\nset_cc107=127\nlabel_cc108=Resonance\nset_cc108=0\n<global>\nglobal_tune=0\nglobal_volume=-6\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.001\nampeg_attack_oncc100=5\nampeg_hold_oncc101=2\nampeg_decay_oncc102=10\nampeg_sustain_oncc103=100\nampeg_release_oncc104=10\npitchlfo_depthcc105=10\npitchlfo_freqcc106=10\ncutoff=220\ncutoff_cc107=6000\nresonance=0\nresonance_cc108=24\nfil_keytrack=100\nfil_veltrack=2400\nbend_up=1200\nbend_down=-1200\n<group>\nloop_mode=loop_continuous\n<region>\nsample=tuned\\g2.wav\nhikey=47\noffset_random=15351\npitch_keycenter=43\npan=-15\n<region>\nsample=tuned\\g2.wav\nlokey=48\nhikey=78\noffset_random=15351\ntune=-1\npitch_keycenter=43\npan=-15\n<region>\nsample=tuned\\a2.wav\nhikey=44\noffset_random=17777\npitch_keycenter=45\npan=15\n<region>\nsample=tuned\\a2.wav\nlokey=45\nhikey=80\noffset_random=17777\ntune=1\npitch_keycenter=45\npan=15\n<region>\nsample=tuned\\f3.wav\nhikey=34\noffset_random=25264\npitch_keycenter=53\npan=35\n<region>\nsample=tuned\\f3.wav\nlokey=35\nhikey=49\noffset_random=25264\ntune=-1\npitch_keycenter=53\npan=35\n<region>\nsample=tuned\\f3.wav\nlokey=50\nhikey=74\noffset_random=25264\ntune=-2\npitch_keycenter=53\npan=35\n<region>\nsample=tuned\\f3.wav\nlokey=75\nhikey=88\noffset_random=25264\ntune=-3\npitch_keycenter=53\npan=35\n<region>\nsample=tuned\\g3.wav\nhikey=35\noffset_random=26264\npitch_keycenter=55\npan=-35\n<region>\nsample=tuned\\g3.wav\nlokey=36\nhikey=50\noffset_random=26264\ntune=1\npitch_keycenter=55\npan=-35\n<region>\nsample=tuned\\g3.wav\nlokey=51\nhikey=76\noffset_random=26264\ntune=2\npitch_keycenter=55\npan=-35\n<region>\nsample=tuned\\g3.wav\nlokey=77\nhikey=90\noffset_random=26264\ntune=3\npitch_keycenter=55\npan=-35\n<region>\nsample=tuned\\a3.wav\nhikey=25\noffset_random=28345\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\a3.wav\nlokey=26\nhikey=39\noffset_random=28345\ntune=-1\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\a3.wav\nlokey=40\nhikey=53\noffset_random=28345\ntune=-2\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\a3.wav\nlokey=54\nhikey=63\noffset_random=28345\ntune=-3\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\a3.wav\nlokey=64\nhikey=79\noffset_random=28345\ntune=-4\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\a3.wav\nlokey=80\nhikey=92\noffset_random=28345\ntune=-5\npitch_keycenter=57\npan=-60\n<region>\nsample=tuned\\c4.wav\nhikey=26\noffset_random=29345\npan=60\n<region>\nsample=tuned\\c4.wav\nlokey=27\nhikey=40\noffset_random=29345\ntune=1\npan=60\n<region>\nsample=tuned\\c4.wav\nlokey=41\nhikey=54\noffset_random=29345\ntune=2\npan=60\n<region>\nsample=tuned\\c4.wav\nlokey=55\nhikey=64\noffset_random=29345\ntune=3\npan=60\n<region>\nsample=tuned\\c4.wav\nlokey=65\nhikey=80\noffset_random=29345\ntune=4\npan=60\n<region>\nsample=tuned\\c4.wav\nlokey=81\nhikey=95\noffset_random=29345\ntune=5\npan=60\n<region>\nsample=tuned\\d4.wav\nhikey=20\noffset_random=31264\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=21\nhikey=31\noffset_random=31264\ntune=-1\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=32\nhikey=41\noffset_random=31264\ntune=-2\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=42\nhikey=56\noffset_random=31264\ntune=-3\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=57\nhikey=60\noffset_random=31264\ntune=-4\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=61\nhikey=69\noffset_random=31264\ntune=-5\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=70\nhikey=83\noffset_random=31264\ntune=-6\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\d4.wav\nlokey=84\nhikey=97\noffset_random=31264\ntune=-7\npitch_keycenter=62\npan=90\n<region>\nsample=tuned\\e4.wav\nhikey=21\noffset_random=32373\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=22\nhikey=32\noffset_random=32373\ntune=1\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=33\nhikey=42\noffset_random=32373\ntune=2\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=43\nhikey=57\noffset_random=32373\ntune=3\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=58\nhikey=61\noffset_random=32373\ntune=4\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=62\nhikey=70\noffset_random=32373\ntune=5\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=71\nhikey=84\noffset_random=32373\ntune=6\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\e4.wav\nlokey=85\nhikey=99\noffset_random=32373\ntune=7\npitch_keycenter=64\npan=-90\n<region>\nsample=tuned\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\ntune=-1\npitch_keycenter=79\npan=-15\n<region>\nsample=tuned\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\ntune=1\npitch_keycenter=81\npan=15\n<region>\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-3\npitch_keycenter=89\npan=35\n<region>\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=3\npitch_keycenter=91\npan=-35\n<region>\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-5\npitch_keycenter=93\npan=-60\n<region>\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=5\npitch_keycenter=96\npan=60\n<region>\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-7\npitch_keycenter=98\npan=90\n<region>\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=7\npitch_keycenter=100\npan=-90\n",
+"files":16,
+"bytes":7469078
+},
+{
+"name":"Cowsynth Lonely Pad",
+"group":"Experimental",
+"path":"Cowsynth Lonely Pad.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc100=Attack\nset_cc100=22\nlabel_cc101=Hold\nset_cc101=0\nlabel_cc102=Decay\nset_cc102=0\nlabel_cc103=Sustain\nset_cc103=127\nlabel_cc104=Release\nset_cc104=40\nlabel_cc105=Vibrato Depth\nset_cc105=0\nlabel_cc106=Vibrato Speed\nset_cc106=0\nlabel_cc107=Cutoff\nset_cc107=127\nlabel_cc108=Resonance\nset_cc108=0\n<global>\nglobal_tune=0\nglobal_volume=-6\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.001\nampeg_attack_oncc100=5\nampeg_hold_oncc101=2\nampeg_decay_oncc102=10\nampeg_sustain_oncc103=100\nampeg_release_oncc104=10\npitchlfo_depthcc105=10\npitchlfo_freqcc106=10\ncutoff=220\ncutoff_cc107=6000\nresonance=0\nresonance_cc108=24\nfil_keytrack=100\nfil_veltrack=2400\nbend_up=1200\nbend_down=-1200\n<region>\nsample=tuned\\g2.wav\nlokey=36\nhikey=41\noffset_random=44444\npitch_keycenter=43\n<region>\nsample=tuned\\a2.wav\nlokey=42\nhikey=47\noffset_random=33452\npitch_keycenter=45\n<region>\nsample=tuned\\f3.wav\nlokey=48\nhikey=53\noffset_random=42764\npitch_keycenter=53\n<region>\nsample=tuned\\g3.wav\nlokey=54\nhikey=59\noffset_random=37832\npitch_keycenter=55\n<region>\nsample=tuned\\a3.wav\nlokey=60\nhikey=65\noffset_random=31670\npitch_keycenter=57\n<region>\nsample=tuned\\c4.wav\nlokey=66\nhikey=71\noffset_random=39239\n<region>\nsample=tuned\\d4.wav\nlokey=72\nhikey=77\noffset_random=34453\npitch_keycenter=62\n<region>\nsample=tuned\\e4.wav\nlokey=78\nhikey=84\noffset_random=38257\npitch_keycenter=64\n",
+"files":8,
+"bytes":6618948
+},
+{
+"name":"Cowsynth Shifty Pad",
+"group":"Experimental",
+"path":"Cowsynth Shifty Pad.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc100=Attack\nset_cc100=22\nlabel_cc101=Hold\nset_cc101=0\nlabel_cc102=Decay\nset_cc102=0\nlabel_cc103=Sustain\nset_cc103=127\nlabel_cc104=Release\nset_cc104=40\nlabel_cc105=Vibrato Depth\nset_cc105=0\nlabel_cc106=Vibrato Speed\nset_cc106=0\nlabel_cc107=Cutoff\nset_cc107=127\nlabel_cc108=Resonance\nset_cc108=0\nlabel_cc109=Detune\nset_cc109=0\n<global>\nglobal_tune=0\nglobal_volume=-6\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.001\nampeg_attack_oncc100=5\nampeg_hold_oncc101=2\nampeg_decay_oncc102=10\nampeg_sustain_oncc103=100\nampeg_release_oncc104=10\npitchlfo_depthcc105=10\npitchlfo_freqcc106=10\ncutoff=220\ncutoff_cc107=6000\nresonance=0\nresonance_cc108=24\nfil_keytrack=100\nfil_veltrack=2400\nbend_up=1200\nbend_down=-1200\n<group>\nloop_mode=loop_continuous\n<region>\nlocc109=0\nhicc109=42\ntune=0\nsample=tuned\\g2.wav\nhikey=78\noffset_random=15351\npitch_keycenter=43\npan=-15\n<region>\nlocc109=43\nhicc109=85\ntune=-1\nsample=tuned\\g2.wav\nhikey=78\noffset_random=15351\npitch_keycenter=43\npan=-15\n<region>\nlocc109=86\nhicc109=127\ntune=-2\nsample=tuned\\g2.wav\nhikey=78\noffset_random=15351\npitch_keycenter=43\npan=-15\n<region>\nlocc109=0\nhicc109=42\nsample=tuned\\a2.wav\nhikey=80\noffset_random=17777\ntune=0\npitch_keycenter=45\npan=15\n<region>\nlocc109=43\nhicc109=85\nsample=tuned\\a2.wav\nhikey=80\noffset_random=17777\ntune=1\npitch_keycenter=45\npan=15\n<region>\nlocc109=86\nhicc109=127\nsample=tuned\\a2.wav\nhikey=80\noffset_random=17777\ntune=2\npitch_keycenter=45\npan=15\n<region>\nlocc109=0\nhicc109=24\nsample=tuned\\f3.wav\nhikey=88\noffset_random=25264\ntune=0\npitch_keycenter=53\npan=-35\n<region>\nlocc109=25\nhicc109=51\nsample=tuned\\f3.wav\nhikey=88\noffset_random=25264\ntune=-1\npitch_keycenter=53\npan=-35\n<region>\nlocc109=52\nhicc109=76\nsample=tuned\\f3.wav\nhikey=88\noffset_random=25264\ntune=-2\npitch_keycenter=53\npan=-35\n<region>\nlocc109=77\nhicc109=102\nsample=tuned\\f3.wav\nhikey=88\noffset_random=25264\ntune=-3\npitch_keycenter=53\npan=-35\n<region>\nlocc109=103\nhicc109=127\nsample=tuned\\f3.wav\nhikey=88\noffset_random=25264\ntune=-4\npitch_keycenter=53\npan=-35\n<region>\nlocc109=0\nhicc109=24\nsample=tuned\\g3.wav\nhikey=90\noffset_random=26264\ntune=0\npitch_keycenter=55\npan=35\n<region>\nlocc109=25\nhicc109=51\nsample=tuned\\g3.wav\nhikey=90\noffset_random=26264\ntune=1\npitch_keycenter=55\npan=35\n<region>\nlocc109=52\nhicc109=76\nsample=tuned\\g3.wav\nhikey=90\noffset_random=26264\ntune=2\npitch_keycenter=55\npan=35\n<region>\nlocc109=77\nhicc109=102\nsample=tuned\\g3.wav\nhikey=90\noffset_random=26264\ntune=3\npitch_keycenter=55\npan=35\n<region>\nlocc109=103\nhicc109=127\nsample=tuned\\g3.wav\nhikey=90\noffset_random=26264\ntune=4\npitch_keycenter=55\npan=35\n<region>\nlocc109=0\nhicc109=18\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=0\npitch_keycenter=57\npan=-60\n<region>\nlocc109=19\nhicc109=36\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-1\npitch_keycenter=57\npan=-60\n<region>\nlocc109=37\nhicc109=54\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-2\npitch_keycenter=57\npan=-60\n<region>\nlocc109=55\nhicc109=72\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-3\npitch_keycenter=57\npan=-60\n<region>\nlocc109=73\nhicc109=90\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-4\npitch_keycenter=57\npan=-60\n<region>\nlocc109=91\nhicc109=108\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-5\npitch_keycenter=57\npan=-60\n<region>\nlocc109=109\nhicc109=127\nsample=tuned\\a3.wav\nhikey=92\noffset_random=28345\ntune=-6\npitch_keycenter=57\npan=-60\n<region>\nlocc109=0\nhicc109=18\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=0\npan=60\n<region>\nlocc109=19\nhicc109=36\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=1\npan=60\n<region>\nlocc109=37\nhicc109=54\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=2\npan=60\n<region>\nlocc109=55\nhicc109=72\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=3\npan=60\n<region>\nlocc109=73\nhicc109=90\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=4\npan=60\n<region>\nlocc109=91\nhicc109=108\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=5\npan=60\n<region>\nlocc109=109\nhicc109=127\nsample=tuned\\c4.wav\nhikey=95\noffset_random=29345\ntune=6\npan=60\n<region>\nlocc109=0\nhicc109=14\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=0\npitch_keycenter=62\npan=-90\n<region>\nlocc109=15\nhicc109=28\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-1\npitch_keycenter=62\npan=-90\n<region>\nlocc109=29\nhicc109=42\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-2\npitch_keycenter=62\npan=-90\n<region>\nlocc109=43\nhicc109=56\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-3\npitch_keycenter=62\npan=-90\n<region>\nlocc109=57\nhicc109=70\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-4\npitch_keycenter=62\npan=-90\n<region>\nlocc109=71\nhicc109=84\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-5\npitch_keycenter=62\npan=-90\n<region>\nlocc109=85\nhicc109=98\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-6\npitch_keycenter=62\npan=-90\n<region>\nlocc109=99\nhicc109=112\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-7\npitch_keycenter=62\npan=-90\n<region>\nlocc109=113\nhicc109=127\nsample=tuned\\d4.wav\nhikey=97\noffset_random=31264\ntune=-8\npitch_keycenter=62\npan=-90\n<region>\nlocc109=0\nhicc109=14\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=0\npitch_keycenter=64\npan=90\n<region>\nlocc109=15\nhicc109=28\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=1\npitch_keycenter=64\npan=90\n<region>\nlocc109=29\nhicc109=42\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=2\npitch_keycenter=64\npan=90\n<region>\nlocc109=43\nhicc109=56\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=3\npitch_keycenter=64\npan=90\n<region>\nlocc109=57\nhicc109=70\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=4\npitch_keycenter=64\npan=90\n<region>\nlocc109=71\nhicc109=84\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=5\npitch_keycenter=64\npan=90\n<region>\nlocc109=85\nhicc109=98\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=6\npitch_keycenter=64\npan=90\n<region>\nlocc109=99\nhicc109=112\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=7\npitch_keycenter=64\npan=90\n<region>\nlocc109=113\nhicc109=127\nsample=tuned\\e4.wav\nhikey=99\noffset_random=32373\ntune=8\npitch_keycenter=64\npan=90\n<region>\nlocc109=0\nhicc109=42\ntune=0\nsample=tuned\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\npitch_keycenter=79\npan=-15\n<region>\nlocc109=43\nhicc109=85\ntune=-1\nsample=tuned\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\npitch_keycenter=79\npan=-15\n<region>\nlocc109=86\nhicc109=127\ntune=-2\nsample=tuned\\g5_fake.wav\nlokey=79\nhikey=108\noffset_random=7340\npitch_keycenter=79\npan=-15\n<region>\nlocc109=0\nhicc109=42\nsample=tuned\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\ntune=0\npitch_keycenter=81\npan=15\n<region>\nlocc109=43\nhicc109=85\nsample=tuned\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\ntune=1\npitch_keycenter=81\npan=15\n<region>\nlocc109=86\nhicc109=127\nsample=tuned\\a5_fake.wav\nlokey=81\nhikey=108\noffset_random=8764\ntune=2\npitch_keycenter=81\npan=15\n<region>\nlocc109=0\nhicc109=24\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=0\npitch_keycenter=89\npan=-35\n<region>\nlocc109=25\nhicc109=51\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-1\npitch_keycenter=89\npan=-35\n<region>\nlocc109=52\nhicc109=76\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-2\npitch_keycenter=89\npan=-35\n<region>\nlocc109=77\nhicc109=102\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-3\npitch_keycenter=89\npan=-35\n<region>\nlocc109=103\nhicc109=127\nsample=tuned\\f6_fake.wav\nlokey=89\nhikey=108\noffset_random=4543\ntune=-4\npitch_keycenter=89\npan=-35\n<region>\nlocc109=0\nhicc109=24\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=0\npitch_keycenter=91\npan=35\n<region>\nlocc109=25\nhicc109=51\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=1\npitch_keycenter=91\npan=35\n<region>\nlocc109=52\nhicc109=76\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=2\npitch_keycenter=91\npan=35\n<region>\nlocc109=77\nhicc109=102\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=3\npitch_keycenter=91\npan=35\n<region>\nlocc109=103\nhicc109=127\nsample=tuned\\g6_fake.wav\nlokey=91\nhikey=108\noffset_random=6567\ntune=4\npitch_keycenter=91\npan=35\n<region>\nlocc109=0\nhicc109=18\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=0\npitch_keycenter=93\npan=-60\n<region>\nlocc109=19\nhicc109=36\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-1\npitch_keycenter=93\npan=-60\n<region>\nlocc109=37\nhicc109=54\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-2\npitch_keycenter=93\npan=-60\n<region>\nlocc109=55\nhicc109=72\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-3\npitch_keycenter=93\npan=-60\n<region>\nlocc109=73\nhicc109=90\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-4\npitch_keycenter=93\npan=-60\n<region>\nlocc109=91\nhicc109=108\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-5\npitch_keycenter=93\npan=-60\n<region>\nlocc109=109\nhicc109=127\nsample=tuned\\a6_fake.wav\nlokey=93\nhikey=108\noffset_random=9569\ntune=-6\npitch_keycenter=93\npan=-60\n<region>\nlocc109=0\nhicc109=18\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=0\npitch_keycenter=96\npan=60\n<region>\nlocc109=19\nhicc109=36\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=1\npitch_keycenter=96\npan=60\n<region>\nlocc109=37\nhicc109=54\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=2\npitch_keycenter=96\npan=60\n<region>\nlocc109=55\nhicc109=72\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=3\npitch_keycenter=96\npan=60\n<region>\nlocc109=73\nhicc109=90\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=4\npitch_keycenter=96\npan=60\n<region>\nlocc109=91\nhicc109=108\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=5\npitch_keycenter=96\npan=60\n<region>\nlocc109=109\nhicc109=127\nsample=tuned\\c7_fake.wav\nlokey=96\nhikey=108\noffset_random=12534\ntune=6\npitch_keycenter=96\npan=60\n<region>\nlocc109=0\nhicc109=14\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=0\npitch_keycenter=98\npan=-90\n<region>\nlocc109=15\nhicc109=28\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-1\npitch_keycenter=98\npan=-90\n<region>\nlocc109=29\nhicc109=42\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-2\npitch_keycenter=98\npan=-90\n<region>\nlocc109=43\nhicc109=56\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-3\npitch_keycenter=98\npan=-90\n<region>\nlocc109=57\nhicc109=70\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-4\npitch_keycenter=98\npan=-90\n<region>\nlocc109=71\nhicc109=84\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-5\npitch_keycenter=98\npan=-90\n<region>\nlocc109=85\nhicc109=98\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-6\npitch_keycenter=98\npan=-90\n<region>\nlocc109=99\nhicc109=112\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-7\npitch_keycenter=98\npan=-90\n<region>\nlocc109=113\nhicc109=127\nsample=tuned\\d7_fake.wav\nlokey=98\nhikey=108\noffset_random=5545\ntune=-8\npitch_keycenter=98\npan=-90\n<region>\nlocc109=0\nhicc109=14\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=0\npitch_keycenter=100\npan=90\n<region>\nlocc109=15\nhicc109=28\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=1\npitch_keycenter=100\npan=90\n<region>\nlocc109=29\nhicc109=42\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=2\npitch_keycenter=100\npan=90\n<region>\nlocc109=43\nhicc109=56\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=3\npitch_keycenter=100\npan=90\n<region>\nlocc109=57\nhicc109=70\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=4\npitch_keycenter=100\npan=90\n<region>\nlocc109=71\nhicc109=84\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=5\npitch_keycenter=100\npan=90\n<region>\nlocc109=85\nhicc109=98\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=6\npitch_keycenter=100\npan=90\n<region>\nlocc109=99\nhicc109=112\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=7\npitch_keycenter=100\npan=90\n<region>\nlocc109=113\nhicc109=127\nsample=tuned\\e7_fake.wav\nlokey=100\nhikey=108\noffset_random=10342\ntune=8\npitch_keycenter=100\npan=90\n",
+"files":16,
+"bytes":7469078
+}
+]
+},
+{
+"name":"String Cyborgs",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.string-cyborgs/f2238b3e36ae64c6383356221dc89c9c476c7b11/",
+"items":[
+{
+"name":"String Cyborg Blackheart",
+"group":"Experimental",
+"path":"Programs/blackheart_one.sfz",
+"files":17,
+"bytes":5619864
+},
+{
+"name":"String Cyborg Ironface",
+"group":"Experimental",
+"path":"Programs/ironface_clean.sfz",
+"files":17,
+"bytes":5761244
+},
+{
+"name":"String Cyborg Zinc",
+"group":"Experimental",
+"path":"Programs/zinc_one_voice.sfz",
+"files":49,
+"bytes":13671870
+}
+]
+},
+{
+"name":"Scarypiano",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.scarypiano/46305e8cb71239bfa861fbe8487dd12b8d8de40c/",
+"items":[
+{
+"name":"Scary Piano",
+"group":"Experimental",
+"path":"Programs/Scarypiano.sfz",
+"files":429,
+"bytes":585373886
+}
+]
+},
+{
+"name":"Caveman Cosmonaut",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.caveman-cosmonaut/9de9bcfcbc6d2b20bea5c1116cd07a310febc339/",
+"items":[
+{
+"name":"Caveman Cosmonaut (Transistor Organ)",
+"group":"Experimental",
+"path":"Programs/main.sfz",
+"files":145,
+"bytes":43752306
+}
+]
+},
+{
+"name":"Merry Orks",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/a437e2c02014e02710a104a6692193eab8672d0a/",
+"items":[
+{
+"name":"Ork Vocals",
+"group":"Experimental",
+"path":"ork_vocals.sfz",
+"files":202,
+"bytes":18780288
+},
+{
+"name":"Ork Pre-Drops",
+"group":"Experimental",
+"path":"ork_predrops.sfz",
+"files":70,
+"bytes":26761930
+},
+{
+"name":"Ork Dialogue",
+"group":"Experimental",
+"path":"ork_dialogue.sfz",
+"files":164,
+"bytes":13689218
+}
+]
+},
+{
+"name":"War Tuba",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.war-tuba/5b62dd6ef6b00281bb734769e44a63f5e013018a/",
+"items":[
+{
+"name":"War Tuba",
+"group":"Brass",
+"path":"Programs/War Tuba.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nset_cc1=63\nset_cc7=100\nset_cc10=63\nset_cc69=0\nset_cc71=40\nset_cc72=127\nset_cc73=0\nset_cc74=20\nset_cc75=0\nset_cc112=31\nset_cc115=50\nlabel_cc1=Sus dynamics\nlabel_cc7=Volume\nlabel_cc10=Master pan\nlabel_cc69=Attack\nlabel_cc71=Release\nlabel_cc72=Cond Vol\nlabel_cc73=Dyn Vol\nlabel_cc74=Dyn Cutoff\nlabel_cc75=Fakeness\nlabel_cc111=Vibrato to pitch\nlabel_cc112=Vibrato speed\nlabel_cc114=Vibrato to EQ\nlabel_cc115=Vibrato delay\nlabel_cc116=Vibrato fade\nlabel_cc117=Unsteadiness\n<global>\nglobal_tune=0\nglobal_volume=-9\nampeg_attack=0.001\nampeg_attack_oncc69=0.1\nampeg_release_oncc71=0.4\noffset_oncc75=3000\noff_mode=normal\nsw_lokey=24\nsw_hikey=26\nsw_default=25\namplitude_oncc7=100\npan=-100\npan_oncc10=200\nlfo01_pitch_oncc111=22\nlfo01_freq=1.4\nlfo01_freq_oncc112=3.6\nlfo01_delay_oncc115=0.500\nlfo01_fade_oncc116=0.500\neq1_freq=1000\neq1_bw=3\nlfo01_eq1gain_oncc114=4\nlfo01_eq1freq_oncc114=800\nlfo02_wave=1\nlfo02_phase=0\nlfo02_phase_oncc131=0.7\nlfo02_freq=0.01\nlfo02_freq_oncc117=1\nlfo02_pitch_oncc117=6\nlfo02_freq_lfo01_oncc117=3\nlfo03_wave=1\nlfo03_phase=0.4\nlfo03_phase_oncc131=0.179\nlfo03_freq=0.5\nlfo03_freq_oncc117=-0.4\nlfo03_freq_lfo2_oncc117=1\nlfo03_pitch_oncc117=-4\n#include \"poly/staccatissimo_cnd.sfz\"\n#include \"poly/staccatissimo_dyn.sfz\"\n#include \"poly/staccato_cnd.sfz\"\n#include \"poly/staccato_dyn.sfz\"\n#include \"poly/sustain_cnd.sfz\"\n#include \"poly/sustain_dyn.sfz\"\n#include \"poly/fx_cnd.sfz\"\n#include \"poly/fx_dyn.sfz\"\n",
+"files":1389,
+"bytes":118881786
+},
+{
+"name":"Tubaborg",
+"group":"Experimental",
+"path":"Programs/Tubaborg.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nset_cc7=100\nset_cc10=64\nset_cc80=0\nset_cc81=0\nset_cc82=16\nset_cc83=127\nset_cc84=10\nset_cc86=32\nset_cc87=100\nset_cc88=64\nset_cc89=0\nset_cc90=0\nset_cc91=40\nset_cc89=80\nset_cc90=100\nset_cc91=127\nset_cc92=40\nset_cc94=80\nset_cc95=127\nset_cc97=32\nset_cc102=127\nset_cc108=32\nset_cc111=64\nset_cc119=20\nlabel_cc7=Master Vol\nlabel_cc10=Master Pan (disabled)\nlabel_cc80=Attack\nlabel_cc81=Hold\nlabel_cc82=Decay\nlabel_cc83=Sustain\nlabel_cc84=Release\nlabel_cc85=Breath Vol\nlabel_cc86=Sub Vol\nlabel_cc87=Soft Osc Vol\nlabel_cc88=Hard Osc Vol\nlabel_cc89=Soft Osc Unison\nlabel_cc90=Hard Osc Unison\nlabel_cc91=Noise Width\nlabel_cc92=Detune\nlabel_cc93=Timing\nlabel_cc94=Soft Osc Width\nlabel_cc95=Hard Osc Width\nlabel_cc96=Vibrato Depth\nlabel_cc97=Vibrato Speed\nlabel_cc98=Vibrato Delay\nlabel_cc99=Vibrato Fade\nlabel_cc100=Tremolo\nlabel_cc101=Vibrato Breath\nlabel_cc102=Cutoff\nlabel_cc103=Resonance\nlabel_cc104=Pluck Depth\nlabel_cc105=Pluck Attack\nlabel_cc106=Pluck Decay\nlabel_cc107=Wobble Depth\nlabel_cc108=Wobble Speed\nlabel_cc111=Lowpass Veltrack\nlabel_cc114=Humanize Rate\nlabel_cc115=Humanize Pitch\nlabel_cc116=Humanize Vibrato\nlabel_cc117=Humanize Wobble\nlabel_cc118=Humanize Breath\nlabel_cc119=Sub Cutoff\nlabel_cc120=Porta Time\nlabel_cc121=Monophonic Switch\n<global>\nglobal_tune=0\nglobal_volume=-8\namplitude_oncc7=100\npan=0\npan_oncc10=0\nampeg_attack=0.002\nampeg_sustain=0\nampeg_release=0.002\nampeg_attack_oncc80=0.5\nampeg_hold_oncc81=2\nampeg_decay_oncc82=10\nampeg_sustain_oncc83=100\nampeg_release_oncc84=5\nlfo01_pitch_oncc96=20\nlfo01_freq_oncc97=10\nlfo01_delay_oncc98=0.3\nlfo01_fade_oncc99=0.5\nlfo01_volume_oncc100=12\ncutoff=120\ncutoff_cc102=13200\nfil_keytrack=100\nresonance=0\nresonance_cc103=24\nvar01_cutoff=6000\nvar01_mod=mult\nvar01_oncc131=1\nvar01_oncc111=1\ncutoff_cc111=-3000\nfileg_depth=0\nfileg_depthcc104=8400\nfileg_sustain=0\nfileg_attack=0\nfileg_attackcc105=0.5\nfileg_decay=0.001\nfileg_decaycc106=2\nlfo02_cutoff=0\nlfo02_cutoff_oncc107=3600\nlfo02_freq_oncc108=10\nlfo02_delay_oncc98=0.3\nlfo02_fade_oncc99=0.5\nlfo03_wave=1\nlfo03_phase=0\nlfo03_phase_oncc135=1\nlfo03_freq=0.01\nlfo03_freq_oncc114=1\nlfo3_freq_lfo1_oncc116=1\nlfo3_freq_lfo2_oncc117=1\nlfo3_pitch_oncc115=6\neg06_sustain=1\neg06_level0=-1\neg06_time0=0\neg06_pitch_oncc140=100\neg06_time1=0\neg06_level1=0\noff_mode=fast\nbend_up=1200\nbend_down=-1200\n#include \"tubaborg/single_cycle_center_mono.sfz\"\n#include \"tubaborg/sustains_center_mono.sfz\"\n#include \"tubaborg/single_cycle_sides_mono.sfz\"\n#include \"tubaborg/sustains_sides_mono.sfz\"\n#include \"tubaborg/sub_mono.sfz\"\n#include \"tubaborg/noise_mono.sfz\"\n#include \"tubaborg/single_cycle_center.sfz\"\n#include \"tubaborg/sustains_center.sfz\"\n#include \"tubaborg/single_cycle_sides.sfz\"\n#include \"tubaborg/sustains_sides.sfz\"\n#include \"tubaborg/sub.sfz\"\n#include \"tubaborg/noise.sfz\"\n<curve>curve_index=8\nv000=0\nv032=0.03\nv064=0.1\nv096=0.5\nv127=1\n<curve>curve_index=10\nv000=1\nv127=0\n",
+"files":81,
+"bytes":30458928
+}
+]
+},
+{
+"name":"Weresax",
+"by":"Karoryfer Samples",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/karoryfer.weresax/a4d756b21d2a573aca0d840cce7e71ba5effd4c6/",
+"items":[
+{
+"name":"Weresax Alto",
+"group":"Woodwinds",
+"path":"Programs/Weresax Alto.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc7=Master Vol\nlabel_cc10=Master Pan\nlabel_cc100=Attack\nlabel_cc101=Hold\nlabel_cc102=Decay\nlabel_cc103=Sustain\nlabel_cc104=Release\nlabel_cc110=Vibrato To Wind\nlabel_cc111=Vibrato Depth\nlabel_cc112=Vibrato Speed\nlabel_cc113=Tremolo Depth\nlabel_cc114=Synthy Vibrato\nlabel_cc115=Vibrato To EQ\nlabel_cc116=Vibrato Delay\nlabel_cc117=Humanize Rate\nlabel_cc118=Uneven Pitch\nlabel_cc119=Unsteady Vibrato\nlabel_cc120=Mic Blend\nlabel_cc121=Vel Contrast EQ\nlabel_cc122=Noise Level\nset_cc7=100\nset_cc10=64\nset_cc100=0\nset_cc101=0\nset_cc102=16\nset_cc103=127\nset_cc104=20\nset_cc112=32\nset_cc116=45\nset_cc117=32\n<global>\nglobal_tune=0\nglobal_volume=-5\namplitude_oncc7=100\npan=-100\npan_oncc10=200\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.001\nampeg_attack_oncc100=0.3\nampeg_hold_oncc101=1\nampeg_decay_oncc102=4\nampeg_sustain_oncc103=100\nampeg_release_oncc104=2\nlfo01_pitch_oncc111=20\nlfo01_freq=2\nlfo01_freq_oncc112=8\nlfo01_phase=0.25\nlfo01_delay_oncc116=1\npitcheg_delay_oncc116=1\npitcheg_depth_oncc111=-20\nlfo02_pitch_oncc114=20\nlfo02_freq=2\nlfo02_freq_oncc112=8\nlfo02_delay_oncc116=1\nlfo02_volume=0\nlfo02_volume_oncc113=3\nlfo02_phase=0.5\neq1_freq=4000\neq1_bw=2\neq1_gain=0.001\nlfo02_eq1gain_oncc115=6\nlfo02_eq1freq_oncc115=1500\nvar01_eq1gain=9\nvar01_eq1freq=1000\nvar01_mod=mult\nvar01_oncc121=1\nvar01_oncc131=1\neq1_gain_oncc121=-6\nlfo03_wave=-1\nlfo03_freq=0.01\nlfo03_freq_oncc117=20\nlfo03_delay_oncc116=0.8\nlfo3_freq_lfo1_oncc118=0.6\nlfo3_freq_lfo2_oncc118=0.6\nlfo3_pitch_oncc119=6\nbend_up=500\nbend_down=-500\noff_mode=fast\n#include \"alto_map_wind_noise.sfz\"\n#include \"alto_map_forte_dynamic.sfz\"\n#include \"alto_map_piano_dynamic.sfz\"\n#include \"alto_map_forte_condenser.sfz\"\n#include \"alto_map_piano_condenser.sfz\"\n",
+"files":256,
+"bytes":202438864
+},
+{
+"name":"Saxcordion",
+"group":"Experimental",
+"path":"Programs/saxcordion.sfz",
+"files":62,
+"bytes":49566440
+},
+{
+"name":"Sxnth",
+"group":"Experimental",
+"path":"Programs/Sxnth Soft.sfz",
+"sfz":"<control>\nnote_offset=0\n<control>\nlabel_cc7=Master Vol\nlabel_cc10=Master Pan\nlabel_cc100=Attack\nlabel_cc101=Hold\nlabel_cc102=Decay\nlabel_cc103=Sustain\nlabel_cc104=Release\nlabel_cc105=Unison\nlabel_cc106=Detune\nlabel_cc107=Width\nlabel_cc111=Vibrato Depth\nlabel_cc112=Vibrato Speed\nlabel_cc113=Vibrato Delay\nlabel_cc114=Vibrato Fade\nlabel_cc115=Cutoff\nlabel_cc116=Resonance\nlabel_cc119=Pluck Depth\nlabel_cc120=Pluck Attack\nlabel_cc121=Pluck Decay\nlabel_cc122=Wobble Depth\nlabel_cc123=Wobble Speed\nlabel_cc124=Wobble Delay\nlabel_cc125=Wobble Fade\nlabel_cc126=Highpass Cutoff\nlabel_cc127=Highpass Reso\nset_cc7=100\nset_cc10=64\nset_cc100=0\nset_cc101=0\nset_cc102=16\nset_cc103=127\nset_cc104=10\nset_cc105=127\nset_cc106=50\nset_cc107=127\nset_cc111=0\nset_cc112=32\nset_cc113=0\nset_cc114=0\nset_cc115=127\nset_cc116=0\nset_cc119=0\nset_cc120=0\nset_cc121=0\nset_cc122=0\nset_cc123=32\nset_cc124=0\nset_cc125=0\nset_cc126=0\nset_cc127=0\n<global>\nglobal_tune=0\nglobal_volume=-8\namplitude_oncc7=100\npan=-100\npan_oncc10=200\nampeg_attack=0.001\nampeg_sustain=0\nampeg_release=0.005\nampeg_attack_oncc100=1\nampeg_attack_curvecc100=8\nampeg_hold_oncc101=2\nampeg_decay_oncc102=10\nampeg_sustain_oncc103=100\nampeg_release_oncc104=5\nlfo01_pitch_oncc111=20\nlfo01_freq=0.5\nlfo01_freq_oncc112=9.5\nlfo01_delay_oncc113=0.3\nlfo01_fade_oncc114=0.5\ncutoff=200\ncutoff_cc115=8400\nresonance=0\nresonance_cc116=24\nfil_keytrack=100\nfil_veltrack=2400\nfileg_depth=0\nfileg_depthcc119=7900\nfileg_sustain=0\nfileg_attack=0\nfileg_attackcc120=0.5\nfileg_decay=0.001\nfileg_decaycc121=2\nlfo02_cutoff=0\nlfo02_cutoff_oncc122=2400\nlfo02_freq=0.5\nlfo02_freq_oncc123=9.5\nlfo02_delay_oncc124=0.3\nlfo02_fade_oncc125=0.5\nfil2_type=hpf_2p\ncutoff2=2400\ncutoff2_cc126=-4800\ncutoff2_curvecc126=10\nresonance2=0\nresonance2_cc127=24\nfil2_keytrack=100\nbend_up=1200\nbend_down=-1200\n#include \"alto_map_sxnth_voice_1.sfz\"\n#include \"alto_map_sxnth_voices_23.sfz\"\n#include \"alto_map_sxnth_voices_45.sfz\"\n<curve>curve_index=8\nv000=0\nv032=0.02\nv064=0.2\nv096=0.5\nv127=1\n<curve>curve_index=10\nv000=1\nv127=0\n",
+"files":94,
+"bytes":74073280
+}
+]
+},
+{
+"name":"Zamenhof Stickmusterstuch",
+"by":"Zamenhof",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/zamenhof_stickmusterstuch_error/338133ee7fe6a429576c0dea3edfa1b9270201b6/",
+"items":[
+{
+"name":"Stickmusterstuch Error Eins",
+"group":"Experimental",
+"path":"Zamenhof Stickmusterstuch Error Eins.sfz",
+"files":85,
+"bytes":41149323
+},
+{
+"name":"Stickmusterstuch Error Zwei",
+"group":"Experimental",
+"path":"Zamenhof Stickmusterstuch Error Zwei.sfz",
+"files":85,
+"bytes":79929420
+}
+]
+},
+{
+"name":"Discord GM Bank",
+"by":"Dr. Narayan Bhagawan Raikar",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sfzinstruments/Discord-SFZ-GM-Bank/7a9c478fe331f94f246d33332f0adedb25bbbe27/",
+"items":[
+{
+"name":"Sitar",
+"group":"World Strings",
+"path":"Discord GM/Melodic/105-Sitar/Sitar.sfz",
+"files":26,
+"bytes":7744121
+},
+{
+"name":"Sitar Slides",
+"group":"World Strings",
+"path":"Discord GM/Melodic/105-Sitar/Slides.sfz",
+"sfz":"//-----------------------------------------------------------------------------------\n// sfz Definition File for Sitar sliding\n// \n// this file is  created for testing purpose only\n// for indian instruments.\n//-----------------------------------------------------------------------------------\n<control>\ndefault_path=\n\n<group>\n\nvolume=4\n\ngroup=1\noff_by=1\nampeg_release=4\noff_mode=normal\n\n<region> pitch_keycenter=c2 lokey=c0 hikey=c#2 sample=Ssld01.flac\n<region> pitch_keycenter=d2 lokey=d2 hikey=d#2 sample=Ssld02.flac\n<region> pitch_keycenter=e2 lokey=e2 hikey=e2 sample=Ssld03.flac\n<region> pitch_keycenter=f2 lokey=f2 hikey=f#2 sample=Ssld04.flac\n<region> pitch_keycenter=g2 lokey=g2 hikey=g#2 sample=Ssld05.flac\n<region> pitch_keycenter=a2 lokey=a2 hikey=a#2 sample=Ssld06.flac\n<region> pitch_keycenter=b2 lokey=b2 hikey=b2 sample=Ssld07.flac\n<region> pitch_keycenter=c3 lokey=c3 hikey=c#3 sample=Ssld08.flac\n<region> pitch_keycenter=d3 lokey=d3 hikey=d#3 sample=Ssld09.flac\n<region> pitch_keycenter=e3 lokey=e3 hikey=e3 sample=Ssld10.flac\n<region> pitch_keycenter=f3 lokey=f3 hikey=f#3 sample=Ssld11.flac\n<region> pitch_keycenter=g3 lokey=g3 hikey=g#3 sample=Ssld12.flac\n<region> pitch_keycenter=a3 lokey=a3 hikey=a#3 sample=Ssld13.flac\n<region> pitch_keycenter=b3 lokey=b3 hikey=b3 sample=Ssld14.flac\n<region> pitch_keycenter=c4 lokey=c4 hikey=c#4 sample=Ssld15.flac\n<region> pitch_keycenter=d4 lokey=d4 hikey=d#4 sample=Ssld16.flac\n<region> pitch_keycenter=e4 lokey=e4 hikey=e4 sample=Ssld17.flac\n<region> pitch_keycenter=f4 lokey=f4 hikey=f#4 sample=Ssld18.flac\n<region> pitch_keycenter=g4 lokey=g4 hikey=c6 sample=Ssld19.flac\n",
+"files":19,
+"bytes":2390137
+},
+{
+"name":"Shehnai",
+"group":"World Winds",
+"path":"Discord GM/Melodic/112-Shanai/Shehnai.sfz",
+"sfz":"// Shanai.sfz, 24 keys up: the key played is the note heard\n<control>\nnote_offset=24\n#include \"Shanai.sfz\"\n",
+"files":22,
+"bytes":9043315
+}
+]
+},
+{
+"name":"FreePats Bagpipe",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/bagpipe/496f2f6e82f226d650e270c0f0ad5febbebec249/",
+"items":[
+{
+"name":"Bagpipe",
+"group":"World Winds",
+"path":"Bagpipe 20260806.sfz",
+"files":26,
+"bytes":16302128
+}
+]
+},
+{
+"name":"FreePats Hang",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/hang-D-minor/fdeca2ec981ab374607f250bccb1452b531ac13a/",
+"items":[
+{
+"name":"Hang (D Minor)",
+"group":"World Percussion",
+"path":"Hang-D-minor 20220330.sfz",
+"files":51,
+"bytes":13675199
+}
+]
+},
+{
+"name":"FreePats Glass",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/glass/8b2fd2c0dfc334b6c16eaac418c8e73020be1105/",
+"items":[
+{
+"name":"Struck Glasses",
+"group":"Experimental",
+"path":"Glass-20191227.sfz",
+"files":152,
+"bytes":11822477
+}
+]
+},
+{
+"name":"FreePats World Percussion",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/world-percussion/e54eb2912a0d6d4444ab205d52f778e27da0fc96/",
+"items":[
+{
+"name":"World Percussion",
+"group":"World Percussion",
+"path":"WorldPercussion 20200905.sfz",
+"files":231,
+"bytes":8140655
+}
+]
+},
+{
+"name":"FreePats Synth Goblins",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/synth-goblins/f6034596936ddb8f94832106a6d13c19d7ac07ea/",
+"items":[
+{
+"name":"Synth Goblins",
+"group":"Experimental",
+"path":"SynthGoblins 20200612.sfz",
+"files":18,
+"bytes":11136190
+}
+]
+},
+{
+"name":"FreePats Synth Sci-Fi",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/synth-scifi/b630598bd2832bcf69a8d8ff7cc61f90f2b51421/",
+"items":[
+{
+"name":"Synth Sci-Fi",
+"group":"Experimental",
+"path":"SynthSciFi 20200517.sfz",
+"files":21,
+"bytes":14073245
+}
+]
+},
+{
+"name":"FreePats Bowed Pad",
+"by":"FreePats",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/freepats/synth-pad-bowed/1646e448ff4cfa966496af3e07a68d7778c85d58/",
+"items":[
+{
+"name":"Bowed Synth Pad",
+"group":"Experimental",
+"path":"SynthPadBowed 20190719.sfz",
+"files":32,
+"bytes":12165212
+}
+]
+},
+{
+"name":"Kalimba",
+"by":"Simone Piervergili",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/NeoSoundFonts/SimonePiervergili-Kalimba/391879f1253463266e0fb58abc7b3134d5e71a3a/",
+"items":[
+{
+"name":"Kalimba (Moozica)",
+"group":"World Percussion",
+"path":"Moozica Kalimba.sfz",
+"files":17,
+"bytes":5904464
+}
+]
+},
+{
+"name":"Bamboo Flute",
+"by":"Simone Piervergili",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/NeoSoundFonts/SP-Bamboo-Flute/bffe30a67a29c8b2dc691e1a45af78b801d57ce6/",
+"items":[
+{
+"name":"Bamboo Flute",
+"group":"World Winds",
+"path":"Bamboo Flute Tuned.sfz",
+"sfz":"<group>\npan=-100\namplfo_freq=5.00104\nfillfo_freq=5.00104\npitchlfo_freq=5.00104\nloop_mode=loop_continuous\nampeg_attack=0.001\nfil_type=lpf_2p\ncutoff=19913\n<region>\nsample=samples/BambooFlute 072L.wav\ntune=27\nlokey=0 hikey=72\npitch_keycenter=72\nlovel=1 hivel=127\noffset=0\nend=112108\nloop_start=87567\nloop_end=98619\n<region>\nsample=samples/BambooFlute 074L.wav\nlokey=73 hikey=74\npitch_keycenter=74\nlovel=1 hivel=127\noffset=0\nend=128613\nloop_start=97089\nloop_end=116320\n<region>\nsample=samples/BambooFlute 076L.wav\ntune=45\nlokey=75 hikey=76\npitch_keycenter=76\nlovel=1 hivel=127\noffset=0\nend=137154\nloop_start=115788\nloop_end=133441\n<region>\nsample=samples/BambooFlute 077L.wav\nlokey=77 hikey=77\npitch_keycenter=77\nlovel=1 hivel=127\noffset=0\nend=130743\nloop_start=100634\nloop_end=116965\n<region>\nsample=samples/BambooFlute 079L.wav\ntune=28\nlokey=78 hikey=79\npitch_keycenter=79\nlovel=1 hivel=127\noffset=0\nend=117089\nloop_start=100100\nloop_end=114753\n<region>\nsample=samples/BambooFlute 081L.wav\ntune=51\nlokey=80 hikey=81\npitch_keycenter=81\nlovel=1 hivel=127\noffset=0\nend=110644\nloop_start=86258\nloop_end=99318\n<region>\nsample=samples/BambooFlute 082L.wav\ntune=-14\nlokey=82 hikey=82\npitch_keycenter=82\nlovel=1 hivel=127\noffset=0\nend=112244\nloop_start=94919\nloop_end=107151\n<region>\nsample=samples/BambooFlute 084L.wav\nlokey=83 hikey=84\npitch_keycenter=84\nlovel=1 hivel=127\noffset=0\nend=107900\nloop_start=81092\nloop_end=92071\n<region>\nsample=samples/BambooFlute 086L.wav\ntune=24\nlokey=85 hikey=86\npitch_keycenter=86\nlovel=1 hivel=127\noffset=0\nend=124919\nloop_start=99150\nloop_end=118956\n<region>\nsample=samples/BambooFlute 087L.wav\ntune=-20\nlokey=87 hikey=87\npitch_keycenter=87\nlovel=1 hivel=127\noffset=0\nend=140002\nloop_start=117430\nloop_end=135152\n<region>\nsample=samples/BambooFlute 089L.wav\ntune=37\nlokey=88 hikey=89\npitch_keycenter=89\nlovel=1 hivel=127\noffset=0\nend=89131\nloop_start=73518\nloop_end=81779\n<region>\nsample=samples/BambooFlute 090L.wav\nlokey=90 hikey=102\npitch_keycenter=90\nlovel=1 hivel=127\noffset=0\nend=86886\nloop_start=73982\nloop_end=81457\n<group>\npan=100\namplfo_freq=5.00104\nfillfo_freq=5.00104\npitchlfo_freq=5.00104\nloop_mode=loop_continuous\nampeg_attack=0.001\nfil_type=lpf_2p\ncutoff=19913\n<region>\nsample=samples/BambooFlute 072R.wav\ntune=27\nlokey=0 hikey=72\npitch_keycenter=72\nlovel=1 hivel=127\noffset=0\nend=112108\nloop_start=87567\nloop_end=98619\n<region>\nsample=samples/BambooFlute 074R.wav\nlokey=73 hikey=74\npitch_keycenter=74\nlovel=1 hivel=127\noffset=0\nend=128613\nloop_start=97089\nloop_end=116320\n<region>\nsample=samples/BambooFlute 076R.wav\ntune=45\nlokey=75 hikey=76\npitch_keycenter=76\nlovel=1 hivel=127\noffset=0\nend=137154\nloop_start=115788\nloop_end=133441\n<region>\nsample=samples/BambooFlute 077R.wav\nlokey=77 hikey=77\npitch_keycenter=77\nlovel=1 hivel=127\noffset=0\nend=130743\nloop_start=100634\nloop_end=116965\n<region>\nsample=samples/BambooFlute 079R.wav\ntune=28\nlokey=78 hikey=79\npitch_keycenter=79\nlovel=1 hivel=127\noffset=0\nend=117089\nloop_start=100100\nloop_end=114753\n<region>\nsample=samples/BambooFlute 081R.wav\ntune=51\nlokey=80 hikey=81\npitch_keycenter=81\nlovel=1 hivel=127\noffset=0\nend=110644\nloop_start=86258\nloop_end=99318\n<region>\nsample=samples/BambooFlute 082R.wav\ntune=-14\nlokey=82 hikey=82\npitch_keycenter=82\nlovel=1 hivel=127\noffset=0\nend=112244\nloop_start=94919\nloop_end=107151\n<region>\nsample=samples/BambooFlute 084R.wav\nlokey=83 hikey=84\npitch_keycenter=84\nlovel=1 hivel=127\noffset=0\nend=107900\nloop_start=81092\nloop_end=92071\n<region>\nsample=samples/BambooFlute 086R.wav\ntune=24\nlokey=85 hikey=86\npitch_keycenter=86\nlovel=1 hivel=127\noffset=0\nend=124919\nloop_start=99150\nloop_end=118956\n<region>\nsample=samples/BambooFlute 087R.wav\ntune=-20\nlokey=87 hikey=87\npitch_keycenter=87\nlovel=1 hivel=127\noffset=0\nend=140002\nloop_start=117430\nloop_end=135152\n<region>\nsample=samples/BambooFlute 089R.wav\ntune=37\nlokey=88 hikey=89\npitch_keycenter=89\nlovel=1 hivel=127\noffset=0\nend=89131\nloop_start=73518\nloop_end=81779\n<region>\nsample=samples/BambooFlute 090R.wav\nlokey=90 hikey=102\npitch_keycenter=90\nlovel=1 hivel=127\noffset=0\nend=86886\nloop_start=73982\nloop_end=81457\n",
+"files":24,
+"bytes":5592636
+},
+{
+"name":"Bamboo Flute Trill",
+"group":"World Winds",
+"path":"Flute Trill 1.sfz",
+"files":1,
+"bytes":282234
+},
+{
+"name":"Shakuhachi-Like Breath",
+"group":"World Winds",
+"path":"Shaku-like 1.sfz",
+"files":1,
+"bytes":174430
+}
+]
+},
+{
+"name":"Kora",
+"by":"Simone Piervergili",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/NeoSoundFonts/SP-Kora/6f549b34fccb04f21ec8dfefd8d5bd92d3b17431/",
+"items":[
+{
+"name":"Kora",
+"group":"World Strings",
+"path":"Kora Tuned.sfz",
+"sfz":"<group>\nampeg_release=2\nloop_mode=no_loop\nampeg_attack=0.001\namplfo_freq=8.176\nfillfo_freq=8.176\npitchlfo_freq=8.176\nfil_type=lpf_2p\ncutoff=19913\n<region>\nsample=samples/Kora 2 043.wav\nvolume=3\nlokey=0 hikey=42\npitch_keycenter=43\noffset=0\nend=20726\n<region>\nsample=samples/Kora 2 043-2.wav\ntune=38\nvolume=3\nlokey=43 hikey=45\npitch_keycenter=43\noffset=0\nend=36602\n<region>\nsample=samples/Kora 2 049.wav\ntune=48\nvolume=3\nlokey=46 hikey=48\npitch_keycenter=49\noffset=0\nend=48950\n<region>\nsample=samples/Kora 2 049-2.wav\ntune=48\nvolume=3\nlokey=49 hikey=49\npitch_keycenter=49\noffset=0\nend=36952\n<region>\nsample=samples/Kora 2 049-3.wav\ntune=48\nvolume=3\nlokey=50 hikey=127\npitch_keycenter=49\noffset=0\nend=27961\n",
+"files":5,
+"bytes":685354
+}
+]
+},
+{
+"name":"PTS Instruments",
+"by":"pattingthestar",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/NeoSoundFonts/pattingthestar-instruments/24af31cfbcb2b5c91fb084ce1990efa6ebb9eb6d/",
+"items":[
+{
+"name":"Bansuri",
+"group":"World Winds",
+"path":"Bansuri.sfz",
+"sfz":"// Bansuri\n<region> sample=Bansuri Samples/Bansuri A#4.wav\n  tune=-37\n  lokey=69 hikey=70 pitch_keycenter=70 loop_mode=loop_continuous loop_start=0 loop_end=308461\n<region> sample=Bansuri Samples/Bansuri C#5.wav\n  tune=52\n  lokey=73 hikey=75 pitch_keycenter=74 loop_mode=loop_continuous loop_start=0 loop_end=288106\n<region> sample=Bansuri Samples/Bansuri C5.wav\n  tune=5\n  lokey=71 hikey=72 pitch_keycenter=72 loop_mode=loop_continuous loop_start=0 loop_end=301353\n<region> sample=Bansuri Samples/Bansuri G#4.wav\n  tune=-42\n  lokey=0 hikey=68 pitch_keycenter=68 loop_mode=loop_continuous loop_start=0 loop_end=303411\n<region> sample=Bansuri Samples/Bansuri G5.wav\n  tune=-25\n  lokey=76 hikey=127 pitch_keycenter=79 loop_mode=loop_continuous loop_start=0 loop_end=279870\n",
+"sf2":"Bansuri Raw.sf2",
+"files":1,
+"bytes":5926816
+},
+{
+"name":"Beixiao (Chinese Flute)",
+"group":"World Winds",
+"path":"Beixiao.sfz",
+"sf2":"Beixiao Looped.sf2",
+"files":1,
+"bytes":5735028
+},
+{
+"name":"Dizi (Qudi)",
+"group":"World Winds",
+"path":"Qudi.sfz",
+"sf2":"Qudi (Raw).sf2",
+"files":1,
+"bytes":5702780
+},
+{
+"name":"Pan Flute",
+"group":"World Winds",
+"path":"Pan Flute.sfz",
+"sf2":"Pan Flute-Raw.sf2",
+"files":1,
+"bytes":8901242
+},
+{
+"name":"Accordion",
+"group":"Harpsichords & Organs",
+"path":"Accordion.sfz",
+"sf2":"Accordion (Raw).sf2",
+"files":1,
+"bytes":27401174
+},
+{
+"name":"Kouxian (Jaw Harp)",
+"group":"Experimental",
+"path":"Kouxian.sfz",
+"sfz":"<global> loop_mode=loop_continuous ampeg_release=0.15\n<region> sample=Kouxian Samples/Kouxian E3.wav lokey=36 hikey=52 pitch_keycenter=52 tune=35\n<region> sample=Kouxian Samples/Kouxian F#3.wav lokey=53 hikey=54 pitch_keycenter=53 tune=-41\n<region> sample=Kouxian Samples/Kouxian G#3.wav lokey=55 hikey=56 pitch_keycenter=56 tune=6\n<region> sample=Kouxian Samples/Kouxian A#3.wav lokey=57 hikey=84 pitch_keycenter=58 tune=11\n",
+"sf2":"Kouxian Raw.sf2",
+"files":1,
+"bytes":2274586
+},
+{
+"name":"Kouxian Wah (Jaw Harp)",
+"group":"Experimental",
+"path":"Kouxian Wah.sfz",
+"sfz":"<global> loop_mode=loop_continuous ampeg_release=0.15\n<region> sample=Kouxian Wah Samples/Kouxian E 1 Wao.wav lokey=36 hikey=52 pitch_keycenter=52 tune=35\n<region> sample=Kouxian Wah Samples/Kouxian F# 1 Wao.wav lokey=53 hikey=54 pitch_keycenter=54 tune=53\n<region> sample=Kouxian Wah Samples/Kouxian G# 2 Wao.wav lokey=55 hikey=56 pitch_keycenter=56 tune=0\n<region> sample=Kouxian Wah Samples/Kouxian A# 1 Wao.wav lokey=57 hikey=84 pitch_keycenter=58 tune=10\n",
+"sf2":"Kouxian Wao Raw.sf2",
+"files":1,
+"bytes":1815706
+},
+{
+"name":"Khim (Thai Dulcimer)",
+"group":"World Strings",
+"path":"Khim.sfz",
+"sf2":"Khim.sf2",
+"files":1,
+"bytes":15012066
+},
+{
+"name":"Taisho Koto",
+"group":"World Strings",
+"path":"Taisho Koto.sfz",
+"sf2":"Taisho Koto.sf2",
+"files":1,
+"bytes":5782134
+}
+]
+},
+{
+"name":"Bottles",
+"by":"Botskiz",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/Botskiz/decentsampler-bottles/bbea69269996bd8b825df69b81e0b3cae0b35b8f/",
+"items":[
+{
+"name":"Blown Bottles",
+"group":"World Winds",
+"path":"Bottles/Blown Bottles.sfz",
+"sfz":"<global> amp_veltrack=50 ampeg_release=0.5 loop_mode=loop_continuous seq_length=4 volume=-3\n<region> sample=Samples/L_RR1_59_B2.wav pan=-60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=1 loop_start=36034 loop_end=107902 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_60_C3.wav pan=-60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=1 loop_start=34556 loop_end=103469 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_62_D3.wav pan=-60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=1 loop_start=32656 loop_end=97770 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_64_E3.wav pan=-60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=1 loop_start=32536 loop_end=97408 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_65_F3.wav pan=-60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=1 loop_start=41491 loop_end=124275 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_67_G3.wav pan=-60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=1 loop_start=32626 loop_end=97679 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_69_A3.wav pan=-60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=1 loop_start=37903 loop_end=113510 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_71_B3.wav pan=-60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=1 loop_start=40617 loop_end=121652 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_72_C4.wav pan=-60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=1 loop_start=34646 loop_end=103740 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_74_D4.wav pan=-60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=1 loop_start=31752 loop_end=95056 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_76_E4.wav pan=-60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=1 loop_start=35219 loop_end=105459 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_77_F4.wav pan=-60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=1 loop_start=39562 loop_end=118486 loop_crossfade=0.35\n<region> sample=Samples/L_RR1_79_G4.wav pan=-60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=1 loop_start=36559 loop_end=109478 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_59_B2.wav pan=-60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=2 loop_start=42125 loop_end=126175 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_60_C3.wav pan=-60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=2 loop_start=39501 loop_end=118305 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_62_D3.wav pan=-60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=2 loop_start=36787 loop_end=110163 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_64_E3.wav pan=-60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=2 loop_start=40767 loop_end=122103 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_65_F3.wav pan=-60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=2 loop_start=38958 loop_end=116676 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_67_G3.wav pan=-60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=2 loop_start=37873 loop_end=113420 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_69_A3.wav pan=-60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=2 loop_start=39803 loop_end=119209 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_71_B3.wav pan=-60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=2 loop_start=38928 loop_end=116586 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_72_C4.wav pan=-60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=2 loop_start=31360 loop_end=93880 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_74_D4.wav pan=-60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=2 loop_start=36968 loop_end=110706 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_76_E4.wav pan=-60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=2 loop_start=35219 loop_end=105459 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_77_F4.wav pan=-60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=2 loop_start=36003 loop_end=107811 loop_crossfade=0.35\n<region> sample=Samples/L_RR2_79_G4.wav pan=-60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=2 loop_start=36576 loop_end=109530 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_59_B2.wav pan=-60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=3 loop_start=43723 loop_end=130969 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_60_C3.wav pan=-60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=3 loop_start=34888 loop_end=104464 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_62_D3.wav pan=-60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=3 loop_start=37602 loop_end=112606 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_64_E3.wav pan=-60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=3 loop_start=39441 loop_end=118124 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_65_F3.wav pan=-60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=3 loop_start=39863 loop_end=119390 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_67_G3.wav pan=-60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=3 loop_start=40104 loop_end=120114 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_69_A3.wav pan=-60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=3 loop_start=38052 loop_end=113958 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_71_B3.wav pan=-60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=3 loop_start=36064 loop_end=107992 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_72_C4.wav pan=-60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=3 loop_start=32898 loop_end=98494 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_74_D4.wav pan=-60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=3 loop_start=35702 loop_end=106906 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_76_E4.wav pan=-60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=3 loop_start=40979 loop_end=122737 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_77_F4.wav pan=-60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=3 loop_start=38717 loop_end=115953 loop_crossfade=0.35\n<region> sample=Samples/L_RR3_79_G4.wav pan=-60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=3 loop_start=37300 loop_end=111701 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_59_B2.wav pan=-60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=4 loop_start=42698 loop_end=127894 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_60_C3.wav pan=-60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=4 loop_start=43512 loop_end=130336 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_62_D3.wav pan=-60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=4 loop_start=36275 loop_end=108625 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_64_E3.wav pan=-60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=4 loop_start=39833 loop_end=119300 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_65_F3.wav pan=-60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=4 loop_start=39290 loop_end=117671 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_67_G3.wav pan=-60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=4 loop_start=38717 loop_end=115953 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_69_A3.wav pan=-60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=4 loop_start=39441 loop_end=118124 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_71_B3.wav pan=-60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=4 loop_start=36546 loop_end=109439 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_72_C4.wav pan=-60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=4 loop_start=42577 loop_end=127532 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_74_D4.wav pan=-60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=4 loop_start=36275 loop_end=108625 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_76_E4.wav pan=-60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=4 loop_start=39230 loop_end=117490 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_77_F4.wav pan=-60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=4 loop_start=35792 loop_end=107178 loop_crossfade=0.35\n<region> sample=Samples/L_RR4_79_G4.wav pan=-60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=4 loop_start=36667 loop_end=109801 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_59_B2.wav pan=60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=1 loop_start=36034 loop_end=107902 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_60_C3.wav pan=60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=1 loop_start=34556 loop_end=103469 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_62_D3.wav pan=60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=1 loop_start=32656 loop_end=97770 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_64_E3.wav pan=60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=1 loop_start=32536 loop_end=97408 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_65_F3.wav pan=60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=1 loop_start=41491 loop_end=124275 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_67_G3.wav pan=60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=1 loop_start=32626 loop_end=97679 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_69_A3.wav pan=60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=1 loop_start=37903 loop_end=113510 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_71_B3.wav pan=60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=1 loop_start=40617 loop_end=121652 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_72_C4.wav pan=60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=1 loop_start=34646 loop_end=103740 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_74_D4.wav pan=60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=1 loop_start=31752 loop_end=95056 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_76_E4.wav pan=60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=1 loop_start=35219 loop_end=105459 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_77_F4.wav pan=60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=1 loop_start=39562 loop_end=118486 loop_crossfade=0.35\n<region> sample=Samples/R_RR1_79_G4.wav pan=60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=1 loop_start=36559 loop_end=109478 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_59_B2.wav pan=60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=2 loop_start=42125 loop_end=126175 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_60_C3.wav pan=60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=2 loop_start=39501 loop_end=118305 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_62_D3.wav pan=60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=2 loop_start=36787 loop_end=110163 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_64_E3.wav pan=60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=2 loop_start=40767 loop_end=122103 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_65_F3.wav pan=60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=2 loop_start=38958 loop_end=116676 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_67_G3.wav pan=60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=2 loop_start=37873 loop_end=113420 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_69_A3.wav pan=60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=2 loop_start=39803 loop_end=119209 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_71_B3.wav pan=60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=2 loop_start=38928 loop_end=116586 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_72_C4.wav pan=60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=2 loop_start=31360 loop_end=93880 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_74_D4.wav pan=60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=2 loop_start=36968 loop_end=110706 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_76_E4.wav pan=60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=2 loop_start=35219 loop_end=105459 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_77_F4.wav pan=60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=2 loop_start=36003 loop_end=107811 loop_crossfade=0.35\n<region> sample=Samples/R_RR2_79_G4.wav pan=60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=2 loop_start=36576 loop_end=109530 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_59_B2.wav pan=60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=3 loop_start=43723 loop_end=130969 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_60_C3.wav pan=60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=3 loop_start=34888 loop_end=104464 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_62_D3.wav pan=60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=3 loop_start=37602 loop_end=112606 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_64_E3.wav pan=60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=3 loop_start=39441 loop_end=118124 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_65_F3.wav pan=60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=3 loop_start=39863 loop_end=119390 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_67_G3.wav pan=60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=3 loop_start=40104 loop_end=120114 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_69_A3.wav pan=60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=3 loop_start=38052 loop_end=113958 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_71_B3.wav pan=60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=3 loop_start=36064 loop_end=107992 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_72_C4.wav pan=60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=3 loop_start=32898 loop_end=98494 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_74_D4.wav pan=60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=3 loop_start=35702 loop_end=106906 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_76_E4.wav pan=60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=3 loop_start=40979 loop_end=122737 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_77_F4.wav pan=60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=3 loop_start=38717 loop_end=115953 loop_crossfade=0.35\n<region> sample=Samples/R_RR3_79_G4.wav pan=60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=3 loop_start=37300 loop_end=111701 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_59_B2.wav pan=60 lokey=24 hikey=47 pitch_keycenter=47 seq_position=4 loop_start=42698 loop_end=127894 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_60_C3.wav pan=60 lokey=48 hikey=49 pitch_keycenter=48 seq_position=4 loop_start=43512 loop_end=130336 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_62_D3.wav pan=60 lokey=50 hikey=51 pitch_keycenter=50 seq_position=4 loop_start=36275 loop_end=108625 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_64_E3.wav pan=60 lokey=52 hikey=52 pitch_keycenter=52 seq_position=4 loop_start=39833 loop_end=119300 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_65_F3.wav pan=60 lokey=53 hikey=54 pitch_keycenter=53 seq_position=4 loop_start=39290 loop_end=117671 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_67_G3.wav pan=60 lokey=55 hikey=56 pitch_keycenter=55 seq_position=4 loop_start=38717 loop_end=115953 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_69_A3.wav pan=60 lokey=57 hikey=58 pitch_keycenter=57 seq_position=4 loop_start=39441 loop_end=118124 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_71_B3.wav pan=60 lokey=59 hikey=59 pitch_keycenter=59 seq_position=4 loop_start=36546 loop_end=109439 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_72_C4.wav pan=60 lokey=60 hikey=61 pitch_keycenter=60 seq_position=4 loop_start=42577 loop_end=127532 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_74_D4.wav pan=60 lokey=62 hikey=63 pitch_keycenter=62 seq_position=4 loop_start=36275 loop_end=108625 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_76_E4.wav pan=60 lokey=64 hikey=64 pitch_keycenter=64 seq_position=4 loop_start=39230 loop_end=117490 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_77_F4.wav pan=60 lokey=65 hikey=66 pitch_keycenter=65 seq_position=4 loop_start=35792 loop_end=107178 loop_crossfade=0.35\n<region> sample=Samples/R_RR4_79_G4.wav pan=60 lokey=67 hikey=95 pitch_keycenter=67 seq_position=4 loop_start=36667 loop_end=109801 loop_crossfade=0.35\n",
+"files":104,
+"bytes":49544768
+}
+]
+},
+{
+"name":"Sonic Pi Samples",
+"by":"Sonic Pi and Freesound",
+"license":"CC0 1.0",
+"base":"https://raw.githubusercontent.com/sonic-pi-net/sonic-pi/9b639d4e282561e42375a5529d0459a680eb97f5/",
+"items":[
+{
+"name":"Tabla",
+"group":"World Percussion",
+"path":"etc/samples/Tabla.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 \n<region> sample=tabla_ghe1.flac key=36\n<region> sample=tabla_ghe2.flac key=37\n<region> sample=tabla_ghe3.flac key=38\n<region> sample=tabla_ghe4.flac key=39\n<region> sample=tabla_ghe5.flac key=40\n<region> sample=tabla_ghe6.flac key=41\n<region> sample=tabla_ghe7.flac key=42\n<region> sample=tabla_ghe8.flac key=43\n<region> sample=tabla_dhec.flac key=44\n<region> sample=tabla_ke1.flac key=45\n<region> sample=tabla_ke2.flac key=46\n<region> sample=tabla_ke3.flac key=47\n<region> sample=tabla_na.flac key=48\n<region> sample=tabla_na_o.flac key=49\n<region> sample=tabla_na_s.flac key=50\n<region> sample=tabla_re.flac key=51\n<region> sample=tabla_tas1.flac key=52\n<region> sample=tabla_tas2.flac key=53\n<region> sample=tabla_tas3.flac key=54\n<region> sample=tabla_te1.flac key=55\n<region> sample=tabla_te2.flac key=56\n<region> sample=tabla_te_m.flac key=57\n<region> sample=tabla_te_ne.flac key=58\n<region> sample=tabla_tun1.flac key=59\n<region> sample=tabla_tun2.flac key=60\n<region> sample=tabla_tun3.flac key=61\n",
+"files":26,
+"bytes":864253
+},
+{
+"name":"Glitches & Robots",
+"group":"Experimental",
+"path":"etc/samples/Glitches.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 \n<region> sample=glitch_perc1.flac key=36\n<region> sample=glitch_perc2.flac key=37\n<region> sample=glitch_perc3.flac key=38\n<region> sample=glitch_perc4.flac key=39\n<region> sample=glitch_perc5.flac key=40\n<region> sample=glitch_bass_g.flac key=41\n<region> sample=glitch_robot1.flac key=42\n<region> sample=glitch_robot2.flac key=43\n<region> sample=mehackit_robot1.flac key=44\n<region> sample=mehackit_robot2.flac key=45\n<region> sample=mehackit_robot3.flac key=46\n<region> sample=mehackit_robot4.flac key=47\n<region> sample=mehackit_robot5.flac key=48\n<region> sample=mehackit_robot6.flac key=49\n<region> sample=mehackit_robot7.flac key=50\n<region> sample=mehackit_phone1.flac key=51\n<region> sample=mehackit_phone2.flac key=52\n<region> sample=mehackit_phone3.flac key=53\n<region> sample=mehackit_phone4.flac key=54\n<region> sample=elec_beep.flac key=55\n<region> sample=elec_bell.flac key=56\n<region> sample=elec_blip.flac key=57\n<region> sample=elec_blip2.flac key=58\n<region> sample=elec_blup.flac key=59\n<region> sample=elec_bong.flac key=60\n<region> sample=elec_chime.flac key=61\n<region> sample=elec_flip.flac key=62\n<region> sample=elec_fuzz_tom.flac key=63\n<region> sample=elec_ping.flac key=64\n<region> sample=elec_plip.flac key=65\n<region> sample=elec_pop.flac key=66\n<region> sample=elec_tick.flac key=67\n<region> sample=elec_triangle.flac key=68\n<region> sample=elec_twang.flac key=69\n<region> sample=elec_twip.flac key=70\n<region> sample=elec_wood.flac key=71\n<region> sample=misc_cineboom.flac key=72\n<region> sample=misc_crow.flac key=73\n<region> sample=misc_burp.flac key=74\n<region> sample=perc_impact1.flac key=75\n<region> sample=perc_impact2.flac key=76\n<region> sample=perc_swash.flac key=77\n<region> sample=perc_swoosh.flac key=78\n<region> sample=perc_door.flac key=79\n",
+"files":44,
+"bytes":3969114
+},
+{
+"name":"Dark Atmospheres",
+"group":"Experimental",
+"path":"etc/samples/Atmospheres.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.5\n<region> sample=ambi_dark_woosh.flac key=48\n<region> sample=ambi_lunar_land.flac key=49\n<region> sample=ambi_sauna.flac key=50\n<region> sample=ambi_haunted_hum.flac key=51\n<region> sample=ambi_glass_hum.flac key=52\n<region> sample=ambi_glass_rub.flac key=53\n<region> sample=ambi_drone.flac key=54\n<region> sample=ambi_soft_buzz.flac key=55\n<region> sample=ambi_swoosh.flac key=56\n<region> sample=ambi_choir.flac key=57\n<region> sample=ambi_piano.flac key=58\n",
+"files":11,
+"bytes":4223241
+},
+{
+"name":"Rubbed Glass",
+"group":"Experimental",
+"path":"etc/samples/Rubbed Glass.sfz",
+"sfz":"<region> sample=ambi_glass_rub.flac pitch_keycenter=78 tune=5 loop_mode=loop_continuous loop_start=40000 loop_end=130000 loop_crossfade=0.5 ampeg_release=0.6 \n",
+"files":1,
+"bytes":261997
+},
+{
+"name":"Deep Drone",
+"group":"Experimental",
+"path":"etc/samples/Deep Drone.sfz",
+"sfz":"<region> sample=ambi_drone.flac pitch_keycenter=48 tune=-23 loop_mode=loop_continuous loop_start=50000 loop_end=185000 loop_crossfade=0.6 ampeg_release=0.6 \n",
+"files":1,
+"bytes":261030
+}
+]
+},
+{
+"name":"Gamelan Casa da Musica",
+"by":"Digitopia / Casa da Música",
+"license":"Artistic License 2.0",
+"base":"https://raw.githubusercontent.com/Digitopia/CDM-GAMELAN-SAMPLE-LIBRARY/2c71a7d49b36c4962b2421273e8cb06aeddf157e/",
+"items":[
+{
+"name":"Gamelan Bonang Barung",
+"group":"World Percussion",
+"path":"Gamelan Bonang Barung.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=-1.0 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL1.wav key=60\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL1.wav key=61\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL2.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL2.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL3.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL4.wav key=65\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL3.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL5.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL5.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL6.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL6.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL7.wav key=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL1h.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL1h.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL2h.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL2h.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL3h.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL4h.wav key=77\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL3h.wav key=78\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL5h.wav key=79\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL5h.wav key=80\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL6h.wav key=81\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL6h.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBPL7h.wav key=83\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL1hh.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BBSL2hh.wav key=87\n",
+"files":26,
+"bytes":33106172
+},
+{
+"name":"Gamelan Bonang Panerus",
+"group":"World Percussion",
+"path":"Gamelan Bonang Panerus.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=-1.0 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL1.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL1.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL2.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL2.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL3.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL4.wav key=77\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL3.wav key=78\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL5.wav key=79\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL5.wav key=80\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL6.wav key=81\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL6.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL7.wav key=83\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL1h.wav key=84\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL1h.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL2h.wav key=86\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL2h.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL3h.wav key=88\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL4h.wav key=89\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL3h.wav key=90\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL5h.wav key=91\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL5h.wav key=92\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL6h.wav key=93\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL6h.wav key=94\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPPL7h.wav key=95\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL1hh.wav key=97\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/BONANG/BPSL2hh.wav key=99\n",
+"files":26,
+"bytes":21311902
+},
+{
+"name":"Gamelan Gambang",
+"group":"World Percussion",
+"path":"Gamelan Gambang.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=7.6 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL6ll.wav key=45\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL1l.wav key=48\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL1l.wav key=49\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL2l.wav key=50\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL2l.wav key=51\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL3l.wav key=52\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL3l.wav key=54\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL5l.wav key=55\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL5l.wav key=56\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL6l.wav key=57\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL6l.wav key=58\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL1.wav key=60\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL1.wav key=61\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL2.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL2.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL3.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL3.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL5.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL5.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL6.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL6.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL1h.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL1h.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL2h.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL2h.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL3h.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL3h.wav key=78\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL5h.wav key=79\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL5h.wav key=80\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL6h.wav key=81\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL6h.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL1hh.wav key=84\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL1hh.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL2hh.wav key=86\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL2hh.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL3hh.wav key=88\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL3hh.wav key=90\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GPL5hh.wav key=91\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GAMBANG/GSL5hh.wav key=92\n",
+"files":39,
+"bytes":9918148
+},
+{
+"name":"Gamelan Gender Barung",
+"group":"World Percussion",
+"path":"Gamelan Gender Barung.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=1.7 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL6l.wav key=45\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL6l.wav key=46\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL7l.wav key=47\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL1.wav key=48\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL1.wav key=49\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL2.wav key=50\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL2.wav key=51\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL3.wav key=52\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL3.wav key=54\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL5.wav key=55\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL5.wav key=56\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL6.wav key=57\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL6.wav key=58\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL7.wav key=59\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL1h.wav key=60\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL1h.wav key=61\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL2h.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL2h.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL3h.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL3h.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL5h.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL5h.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL6h.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL6h.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL7h.wav key=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL1hh.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL1hh.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL2hh.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL2hh.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBPL3hh.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GBSL3hh.wav key=78\n",
+"files":31,
+"bytes":75752240
+},
+{
+"name":"Gamelan Gender Panerus",
+"group":"World Percussion",
+"path":"Gamelan Gender Panerus.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=4.2 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL6l.wav key=57\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL6l.wav key=58\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL7l.wav key=59\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL1.wav key=60\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL1.wav key=61\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL2.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL2.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL3.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL3.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL5.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL5.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL6.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL6.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL7.wav key=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL1h.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL1h.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL2h.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL2h.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL3h.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL3h.wav key=78\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL5h.wav key=79\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL5h.wav key=80\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL6h.wav key=81\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL6h.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL7h.wav key=83\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL1hh.wav key=84\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL1hh.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL2hh.wav key=86\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL2hh.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPPL3hh.wav key=88\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GPSL3hh.wav key=90\n",
+"files":31,
+"bytes":81171156
+},
+{
+"name":"Gamelan Slenthem",
+"group":"World Percussion",
+"path":"Gamelan Slenthem.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=8.9 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL6l.wav key=46\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL1.wav key=48\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL1.wav key=49\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL2.wav key=50\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL2.wav key=51\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL3.wav key=52\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL4.wav key=53\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL3.wav key=54\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL5.wav key=55\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL5.wav key=56\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL6.wav key=57\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL6.wav key=58\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSPL7.wav key=59\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GENDER/GSSL1h.wav key=61\n",
+"files":14,
+"bytes":50497388
+},
+{
+"name":"Gamelan Saron Demung",
+"group":"World Percussion",
+"path":"Gamelan Saron Demung.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=7.7 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL6l.wav key=58\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL1.wav key=60\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL1.wav key=61\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL2.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL2.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL3.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL4.wav key=65\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL3.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL5.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL5.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL6.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL6.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDPL7.wav key=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SDSL1h.wav key=73\n",
+"files":14,
+"bytes":22192722
+},
+{
+"name":"Gamelan Saron Barung",
+"group":"World Percussion",
+"path":"Gamelan Saron Barung.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=1.2 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL6l.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL1.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL1.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL2.wav key=74\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL2.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL3.wav key=76\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL4.wav key=77\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL3.wav key=78\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL5.wav key=79\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL5.wav key=80\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL6.wav key=81\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL6.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBPL7.wav key=83\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL1h.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL2h.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SBSL3h.wav key=90\n",
+"files":16,
+"bytes":23318660
+},
+{
+"name":"Gamelan Saron Peking",
+"group":"World Percussion",
+"path":"Gamelan Saron Peking.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=3.9 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL6l.wav key=82\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL1.wav key=84\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL1.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL2.wav key=86\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL2.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL3.wav key=88\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL4.wav key=89\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL3.wav key=90\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL5.wav key=91\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL5.wav key=92\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL6.wav key=93\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL6.wav key=94\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPPL7.wav key=95\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/SARON/SPSL1h.wav key=97\n",
+"files":14,
+"bytes":12748654
+},
+{
+"name":"Gamelan Gongs",
+"group":"World Percussion",
+"path":"Gamelan Gongs.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=4 volume=-0.5 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL1lf.wav key=37 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL1lp.wav key=37 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL2lf.wav key=39 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL2lp.wav key=39 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL1f.wav key=48 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL1p.wav key=48 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL1f.wav key=49 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL1p.wav key=49 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL2f.wav key=50 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL2p.wav key=50 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL2f.wav key=51 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL2p.wav key=51 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL3f.wav key=52 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL3p.wav key=52 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL3f.wav key=54 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL3p.wav key=54 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL5f.wav key=55 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL5p.wav key=55 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL5f.wav key=56 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL5p.wav key=56 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL6f.wav key=57 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL6p.wav key=57 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL6f.wav key=58 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKSL6p.wav key=58 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL7f.wav key=59 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GKPL7p.wav key=59 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GAf.wav key=31 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GAp.wav key=31 hivel=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GSf.wav key=33 lovel=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/GONG/GSp.wav key=33 hivel=71\n",
+"files":30,
+"bytes":65038940
+},
+{
+"name":"Gamelan Kenong & Kethuk",
+"group":"World Percussion",
+"path":"Gamelan Kenong & Kethuk.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 ampeg_release=1.2 volume=8.2 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL2.wav key=38\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL2s.wav key=62\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL2.wav key=39\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL2s.wav key=63\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL3.wav key=40\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL3s.wav key=64\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL3.wav key=42\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL3s.wav key=66\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL5.wav key=43\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL5s.wav key=67\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL5.wav key=44\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL5s.wav key=68\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL6.wav key=45\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL6s.wav key=69\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL6.wav key=46\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL6s.wav key=70\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL7.wav key=47\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL7s.wav key=71\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL1h.wav key=48\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KPL1hs.wav key=72\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL1h.wav key=49\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL1hs.wav key=73\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL2h.wav key=51\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KENONG/KSL2hs.wav key=75\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KETHUK/KtPL6.wav key=84\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KETHUK/KtPL6s.wav key=85\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KETHUK/KtSL2.wav key=86\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KETHUK/KtSL2s.wav key=87\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KEMPYANG/KpPL6.wav key=88\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KEMPYANG/KpPL6s.wav key=89\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KEMPYANG/KpSL1.wav key=90\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/KEMPYANG/KpSL1s.wav key=91\n",
+"files":32,
+"bytes":18682158
+},
+{
+"name":"Gamelan Drums",
+"group":"World Percussion",
+"path":"Gamelan Drums.sfz",
+"sfz":"<global> loop_mode=no_loop pitch_keytrack=0 \n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/KENDHANG AGENG/DHA.wav key=36\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/KETIPUNG_TAMBOR PEQUENO/DHUNG.wav key=37\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/KETIPUNG_TAMBOR PEQUENO/TAK.wav key=38\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/CIBLON_TAMBOR_MEDIO/DLANG.wav key=39\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/CIBLON_TAMBOR_MEDIO/LUNG.wav key=40\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/CIBLON_TAMBOR_MEDIO/THUNG.wav key=41\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/CIBLON_TAMBOR_MEDIO/TONG.wav key=42\n<region> sample=Gamelao_CdM/WAV/Gamelão da Casa Da Música - Porto, Portugal/DRUMS/CIBLON_TAMBOR_MEDIO/TAK.wav key=43\n",
+"files":8,
+"bytes":1280544
 }
 ]
 }

@@ -712,7 +712,13 @@ void LibraryPanel::resized()
     auto left = r.removeFromLeft (190);
     search.setBounds (left.removeFromTop (28));
     left.removeFromTop (6);
-    for (int i = 0; i < buttons.size(); ++i) { buttons[i]->setBounds (left.removeFromTop (27).withTrimmedBottom (3)); if (i == 2) left.removeFromTop (6); }
+    // Todas las familias a la vista: si no caben, más bajas. All e Installed van en la misma línea
+    const int step = juce::jlimit (18, 27, (left.getHeight() - 6) / juce::jmax (1, buttons.size() - 1));
+    auto first = left.removeFromTop (step).withTrimmedBottom (3);
+    buttons[0]->setBounds (first.removeFromLeft (70));
+    first.removeFromLeft (4);
+    buttons[1]->setBounds (first);
+    for (int i = 2; i < buttons.size(); ++i) { buttons[i]->setBounds (left.removeFromTop (step).withTrimmedBottom (3)); if (i == 2) left.removeFromTop (6); }
     r.removeFromLeft (10);
     r.removeFromBottom (22);
     list.setBounds (r);
@@ -730,8 +736,22 @@ void LibraryPanel::paint (juce::Graphics& g)
     g.drawText (shared.program().isEmpty() ? juce::String ("Click an instrument to hear it, then play it on the keys below") : "Now playing: " + shared.program().name, head, juce::Justification::centredLeft, true);
     g.setColour (tone::soft);
     g.setFont (font (11.5f));
-    g.drawFittedText ("Click to play, double-click to open. What is not here yet is downloaded from its GitHub page to Documents/" + appFolderName() + "/Chameleon. VCSL, VSCO 2 CE and Virtuosity Drums by Versilian Studios (CC0); Splendid Grand Piano by AKAI (public domain).",
+    g.drawFittedText ("Click to play, double-click to open. What is not here yet is downloaded from its GitHub page to Documents/" + appFolderName() + "/Chameleon. " + credits(),
                       getLocalBounds().reduced (12).withTrimmedBottom (46).removeFromBottom (18).withTrimmedLeft (200), juce::Justification::centredLeft, 1, 0.7f);
+}
+
+/** De quién es el que suena; si no hay ninguno, qué hay aquí. */
+juce::String LibraryPanel::credits() const
+{
+    for (auto& i : Library::catalogue()) if (playing == i.local.getFullPathName()) return i.name + ": " + i.by + ", " + i.license + ".";
+    return "All of them are free to use, also in commercial music.";
+}
+
+juce::String LibraryPanel::getTooltipForRow (int row)
+{
+    if (! juce::isPositiveAndBelow (row, (int) shown.size()) || shown[(size_t) row].own) return {};
+    const auto& i = shown[(size_t) row];
+    return i.name + "\nBy " + i.by + " (" + i.set + ")\n" + i.license;
 }
 
 void LibraryPanel::refresh()
@@ -859,7 +879,7 @@ void Canvas::showMenu()
         }
         if (r == 5) { c.shared.synth.clearProgram(); c.layoutStrips(); return; }
         using F = juce::FileBrowserComponent;
-        c.chooser = std::make_unique<juce::FileChooser> (r == 1 ? "Open Samples" : r == 2 ? "Open Folder" : "Folder with the Missing Samples", juce::File::getSpecialLocation (juce::File::userMusicDirectory), r == 1 ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.sfz;*.chameleon" : "");
+        c.chooser = std::make_unique<juce::FileChooser> (r == 1 ? "Open Samples" : r == 2 ? "Open Folder" : "Folder with the Missing Samples", juce::File::getSpecialLocation (juce::File::userMusicDirectory), r == 1 ? "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.sfz;*.sf2;*.chameleon" : "");
         c.chooser->launchAsync (F::openMode | (r == 1 ? F::canSelectFiles | F::canSelectMultipleItems : F::canSelectDirectories), [safe, r] (const juce::FileChooser& f)
         {
             const auto files = f.getResults();
@@ -899,16 +919,16 @@ bool Canvas::audioDropped (const AudioPiece& piece, juce::Point<int> p, juce::St
 
 bool Canvas::isInterestedInFileDrag (const juce::StringArray& files)
 {
-    return std::any_of (files.begin(), files.end(), [] (auto& f) { return juce::File (f).isDirectory() || juce::File (f).hasFileExtension ("sfz;chameleon") || AudioEngine::isAudioFile (juce::File (f)); });
+    return std::any_of (files.begin(), files.end(), [] (auto& f) { return juce::File (f).isDirectory() || juce::File (f).hasFileExtension ("sfz;sf2;chameleon") || AudioEngine::isAudioFile (juce::File (f)); });
 }
 
 void Canvas::filesDropped (const juce::StringArray& names, int x, int y)
 {
     audioOver ({}, false);
     juce::Array<juce::File> files;
-    for (auto& n : names) if (const juce::File f (n); f.isDirectory() || f.hasFileExtension ("sfz;chameleon") || AudioEngine::isAudioFile (f)) files.add (f);
+    for (auto& n : names) if (const juce::File f (n); f.isDirectory() || f.hasFileExtension ("sfz;sf2;chameleon") || AudioEngine::isAudioFile (f)) files.add (f);
     if (files.size() == 1 && files[0].hasFileExtension ("sfz;chameleon")) { openFile (files[0]); return; }
-    if (files.size() == 1 && ! files[0].isDirectory())
+    if (files.size() == 1 && ! files[0].isDirectory() && ! files[0].hasFileExtension ("sf2"))
     {
         audiodrop::dropFiles (*this, { files[0].getFullPathName() }, [x, y] (int) { return juce::Point<int> (x, y); });
         return;

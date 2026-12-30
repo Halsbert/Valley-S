@@ -26,6 +26,8 @@ namespace valley::chameleon::ui
         void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
         int getNumRows() override                               { return (int) shown.size(); }
         void paintListBoxItem (int, juce::Graphics&, int, int, bool) override;
+        juce::String getTooltipForRow (int) override;
+        juce::String credits() const;
         void listBoxItemClicked (int, const juce::MouseEvent&) override;
         juce::String getNameForRow (int row) override           { return juce::isPositiveAndBelow (row, (int) shown.size()) ? shown[(size_t) row].name : juce::String(); }
         Shared& shared;
