@@ -3306,6 +3306,30 @@ namespace
                     audio->deleteTrack (t);
                 }
             }
+
+            // 5. Lo muy flojo (−90 dBFS) sale de un efecto como entró: nada lo recorta al pasar por cero
+            {
+                const double sr = 48000.0, f0 = 997.0;             // no 1000: a 48 muestras por ciclo, ninguna cae cerca de cero
+                juce::AudioBuffer<float> tone (2, (int) (sr * 4.0));
+
+                for (int i = 0; i < tone.getNumSamples(); ++i)
+                    for (int c = 0; c < 2; ++c)
+                        tone.setSample (c, i, (float) (3.16e-5 * std::sin (2 * juce::MathConstants<double>::pi * f0 * i / sr)));
+
+                auto f = folder.getChildFile ("tono_flojo.wav");
+                writeWav (f, tone, sr);
+
+                if (auto* t = audio->addAudioTrack())
+                {
+                    if (auto* c = audio->importAudio (f, *t, te::BeatPosition()))
+                        c->setAutoTempo (false);
+
+                    audio->addEffect (t->pluginList, "valleyUtility");
+                    const double spur = worstSpurDb (spectrum (renderTracks ({ t }, sr, 3.5)), sr, { f0 });
+                    check (spur < -60.0, juce::String::formatted ("calidad: un tono a -90 dBFS sale limpio de un efecto (peor componente %.1f dB)", spur));
+                    audio->deleteTrack (t);
+                }
+            }
         }
 
         //==============================================================================

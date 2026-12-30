@@ -164,6 +164,7 @@ Preguntas abiertas para revisar:
 - **Autoajuste:** la prueba de rendimiento compara las estrategias de hilos y se queda con la mejor si gana más de un 5 % (`setEngineTuning`).
 - **Informes de fallo** (Windows): «Valley S - crash.txt» en el escritorio, con la pila con nombres de función (el .pdb va junto al .exe).
 - **Autoprueba de calidad** (medida, no a oído): compensación de latencia de Limiter/Saturator/Overdrive, conversión 44,1 → 48 kHz (−130 dB), aliasing del Saturator (−86 dB), LUFS y pico real con señales de la EBU, normalizar a −14 LUFS, fundido automatizado sin escalones (−78 dB; por bloques serían −54), mando a golpe sin clic, congelar = directo.
+- **Lo muy flojo ya no se corta** (30-12-2026): cada efecto e instrumento propio ponía a cero lo que no llegara a −108 dBFS (el umbral de serie de `te::sanitiseValues`). Las colas se rompían al apagarse y quedaba un resto de distorsión a −110 dBFS. Ahora el umbral está a −180.
 - Errores arreglados: medidores del máster que apuntaban a memoria liberada al rehacer la reproducción (cuelgue de la prueba de rendimiento); paneles con pistas borradas al deshacer; el cerrojo global de `CRASH_TRACER`; los efectos que rehacían el tempo desde el hilo de audio (bloques de 1 s y cuelgues).
 
 ## Kickopotamus (sesión 3)

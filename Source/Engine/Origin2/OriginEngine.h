@@ -272,16 +272,16 @@ namespace valley::origin2
         int limit = numVoices;
         float costFixed = 6, costPerHz = 0;
         std::array<Voice, numVoices + numDying> voices;         // las de más son para apagar las robadas
-        /** Las líneas de todas las voces, para el corte más grave a la calidad más alta, y cuatro por filtro: los acordes y las salas llevan varias. 16 MB a 48 kHz. Con calloc,
-            el sistema no las pone hasta que se escribe en ellas, así que quien no usa un comb no las gasta, y el que usa uno gasta solo el suyo. Un trozo nuevo cada 2,7 ms y
-            línea: no se nota en el hilo de audio. */
+        /** Las líneas de todas las voces, para el corte más grave a la calidad más alta, y cuatro por filtro: los acordes y las salas llevan varias. 16 MB a 48 kHz.
+            Se le piden al sistema, que no las pone hasta que se escribe en ellas: quien no usa un comb no las gasta, y el que usa uno gasta solo el suyo. Un trozo nuevo cada
+            2,7 ms y línea: no se nota en el hilo de audio. Con calloc no valía: en Linux, después de la primera salen del montón, y ahí se ponen todas y no se devuelven. */
         struct Lines
         {
             Lines() = default;
             Lines (const Lines&) = delete;
             Lines& operator= (const Lines&) = delete;
-            ~Lines()                    { std::free (data); }
-            void fit (size_t n)         { if (n != size) { std::free (data); data = static_cast<float*> (std::calloc (n, sizeof (float))); size = data != nullptr ? n : 0; } }
+            ~Lines()                    { fit (0); }
+            void fit (size_t n);
             float* data = nullptr;
             size_t size = 0;
         } combs;

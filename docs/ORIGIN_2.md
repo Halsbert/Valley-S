@@ -762,7 +762,7 @@ A la izquierda, lo que ofrece el menú de Serum 2 ([guía de EDMProd](https://ww
 - La pantalla dibuja lo que suena. En los que no tienen curva (los que cambian las frecuencias o son salas) no se inventa una: enseña dónde están sus bandas, sus cuerdas o su nota.
 
 ### Lo medido
-Grupos `modelos` a `coste` de `medir_motor.py` (`Tests/Origin/medir_filtros.py`), en el servidor.
+Grupos `modelos` a `coste` de `medir_motor.py` (`Tests/Origin/medir_filtros.py`), en el servidor: el motor suelto y, menos el coste, también el instrumento dentro de Valley.
 
 | Medido | Sale | Límite |
 |---|---|---|
@@ -792,6 +792,9 @@ Grupos `modelos` a `coste` de `medir_motor.py` (`Tests/Origin/medir_filtros.py`)
 - **Un chasquido al entrar en Modal,** porque la nota entera llegaba de golpe a unos cuerpos parados: ahora entra en 10 ms.
 - **Una ráfaga al pasar de Barber Pole a Sample & Hold:** Morph iba en línea recta de lo que significaba en uno a lo que significa en el otro. Al cambiar de modelo entra directo, y el que se va conserva el suyo.
 - **«Major» escrito a mano daba «Major 9».**
+- **Dentro de Valley, los de 48 dB por octava se quedaban en 43.** No era el filtro: al salir de cualquier efecto o instrumento propio, la limpieza de Tracktion ponía a cero todo lo que no llegara a −108 dBFS, y eso deja un resto de
+  distorsión y rompe las colas al apagarse. Ahora solo quita lo que no llega a −180. Vale para **todos** los efectos de Valley, no solo para ORIGIN.
+- **En Linux, cada variación dejaba 16 MB sin devolver:** la memoria de las líneas salía del montón. Ahora se pide al sistema y vuelve entera. En Windows no pasaba, por cómo reserva, pero va igual.
 
 ### Lo que no llega a más
 - **Escucharlos:** están medidos y dibujados, y nadie los ha oído.

@@ -4,6 +4,14 @@
 #include <cstring>
 #include <utility>
 
+#if defined (_WIN32)
+ // Solo estas dos, sin windows.h: trae macros con nombres corrientes (near, far, small…)
+ extern "C" __declspec (dllimport) void* __stdcall VirtualAlloc (void*, size_t, unsigned long, unsigned long);
+ extern "C" __declspec (dllimport) int __stdcall VirtualFree (void*, size_t, unsigned long);
+#else
+ #include <sys/mman.h>
+#endif
+
 namespace valley::origin2
 {
 namespace fast = valley::fx::fast;
@@ -174,6 +182,20 @@ void ShortHalfBand::run (const float* older, const float* newer, float* out)
 }
 
 //==============================================================================
+void Engine::Lines::fit (size_t n)
+{
+    if (n == size) return;
+   #if defined (_WIN32)
+    if (data != nullptr) VirtualFree (data, 0, 0x8000 /* MEM_RELEASE */);
+    data = n > 0 ? static_cast<float*> (VirtualAlloc (nullptr, n * sizeof (float), 0x3000 /* MEM_COMMIT | MEM_RESERVE */, 4 /* PAGE_READWRITE */)) : nullptr;
+   #else
+    if (data != nullptr) munmap (data, size * sizeof (float));
+    void* const got = n > 0 ? mmap (nullptr, n * sizeof (float), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) : MAP_FAILED;
+    data = got != MAP_FAILED ? static_cast<float*> (got) : nullptr;
+   #endif
+    size = data != nullptr ? n : 0;
+}
+
 void Engine::prepare (double sampleRate)
 {
     rate = sampleRate;

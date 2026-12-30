@@ -1457,7 +1457,9 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         }
     }
 
-    te::sanitiseValues (b, start, n, 4.0f);
+    // Fuera infinitos y disparates. Con el umbral de serie de Tracktion, todo lo que no llegara a −108 dBFS se quedaba en cero: las colas se rompían al apagarse, y cada efecto
+    // dejaba un resto de distorsión a −110 dBFS. A −180, el silencio sigue llegando a cero y lo que suena no se toca.
+    te::sanitiseValues (b, start, n, 4.0f, 1.0e-9f);
 
     if (trace != nullptr)
     {
