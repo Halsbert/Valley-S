@@ -77,7 +77,7 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 - **En el PC de Alberto:** 150 pistas al 30 % de carga con búfer 896. A 128 con DirectSound hay cortes, pero el peor bloque estaba al 43 %: los pone el controlador, no el motor. Falta repetir la prueba con WASAPI exclusivo o ASIO.
 
 Pendiente, por prioridad:
-0. **ORIGIN:** que Alberto escuche las fases 2 a 5, los filtros nuevos (§14) y los efectos de la biblioteca dentro de su cadena (§15, hecho el 30-12-2026), también con sus VST3: nadie los ha oído, y solo se ha probado con el VST3 de prueba. Después, la fase 6 (validación final). Criterios en `docs/ORIGIN_2.md`, §7. Alberto pidió unirlo a `main` el 30-12-2026: los fallos se corrigen ahí. La versión de antes es la etiqueta `antes-de-origin-y-chameleon`.
+0. **ORIGIN:** que Alberto escuche las fases 2 a 5, los filtros nuevos (§14) y los efectos de la biblioteca dentro de su cadena (§15, hecho el 30-12-2026), también con sus VST3: nadie los ha oído, y solo se ha probado con el VST3 de prueba. Después, la fase 6 (validación final). Criterios en `docs/ORIGIN_2.md`, §7. Alberto pidió unirlo a `main` el 30-12-2026: los fallos se corrigen ahí. La versión de antes es el commit `077c6e7`.
 0b. **Chameleon:** que Alberto pruebe lo arreglado el 30-12-2026 (`docs/CHAMELEON.md`, «Que haga caso») y el legato. Y los 87 instrumentos nuevos del mundo y experimentales, que nadie ha escuchado; quedan fuera los de signaturesounds.org y Freesound, si los baja él.
 1. Que Alberto repita la prueba de rendimiento a 128 con WASAPI o ASIO.
 2. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
