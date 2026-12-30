@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "PianoRoll.h"
 #include "Widgets.h"
 #include "AutomationCurves.h"
@@ -87,8 +88,8 @@ namespace
             }
 
             applyButton.setButtonText (txt ("Apply"));
-            applyButton.setColour (juce::TextButton::buttonColourId, Colours::accent);
-            applyButton.setColour (juce::TextButton::textColourOffId, Colours::background);
+            applyButton.setColour (juce::TextButton::buttonColourId, ShellColours::accent);
+            applyButton.setColour (juce::TextButton::textColourOffId, ShellColours::background);
             applyButton.onClick = [this]
             {
                 std::vector<double> values;
@@ -168,7 +169,7 @@ PianoRoll::PianoRoll (AudioEngine& a)  : audio (a)
 
     automationButton.setClickingTogglesState (true);
     automationButton.setTooltip (txt ("Show the automation lane below the notes"));
-    automationButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+    automationButton.setColour (juce::TextButton::buttonOnColourId, ShellColours::accent);
     automationButton.onClick = [this] { paramBox.setEnabled (showAutomation()); resized(); repaint(); };
     addAndMakeVisible (automationButton);
 
@@ -468,15 +469,15 @@ void PianoRoll::resized()
 //==============================================================================
 void PianoRoll::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::background);
+    g.fillAll (ShellColours::background);
 
     // Barra de herramientas
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (getLocalBounds().removeFromTop (toolbarHeight));
 
     if (getClip() == nullptr)
     {
-        g.setColour (Colours::textDim);
+        g.setColour (ShellColours::textDim);
         g.setFont (juce::FontOptions (14.0f));
         g.drawText (txt ("Double-click a MIDI clip to edit notes here."),
                     getLocalBounds().withTrimmedTop (toolbarHeight), juce::Justification::centred);
@@ -498,7 +499,7 @@ void PianoRoll::paint (juce::Graphics& g)
 
     if (lastPlayheadX >= keysWidth)
     {
-        g.setColour (Colours::accent);
+        g.setColour (ShellColours::accent);
         g.drawLine (lastPlayheadX, (float) toolbarHeight, lastPlayheadX, (float) getHeight(), 1.5f);
     }
 
@@ -517,11 +518,11 @@ void PianoRoll::paint (juce::Graphics& g)
         if (box.getRight() > getWidth())    box.setX (helpPos.x - box.getWidth() - 8);
         if (box.getBottom() > getHeight())  box.setY (helpPos.y - box.getHeight() - 8);
 
-        g.setColour (Colours::panel.withAlpha (0.95f));
+        g.setColour (ShellColours::panel.withAlpha (0.95f));
         g.fillRoundedRectangle (box.toFloat(), 4.0f);
-        g.setColour (Colours::accent);
+        g.setColour (ShellColours::accent);
         g.drawRoundedRectangle (box.toFloat(), 4.0f, 1.0f);
-        g.setColour (Colours::text);
+        g.setColour (ShellColours::text);
         g.setFont (font);
 
         for (int i = 0; i < lines.size(); ++i)
@@ -531,9 +532,9 @@ void PianoRoll::paint (juce::Graphics& g)
     // Recuadro de selección
     if (drag == Drag::rubberBand)
     {
-        g.setColour (Colours::accent.withAlpha (0.15f));
+        g.setColour (ShellColours::accent.withAlpha (0.15f));
         g.fillRect (rubberBand);
-        g.setColour (Colours::accent);
+        g.setColour (ShellColours::accent);
         g.drawRect (rubberBand, 1);
     }
 }
@@ -553,17 +554,17 @@ void PianoRoll::paintGrid (juce::Graphics& g)
         if (y > area.getBottom() || y + rowHeight < area.getY())
             continue;
 
-        auto rowColour = isBlackKey (p) ? Colours::background.darker (0.25f) : Colours::background.brighter (0.03f);
+        auto rowColour = isBlackKey (p) ? ShellColours::background.darker (0.25f) : ShellColours::background.brighter (0.03f);
 
         // Con escala elegida: las notas de la escala más claras y la tónica marcada
         if (getScaleRoot() >= 0)
         {
             if (! MidiFunctions::isInScale (p, getScaleRoot(), getScaleIndex()))
-                rowColour = Colours::background.darker (0.45f);
+                rowColour = ShellColours::background.darker (0.45f);
             else if ((p - getScaleRoot()) % 12 == 0)
-                rowColour = Colours::background.brighter (0.07f).interpolatedWith (Colours::accent, 0.14f);
+                rowColour = ShellColours::background.brighter (0.07f).interpolatedWith (ShellColours::accent, 0.14f);
             else
-                rowColour = Colours::background.brighter (0.07f);
+                rowColour = ShellColours::background.brighter (0.07f);
         }
 
         g.setColour (rowColour);
@@ -571,7 +572,7 @@ void PianoRoll::paintGrid (juce::Graphics& g)
 
         if (p % 12 == 0)
         {
-            g.setColour (Colours::gridBar);
+            g.setColour (ShellColours::gridBar);
             g.drawHorizontalLine ((int) (y + rowHeight), (float) area.getX(), (float) area.getRight());
         }
     }
@@ -601,7 +602,7 @@ void PianoRoll::paintGrid (juce::Graphics& g)
         if (! (isBar || isBeat || drawGrid))
             continue;
 
-        g.setColour (isBar ? Colours::gridBar.brighter (0.2f) : isBeat ? Colours::gridBar : Colours::gridBeat);
+        g.setColour (isBar ? ShellColours::gridBar.brighter (0.2f) : isBeat ? ShellColours::gridBar : ShellColours::gridBeat);
         g.drawVerticalLine ((int) beatToX (b), (float) area.getY(), (float) area.getBottom());
     }
 }
@@ -622,19 +623,19 @@ void PianoRoll::paintNotes (juce::Graphics& g)
 
         bool sel = isSelected (*n);
         auto vel = n->getVelocity() / 127.0f;
-        auto c = sel ? Colours::accent : Colours::accentAlt.withMultipliedBrightness (0.55f + 0.55f * vel);
+        auto c = sel ? ShellColours::accent : ShellColours::accentAlt.withMultipliedBrightness (0.55f + 0.55f * vel);
 
         if (n->isMute())
-            c = Colours::textDim.withAlpha (sel ? 0.8f : 0.4f);   // nota silenciada
+            c = ShellColours::textDim.withAlpha (sel ? 0.8f : 0.4f);   // nota silenciada
 
         g.setColour (c);
         g.fillRoundedRectangle (b, 2.0f);
-        g.setColour (sel ? Colours::text : Colours::background.withAlpha (0.6f));
+        g.setColour (sel ? ShellColours::text : ShellColours::background.withAlpha (0.6f));
         g.drawRoundedRectangle (b, 2.0f, 1.0f);
 
         if (b.getWidth() > 34.0f && rowHeight >= 11.0f)
         {
-            g.setColour (Colours::background);
+            g.setColour (ShellColours::background);
             g.setFont (juce::FontOptions (rowHeight - 3.0f));
             g.drawText (noteName (n->getNoteNumber()), b.reduced (3.0f, 0.0f), juce::Justification::centredLeft, false);
         }
@@ -646,7 +647,7 @@ void PianoRoll::paintKeys (juce::Graphics& g)
     auto area = getKeysArea();
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (area);
-    g.fillAll (Colours::panel);
+    g.fillAll (ShellColours::panel);
 
     for (int p = 0; p < 128; ++p)
     {
@@ -658,7 +659,7 @@ void PianoRoll::paintKeys (juce::Graphics& g)
         bool black = isBlackKey (p);
         auto key = juce::Rectangle<float> (0.0f, y, black ? keysWidth * 0.62f : (float) keysWidth, rowHeight);
 
-        g.setColour (p == lastPreviewPitch ? Colours::accent : black ? juce::Colour (0xff111214) : juce::Colour (0xffd9dbe0));
+        g.setColour (p == lastPreviewPitch ? ShellColours::accent : black ? juce::Colour (0xff111214) : juce::Colour (0xffd9dbe0));
         g.fillRect (key.reduced (0.0f, 0.5f));
 
         if (p % 12 == 0)
@@ -669,7 +670,7 @@ void PianoRoll::paintKeys (juce::Graphics& g)
         }
     }
 
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.drawVerticalLine (keysWidth - 1, (float) area.getY(), (float) area.getBottom());
 }
 
@@ -679,16 +680,16 @@ void PianoRoll::paintRuler (juce::Graphics& g)
     auto* clip = getClip();
     juce::Graphics::ScopedSaveState s (g);
 
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (0, area.getY(), keysWidth, area.getHeight());
 
     g.reduceClipRegion (area);
-    g.setColour (Colours::panelLight);
+    g.setColour (ShellColours::panelLight);
     g.fillRect (area);
 
     // Zona del clip
     auto cx1 = beatToX (clip->getStartBeat().inBeats()), cx2 = beatToX (clip->getEndBeat().inBeats());
-    g.setColour (Colours::accentAlt.withAlpha (0.35f));
+    g.setColour (ShellColours::accentAlt.withAlpha (0.35f));
     g.fillRect (juce::Rectangle<float> (cx1, (float) area.getY() + 2.0f, cx2 - cx1, 5.0f));
 
     int bpb = 4;
@@ -704,21 +705,21 @@ void PianoRoll::paintRuler (juce::Graphics& g)
 
         if (beat % bpb == 0)
         {
-            g.setColour (Colours::textDim);
+            g.setColour (ShellColours::textDim);
             g.drawVerticalLine ((int) x, (float) area.getY() + 6.0f, (float) area.getBottom());
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.drawText (juce::String (beat / bpb + 1), (int) x + 3, area.getY() + 5, 40, area.getHeight() - 5,
                         juce::Justification::centredLeft);
         }
         else if (pixelsPerBeat > 20.0)
         {
             auto sub = juce::String (beat / bpb + 1) + "." + juce::String (beat % bpb + 1);
-            g.setColour (Colours::outline);
+            g.setColour (ShellColours::outline);
             g.drawVerticalLine ((int) x, (float) area.getBottom() - 6.0f, (float) area.getBottom());
 
             if (pixelsPerBeat > 60.0)
             {
-                g.setColour (Colours::textDim);
+                g.setColour (ShellColours::textDim);
                 g.drawText (sub, (int) x + 3, area.getY() + 5, 40, area.getHeight() - 5, juce::Justification::centredLeft);
             }
         }
@@ -730,16 +731,16 @@ void PianoRoll::paintVelocity (juce::Graphics& g)
     auto area = getVelocityArea();
     juce::Graphics::ScopedSaveState s (g);
 
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (0, area.getY(), keysWidth, area.getHeight());
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.setFont (juce::FontOptions (11.0f));
     g.drawText (txt ("Velocity"), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft);
 
     g.reduceClipRegion (area);
-    g.setColour (Colours::background.darker (0.2f));
+    g.setColour (ShellColours::background.darker (0.2f));
     g.fillRect (area);
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.drawHorizontalLine (area.getY(), (float) area.getX(), (float) area.getRight());
 
     auto inner = area.reduced (0, 6);
@@ -755,7 +756,7 @@ void PianoRoll::paintVelocity (juce::Graphics& g)
         auto top = inner.getBottom() - h;
         bool sel = isSelected (*n);
 
-        g.setColour (sel ? Colours::accent : Colours::accentAlt.withAlpha (0.8f));
+        g.setColour (sel ? ShellColours::accent : ShellColours::accentAlt.withAlpha (0.8f));
         g.fillRect (juce::Rectangle<float> (x, top, 2.0f, h));
         g.fillEllipse (x - 3.0f, top - 3.0f, 7.0f, 7.0f);
     }
@@ -876,16 +877,16 @@ void PianoRoll::paintAutomation (juce::Graphics& g)
     auto area = getAutomationArea();
     juce::Graphics::ScopedSaveState s (g);
 
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (0, area.getY(), keysWidth, area.getHeight());
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.setFont (juce::FontOptions (11.0f));
     g.drawFittedText (txt ("Auto."), 4, area.getY() + 2, keysWidth - 6, 14, juce::Justification::centredLeft, 1);
 
     g.reduceClipRegion (area);
-    g.setColour (Colours::background.darker (0.35f));
+    g.setColour (ShellColours::background.darker (0.35f));
     g.fillRect (area);
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.drawHorizontalLine (area.getY(), (float) area.getX(), (float) area.getRight());
 
     auto* p = getAutomationParam();
@@ -901,9 +902,9 @@ void PianoRoll::paintAutomation (juce::Graphics& g)
     {
         auto y = automationValueToY (*p, p->getCurrentValue());
         float dashes[] = { 4.0f, 4.0f };
-        g.setColour (Colours::accent.withAlpha (0.5f));
+        g.setColour (ShellColours::accent.withAlpha (0.5f));
         g.drawDashedLine ({ (float) area.getX(), y, (float) area.getRight(), y }, dashes, 2, 1.0f);
-        g.setColour (Colours::textDim);
+        g.setColour (ShellColours::textDim);
         g.drawText (txt ("Click to add automation points · ") + p->getCurrentValueAsStringWithLabel(),
                     area.reduced (8, 4), juce::Justification::topLeft);
         return;
@@ -922,20 +923,20 @@ void PianoRoll::paintAutomation (juce::Graphics& g)
         else            path.lineTo ((float) x, y);
     }
 
-    g.setColour (Colours::accent);
+    g.setColour (ShellColours::accent);
     g.strokePath (path, juce::PathStrokeType (1.6f));
 
     for (int i = 0; i < curve.getNumPoints(); ++i)
     {
         auto x = beatToX (tempo.toBeats (curve.getPointTime (i)).inBeats());
         auto y = automationValueToY (*p, curve.getPointValue (i));
-        g.setColour (i == autoPointIndex && drag == Drag::autoPoint ? Colours::text : Colours::accent);
+        g.setColour (i == autoPointIndex && drag == Drag::autoPoint ? ShellColours::text : ShellColours::accent);
         g.fillEllipse (x - 4.0f, y - 4.0f, 8.0f, 8.0f);
     }
 
     if (drag == Drag::autoPoint && autoPointIndex >= 0)
     {
-        g.setColour (Colours::text);
+        g.setColour (ShellColours::text);
         g.drawText (p->valueToString (curve.getPointValue (autoPointIndex)) + " " + p->getLabel(),
                     area.reduced (8, 4), juce::Justification::topRight);
     }
@@ -2093,7 +2094,7 @@ namespace
             auto addLabel = [this] (juce::Label& l, const char* text)
             {
                 l.setText (txt (text), juce::dontSendNotification);
-                l.setColour (juce::Label::textColourId, Colours::textDim);
+                l.setColour (juce::Label::textColourId, ShellColours::textDim);
                 addAndMakeVisible (l);
             };
 

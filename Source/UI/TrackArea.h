@@ -83,7 +83,7 @@ namespace valley
         static constexpr int overviewHeight = 28;   // vista general: la canción como una cordillera
         static constexpr int rulerHeight = 58;      // vista general + regla
         static constexpr int cycleZoneHeight = 12;  // franja del ciclo (debajo de la vista general)
-        static constexpr int trackHeight = 58;
+        static constexpr int trackHeight = 50;
         static constexpr int laneHeight = 34;
         static constexpr int compBarHeight = 20;   // barra del comp (encima de las tomas)
         static constexpr int scrollBarSize = 12;

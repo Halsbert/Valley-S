@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "Panels.h"
 #include "BinaryData.h"
 #include "Engine/Chameleon/Chameleon.h"
@@ -15,7 +16,7 @@ namespace valley
 // Franja de menús
 MenuStrip::MenuStrip (AudioEngine& a, juce::MenuBarModel& model)  : audio (a), menuBar (&model)
 {
-    logo = juce::Drawable::createFromImageData (BinaryData::Pulso_svg, BinaryData::Pulso_svgSize);
+    logo = juce::Drawable::createFromImageData (BinaryData::Horizon_png, BinaryData::Horizon_pngSize);
     addAndMakeVisible (menuBar);
     startTimerHz (4);
 }
@@ -40,16 +41,17 @@ void MenuStrip::timerCallback()
 
 void MenuStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::chrome);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::chrome);
+    g.setColour (ShellColours::line);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 
     // El logo comparte el fondo de la barra de menús.
     if (logo != nullptr)
-        logo->drawWithin (g, { 10.0f, 0.0f, 25.0f, (float) getHeight() - 1.0f },
+        logo->drawWithin (g, { 4.0f, -4.0f, 36.0f, 36.0f },
                           juce::RectanglePlacement::centred, 1.0f);
-    g.setColour (Colours::text);
+    g.setColour (ShellColours::text);
     g.setFont (juce::Font (Fonts::ui (15.0f, true)));
+    g.setColour (juce::Colour (0xffefdfbf));
     g.drawText ("Valley S", 41, 0, 63, getHeight() - 1, juce::Justification::centredLeft);
 
     // Derecha: proyecto y CPU
@@ -57,20 +59,20 @@ void MenuStrip::paint (juce::Graphics& g)
     auto cpuArea = r.removeFromRight (120);
     const int pct = juce::roundToInt (cpu * 100.0f);
     g.setFont (juce::Font (Fonts::ui (10.0f)));
-    g.setColour (Colours::textFaint);
+    g.setColour (ShellColours::textFaint);
     g.drawText ("CPU", cpuArea.removeFromLeft (28), juce::Justification::centredLeft);
     auto bar = cpuArea.removeFromLeft (48).withSizeKeepingCentre (44, 4).toFloat();
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.fillRoundedRectangle (bar, 2.0f);
-    g.setColour (pct > 80 ? Colours::record : pct > 60 ? Colours::solo : Colours::play);
+    g.setColour (pct > 80 ? ShellColours::record : pct > 60 ? Colours::solo : ShellColours::play);
     g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, cpu)), 2.0f);
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.setFont (juce::Font (Fonts::mono (10.0f)));
     g.drawText (juce::String (pct) + " %", cpuArea.withTrimmedLeft (6), juce::Justification::centredLeft);
 
     r.removeFromRight (16);
     g.setFont (juce::Font (Fonts::ui (11.0f)));
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.drawText (project, r.removeFromRight (juce::jmax (0, r.getWidth() - menuBar.getRight())), juce::Justification::centredRight, true);
 }
 
@@ -143,26 +145,26 @@ void StatusBar::timerCallback()
 
 void StatusBar::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::chrome);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::chrome);
+    g.setColour (ShellColours::line);
     g.fillRect (0, 0, getWidth(), 1);
 
     auto r = getLocalBounds().reduced (12, 0);
     g.setFont (juce::Font (Fonts::ui (10.5f)));
 
     auto dot = r.removeFromLeft (10).toFloat().withSizeKeepingCentre (6.0f, 6.0f);
-    g.setColour (running ? Colours::play : Colours::record);
+    g.setColour (running ? ShellColours::play : ShellColours::record);
     g.fillEllipse (dot);
-    g.setColour (Colours::textFaint);
+    g.setColour (ShellColours::textFaint);
     const auto state = running ? txt ("Engine Running") : txt ("Engine Stopped");
     g.drawText (state, r.removeFromLeft (110), juce::Justification::centredLeft);
 
     const auto saveArea = r.removeFromRight (juce::jmin (240, r.getWidth() / 3));
     if (xruns >= 0)
     {
-        g.setColour (xruns > 0 ? Colours::record : Colours::play);
+        g.setColour (xruns > 0 ? ShellColours::record : ShellColours::play);
         g.drawText (txt ("Dropouts ") + juce::String (xruns), r.removeFromLeft (100), juce::Justification::centredLeft);
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
     }
 
     for (auto& part : juce::StringArray::fromTokens (left, "|", ""))
@@ -181,7 +183,7 @@ namespace
 
     void paintSection (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title)
     {
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.5f, true)));
         g.drawText (title, r, juce::Justification::bottomLeft);
     }
@@ -263,7 +265,7 @@ struct InspectorPanel::Channel  : public juce::Component,
             addAndMakeVisible (b);
         }
 
-        mute.setColour (juce::TextButton::buttonOnColourId, Colours::textDim);
+        mute.setColour (juce::TextButton::buttonOnColourId, ShellColours::textDim);
         solo.setColour (juce::TextButton::buttonOnColourId, Colours::solo);
         mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
         solo.onClick = [this] { audio.setTrackSolo (*track, solo.getToggleState()); };
@@ -322,17 +324,17 @@ struct InspectorPanel::Channel  : public juce::Component,
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colours::background);
+        g.setColour (ShellColours::background);
         g.fillRoundedRectangle (r.withTrimmedBottom (26.0f), 6.0f);
-        g.setColour (Colours::line);
+        g.setColour (ShellColours::line);
         g.drawRoundedRectangle (r.withTrimmedBottom (26.0f).reduced (0.5f), 6.0f, 1.0f);
 
         // dB del fader
-        g.setColour (Colours::text);
+        g.setColour (ShellColours::text);
         g.setFont (juce::Font (Fonts::mono (12.0f)));
         const auto v = fader.getValue();
         g.drawText (v <= -59.9 ? juce::String ("-inf") : juce::String (v, 1), dbBounds, juce::Justification::centred);
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.0f)));
 
         if (! scaleBounds.isEmpty())
@@ -351,7 +353,7 @@ struct InspectorPanel::Channel  : public juce::Component,
 
         // Vúmetro
         auto m = meterBounds.toFloat();
-        g.setColour (Colours::meterDark);
+        g.setColour (ShellColours::meterDark);
         g.fillRoundedRectangle (m, 2.0f);
         const float w = (m.getWidth() - 3.0f) / 2.0f;
 
@@ -359,9 +361,9 @@ struct InspectorPanel::Channel  : public juce::Component,
         {
             auto bar = juce::Rectangle<float> (m.getX() + 1.0f + c * (w + 1.0f), m.getY() + 1.0f, w, m.getHeight() - 2.0f);
             const float h = bar.getHeight() * prop (level[c]);
-            juce::ColourGradient grad (Colours::play, 0, bar.getBottom(), Colours::record, 0, bar.getY(), false);
-            grad.addColour (prop (-12.0f), Colours::play);
-            grad.addColour (prop (-3.0f), Colours::accent);
+            juce::ColourGradient grad (ShellColours::play, 0, bar.getBottom(), ShellColours::record, 0, bar.getY(), false);
+            grad.addColour (prop (-12.0f), ShellColours::play);
+            grad.addColour (prop (-3.0f), ShellColours::accent);
             g.setGradientFill (grad);
             g.fillRect (bar.withTop (bar.getBottom() - h));
         }
@@ -371,7 +373,7 @@ struct InspectorPanel::Channel  : public juce::Component,
         auto tracks = audio.getTracks();
         g.setColour (AudioEngine::getTrackColour (*track, tracks.indexOf (track)));
         g.fillRoundedRectangle (tag, 3.0f);
-        g.setColour (Colours::background);
+        g.setColour (ShellColours::background);
         g.setFont (juce::Font (Fonts::ui (11.0f, true)));
         g.drawText (track->getName(), tag.reduced (6.0f, 0.0f), juce::Justification::centred, true);
     }
@@ -591,7 +593,7 @@ void InspectorPanel::rebuild()
     trackID = master ? te::EditItemID() : t->itemID;
     const auto kind = master ? AudioEngine::TrackKind::stack : AudioEngine::getTrackKind (*t);
     const int index = master ? -1 : audio.getTracks().indexOf (t);
-    const auto colour = master ? Colours::accent : AudioEngine::getTrackColour (*t, index);
+    const auto colour = master ? ShellColours::accent : AudioEngine::getTrackColour (*t, index);
 
     auto add = [this] (int h) -> Row&
     {
@@ -617,20 +619,20 @@ void InspectorPanel::rebuild()
 
         auto context = r.removeFromBottom (18).withTrimmedLeft (18);
         const auto summary = selectionSummary ? selectionSummary() : juce::String();
-        g.setColour (summary.isEmpty() ? Colours::textDim : Colours::accentAlt);
+        g.setColour (summary.isEmpty() ? ShellColours::textDim : ShellColours::accentAlt);
         g.setFont (juce::Font (Fonts::ui (11.0f)));
         g.drawText (summary.isEmpty() ? (master ? txt ("Main Output") : txt ("Track Channel")) : summary, context, juce::Justification::centredLeft, true);
 
         g.setColour (colour);
         g.fillRoundedRectangle (r.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat(), 2.0f);
         r.removeFromLeft (8);
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::ui (10.0f)));
 
         if (! master)
             g.drawText (txt ("Track ") + juce::String (index + 1), r.removeFromRight (50), juce::Justification::centredRight);
 
-        g.setColour (Colours::text);
+        g.setColour (ShellColours::text);
         g.setFont (juce::Font (Fonts::ui (13.0f, true)));
         g.drawText (tr != nullptr ? tr->getName() : txt ("Master"), r, juce::Justification::centredLeft, true);
     };
@@ -641,20 +643,20 @@ void InspectorPanel::rebuild()
         auto& row = add (22);
         row.painter = [label, value, click] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
         {
-            g.setColour (Colours::textFaint);
+            g.setColour (ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
             g.drawText (label, r.removeFromLeft (52), juce::Justification::centredLeft);
             auto box = r.toFloat().reduced (0.5f);
-            g.setColour (over && click ? Colours::panelHi : Colours::panelLight);
+            g.setColour (over && click ? ShellColours::panelHi : ShellColours::panelLight);
             g.fillRoundedRectangle (box, 4.0f);
-            g.setColour (Colours::line);
+            g.setColour (ShellColours::line);
             g.drawRoundedRectangle (box, 4.0f, 1.0f);
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.setFont (juce::Font (Fonts::ui (11.0f)));
             g.drawText (value(), r.reduced (6, 0).withTrimmedRight (14), juce::Justification::centredLeft, true);
 
             if (click)
-                Icons::draw (g, "chev", box.removeFromRight (18.0f).withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
+                Icons::draw (g, "chev", box.removeFromRight (18.0f).withSizeKeepingCentre (11.0f, 11.0f), ShellColours::textFaint);
         };
 
         if (click)
@@ -758,16 +760,16 @@ void InspectorPanel::rebuild()
         {
             auto box = r.toFloat().reduced (0.5f);
             const bool on = plug->isEnabled();
-            g.setColour (big ? colour.withAlpha (over ? 0.2f : 0.14f) : (over ? Colours::panelHi : Colours::panelLight));
+            g.setColour (big ? colour.withAlpha (over ? 0.2f : 0.14f) : (over ? ShellColours::panelHi : ShellColours::panelLight));
             g.fillRoundedRectangle (box, 4.0f);
-            g.setColour (big ? colour.withAlpha (0.5f) : Colours::line);
+            g.setColour (big ? colour.withAlpha (0.5f) : ShellColours::line);
             g.drawRoundedRectangle (box, 4.0f, 1.0f);
             auto inner = r.reduced (6, 0);
             Icons::draw (g, iconName, inner.removeFromLeft (14).toFloat().withSizeKeepingCentre (12.0f, 12.0f),
-                         big ? colour : (on ? Colours::play : Colours::textFaint));
+                         big ? colour : (on ? ShellColours::play : ShellColours::textFaint));
             inner.removeFromLeft (6);
-            Icons::draw (g, "chevr", inner.removeFromRight (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
-            g.setColour (on ? Colours::text : Colours::textFaint);
+            Icons::draw (g, "chevr", inner.removeFromRight (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), ShellColours::textFaint);
+            g.setColour (on ? ShellColours::text : ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::ui (big ? 11.5f : 11.0f, big)));
             g.drawText (plug->getName(), inner, juce::Justification::centredLeft, true);
         };
@@ -871,11 +873,11 @@ void InspectorPanel::rebuild()
             outline.addRoundedRectangle (r.toFloat().reduced (0.5f), 4.0f);
             const float dashes[] = { 3.0f, 3.0f };
             juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dashes, 2);
-            g.setColour (over ? Colours::textFaint : Colours::outline);
+            g.setColour (over ? ShellColours::textFaint : ShellColours::outline);
             g.fillPath (dashed);
             auto c = r.withSizeKeepingCentre (64, r.getHeight());
-            Icons::draw (g, "plus", c.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), Colours::textFaint);
-            g.setColour (Colours::textFaint);
+            Icons::draw (g, "plus", c.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), ShellColours::textFaint);
+            g.setColour (ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
             g.drawText (txt (" Effect"), c, juce::Justification::centredLeft);
         };
@@ -903,7 +905,7 @@ void InspectorPanel::rebuild()
             juce::ignoreUnused (keepSend);
             const float db = send->getGainDb();
             const bool pre = AudioEngine::isSendPreFader (*send);
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.setFont (juce::Font (Fonts::ui (11.0f)));
             auto name = (pre ? txt ("pre · ") : juce::String()) + audio.getBusName (send->getBusNumber());
 
@@ -913,11 +915,11 @@ void InspectorPanel::rebuild()
             auto value = r.removeFromRight (38);
             auto bar = r.removeFromRight (70).toFloat().withSizeKeepingCentre (70.0f, 3.0f);
             g.drawText (name, r.withTrimmedRight (6), juce::Justification::centredLeft, true);
-            g.setColour (Colours::outline);
+            g.setColour (ShellColours::outline);
             g.fillRoundedRectangle (bar, 1.5f);
-            g.setColour (Colours::play);
+            g.setColour (ShellColours::play);
             g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f)), 1.5f);
-            g.setColour (Colours::textDim);
+            g.setColour (ShellColours::textDim);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
             g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1), value, juce::Justification::centredRight);
         };
@@ -1002,8 +1004,8 @@ void InspectorPanel::rebuild()
         auto& row = add (20);
         row.painter = [] (juce::Graphics& g, juce::Rectangle<int> r, bool over)
         {
-            Icons::draw (g, "plus", r.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), over ? Colours::text : Colours::textFaint);
-            g.setColour (over ? Colours::text : Colours::textFaint);
+            Icons::draw (g, "plus", r.removeFromLeft (12).toFloat().withSizeKeepingCentre (11.0f, 11.0f), over ? ShellColours::text : ShellColours::textFaint);
+            g.setColour (over ? ShellColours::text : ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
             g.drawText (txt (" Send to Bus"), r, juce::Justification::centredLeft);
         };
@@ -1047,15 +1049,15 @@ void InspectorPanel::paintOverChildren (juce::Graphics& g)
     // Dónde caerá el efecto que se arrastra
     auto r = dropEffect < effectRows.size() ? effectRows[dropEffect]->getBounds() : effectRows.getLast()->getBounds();
     const int y = dropEffect < effectRows.size() ? r.getY() - 2 : r.getBottom() + 1;
-    g.setColour (Colours::accent);
+    g.setColour (ShellColours::accent);
     g.fillRoundedRectangle ((float) r.getX(), (float) y - 1.0f, (float) r.getWidth(), 2.5f, 1.0f);
     g.fillEllipse ((float) r.getX() - 3.0f, (float) y - 3.0f, 6.0f, 6.0f);
 }
 
 void InspectorPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::panel);
+    g.setColour (ShellColours::line);
     g.fillRect (getWidth() - 1, 0, 1, getHeight());
 }
 
@@ -1103,17 +1105,17 @@ namespace
 
             if (on || over)
             {
-                g.setColour (on ? Colours::panelHi : Colours::panelHi.withAlpha (0.5f));
+                g.setColour (on ? ShellColours::panelHi : ShellColours::panelHi.withAlpha (0.5f));
                 g.fillRoundedRectangle (r.toFloat(), 4.0f);
             }
 
             auto inner = r.reduced (8, 0);
-            Icons::draw (g, icon, inner.removeFromLeft (14).toFloat().withSizeKeepingCentre (13.0f, 13.0f), on ? Colours::accent : Colours::textFaint);
+            Icons::draw (g, icon, inner.removeFromLeft (14).toFloat().withSizeKeepingCentre (13.0f, 13.0f), on ? ShellColours::accent : ShellColours::textFaint);
             inner.removeFromLeft (8);
-            g.setColour (Colours::textFaint);
+            g.setColour (ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
             g.drawText (count, inner.removeFromRight (44), juce::Justification::centredRight);
-            g.setColour (on ? Colours::text : Colours::textDim);
+            g.setColour (on ? ShellColours::text : ShellColours::textDim);
             g.setFont (juce::Font (Fonts::ui (11.5f)));
             g.drawText (getName(), inner, juce::Justification::centredLeft);
         }
@@ -1129,7 +1131,7 @@ namespace
 
 BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
 {
-    search.setTextToShowWhenEmpty (txt ("Search"), Colours::textFaint);
+    search.setTextToShowWhenEmpty (txt ("Search"), ShellColours::textFaint);
     search.setFont (juce::Font (Fonts::ui (11.5f)));
     search.setIndents (26, 5);
     search.onTextChange = [this]
@@ -1157,7 +1159,7 @@ BrowserPanel::BrowserPanel (AudioEngine& a)  : audio (a)
     favourites.removeEmptyStrings();
     list.setModel (this);
     list.setRowHeight (22);
-    list.setColour (juce::ListBox::backgroundColourId, Colours::panel);
+    list.setColour (juce::ListBox::backgroundColourId, ShellColours::panel);
     list.setColour (juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
     // Todo se desliza junto. La lista solo ocupa lo que se ve (con miles de samples no se crean todas las filas), y la mueve
     // la vista de fuera: por eso no tiene barra propia ni atiende a la rueda
@@ -1564,7 +1566,7 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
     {
         if (it.effectGroup >= 0)
         {
-            g.setColour (Colours::accent.withAlpha (selected ? 0.20f : 0.08f));
+            g.setColour (ShellColours::accent.withAlpha (selected ? 0.20f : 0.08f));
             g.fillRoundedRectangle (r.toFloat(), 3.0f);
             auto icon = r.removeFromLeft (21).toFloat().getCentre();
             juce::Path chevron;
@@ -1580,14 +1582,14 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
                 chevron.lineTo (icon.x + 1.5f, icon.y);
                 chevron.lineTo (icon.x - 2.0f, icon.y + 3.5f);
             }
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.strokePath (chevron, juce::PathStrokeType (1.3f));
             g.setFont (juce::Font (Fonts::ui (11.0f, true)));
             g.drawText (it.name, r.withTrimmedRight (5), juce::Justification::centredLeft, true);
             return;
         }
 
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::ui (9.5f, true)));
         g.drawText (it.name, r.withTrimmedLeft (8).withTrimmedTop (4), juce::Justification::centredLeft, true);
         return;
@@ -1602,26 +1604,26 @@ void BrowserPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
 
         if (it.favourite)
         {
-            g.setColour (Colours::accent);
+            g.setColour (ShellColours::accent);
             g.fillPath (p);
         }
         else
         {
-            g.setColour (selected ? Colours::textDim : Colours::textFaint.withAlpha (0.55f));
+            g.setColour (selected ? ShellColours::textDim : ShellColours::textFaint.withAlpha (0.55f));
             g.strokePath (p, juce::PathStrokeType (1.0f));
         }
     }
 
     if (selected)
     {
-        g.setColour (Colours::accent.withAlpha (0.16f));
+        g.setColour (ShellColours::accent.withAlpha (0.16f));
         g.fillRoundedRectangle (r.toFloat(), 3.0f);
     }
 
     r.reduce (8, 0);
     if (category == Category::effects && !it.favourite)
         r.removeFromLeft (13);
-    g.setColour (selected ? Colours::text : Colours::textDim);
+    g.setColour (selected ? ShellColours::text : ShellColours::textDim);
     g.setFont (juce::Font (Fonts::ui (11.5f)));
     g.drawText (it.name, r, juce::Justification::centredLeft, true);
 }
@@ -1729,12 +1731,12 @@ void BrowserPanel::activate (int row)
 
 void BrowserPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::panel);
+    g.setColour (ShellColours::line);
     g.fillRect (0, 0, 1, getHeight());
 
     // Icono de la búsqueda
-    Icons::draw (g, "search", search.getBounds().removeFromLeft (26).toFloat().withSizeKeepingCentre (13.0f, 13.0f), Colours::textFaint);
+    Icons::draw (g, "search", search.getBounds().removeFromLeft (26).toFloat().withSizeKeepingCentre (13.0f, 13.0f), ShellColours::textFaint);
 }
 
 void BrowserPanel::paintContent (juce::Graphics& g)

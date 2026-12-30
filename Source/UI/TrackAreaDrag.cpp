@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 // Arrastrar pistas por su cabecera: cambiarlas de orden y meterlas o sacarlas de un Track Stack.
 // - Entre dos pistas: una línea marca dónde quedan (sangrada si es dentro de un stack).
 // - Encima de un Track Stack: se resalta entero y las pistas pasan a ser suyas.
@@ -169,7 +170,7 @@ void TrackArea::paintTrackDrag (juce::Graphics& g)
         g.reduceClipRegion (0, tl.getY(), tl.getRight(), tl.getHeight());
 
         // Las que se mueven, apagadas
-        g.setColour (Colours::background.withAlpha (0.6f));
+        g.setColour (ShellColours::background.withAlpha (0.6f));
 
         for (int i = 0; i < tracks.size(); ++i)
             if (isBeingDragged (*tracks[i]))
@@ -179,14 +180,14 @@ void TrackArea::paintTrackDrag (juce::Graphics& g)
         {
             g.setColour (Colours::turquoise.withAlpha (0.22f));
             g.fillRect (drop.into);
-            g.setColour (Colours::accentAlt);
+            g.setColour (ShellColours::accentAlt);
             g.drawRect (drop.into, 2);
         }
         else if (drop.valid)
         {
             const float x = drop.stack != nullptr ? 14.0f : 0.0f;
             const float y = (float) juce::jlimit (tl.getY() + 1, tl.getBottom() - 2, drop.lineY);
-            g.setColour (Colours::accentAlt);
+            g.setColour (ShellColours::accentAlt);
             g.fillRect (x, y - 1.0f, (float) tl.getRight() - x, 2.0f);
             g.fillEllipse (x, y - 3.5f, 7.0f, 7.0f);
         }
@@ -207,9 +208,9 @@ void TrackArea::paintTrackDrag (juce::Graphics& g)
     const int width = juce::jmin (260, juce::GlyphArrangement::getStringWidthInt (font, text) + 18);
     const auto label = juce::Rectangle<int> (trackDrag->mouse.x + 14, trackDrag->mouse.y + 8, width, 22)
                            .constrainedWithin (getLocalBounds());
-    g.setColour (Colours::accent.withAlpha (0.94f));
+    g.setColour (ShellColours::accent.withAlpha (0.94f));
     g.fillRoundedRectangle (label.toFloat(), 5.0f);
-    g.setColour (Colours::panelLight);
+    g.setColour (ShellColours::panelLight);
     g.setFont (font);
     g.drawText (text, label.reduced (9, 0), juce::Justification::centredLeft, true);
 }

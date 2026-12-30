@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 // Pista Máster en el arreglo (como en Ableton): tempo de la canción, volumen, panorama, crossfader
 // y parámetros de sus efectos, cada uno en su carril. Y el menú para añadir pistas (botón «+ Pista»,
 // clic derecho en el hueco de debajo de las pistas).
@@ -60,22 +61,22 @@ struct TrackArea::MasterHeader  : public juce::Component,
     void paint (juce::Graphics& g) override
     {
         const bool selected = audio.isMasterSelected();
-        g.fillAll (selected ? Colours::panelHi : Colours::panel);
-        g.setColour (Colours::accent);
+        g.fillAll (selected ? ShellColours::panelHi : ShellColours::panel);
+        g.setColour (ShellColours::accent);
         g.fillRect (0, 0, 3, getHeight());
 
         // Nombre y volumen
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::mono (10.0f)));
         g.drawText ("M", 3, 9, 22, 14, juce::Justification::centred);
-        g.setColour (selected ? Colours::accent : Colours::text);
+        g.setColour (selected ? ShellColours::accent : ShellColours::text);
         g.setFont (juce::Font (Fonts::ui (12.5f, true)));
         g.drawText (txt ("Master"), 25, 6, 120, 20, juce::Justification::centredLeft);
 
         if (auto* v = audio.getMasterVolume())
         {
             const float db = v->getVolumeDb();
-            g.setColour (Colours::textDim);
+            g.setColour (ShellColours::textDim);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
             g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1),
                         dbBounds, juce::Justification::centredRight);
@@ -87,30 +88,30 @@ struct TrackArea::MasterHeader  : public juce::Component,
         for (int i = 0; i < lanes.size(); ++i)
         {
             auto c = chooserBounds (i).toFloat();
-            g.setColour (Colours::background);
+            g.setColour (ShellColours::background);
             g.fillRoundedRectangle (c, 3.0f);
-            g.setColour (Colours::outline);
+            g.setColour (ShellColours::outline);
             g.drawRoundedRectangle (c.reduced (0.5f), 3.0f, 1.0f);
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.setFont (juce::Font (Fonts::ui (10.5f)));
             g.drawText (audio.getMasterParamName (lanes[i].id), c.reduced (7.0f, 0.0f).withTrimmedRight (12.0f),
                         juce::Justification::centredLeft, true);
-            Icons::draw (g, "chev", c.removeFromRight (16.0f).withSizeKeepingCentre (10.0f, 10.0f), Colours::textDim);
+            Icons::draw (g, "chev", c.removeFromRight (16.0f).withSizeKeepingCentre (10.0f, 10.0f), ShellColours::textDim);
 
             auto b = sideButtonBounds (i).toFloat();
-            g.setColour (Colours::outline);
+            g.setColour (ShellColours::outline);
             g.drawRoundedRectangle (b.reduced (0.5f), 3.0f, 1.0f);
-            Icons::draw (g, i == 0 ? "plus" : "close", b.withSizeKeepingCentre (10.0f, 10.0f), Colours::textDim);
+            Icons::draw (g, i == 0 ? "plus" : "close", b.withSizeKeepingCentre (10.0f, 10.0f), ShellColours::textDim);
 
             // Separación entre carriles
             if (i > 0)
             {
-                g.setColour (Colours::line);
+                g.setColour (ShellColours::line);
                 g.fillRect (12, lanes[i].area.getY() - getY() - 3, getWidth() - 12, 1);
             }
         }
 
-        g.setColour (Colours::line);
+        g.setColour (ShellColours::line);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
     }
@@ -370,7 +371,7 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
     auto range = getTempoDisplayRange();
 
     // Escala a la derecha
-    g.setColour (Colours::textFaint);
+    g.setColour (ShellColours::textFaint);
     g.setFont (juce::Font (Fonts::mono (9.0f)));
     g.drawText (juce::String ((int) range.getEnd()), juce::Rectangle<int> (area.getRight() - 40, area.getY(), 36, 12),
                 juce::Justification::topRight);
@@ -389,7 +390,7 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
         else            path.lineTo ((float) x, y);
     }
 
-    g.setColour (Colours::accent);
+    g.setColour (ShellColours::accent);
     g.strokePath (path, juce::PathStrokeType (1.8f));
 
     for (int i = 0; i < pts.size(); ++i)
@@ -401,14 +402,14 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
 
         const float y = bpmToY (pts[i].bpm, area);
         const bool sel = (i == selectedTempoPoint);
-        g.setColour (sel ? Colours::text : Colours::accent);
+        g.setColour (sel ? ShellColours::text : ShellColours::accent);
         g.fillEllipse (x - 4.0f, y - 4.0f, 8.0f, 8.0f);
 
         if (sel || i == tempoDragIndex)
         {
-            g.setColour (Colours::accent);
+            g.setColour (ShellColours::accent);
             g.drawEllipse (x - 6.0f, y - 6.0f, 12.0f, 12.0f, 1.0f);
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.setFont (juce::Font (Fonts::mono (10.0f)));
             g.drawText (juce::String (pts[i].bpm, 2) + " BPM",
                         juce::Rectangle<float> (x + 8.0f, y - 16.0f, 90.0f, 14.0f), juce::Justification::centredLeft);
@@ -417,7 +418,7 @@ void TrackArea::paintTempoLane (juce::Graphics& g, juce::Rectangle<int> area)
 
     if (pts.size() <= 1)
     {
-        g.setColour (Colours::textDim);
+        g.setColour (ShellColours::textDim);
         g.setFont (juce::Font (Fonts::ui (10.5f)));
         g.drawText (txt ("Tempo  ") + juce::String (audio.getBpm(), 2)
                       + txt (" BPM · Click to add a tempo change"), area.reduced (6, 2), juce::Justification::bottomLeft);
@@ -432,16 +433,16 @@ void TrackArea::paintMasterRow (juce::Graphics& g)
     auto tl = getTimelineBounds();
     const int top = getMasterTop(), h = getMasterHeight();
 
-    g.setColour (audio.isMasterSelected() ? Colours::panelHi.withAlpha (0.55f) : Colours::panel.withAlpha (0.55f));
+    g.setColour (audio.isMasterSelected() ? ShellColours::panelHi.withAlpha (0.55f) : ShellColours::panel.withAlpha (0.55f));
     g.fillRect (tl.getX(), top, tl.getWidth(), h);
-    g.setColour (Colours::accent.withAlpha (0.35f));
+    g.setColour (ShellColours::accent.withAlpha (0.35f));
     g.fillRect (tl.getX(), top, tl.getWidth(), 1);
-    g.setColour (Colours::line);
+    g.setColour (ShellColours::line);
     g.drawHorizontalLine (top + h - 1, (float) tl.getX(), (float) tl.getRight());
 
     if (! audio.isAutomationMode())
     {
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::ui (10.5f)));
         g.drawText (txt ("Tempo ") + juce::String (audio.getCurrentBpm(), 2)
                       + (audio.getTempoPoints().size() > 1 ? txt (" BPM (tempo map)") : txt (" BPM"))
@@ -453,7 +454,7 @@ void TrackArea::paintMasterRow (juce::Graphics& g)
     {
         if (! lane.isMain)
         {
-            g.setColour (Colours::line);
+            g.setColour (ShellColours::line);
             g.drawHorizontalLine (lane.area.getY() - 4, (float) tl.getX(), (float) tl.getRight());
         }
 

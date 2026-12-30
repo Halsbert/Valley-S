@@ -1,3 +1,4 @@
+#include "BinaryData.h"
 #include "OriginEditor.h"
 #include "Engine/Kick/KickSamples.h"
 #include "UI/ComputerKeyboard.h"
@@ -1287,17 +1288,16 @@ void Canvas::paint (juce::Graphics& g)
         t.fillRect (0.0f, 86.8f, (float) width, 0.8f);
 
         // La marca: el valle de Valley, y el nombre
-        juce::Path v;
-        v.startNewSubPath (22, 14); v.lineTo (28, 14); v.lineTo (35, 29); v.lineTo (42, 14); v.lineTo (48, 14); v.lineTo (37.6f, 36); v.lineTo (32.4f, 36); v.closeSubPath();
+        const auto mark = juce::ImageCache::getFromMemory (BinaryData::Graphite_png, BinaryData::Graphite_pngSize);
+        const auto nameImage = juce::ImageCache::getFromMemory (BinaryData::OriginGraphite_png, BinaryData::OriginGraphite_pngSize);
+        t.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        t.drawImageWithin (mark, 10, 0, 50, 50, juce::RectanglePlacement::centred);
         t.setColour (tone::text);
-        t.fillPath (v);
         t.setFont (font (t, 16.5f));
         t.drawText ("Valley S", juce::Rectangle<float> (60, 12, 80, 26), juce::Justification::centredLeft, false);
         t.setColour (tone::line);
         t.fillRect (138.0f, 15.0f, 1.0f, 20.0f);
-        t.setColour (tone::text);
-        t.setFont (font (t, 20.0f).withExtraKerningFactor (0.14f));
-        t.drawText ("ORIGIN", juce::Rectangle<float> (152, 11, 160, 28), juce::Justification::centredLeft, false);
+        t.drawImageWithin (nameImage, 138, 2, 138, 46, juce::RectanglePlacement::centred);
 
         words (t, "Macros", { 1100, 97, 142, 20 }, juce::Justification::centred, 13.5f);
     });

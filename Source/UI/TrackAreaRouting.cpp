@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 // Menús de enrutado en las cabeceras de pista (como en Logic): salida, entrada, envíos,
 // grupos de mezcla, Track Stacks y bounce in situ.
 #include "TrackArea.h"
@@ -272,9 +273,9 @@ void TrackArea::paintBusRow (juce::Graphics& g, te::AudioTrack& t, int trackInde
                     continue;
 
                 auto r = juce::Rectangle<float> (x1, (float) top + 8.0f, juce::jmax (2.0f, x2 - x1), (float) getMainHeight() - 16.0f);
-                g.setColour (Colours::accentAlt.withAlpha (0.22f));
+                g.setColour (ShellColours::accentAlt.withAlpha (0.22f));
                 g.fillRoundedRectangle (r, 3.0f);
-                g.setColour (Colours::accentAlt.withAlpha (0.5f));
+                g.setColour (ShellColours::accentAlt.withAlpha (0.5f));
                 g.drawRoundedRectangle (r, 3.0f, 1.0f);
             }
 
@@ -296,7 +297,7 @@ void TrackArea::paintBusRow (juce::Graphics& g, te::AudioTrack& t, int trackInde
             from.add (o->getName());
     }
 
-    g.setColour (Colours::textDim.withAlpha (0.7f));
+    g.setColour (ShellColours::textDim.withAlpha (0.7f));
     g.setFont (juce::FontOptions (12.0f));
     g.drawText ((from.isEmpty() ? txt ("No sends to this aux yet. Add a send from another track.")
                                 : txt ("Input: ") + from.joinIntoString (", ")),
@@ -392,7 +393,7 @@ namespace
                 {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
         }
 
-        void paint (juce::Graphics& g) override   { g.fillAll (Colours::panel); }
+        void paint (juce::Graphics& g) override   { g.fillAll (ShellColours::panel); }
 
         void resized() override
         {
@@ -441,7 +442,7 @@ void TrackArea::showBounceDialog (te::AudioTrack& t)
 
     juce::DialogWindow::LaunchOptions o;
     o.dialogTitle = txt ("Bounce in Place");
-    o.dialogBackgroundColour = Colours::panel;
+    o.dialogBackgroundColour = ShellColours::panel;
     o.content.setOwned (new BouncePanel (audio, t, clips));
     o.useNativeTitleBar = true;
     o.resizable = false;

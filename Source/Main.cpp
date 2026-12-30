@@ -1,3 +1,4 @@
+#include "UI/StartupLight.h"
 #include "Engine/AudioEngine.h"
 #include "Engine/Benchmark.h"
 #include "Engine/StressTest.h"
@@ -556,6 +557,7 @@ namespace valley
                 return;
             }
 
+            auto startupLight = dawn::show();
             audio = std::make_unique<AudioEngine>();
             window = std::make_unique<MainWindow> (*audio);
 

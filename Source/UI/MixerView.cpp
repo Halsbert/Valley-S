@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "MixerView.h"
 
 namespace valley
@@ -45,7 +46,7 @@ namespace
         {
             auto r = getLocalBounds().toFloat();
             auto clipBox = r.removeFromTop (6.0f);
-            g.setColour (clipped ? Colours::record : Colours::background);
+            g.setColour (clipped ? ShellColours::record : ShellColours::background);
             g.fillRoundedRectangle (clipBox.reduced (1.0f, 0.0f), 1.5f);
             r.removeFromTop (2.0f);
 
@@ -54,23 +55,23 @@ namespace
             for (int c = 0; c < 2; ++c)
             {
                 auto bar = juce::Rectangle<float> (r.getX() + c * (w + 2.0f), r.getY(), w, r.getHeight());
-                g.setColour (Colours::background);
+                g.setColour (ShellColours::background);
                 g.fillRect (bar);
 
                 const float h = bar.getHeight() * dbToProportion (level[c]);
-                juce::ColourGradient grad (Colours::play, bar.getX(), bar.getBottom(), Colours::record, bar.getX(), bar.getY(), false);
-                grad.addColour (dbToProportion (-12.0f), Colours::play);
-                grad.addColour (dbToProportion (-3.0f), Colours::accent);
+                juce::ColourGradient grad (ShellColours::play, bar.getX(), bar.getBottom(), ShellColours::record, bar.getX(), bar.getY(), false);
+                grad.addColour (dbToProportion (-12.0f), ShellColours::play);
+                grad.addColour (dbToProportion (-3.0f), ShellColours::accent);
                 g.setGradientFill (grad);
                 g.fillRect (bar.withTop (bar.getBottom() - h));
 
                 const float py = bar.getBottom() - bar.getHeight() * dbToProportion (peak[c]);
-                g.setColour (peak[c] > 0.0f ? Colours::record : Colours::text);
+                g.setColour (peak[c] > 0.0f ? ShellColours::record : ShellColours::text);
                 g.drawHorizontalLine ((int) py, bar.getX(), bar.getRight());
             }
 
             // Marca de 0 dB
-            g.setColour (Colours::textDim.withAlpha (0.6f));
+            g.setColour (ShellColours::textDim.withAlpha (0.6f));
             const float zy = r.getBottom() - r.getHeight() * dbToProportion (0.0f);
             g.drawHorizontalLine ((int) zy, r.getX(), r.getRight());
         }
@@ -124,12 +125,12 @@ namespace
         void paint (juce::Graphics& g) override
         {
             auto r = getLocalBounds().toFloat().reduced (0.0f, 1.0f);
-            g.setColour (Colours::background);
+            g.setColour (ShellColours::background);
             g.fillRoundedRectangle (r, 3.0f);
 
             if (send == nullptr)
             {
-                g.setColour (Colours::textDim);
+                g.setColour (ShellColours::textDim);
                 g.setFont (juce::FontOptions (10.5f));
                 g.drawText (txt ("+ Send"), r, juce::Justification::centred);
                 return;
@@ -138,9 +139,9 @@ namespace
             const float db = send->getGainDb();
             const float prop = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
             const bool pre = AudioEngine::isSendPreFader (*send);
-            g.setColour ((pre ? Colours::accent : Colours::accentAlt).withAlpha (0.45f));
+            g.setColour ((pre ? ShellColours::accent : ShellColours::accentAlt).withAlpha (0.45f));
             g.fillRoundedRectangle (r.withWidth (r.getWidth() * prop), 3.0f);
-            g.setColour (Colours::text);
+            g.setColour (ShellColours::text);
             g.setFont (juce::FontOptions (10.5f));
             g.drawText ((pre ? "pre " : "") + audio.getBusName (send->getBusNumber()), r.reduced (3.0f, 0.0f), juce::Justification::centredLeft, true);
             g.drawText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 1), r.reduced (3.0f, 0.0f), juce::Justification::centredRight, false);
@@ -236,7 +237,7 @@ struct MixerView::Strip  : public juce::Component
 {
     Strip (MixerView& o, te::AudioTrack* t, int index)  : owner (o), audio (o.audio), track (t), keepTrack (t)
     {
-        colour = track != nullptr ? AudioEngine::getTrackColour (*track, index) : Colours::accent;
+        colour = track != nullptr ? AudioEngine::getTrackColour (*track, index) : ShellColours::accent;
 
         name.setText (track != nullptr ? track->getName() : txt ("Master"), juce::dontSendNotification);
         name.setFont (juce::Font (Fonts::ui (11.5f, true)));
@@ -270,7 +271,7 @@ struct MixerView::Strip  : public juce::Component
 
         dbLabel.setJustificationType (juce::Justification::centred);
         dbLabel.setFont (juce::Font (Fonts::mono (10.5f)));
-        dbLabel.setColour (juce::Label::textColourId, Colours::textDim);
+        dbLabel.setColour (juce::Label::textColourId, ShellColours::textDim);
         addAndMakeVisible (dbLabel);
 
         addAndMakeVisible (meter);
@@ -321,8 +322,8 @@ struct MixerView::Strip  : public juce::Component
                 addAndMakeVisible (b);
             }
 
-            mute.setColour (juce::TextButton::buttonOnColourId, Colours::accentAlt);
-            solo.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+            mute.setColour (juce::TextButton::buttonOnColourId, ShellColours::accentAlt);
+            solo.setColour (juce::TextButton::buttonOnColourId, ShellColours::accent);
             mute.setTooltip (txt ("Mute Track"));
             solo.setTooltip (txt ("Solo"));
             mute.onClick = [this] { audio.setTrackMute (*track, mute.getToggleState()); };
@@ -499,16 +500,16 @@ struct MixerView::Strip  : public juce::Component
         // Tira plana: fondo S1 (S3 si está seleccionada), línea de 1 px y franja del color de la pista
         auto r = getLocalBounds().toFloat();
         const bool selected = track != nullptr ? audio.isSelected (*track) : audio.isMasterSelected();
-        g.setColour (selected ? Colours::panelHi : Colours::panel);
+        g.setColour (selected ? ShellColours::panelHi : ShellColours::panel);
         g.fillRect (r);
-        g.setColour (Colours::line);
+        g.setColour (ShellColours::line);
         g.fillRect (r.getRight() - 1.0f, 0.0f, 1.0f, r.getHeight());
         g.setColour (colour);
         g.fillRect (r.withHeight (2.0f));
 
         if (selected)
         {
-            g.setColour (Colours::accent.withAlpha (0.7f));
+            g.setColour (ShellColours::accent.withAlpha (0.7f));
             g.fillRect (r.withTrimmedTop (r.getHeight() - 2.0f));
         }
 
@@ -523,7 +524,7 @@ struct MixerView::Strip  : public juce::Component
 
             if (tag.isNotEmpty())
             {
-                g.setColour (Colours::accent);
+                g.setColour (ShellColours::accent);
                 g.setFont (juce::Font (Fonts::mono (9.0f)));
                 g.drawText (tag, getLocalBounds().reduced (6, 0).withY (6).withHeight (10), juce::Justification::centredRight);
             }
@@ -627,7 +628,7 @@ void MixerView::rebuild()
 
 void MixerView::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::background);
+    g.fillAll (ShellColours::background);
 }
 
 void MixerView::resized()

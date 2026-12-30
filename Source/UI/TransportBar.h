@@ -1,4 +1,5 @@
 #pragma once
+#include "UI/ShellColours.h"
 
 #include "Engine/AudioEngine.h"
 #include "UI/Icons.h"
@@ -44,16 +45,16 @@ namespace valley
                           toStartButton   { "start", valley::txt ("Go to Start (Enter)") },
                           rewindButton    { "rew", valley::txt ("Back One Bar") },
                           forwardButton   { "ff", valley::txt ("Forward One Bar") },
-                          stopButton      { "stop", valley::txt ("Stop (Press Again to Return to Start)"), Colours::text, Colours::text },
-                          playButton      { "play", valley::txt ("Play (Space)"), Colours::play, Colours::play },
-                          recordButton    { "rec", valley::txt ("Record on Selected Track (R)"), Colours::record, Colours::record },
+                          stopButton      { "stop", valley::txt ("Stop (Press Again to Return to Start)"), ShellColours::text, ShellColours::text },
+                          playButton      { "play", valley::txt ("Play (Space)"), ShellColours::play, ShellColours::play },
+                          recordButton    { "rec", valley::txt ("Record on Selected Track (R)"), ShellColours::record, ShellColours::record },
                           recordOptions   { "chev", valley::txt ("Recording mode, count-in, quantization and input") },
                           cycleButton     { "cycle", valley::txt ("Cycle (C). Drag the upper ruler to set the loop region.") },
                           metronomeButton { "metro", valley::txt ("Metronome (K)") },
-                          automationButton { "auto", valley::txt ("Automation Mode (Shift+A)"), Colours::accentAlt },
+                          automationButton { "auto", valley::txt ("Automation Mode (Shift+A)"), ShellColours::accentAlt },
                           mixerButton     { "mixer", valley::txt ("Mixer") },
                           keyboardButton  { "typing", valley::txt ("Play with Computer Keyboard (M)") },
-                          midiLed         { "midi", valley::txt ("Lights up on incoming MIDI notes. Select keyboards in Audio Settings."), Colours::play };
+                          midiLed         { "midi", valley::txt ("Lights up on incoming MIDI notes. Select keyboards in Audio Settings."), ShellColours::play };
         juce::TextButton countInButton { "1 2 3 4" }, audioButton;
         std::unique_ptr<Lcd> lcd;
         std::unique_ptr<MasterMeter> meter;

@@ -1,4 +1,5 @@
 #pragma once
+#include "UI/ShellColours.h"
 
 #include "Engine/AudioEngine.h"
 #include "Engine/Benchmark.h"
@@ -46,7 +47,7 @@ namespace valley
     private:
         bool unfrozenNoticeOpen = false;   // aviso «Pista descongelada» abierto
         AudioEngine& audio;
-        ValleyLookAndFeel lookAndFeel;
+        ValleyLookAndFeel lookAndFeel, shellLook { true };
         juce::TooltipWindow tooltips { this, 600 };
 
         TransportBar transportBar;
@@ -77,8 +78,8 @@ namespace valley
             }
             void paint (juce::Graphics& g) override
             {
-                g.fillAll (Colours::background);
-                g.setColour (over || isMouseButtonDown() ? Colours::accent.withAlpha (0.7f) : Colours::line);
+                g.fillAll (ShellColours::background);
+                g.setColour (over || isMouseButtonDown() ? ShellColours::accent.withAlpha (0.7f) : ShellColours::line);
                 if (vertical)  g.fillRect (getWidth() / 2, 0, 1, getHeight());
                 else           g.fillRect (0, getHeight() / 2, getWidth(), 1);
             }

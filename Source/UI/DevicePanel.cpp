@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "DevicePanel.h"
 #include "Widgets.h"
 #include "ComputerKeyboard.h"
@@ -52,19 +53,19 @@ DevicePanel::DevicePanel (AudioEngine& a)
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffc9ced5));
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff15181c));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff8a929c));
-    keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::accent.withAlpha (0.25f));
-    keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, Colours::accent.withAlpha (0.85f));
+    keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, ShellColours::accent.withAlpha (0.25f));
+    keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, ShellColours::accent.withAlpha (0.85f));
     keyboard.setColour (juce::MidiKeyboardComponent::textLabelColourId, juce::Colour (0xff4a525c));
     keyboard.setColour (juce::MidiKeyboardComponent::shadowColourId, juce::Colours::transparentBlack);
-    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonBackgroundColourId, Colours::panelLight);
-    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, Colours::textDim);
+    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonBackgroundColourId, ShellColours::panelLight);
+    keyboard.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, ShellColours::textDim);
     keyboard.setOctaveForMiddleC (4);   // Do central = C4 (como en la mayoría de DAWs)
     keyboard.setKeyPressBaseOctave (baseOctave);   // la tecla A toca el Do central
     addAndMakeVisible (keyboard);
 
     octaveLabel.setJustificationType (juce::Justification::centred);
     octaveLabel.setFont (juce::Font (Fonts::ui (11.0f)));
-    octaveLabel.setColour (juce::Label::textColourId, Colours::textDim);
+    octaveLabel.setColour (juce::Label::textColourId, ShellColours::textDim);
     addAndMakeVisible (octaveLabel);
 
     for (auto* b : { &octaveDown, &octaveUp })
@@ -235,8 +236,8 @@ void DevicePanel::timerCallback()
 
 void DevicePanel::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::panel);
+    g.setColour (ShellColours::line);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     g.drawHorizontalLine (34, 0.0f, (float) getWidth());   // bajo las pestañas
 

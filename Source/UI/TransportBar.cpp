@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "TransportBar.h"
 #include "PluginWindow.h"
 #include "ComputerKeyboard.h"
@@ -39,10 +40,10 @@ struct TransportBar::Lcd  : public juce::Component,
         const auto time = juce::String (mins).paddedLeft ('0', 2) + ":" + juce::String (secs - mins * 60.0, 3).paddedLeft ('0', 6);
 
         return { Cell { juce::String (bb.bars + 1) + " . " + juce::String (beat) + " . " + juce::String (div) + " . "
-                          + juce::String (tick).paddedLeft ('0', 3), txt ("BAR · BEAT · DIV · TICK"), 176, Colours::accent, 19.0f },
-                 Cell { time, txt ("TIME"), 112, Colours::text, 15.0f },
-                 Cell { juce::String (audio.getCurrentBpm(), 3), "BPM", 86, Colours::text, 15.0f },
-                 Cell { audio.getTimeSignature(), txt ("BAR"), 62, Colours::text, 15.0f } };
+                          + juce::String (tick).paddedLeft ('0', 3), txt ("BAR · BEAT · DIV · TICK"), 176, ShellColours::accent, 19.0f },
+                 Cell { time, txt ("TIME"), 112, ShellColours::text, 15.0f },
+                 Cell { juce::String (audio.getCurrentBpm(), 3), "BPM", 86, ShellColours::text, 15.0f },
+                 Cell { audio.getTimeSignature(), txt ("BAR"), 62, ShellColours::text, 15.0f } };
     }
 
     int getIdealWidth() const
@@ -69,9 +70,9 @@ struct TransportBar::Lcd  : public juce::Component,
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (Colours::panelLight);
+        g.setColour (ShellColours::panelLight);
         g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (Colours::outline);
+        g.setColour (ShellColours::outline);
         g.drawRoundedRectangle (r, 5.0f, 1.0f);
 
         auto cs = cells();
@@ -83,7 +84,7 @@ struct TransportBar::Lcd  : public juce::Component,
 
             if (i > 0)
             {
-                g.setColour (Colours::line);
+                g.setColour (ShellColours::line);
                 g.fillRect (cellBounds (i).getX(), 1, 1, getHeight() - 2);
             }
 
@@ -93,7 +94,7 @@ struct TransportBar::Lcd  : public juce::Component,
             g.setColour (c.colour);
             g.setFont (juce::Font (Fonts::mono (c.size)));
             g.drawText (c.value, b.withTrimmedBottom (12), juce::Justification::bottomLeft, false);
-            g.setColour (Colours::textFaint);
+            g.setColour (ShellColours::textFaint);
             g.setFont (juce::Font (Fonts::ui (8.5f)));
             g.drawText (c.label, b.removeFromBottom (13).translated (0, -1), juce::Justification::centredLeft, false);
         }
@@ -216,17 +217,17 @@ struct TransportBar::MasterMeter  : public juce::Component
         {
             auto b = bars.removeFromTop (4.0f);
             bars.removeFromTop (3.0f);
-            g.setColour (Colours::outline);
+            g.setColour (ShellColours::outline);
             g.fillRoundedRectangle (b, 2.0f);
             auto lit = b.withWidth (b.getWidth() * prop (level[c]));
-            juce::ColourGradient grad (Colours::play, b.getX(), 0, Colours::record, b.getRight(), 0, false);
-            grad.addColour (prop (-12.0f), Colours::play);
-            grad.addColour (prop (-3.0f), Colours::accent);
+            juce::ColourGradient grad (juce::Colour (0xff73ae79), b.getX(), 0, ShellColours::record, b.getRight(), 0, false);
+            grad.addColour (prop (-12.0f), juce::Colour (0xff99c58d));
+            grad.addColour (prop (-3.0f), Colours::solo);
             g.setGradientFill (grad);
             g.fillRoundedRectangle (lit, 2.0f);
         }
 
-        g.setColour (Colours::textFaint);
+        g.setColour (ShellColours::textFaint);
         g.setFont (juce::Font (Fonts::mono (8.5f)));
 
         for (auto [db, text] : { std::pair<float, const char*> { -48.0f, "-48" }, { -12.0f, "-12" }, { -6.0f, "-6" }, { 0.0f, "0" } })
@@ -254,6 +255,10 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
                      &playButton, &recordButton, &recordOptions, &cycleButton, &metronomeButton, &automationButton, &mixerButton, &keyboardButton, &midiLed })
         addAndMakeVisible (b);
 
+    for (auto* b : { &inspectorButton, &browserButton, &editorButton, &cycleButton,
+                     &metronomeButton, &mixerButton, &keyboardButton })
+        b->setOnColour (ShellColours::accent);
+
     for (auto* b : { &countInButton, &audioButton })
     {
         b->setWantsKeyboardFocus (false);
@@ -262,7 +267,7 @@ TransportBar::TransportBar (AudioEngine& a)  : audio (a)
     }
 
     countInButton.setTooltip (txt ("One-bar count-in before recording"));
-    countInButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+    countInButton.setColour (juce::TextButton::buttonOnColourId, ShellColours::accent);
     audioButton.setTooltip (txt ("Audio Settings"));
 
     for (auto* b : { &inspectorButton, &browserButton, &editorButton })
@@ -477,8 +482,8 @@ void TransportBar::timerCallback()
 
 void TransportBar::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::panel);
-    g.setColour (Colours::line);
+    g.fillAll (ShellColours::panel);
+    g.setColour (ShellColours::line);
     g.fillRect (0, getHeight() - 1, getWidth(), 1);
 
     // Separadores entre grupos

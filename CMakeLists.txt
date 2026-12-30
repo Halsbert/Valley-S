@@ -62,7 +62,7 @@ message(STATUS "Kickopotamus: ventana de Bombo ${VALLEY_WEBVIEW}")
 
 juce_add_gui_app(ValleyS
     PRODUCT_NAME "Valley S"
-    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icon/ValleyS-icon.png"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Icon/ValleyHorizon.png"
     COMPANY_NAME "Halsbert"
     BUNDLE_ID "com.halsbert.valleys"
     VERSION ${PROJECT_VERSION}
@@ -75,6 +75,7 @@ juce_generate_juce_header(ValleyS)
 
 target_sources(ValleyS PRIVATE
     Source/Main.cpp
+    Source/UI/StartupLight.cpp
     Source/Engine/AudioEngine.cpp
     Source/Engine/AudioDeviceHelper.cpp
     Source/Engine/MidiFunctions.cpp
@@ -234,6 +235,10 @@ endif()
 # (la página del original, el puente con Valley y su proyecto de demostración: Tests/Grillo/make_demo.js)
 juce_add_binary_data(ValleySData SOURCES
     Resources/Icon/Pulso.svg
+    Resources/Brand/Graphite.png
+    Resources/Brand/Horizon.png
+    Resources/Brand/OriginGraphite.png
+    Resources/Brand/Dawn.png
     Resources/Fonts/Inter-Regular.ttf
     Resources/Fonts/Inter-SemiBold.ttf
     Resources/Fonts/JetBrainsMono-Regular.ttf

@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 // Comping en las carpetas de tomas (como el «Quick Swipe Comping» de Logic).
 //
 //  - Barra del comp (encima de las tomas): menú de comps, Quick Swipe y las secciones
@@ -79,7 +80,7 @@ void TrackArea::paintCompBar (juce::Graphics& g, te::Clip& c, int rowTop)
     const int active = comp::getActiveComp (c);
     const auto st = comp::getSettings (c);
 
-    g.setColour (Colours::background.withAlpha (0.85f));
+    g.setColour (ShellColours::background.withAlpha (0.85f));
     g.fillRoundedRectangle (bar.toFloat(), 3.0f);
 
     const int bx = juce::jmax (bar.getX(), getTimelineBounds().getX());
@@ -97,7 +98,7 @@ void TrackArea::paintCompBar (juce::Graphics& g, te::Clip& c, int rowTop)
             const float x1 = unitToX (c, secs[i].start), x2 = unitToX (c, secs[i].end);
             auto r = juce::Rectangle<float> (x1, (float) bar.getY() + 2.0f, juce::jmax (1.0f, x2 - x1), (float) bar.getHeight() - 4.0f);
             const bool silent = secs[i].take < 0;
-            g.setColour (silent ? silenceColour : Colours::accentAlt.withAlpha (0.35f + 0.12f * (float) (secs[i].take % 3)));
+            g.setColour (silent ? silenceColour : ShellColours::accentAlt.withAlpha (0.35f + 0.12f * (float) (secs[i].take % 3)));
             g.fillRect (r);
 
             // El nombre, donde no lo tapen los botones
@@ -105,33 +106,33 @@ void TrackArea::paintCompBar (juce::Graphics& g, te::Clip& c, int rowTop)
 
             if (label.getWidth() > 20.0f)
             {
-                g.setColour (Colours::text);
+                g.setColour (ShellColours::text);
                 g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
                 g.drawText (silent ? txt ("—") : "T" + juce::String (secs[i].take + 1), label.reduced (3.0f, 0.0f), juce::Justification::centredLeft, true);
             }
 
             if (i > 0)
             {
-                g.setColour (Colours::accent);
+                g.setColour (ShellColours::accent);
                 g.fillRect (juce::Rectangle<float> (x1 - 1.0f, (float) bar.getY(), 2.0f, (float) bar.getHeight()));
             }
         }
     }
 
     // Botones: comp que suena y Quick Swipe (siempre a la vista, aunque el clip empiece fuera)
-    g.setColour (Colours::background);
+    g.setColour (ShellColours::background);
     g.fillRect (menu.getUnion (qs).expanded (2, 0));
 
-    g.setColour (Colours::panelLight);
+    g.setColour (ShellColours::panelLight);
     g.fillRoundedRectangle (menu.toFloat(), 3.0f);
-    g.setColour (active >= 0 ? Colours::accent : Colours::textDim);
+    g.setColour (active >= 0 ? ShellColours::accent : ShellColours::textDim);
     g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     g.drawText ((active >= 0 ? comp::getCompName (c, active) : txt ("No Comp")) + txt (" ▾"), menu.reduced (4, 0),
                 juce::Justification::centredLeft, true);
 
-    g.setColour (st.quickSwipe ? Colours::accent : Colours::panelLight);
+    g.setColour (st.quickSwipe ? ShellColours::accent : ShellColours::panelLight);
     g.fillRoundedRectangle (qs.toFloat(), 3.0f);
-    g.setColour (st.quickSwipe ? Colours::background : Colours::textDim);
+    g.setColour (st.quickSwipe ? ShellColours::background : ShellColours::textDim);
     g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
     g.drawText ("QS", qs, juce::Justification::centred);
 }

@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "MainComponent.h"
 #include "Engine/VirtualDevice.h"
 #include "UI/AudioSettingsWindow.h"
@@ -11,7 +12,8 @@ namespace valley
 MainComponent::MainComponent (AudioEngine& a)
     : audio (a), transportBar (a), trackArea (a), devicePanel (a), inspector (a), browser (a), statusBar (a)
 {
-    setLookAndFeel (&lookAndFeel);
+    setLookAndFeel (&shellLook);
+    devicePanel.getDeviceRack().setLookAndFeel (&lookAndFeel);
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
     menuStrip = std::make_unique<MenuStrip> (a, *this);
@@ -272,14 +274,14 @@ MainComponent::~MainComponent()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::background);
+    g.fillAll (ShellColours::background);
 }
 
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
     menuStrip->setBounds (r.removeFromTop (28));
-    transportBar.setBounds (r.removeFromTop (52));
+    transportBar.setBounds (r.removeFromTop (46));
     statusBar.setBounds (r.removeFromBottom (24));
 
     if (showEditor)
@@ -394,7 +396,7 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
                 editor->setMultiLine (true);
                 editor->setSize (980, 490);
                 editor->setIndents (16, 14);
-                editor->setColour (juce::TextEditor::backgroundColourId, Colours::panelLight);
+                editor->setColour (juce::TextEditor::backgroundColourId, ShellColours::panelLight);
                 editor->setFont (juce::Font (Fonts::mono (13.f)));
                 const auto lines = juce::StringArray::fromLines (report);
                 int lastStage = -1;
@@ -420,25 +422,25 @@ void MainComponent::runBenchmark (bool askFirst, std::function<void (const juce:
                     if (heading) inTable = true;
                     auto cells = juce::StringArray::fromTokens (lines[i], "|", "");
                     if (cells.size() < 7) inTable = false;
-                    if (! inTable) { append (lines[i], Colours::textDim); continue; }
+                    if (! inTable) { append (lines[i], ShellColours::textDim); continue; }
                     const int widths[] = { 6, 11, 11, 6, 13, 14, 10, 18 };
                     if (heading) cells.set (5, txt ("Cores"));
                     juce::String row;
                     for (int col = 0; col < cells.size(); ++col)
                         row << cells[col].trim().paddedLeft (' ', col < 8 ? widths[col] : 1) << "  ";
                     const bool cuts = i == lastStage && cells[3].trim().getIntValue() > 0;
-                    append (row, cuts ? Colours::record : heading ? Colours::accent : Colours::text);
+                    append (row, cuts ? ShellColours::record : heading ? ShellColours::accent : ShellColours::text);
                     if (i == lastStage && driverCuts)
                         append (txt ("Dropouts originate in the audio driver"), Colours::monitor);
                 }
-                append (txt ("Saved to: ") + file.getFullPathName(), Colours::textDim);
+                append (txt ("Saved to: ") + file.getFullPathName(), ShellColours::textDim);
                 editor->setCaretPosition (0);
                 editor->setReadOnly (true);
 
                 juce::DialogWindow::LaunchOptions o;
                 o.content.setOwned (editor);
                 o.dialogTitle = txt ("Performance Test Results");
-                o.dialogBackgroundColour = Colours::panel;
+                o.dialogBackgroundColour = ShellColours::panel;
                 o.escapeKeyTriggersCloseButton = true;
                 o.useNativeTitleBar = true;
                 o.resizable = true;
@@ -537,7 +539,7 @@ void MainComponent::showShortcuts()
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (editor);
     o.dialogTitle = txt ("Keyboard Shortcuts");
-    o.dialogBackgroundColour = Colours::panel;
+    o.dialogBackgroundColour = ShellColours::panel;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;

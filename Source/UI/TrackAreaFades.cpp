@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 // Fundidos y crossfades en el arreglo, con las asas de Ableton Live:
 // - Asa cuadrada, arriba: duración del fundido. Si se arrastra por encima del clip de al lado, hace un crossfade.
 // - Asa redonda, en la curva: su forma (en horizontal, inclinación; en vertical, pendiente).
@@ -483,14 +484,14 @@ void TrackArea::paintFades (juce::Graphics& g, te::AudioTrack& track, int trackI
                 shade.lineTo (to, f.top);
                 shade.lineTo (from, f.top);
                 shade.closeSubPath();
-                g.setColour (Colours::background.withAlpha (f.crossed ? 0.35f : 0.6f));
+                g.setColour (ShellColours::background.withAlpha (f.crossed ? 0.35f : 0.6f));
                 g.fillPath (shade);
-                g.setColour (Colours::accent);
+                g.setColour (ShellColours::accent);
                 g.strokePath (curve, juce::PathStrokeType (1.4f));
 
                 if (f.crossed && side == Side::out)   // los bordes del crossfade (una vez, desde el clip de la izquierda)
                 {
-                    g.setColour (Colours::accentAlt.withAlpha (0.55f));
+                    g.setColour (ShellColours::accentAlt.withAlpha (0.55f));
                     g.drawRect (juce::Rectangle<float> (f.x1, f.top, width, height), 1.0f);
                 }
             }
@@ -506,9 +507,9 @@ void TrackArea::paintFades (juce::Graphics& g, te::AudioTrack& track, int trackI
             auto drawHandle = [&] (juce::Point<float> at, bool round, bool on, bool over)
             {
                 const auto r = juce::Rectangle<float> (over ? 9.0f : 7.5f, over ? 9.0f : 7.5f).withCentre (at);
-                g.setColour (on ? Colours::turquoise : Colours::panelLight);
+                g.setColour (on ? Colours::turquoise : ShellColours::panelLight);
                 round ? g.fillEllipse (r) : g.fillRect (r);
-                g.setColour (Colours::accent);
+                g.setColour (ShellColours::accent);
                 round ? g.drawEllipse (r, 1.2f) : g.drawRect (r, 1.2f);
             };
 
@@ -519,7 +520,7 @@ void TrackArea::paintFades (juce::Graphics& g, te::AudioTrack& track, int trackI
                 const double cut = (side == Side::in ? range.getStart() : range.getEnd()).inBeats();
                 auto* n = fades::getNeighbour (*c, side);
                 const float dash[] = { 3.0f, 3.0f };
-                g.setColour (Colours::accent.withAlpha (0.75f));
+                g.setColour (ShellColours::accent.withAlpha (0.75f));
 
                 auto dotted = [&] (double b)
                 {

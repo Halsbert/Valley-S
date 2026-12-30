@@ -1,3 +1,4 @@
+#include "UI/ShellColours.h"
 #include "AudioClipEditor.h"
 #include "AutomationCurves.h"
 #include "Engine/Stretch/Transients.h"
@@ -70,7 +71,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 
     for (auto* l : { &preserveLabel, &loopModeLabel })
     {
-        l->setColour (juce::Label::textColourId, Colours::textDim);
+        l->setColour (juce::Label::textColourId, ShellColours::textDim);
         l->setMinimumHorizontalScale (0.8f);
         addChildComponent (l);
     }
@@ -98,7 +99,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 
     for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &modeLabelA, &modeSliderA }, { &modeLabelB, &modeSliderB } })
     {
-        label->setColour (juce::Label::textColourId, Colours::textDim);
+        label->setColour (juce::Label::textColourId, ShellColours::textDim);
         addChildComponent (label);
         slider->setSliderStyle (juce::Slider::LinearHorizontal);
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
@@ -112,7 +113,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
     valley::stretch::TransientCache::getInstance().onAnalysisFinished = [this] (const juce::File&) { repaint(); };
 
     bpmLabel.setText (txt ("Source BPM"), juce::dontSendNotification);
-    bpmLabel.setColour (juce::Label::textColourId, Colours::textDim);
+    bpmLabel.setColour (juce::Label::textColourId, ShellColours::textDim);
     addAndMakeVisible (bpmLabel);
 
     bpmSlider.setRange (20.0, 300.0, 0.01);
@@ -166,7 +167,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
                                const juce::String& suffix, double def)
     {
         l.setText (txt (name), juce::dontSendNotification);
-        l.setColour (juce::Label::textColourId, Colours::textDim);
+        l.setColour (juce::Label::textColourId, ShellColours::textDim);
         addAndMakeVisible (l);
 
         s.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -228,7 +229,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 
     // Desplazar el contenido (Nudge)
     nudgeLabel.setText (txt ("Shift"), juce::dontSendNotification);
-    nudgeLabel.setColour (juce::Label::textColourId, Colours::textDim);
+    nudgeLabel.setColour (juce::Label::textColourId, ShellColours::textDim);
     addAndMakeVisible (nudgeLabel);
     nudgeLeft.setTooltip (txt ("Slip clip content left by a sixteenth note. Hold Ctrl for smaller steps."));
     nudgeRight.setTooltip (txt ("Slip clip content right by a sixteenth note. Hold Ctrl for smaller steps."));
@@ -260,7 +261,7 @@ AudioClipEditor::AudioClipEditor (AudioEngine& a)  : audio (a)
 
     // Envolventes
     envelopesButton.setClickingTogglesState (true);
-    envelopesButton.setColour (juce::TextButton::buttonOnColourId, Colours::accent);
+    envelopesButton.setColour (juce::TextButton::buttonOnColourId, ShellColours::accent);
     envelopesButton.setTooltip (txt ("Clip envelopes for gain, pan, transpose and track parameters"));
     envelopesButton.onClick = [this]
     {
@@ -684,9 +685,9 @@ void AudioClipEditor::paintOverChildren (juce::Graphics& g)
     if (! noClip)
         return;
 
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (getLocalBounds().withWidth (panelWidth));
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.setFont (juce::Font (Fonts::ui (12.0f)));
     g.drawFittedText (txt ("Select an audio clip to view its warp settings."),
                       getLocalBounds().withWidth (panelWidth).reduced (20), juce::Justification::centred, 4);
@@ -784,12 +785,12 @@ void AudioClipEditor::resized()
 
 void AudioClipEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::background);
+    g.fillAll (ShellColours::background);
 
     auto panel = getLocalBounds().withWidth (panelWidth);
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (panel);
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.drawVerticalLine (panelWidth - 1, 0.0f, (float) getHeight());
 
     auto* c = getClip();
@@ -797,7 +798,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
 
     if (c == nullptr)
     {
-        g.setColour (Colours::textDim);
+        g.setColour (ShellColours::textDim);
         g.setFont (juce::FontOptions (14.0f));
         g.drawText (txt ("Double-click an audio clip to edit it here. Drag audio from the browser to the timeline."),
                     area.reduced (10), juce::Justification::centred, true);
@@ -809,7 +810,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
     auto ruler = getRulerArea();
 
     // Regla en tiempos del audio (según su BPM)
-    g.setColour (Colours::panelLight);
+    g.setColour (ShellColours::panelLight);
     g.fillRect (ruler);
     auto bpm = ClipHelpers::getClipBpm (*c);
 
@@ -830,12 +831,12 @@ void AudioClipEditor::paint (juce::Graphics& g)
             if (! bar && ! showBeats)
                 continue;
 
-            g.setColour (bar ? Colours::gridBar.brighter (0.2f) : Colours::gridBeat);
+            g.setColour (bar ? ShellColours::gridBar.brighter (0.2f) : ShellColours::gridBeat);
             g.drawVerticalLine ((int) x, (float) area.getY(), (float) area.getBottom());
 
             if (bar)
             {
-                g.setColour (Colours::text);
+                g.setColour (ShellColours::text);
                 g.drawText (juce::String (b / 4 + 1), (int) x + 3, ruler.getY(), 40, ruler.getHeight(), juce::Justification::centredLeft);
             }
         }
@@ -847,7 +848,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
         auto numCh = juce::jmax (1, juce::jmin (2, thumbnail->getNumChannels()));
         auto chH = area.getHeight() / (float) numCh;
         auto gainLin = juce::Decibels::decibelsToGain (c->getGainDB());
-        g.setColour (Colours::accentAlt.withAlpha (0.9f));
+        g.setColour (ShellColours::accentAlt.withAlpha (0.9f));
 
         for (int x = area.getX(); x < area.getRight(); ++x)
         {
@@ -893,7 +894,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
             if (x < area.getX() || x > area.getRight())
                 continue;
 
-            g.setColour (Colours::textDim.withAlpha (0.35f + 0.5f * t.strength));
+            g.setColour (ShellColours::textDim.withAlpha (0.35f + 0.5f * t.strength));
             const float h = 4.0f + 8.0f * t.strength;
             g.drawVerticalLine ((int) x, (float) area.getBottom() - h, (float) area.getBottom());
         }
@@ -907,7 +908,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
         for (int i = 0; i < markers.size(); ++i)
         {
             auto x = timeToX (markers[i]->warpTime.inSeconds());
-            g.setColour (i == dragMarker && drag == Drag::warpMarker ? Colours::text : Colours::accent);
+            g.setColour (i == dragMarker && drag == Drag::warpMarker ? ShellColours::text : ShellColours::accent);
             g.drawVerticalLine ((int) x, (float) ruler.getY(), (float) area.getBottom());
 
             juce::Path tri;
@@ -919,7 +920,7 @@ void AudioClipEditor::paint (juce::Graphics& g)
     // Inicio y fin del sample (y loop), sobre la regla, como en Ableton
     {
         auto sx = timeToX (ClipHelpers::getStartWarpSeconds (*c));
-        g.setColour (Colours::play);
+        g.setColour (ShellColours::play);
         g.fillRect (juce::Rectangle<float> (sx, (float) ruler.getY(), 2.0f, (float) area.getBottom() - ruler.getY()));
         juce::Path flag;
         flag.addTriangle (sx, (float) ruler.getY(), sx + 10.0f, (float) ruler.getY() + 6.0f, sx, (float) ruler.getY() + 12.0f);
@@ -929,16 +930,16 @@ void AudioClipEditor::paint (juce::Graphics& g)
         {
             auto [ls, le] = ClipHelpers::getLoopWarpRange (*c);
             auto x1 = timeToX (ls), x2 = timeToX (le);
-            g.setColour (Colours::accent.withAlpha (0.35f));
+            g.setColour (ShellColours::accent.withAlpha (0.35f));
             g.fillRect (juce::Rectangle<float> (x1, (float) ruler.getBottom() - 7.0f, x2 - x1, 7.0f));
-            g.setColour (Colours::accent);
+            g.setColour (ShellColours::accent);
             g.fillRect (juce::Rectangle<float> (x1, (float) ruler.getBottom() - 7.0f, 3.0f, 7.0f));
             g.fillRect (juce::Rectangle<float> (x2 - 3.0f, (float) ruler.getBottom() - 7.0f, 3.0f, 7.0f));
         }
         else
         {
             auto ex = timeToX (ClipHelpers::getEndWarpSeconds (*c));
-            g.setColour (Colours::record);
+            g.setColour (ShellColours::record);
             g.fillRect (juce::Rectangle<float> (ex - 2.0f, (float) ruler.getY(), 2.0f, (float) area.getBottom() - ruler.getY()));
             juce::Path endFlag;
             endFlag.addTriangle (ex, (float) ruler.getY(), ex - 10.0f, (float) ruler.getY() + 6.0f, ex, (float) ruler.getY() + 12.0f);
@@ -971,17 +972,17 @@ void AudioClipEditor::paint (juce::Graphics& g)
         auto w = c->getWarpTime() ? wtm.sourceTimeToWarpTime (te::TimePosition::fromSeconds (c->getIsReversed() ? sourceLen - src : src)).inSeconds()
                                   : (c->getIsReversed() ? sourceLen - src : src);
         auto x = timeToX (w);
-        g.setColour (Colours::accent);
+        g.setColour (ShellColours::accent);
         g.drawLine (x, (float) area.getY(), x, (float) area.getBottom(), 1.5f);
     }
 
-    g.setColour (Colours::textDim);
+    g.setColour (ShellColours::textDim);
     g.setFont (juce::FontOptions (11.0f));
     g.drawText (txt ("Double-click for warp markers · Drag to align to tempo · Right-click for options · Ctrl + wheel to zoom"),
                 getWaveArea().removeFromBottom (16).reduced (6, 0), juce::Justification::centredRight);
 
     // Barra de herramientas de la zona de la onda
-    g.setColour (Colours::panel);
+    g.setColour (ShellColours::panel);
     g.fillRect (getLocalBounds().withTrimmedLeft (panelWidth).withHeight (toolbarHeight));
 }
 
@@ -1452,9 +1453,9 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
 
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (area);
-    g.setColour (Colours::background.darker (0.35f));
+    g.setColour (ShellColours::background.darker (0.35f));
     g.fillRect (area);
-    g.setColour (Colours::outline);
+    g.setColour (ShellColours::outline);
     g.drawHorizontalLine (area.getY(), (float) area.getX(), (float) area.getRight());
 
     if (c == nullptr || p == nullptr)
@@ -1470,7 +1471,7 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
         for (int k = 0; bs + k * L < be; ++k)
         {
             const auto x = timeToX (ClipHelpers::editTimeToWarpSeconds (*c, ts.toTime (te::BeatPosition::fromBeats (bs + k * L))));
-            g.setColour (k == 0 ? Colours::accent.withAlpha (0.12f) : Colours::outline);
+            g.setColour (k == 0 ? ShellColours::accent.withAlpha (0.12f) : ShellColours::outline);
 
             if (k == 0)
             {
@@ -1492,9 +1493,9 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
     {
         auto y = envValueToY (*p, p->getCurrentValue());
         float dashes[] = { 4.0f, 4.0f };
-        g.setColour (Colours::accent.withAlpha (0.5f));
+        g.setColour (ShellColours::accent.withAlpha (0.5f));
         g.drawDashedLine ({ timeToX (clipStart), y, timeToX (clipEnd), y }, dashes, 2, 1.0f);
-        g.setColour (Colours::textDim);
+        g.setColour (ShellColours::textDim);
         g.setFont (juce::FontOptions (12.0f));
         g.drawText (txt ("Click to draw the envelope · ") + p->getCurrentValueAsStringWithLabel(),
                     area.reduced (8, 4), juce::Justification::topLeft);
@@ -1516,7 +1517,7 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
         else            path.lineTo (x, y);
     }
 
-    g.setColour (Colours::accent);
+    g.setColour (ShellColours::accent);
     g.strokePath (path, juce::PathStrokeType (1.6f));
 
     for (int i = 0; i < curve.getNumPoints(); ++i)
@@ -1527,13 +1528,13 @@ void AudioClipEditor::paintEnvelope (juce::Graphics& g)
         if (x < area.getX() - 5 || x > area.getRight() + 5)
             continue;
 
-        g.setColour (i == dragEnvPoint ? Colours::text : Colours::accent);
+        g.setColour (i == dragEnvPoint ? ShellColours::text : ShellColours::accent);
         g.fillEllipse (x - 4.0f, y - 4.0f, 8.0f, 8.0f);
     }
 
     if (drag == Drag::envPoint && dragEnvPoint >= 0)
     {
-        g.setColour (Colours::text);
+        g.setColour (ShellColours::text);
         g.setFont (juce::FontOptions (12.0f));
         g.drawText (p->valueToString (curve.getPointValue (dragEnvPoint)) + " " + p->getLabel(),
                     area.reduced (8, 4), juce::Justification::topRight);
