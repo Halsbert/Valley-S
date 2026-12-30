@@ -305,9 +305,45 @@ void Engine::setMap (const Map* m)
         const auto before = v.zone;
         v.zone = m->zones[(size_t) v.index];
         v.alike = m->blend[(size_t) v.index];
+        if (v.zone.trigger == Trigger::release) v.zone.oneShot = true;
+        if (v.zone.oneShot) v.zone.loop = Loop::off;
         if (before.gain != v.zone.gain) v.gain *= decibels (v.zone.gain - before.gain);
         if (before.reverse != v.zone.reverse) v.direction = v.zone.reverse ? -1 : 1;
+        v.natural = v.zone.reverse ? v.zone.start == 0 : v.zone.end >= v.sample->length;
+        if (v.over) continue;
+
+        // Lo que ha cambiado puede haber dejado fuera el sitio por donde va: si da vueltas, sigue dentro del bucle nuevo; si no, se calla. Sin chasquido, leyendo aún lo de antes
+        const int fade = (int) (0.008 * rate);
+        const auto& z = v.zone;
+        if (z.loop != Loop::off && ! v.passed && (v.direction > 0 ? v.position >= z.loopEnd : v.position < z.loopStart))
+        {
+            const double size = z.loopEnd - z.loopStart;
+            auto& next_ = split (v, fade);
+            next_.position = v.direction > 0 ? z.loopStart + std::fmod (v.position - z.loopStart, size) : z.loopEnd - 1 - std::fmod (z.loopEnd - 1 - v.position, size);
+            next_.looped = true;
+            v.zone = before;
+        }
+        else if ((z.start != before.start || z.end != before.end) && (z.loop == Loop::off || v.passed) && (v.direction > 0 ? z.end - v.position : v.position - z.start) < endFade * std::max (1.0, std::abs (v.step)))
+        {
+            v.zone = before;
+            v.natural = true;
+            silence (v, (float) (fade / rate));
+        }
     }
+}
+
+/** La voz se parte en dos: la de siempre se va y su copia llega. A la que se le cambie el sitio, sin que se note. */
+Engine::Voice& Engine::split (Voice& v, int length)
+{
+    auto& w = *freeVoice();
+    v.fade *= crossing (v);
+    w = v;
+    w.sample->inUse.fetch_add (1);
+    v.leaving = true;
+    w.leaving = false;
+    v.crossLeft = v.crossLength = w.crossLeft = w.crossLength = std::max (1, length);
+    v.alikeNext = w.alikeNext = 0;
+    return w;
 }
 
 //==============================================================================
@@ -348,6 +384,17 @@ float Engine::next (Envelope& e)
 
 void Engine::leave (Envelope& e) const      { if (e.stage != Envelope::off) e.stage = Envelope::release; }
 
+/** Las tres envolventes de una voz con los mandos de ahora. En las que ya suenan cambia lo que les queda por hacer. */
+void Engine::shape (Voice& v, const float* p) const
+{
+    const auto& z = v.zone;
+    const auto& made = map != nullptr && z.trigger != Trigger::release ? map->made : Made {};
+    setEnvelope (v.amp, Made::time (z.attack, p[ampA], made.attack), Made::time (z.hold, p[ampH], made.hold), Made::time (z.decay, p[ampD], made.decay),
+                 Made::level (z.sustain, p[ampS] * 0.01f, made.sustain), Made::time (z.release, p[ampR], made.release), rate);
+    setEnvelope (v.filter, p[fltA], 0, p[fltD], p[fltS] * 0.01f, p[fltR], rate);
+    setEnvelope (v.mod, p[modA], 0, p[modD], p[modS] * 0.01f, p[modR], rate);
+}
+
 //==============================================================================
 Engine::Voice* Engine::freeVoice()
 {
@@ -362,7 +409,79 @@ Engine::Voice* Engine::freeVoice()
     return best;
 }
 
-int Engine::startLayers (int note, int channel, float velocity, Trigger why, float glideFrom, const float* p, bool softly)
+/** Lo que suena una voz por estar cruzándose con otra. */
+float Engine::crossing (const Voice& v) const
+{
+    if (v.crossLeft <= 0) return v.leaving ? 0.0f : 1.0f;
+    const float t = eased (1.0f - (float) v.crossLeft / (float) v.crossLength), a = 1.0f - t;
+    return (v.leaving ? a : t) / std::sqrt (a * a + t * t + 2.0f * v.alikeNext * a * t);
+}
+
+/** Si a la muestra le queda sonido para una nota ligada más: porque da vueltas o porque aún faltan dos segundos. */
+bool Engine::lasts (const Voice& v, int note) const
+{
+    const auto& z = v.zone;
+    if (z.loop != Loop::off && ! v.passed) return true;
+    const double step = std::abs (v.step) * std::exp2 ((note - v.pitch) * z.keyTrack / 1200.0);
+    return (v.direction > 0 ? z.end - v.position : v.position - z.start) > 2.0 * rate * step;
+}
+
+/** Una nota ligada en otra muestra: entra por donde ya ha acabado el ataque, con las envolventes y los LFO por donde iban los de la voz de antes. Si las dos se deslizan juntas,
+    además se busca, dentro de un ciclo, dónde sus ondas coinciden: así el cruce no hace ni un hueco ni un bulto. */
+void Engine::join (Voice& v, Tie& tie)
+{
+    const auto& o = *tie.from;
+    const auto& z = v.zone;
+    const auto follow = [] (Envelope& e, const Envelope& was) { e.stage = was.stage; e.level = was.level; e.held = std::min (e.held, was.held); };
+    follow (v.amp, o.amp);
+    follow (v.filter, o.filter);
+    follow (v.mod, o.mod);
+    for (int l = 0; l < numLfos; ++l) v.lfoPhase[l] = o.lfoPhase[l];
+    v.lfoTime = o.lfoTime;
+    v.crossLeft = v.crossLength = tie.length;
+
+    const double size = z.end - z.start, room = 0.05 * v.sample->rate;
+    const double most = z.loop != Loop::off ? std::max (0.0, (double) z.loopEnd - 1 - z.start) : std::max (0.0, size - room);
+    if (z.reverse) return;                                          // del revés, el ataque está al final
+    v.position = std::max (v.position, std::floor (z.start + std::min (most, std::max (0.0, (double) v.sample->settled - z.start) * (1.0 - tie.attack))));
+    v.natural = z.end >= v.sample->length;
+    v.entering = 0;
+    if (! tie.slides || o.over || o.sample == nullptr) return;
+
+    // Lo que dura un ciclo de la nota de la que viene, en muestras de cada una
+    const double hz = 440.0 * std::exp2 ((o.pitch - 69.0) / 12.0);
+    const double stepNew = std::exp2 (((v.pitch - z.root) * z.keyTrack * 0.01 + z.tune * 0.01) / 12.0) * v.sample->rate / rate, period = rate / hz * stepNew;
+    if (! (period > 8) || v.position + 3.5 * period * 2 > (z.loop != Loop::off ? z.loopEnd : z.end)) return;
+    constexpr int points = 96, tries = 24;
+    const double gap = 2.0 * rate / hz / points;                    // dos ciclos
+    float was[points];
+    double energy = 0;
+    for (int i = 0; i < points; ++i)
+    {
+        const int at = (int) (o.position + o.direction * i * gap * std::abs (o.step));
+        was[i] = o.sample->at (0, at) + (o.sample->stereo ? o.sample->at (1, at) : 0.0f);
+        energy += (double) was[i] * was[i];
+    }
+    const auto alike = [&] (double from)
+    {
+        double ab = 0, bb = 0;
+        for (int i = 0; i < points; ++i)
+        {
+            const int at = (int) (from + i * gap * stepNew);
+            const double b = v.sample->at (0, at) + (v.sample->stereo ? v.sample->at (1, at) : 0.0f);
+            ab += was[i] * b;
+            bb += b * b;
+        }
+        return bb > 0 && energy > 0 ? ab / std::sqrt (bb * energy) : 0.0;
+    };
+    double best = -2, where = v.position;
+    for (int k = 0; k < tries; ++k) if (const double a = alike (v.position + period * k / tries); a > best) { best = a; where = v.position + period * k / tries; }
+    for (double near : { -0.5, 0.5 }) if (const double at = where + near * period / tries, a = alike (at); at >= z.start && a > best) { best = a; where = at; }
+    v.position = std::floor (where);
+    tie.alike = std::max (tie.alike, (float) std::clamp (best, 0.0, 1.0));
+}
+
+int Engine::startLayers (int note, int channel, float velocity, Trigger why, float glideFrom, const float* p, Tie* tie)
 {
     if (map == nullptr || note < 0 || note > 127) return 0;
     const int vel = std::clamp ((int) std::lround (velocity * 127.0f), 1, 127);
@@ -379,12 +498,11 @@ int Engine::startLayers (int note, int channel, float velocity, Trigger why, flo
         if (z.switchKey >= 0 && z.switchKey != switchNow) continue;
         if (z.trigger != why || vel < z.lowVel || vel > z.highVel || chance < z.lowRandom || (chance >= z.highRandom && z.highRandom < 1.0f)) continue;
         if (z.seqLength > 1 && (int) (map->turns[(size_t) index]++ % (unsigned) z.seqLength) != z.seqPosition - 1) continue;
-        const auto* s = map->samples[(size_t) z.sample].get();
 
         // Los que se callan al tocar este grupo (un charles abierto y uno cerrado)
         if (z.group != 0)
             for (auto& v : voices)
-                if (v.on && v.zone.offBy == z.group && v.age != clock) silence (v, 0.006f);
+                if (v.on && v.zone.offBy == z.group && v.age != clock && ! v.leaving) silence (v, 0.006f);
 
         // Sitio: primero lo que ya se está soltando, lo más flojo; si no, lo más antiguo. Nunca lo de esta misma nota
         for (;;)
@@ -393,7 +511,7 @@ int Engine::startLayers (int note, int channel, float velocity, Trigger why, flo
             Voice* worst = nullptr;
             const auto rank = [] (const Voice& v) { return v.released ? (double) (v.amp.level * v.gain) - 1.0e6 : (double) v.age; };
             for (auto& v : voices)
-                if (v.on && v.fadeStep <= 0)
+                if (v.stays())
                 {
                     ++busy;
                     if (v.age != clock && (worst == nullptr || rank (v) < rank (*worst))) worst = &v;
@@ -401,73 +519,93 @@ int Engine::startLayers (int note, int channel, float velocity, Trigger why, flo
             if (busy < limit || worst == nullptr) break;
             silence (*worst, 0.005f);
         }
-
-        auto& v = *freeVoice();
-        v = {};
-        v.on = true;
-        v.sample = s;
-        s->inUse.fetch_add (1);
-        v.zone = z;
-        v.index = index;
-        v.alike = map->blend[(size_t) index];
-        v.note = note;
-        v.channel = channel;
-        v.age = clock;
-        v.velocity = velocity;
-        v.random = random;
-        v.rng = seed;
-        v.gain = gainOf (z, note, velocity, p[velAmount] * 0.01f);
-        if (why == Trigger::release && z.fall > 0) v.gain *= decibels (-z.fall * (float) ((double) (elapsed - struckAt[(size_t) (note + 128 * (channel - 1))]) / rate));
-        v.pitchGoal = (float) note;
-        v.pitch = glideFrom >= 0 ? glideFrom : v.pitchGoal;
-        if (why == Trigger::release) v.zone.oneShot = true;
-        if (v.zone.oneShot && (v.zone.loop == Loop::forward || v.zone.loop == Loop::alternate || v.zone.loop == Loop::sustain)) v.zone.loop = Loop::off;
-
-        const auto own = [] (float mine, float general) { return mine >= 0 ? mine : general; };
-        setEnvelope (v.amp, own (z.attack, p[ampA]), own (z.hold, p[ampH]), own (z.decay, p[ampD]), own (z.sustain, p[ampS] * 0.01f), own (z.release, p[ampR]), rate);
-        setEnvelope (v.filter, p[fltA], 0, p[fltD], p[fltS] * 0.01f, p[fltR], rate);
-        setEnvelope (v.mod, p[modA], 0, p[modD], p[modS] * 0.01f, p[modR], rate);
-        for (auto* e : { &v.amp, &v.filter, &v.mod }) { e->stage = softly ? Envelope::decay : Envelope::attack; e->level = softly ? 1.0f : 0.0f; }
-
-        for (int l = 0; l < numLfos; ++l) v.lfoPhase[l] = p[lfo (l, lfoPhase)] / 360.0;
-
-        // Dónde empieza: el principio de la zona y lo que mueva Start, por el mando o por la matriz
-        float move = p[Param::start] * 0.01f;
-        for (int r = 0; r < numRoutes; ++r)
-            if ((int) std::lround (p[route (r, routeDest)]) == toStart)
-            {
-                const auto source = [&] (int which) -> float
-                {
-                    switch (which)
-                    {
-                        case fromVelocity:  return velocity;
-                        case fromKey:       return (float) (note - 60) / 60.0f;
-                        case fromRandom:    return 0.5f + 0.5f * random;
-                        case fromWheel:     return wheel[(size_t) channel];
-                        case fromBend:      return bend[(size_t) channel];
-                        case fromPressure:  return press[(size_t) channel];
-                        case fromSlide:     return slide[(size_t) channel];
-                        case fromExpression: return expression[(size_t) channel];
-                        case fromLfo1: case fromLfo2:
-                            return freeTo[which - fromLfo1];
-                        default:            return 0;
-                    }
-                };
-                const int via = (int) std::lround (p[route (r, routeVia)]);
-                move += p[route (r, routeAmount)] * 0.01f * source ((int) std::lround (p[route (r, routeSource)])) * (via == noSource ? 1.0f : source (via));
-            }
-        const double size = z.end - z.start, skipped = std::clamp ((double) move, 0.0, 0.999) * size;
-        v.direction = z.reverse ? -1 : 1;
-        v.position = z.reverse ? z.end - 1 - skipped : z.start + std::floor (skipped);
-        v.natural = z.reverse ? z.start == 0 : z.end >= s->length;
-        const bool midway = z.reverse ? v.position < s->length - 1 : v.position > 0;
-        v.entering = softly ? startFade * 10 : midway ? startFade : 0;
-
-        control (v, p, 0, true);
-        if (inChunk > 0) control (v, p, chunk - inChunk, false);         // si no, lo hace ya el tramo que empieza
+        if (started == 0 && why == Trigger::attack) lastZone = index;
+        begin (index, note, channel, velocity, why, glideFrom, p, random, seed, tie);
         ++started;
     }
     return started;
+}
+
+/** Una voz con esa zona, suene o no en esa tecla. */
+void Engine::begin (int index, int note, int channel, float velocity, Trigger why, float glideFrom, const float* p, float random, uint32_t seed, Tie* tie)
+{
+    const auto& z = map->zones[(size_t) index];
+    const auto* s = map->samples[(size_t) z.sample].get();
+    auto& v = *freeVoice();
+    v = {};
+    v.on = true;
+    v.sample = s;
+    s->inUse.fetch_add (1);
+    v.zone = z;
+    v.index = index;
+    v.alike = map->blend[(size_t) index];
+    v.note = note;
+    v.channel = channel;
+    v.age = clock;
+    v.velocity = velocity;
+    v.random = random;
+    v.rng = seed;
+    v.gain = gainOf (z, note, velocity, p[velAmount] * 0.01f);
+    if (why == Trigger::release && z.fall > 0) v.gain *= decibels (-z.fall * (float) ((double) (elapsed - struckAt[(size_t) (note + 128 * (channel - 1))]) / rate));
+    v.pitchGoal = (float) note;
+    v.pitch = glideFrom >= 0 ? glideFrom : v.pitchGoal;
+    if (why == Trigger::release) v.zone.oneShot = true;
+    if (v.zone.oneShot && (v.zone.loop == Loop::forward || v.zone.loop == Loop::alternate || v.zone.loop == Loop::sustain)) v.zone.loop = Loop::off;
+
+    shape (v, p);
+    for (auto* e : { &v.amp, &v.filter, &v.mod }) { e->stage = Envelope::attack; e->level = 0; }
+
+    for (int l = 0; l < numLfos; ++l) v.lfoPhase[l] = p[lfo (l, lfoPhase)] / 360.0;
+
+    // Dónde empieza: el principio de la zona y lo que mueva Start, por el mando o por la matriz
+    float move = p[Param::start] * 0.01f;
+    for (int r = 0; r < numRoutes; ++r)
+        if ((int) std::lround (p[route (r, routeDest)]) == toStart)
+        {
+            const auto source = [&] (int which) -> float
+            {
+                switch (which)
+                {
+                    case fromVelocity:  return velocity;
+                    case fromKey:       return (float) (note - 60) / 60.0f;
+                    case fromRandom:    return 0.5f + 0.5f * random;
+                    case fromWheel:     return wheel[(size_t) channel];
+                    case fromBend:      return bend[(size_t) channel];
+                    case fromPressure:  return press[(size_t) channel];
+                    case fromSlide:     return slide[(size_t) channel];
+                    case fromExpression: return expression[(size_t) channel];
+                    case fromLfo1: case fromLfo2:
+                        return freeTo[which - fromLfo1];
+                    default:            return 0;
+                }
+            };
+            const int via = (int) std::lround (p[route (r, routeVia)]);
+            move += p[route (r, routeAmount)] * 0.01f * source ((int) std::lround (p[route (r, routeSource)])) * (via == noSource ? 1.0f : source (via));
+        }
+    const double size = z.end - z.start, skipped = std::clamp ((double) move, 0.0, 0.999) * size;
+    v.direction = z.reverse ? -1 : 1;
+    v.position = z.reverse ? z.end - 1 - skipped : z.start + std::floor (skipped);
+    v.natural = z.reverse ? z.start == 0 : z.end >= s->length;
+    const bool midway = z.reverse ? v.position < s->length - 1 : v.position > 0;
+    v.entering = midway ? startFade : 0;
+    if (tie != nullptr && why == Trigger::attack) join (v, *tie);
+
+    control (v, p, 0, true);
+    if (inChunk > 0) control (v, p, chunk - inChunk, false);         // si no, lo hace ya el tramo que empieza
+}
+
+/** Escuchar una zona sola, en su nota, aunque sea una toma que ahora no toca o de otra articulación. Va por su canal: no liga con nada ni calla a nadie. */
+void Engine::tryZone (int index, float velocity, const float* p)
+{
+    for (auto& v : voices) if (v.on && v.channel == trying) silence (v, 0.006f);
+    if (map == nullptr || index < 0 || index >= (int) map->zones.size() || map->zones[(size_t) index].sample < 0) return;
+    const auto& z = map->zones[(size_t) index];
+    ++clock;
+    ++strikes;
+    lastNote = std::clamp (z.root, z.lowKey, std::max (z.lowKey, z.highKey));
+    lastVelocity = velocity;
+    lastZone = index;
+    begin (index, lastNote, trying, velocity, Trigger::attack, -1, p, 0, rng | 1u, nullptr);
 }
 
 void Engine::noteOn (int note, int channel, float velocity, const float* p)
@@ -491,13 +629,13 @@ void Engine::noteOn (int note, int channel, float velocity, const float* p)
             if (v.on && v.note == note && v.channel == channel && ! v.zone.oneShot) silence (v, 0.12f);
 
     float from = -1;
-    bool softly = false;
+    Tie tie;
     if (mode != poly)
     {
         if (numHeld < (int) stack.size()) stack[(size_t) numHeld++] = { note, channel, velocity };
         const Voice* newest = nullptr;
         for (auto& v : voices)
-            if (v.on && v.fadeStep <= 0 && ! v.zone.oneShot && (newest == nullptr || v.age > newest->age)) newest = &v;
+            if (v.stays() && ! v.zone.oneShot && v.channel != trying && (newest == nullptr || v.age > newest->age)) newest = &v;
         if (newest != nullptr && p[glide] > 0.5f) from = newest->pitch;
 
         if (mode == legato && others && newest != nullptr && ! newest->released)
@@ -506,32 +644,46 @@ void Engine::noteOn (int note, int channel, float velocity, const float* p)
             const int vel = std::clamp ((int) std::lround (velocity * 127.0f), 1, 127);
             const auto age = newest->age;
             bool fits = true;
-            for (auto& v : voices) if (v.on && v.age == age) fits = fits && v.index >= 0 && v.zone.plays (note, vel);
+            for (auto& v : voices) if (v.stays() && v.age == age) fits = fits && v.index >= 0 && v.zone.plays (note, vel) && lasts (v, note);
             if (fits)
             {
                 for (auto& v : voices)
-                    if (v.on && v.age == age) { v.note = note; v.channel = channel; v.pitchGoal = (float) note; if (p[glide] <= 0.5f) v.pitch = v.pitchGoal; }
+                    if (v.stays() && v.age == age) { v.note = note; v.channel = channel; v.pitchGoal = (float) note; if (p[glide] <= 0.5f) v.pitch = v.pitchGoal; }
                 return;
             }
-            softly = true;
+            // Cae en otra muestra, o a esta se le acaba el sonido: se cruzan las dos, y la nueva entra ya sin su ataque
+            tie = { newest, std::max (32, (int) (p[legatoTime] * 0.001 * rate)), std::clamp (p[legatoAttack] * 0.01f, 0.0f, 1.0f), from >= 0, 0 };
         }
-        for (auto& v : voices) if (v.on && ! v.zone.oneShot) silence (v, softly ? 0.012f : 0.006f);
+        else for (auto& v : voices) if (v.on && ! v.zone.oneShot && ! v.leaving) silence (v, 0.006f);
     }
 
-    startLayers (note, channel, velocity, Trigger::attack, from, p, softly);
-    startLayers (note, channel, velocity, others ? Trigger::legato : Trigger::first, from, p, softly);
+    const auto last_ = clock;                                       // las de antes de esta nota
+    int began = startLayers (note, channel, velocity, Trigger::attack, from, p, tie.from != nullptr ? &tie : nullptr);
+    began += startLayers (note, channel, velocity, others ? Trigger::legato : Trigger::first, from, p);
+    if (tie.from == nullptr) return;
+    for (auto& v : voices)
+    {
+        if (! v.on || v.zone.oneShot || v.leaving) continue;
+        if (v.age > last_) { if (v.crossLeft > 0) v.alikeNext = tie.alike; continue; }
+        if (began == 0) { silence (v, 0.012f); continue; }
+        v.fade *= crossing (v);
+        v.leaving = true;
+        v.crossLeft = v.crossLength = tie.length;
+        v.alikeNext = tie.alike;
+        if (tie.slides) v.pitchGoal = (float) note;
+    }
 }
 
 void Engine::releaseVoices (int note, int channel, const float* p)
 {
     sounding[(size_t) (note + 128 * (channel - 1))] = false;
     for (auto& v : voices)
-        if (v.on && ! v.released && v.note == note && v.channel == channel && ! v.zone.oneShot)
+        if (v.on && ! v.released && ! v.leaving && v.note == note && v.channel == channel && ! v.zone.oneShot)
         {
             v.released = true;
             for (auto* e : { &v.amp, &v.filter, &v.mod }) leave (*e);
         }
-    startLayers (note, channel, struck[(size_t) (note + 128 * (channel - 1))], Trigger::release, -1, p, false);
+    startLayers (note, channel, struck[(size_t) (note + 128 * (channel - 1))], Trigger::release, -1, p);
 }
 
 void Engine::noteOff (int note, int channel, const float* p)
@@ -569,6 +721,13 @@ void Engine::noteOff (int note, int channel, const float* p)
 void Engine::handle (const Midi& m, const float* p)
 {
     const int channel = std::clamp (m.channel, 1, 16);
+    if (m.type == Midi::tryZone) { tryZone (m.note, std::clamp (m.value, 0.0f, 1.0f), p); return; }
+    if (m.type == Midi::stopTrying)
+    {
+        for (auto& v : voices)
+            if (v.on && v.channel == trying && ! v.released) { v.released = true; for (auto* e : { &v.amp, &v.filter, &v.mod }) leave (*e); }
+        return;
+    }
     if (m.note < 0 || m.note > 127) return;
     switch (m.type)
     {
@@ -600,6 +759,7 @@ void Engine::handle (const Midi& m, const float* p)
                     for (auto* e : { &v.amp, &v.filter, &v.mod }) leave (*e);
                 }
             break;
+        case Midi::tryZone: case Midi::stopTrying: break;           // ya vistos
         case Midi::allSoundOff:
             numHeld = 0;
             pedal.fill (false);
@@ -635,6 +795,12 @@ void Engine::tick (const float* p)
         freeTo[l] = waveAt (shape, freePhase[l] + p[lfo (l, lfoPhase)] / 360.0, (uint32_t) (77 + l));
     }
     beatNow += beats;
+
+    // Si se ha movido una envolvente, lo que ya suena también le hace caso
+    static constexpr int shapes[] = { ampA, ampH, ampD, ampS, ampR, fltA, fltD, fltS, fltR, modA, modD, modS, modR };
+    bool moved = false;
+    for (size_t i = 0; i < seenShape.size(); ++i) if (std::exchange (seenShape[i], p[shapes[i]]) != p[shapes[i]]) moved = true;
+    if (moved) for (auto& v : voices) if (v.on && ! v.over) { const int amp = v.amp.held, filter = v.filter.held, mod = v.mod.held; shape (v, p); v.amp.held = std::min (amp, v.amp.held); v.filter.held = filter; v.mod.held = mod; }
 }
 
 /** Dónde estará la voz al acabar el tramo (left muestras más allá). Con left 0, dónde está ahora mismo. */
@@ -785,11 +951,9 @@ void Engine::fetch (Voice& v, float* L, float* R, int n)
 
         if (v.entering > 0)
         {
-            const int whole = v.entering > startFade ? startFade * 10 : startFade;
-            const float g = eased (1.0f - (float) v.entering / (float) whole);
+            const float g = eased (1.0f - (float) v.entering / (float) startFade);
             l *= g; r *= g;
             v.entering -= 1;
-            if (whole > startFade && v.entering == startFade) v.entering = 0;
         }
 
         v.position += v.direction * v.step;
@@ -853,6 +1017,16 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n)
         if (channels == 1) std::copy (x[0], x[0] + n, x[1]);
     }
 
+    // El cruce con la voz de la que viene, o con la que llega
+    if (v.crossLeft > 0 || v.leaving)
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = crossing (v);
+            x[0][i] *= g;
+            x[1][i] *= g;
+            if (v.crossLeft > 0) --v.crossLeft;
+        }
+
     float a = v.smooth[9], b = v.smooth[10];
     for (int i = 0; i < n; ++i)
     {
@@ -873,7 +1047,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n)
         b += v.move[10];
     }
     for (int i = 0; i < Voice::numSmooth; ++i) v.smooth[i] += v.move[i] * (float) n;
-    if (v.amp.stage == Envelope::off || v.fade <= 0) stop (v);
+    if (v.amp.stage == Envelope::off || v.fade <= 0 || (v.leaving && v.crossLeft <= 0)) stop (v);
 }
 
 void Engine::render (float* L, float* R, int n, const float* p, const Transport& t)
@@ -925,9 +1099,11 @@ void Engine::publish (Display& d)
     for (; i < Display::maxHeads; ++i) d.heads[(size_t) i].zone.store (-1, relaxed);
     d.numVoices.store (sounds, relaxed);
     d.lastNote.store (lastNote, relaxed);
+    d.lastZone.store (lastZone, relaxed);
     d.lastVelocity.store (lastVelocity, relaxed);
     d.strikes.store (strikes, relaxed);
     d.switchNow.store (switchNow, relaxed);
+    d.wheel.store (*std::max_element (wheel.begin(), wheel.end()), relaxed);
     d.cutoff.store (newest != nullptr ? seenCutoff : 0.0f, relaxed);
     for (int l = 0; l < numLfos; ++l) d.lfo[l].store (newest != nullptr ? newest->lfoValue[l] : freeTo[l], relaxed);
     d.peak.store (std::max (peak, d.peak.load (relaxed) * 0.9f), relaxed);

@@ -544,6 +544,233 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         picture (*rack, folder.getChildFile ("chameleon_fila.png"));
     }
 
+    //--- Que haga caso: lo que Alberto tocaba y no cambiaba nada (30-12-2026)
+    {
+        play (*s, { stop() }, 4);
+        // Un instrumento como los de la biblioteca: dos teclas, dos fuerzas, dos tomas y su propia envolvente
+        const auto lib = files.getChildFile ("Biblioteca");
+        lib.createDirectory();
+        juce::String sfz ("<global> ampeg_attack=0.02 ampeg_release=0.6\n");
+        for (auto [note, low, high] : { std::tuple { 48, 0, 53 }, { 60, 54, 127 } })
+            for (int layer = 0; layer < 2; ++layer)
+                for (int take = 1; take <= 2; ++take)
+                {
+                    const auto name = "n" + juce::String (note) + "_" + juce::String (layer) + juce::String (take) + ".wav";
+                    const auto t = tone (note, 3.0 + 0.2 * take, {}, 0.2 + 0.2 * layer + 0.02 * take);
+                    clipaudio::writeWav (lib.getChildFile (name), t.left, {}, t.sampleRate);
+                    sfz << "<region> sample=" << name << " lokey=" << low << " hikey=" << high << " pitch_keycenter=" << note << (layer == 0 ? " hivel=70" : " lovel=71") << " seq_length=2 seq_position=" << take << (note == 48 ? " ampeg_release=1.2" : "") << "\n";
+                }
+        lib.getChildFile ("Arco.sfz").replaceWithText (sfz);
+
+        ui::Canvas canvas (audio, *s);
+        canvas.setVisible (true);
+        auto& shared = canvas.getShared();
+        const auto frames = [&] (int n) { for (int i = 0; i < n; ++i) { play (*s, {}, 2); canvas.tick(); } };
+        const auto ready = [&] { return waitFor ([&] { return ! s->isImporting() && s->getNumLoading() == 0; }, 15000); };
+
+        // La biblioteca: se abre, se carga algo y se vuelve
+        canvas.showLibrary (true);
+        canvas.openFile (lib.getChildFile ("Arco.sfz"));
+        const bool came = ready() && s->getProgram().zones.size() == 8;
+        frames (2);
+        auto& back = canvas.getLibrary().getBack();
+        const bool there = canvas.isLibraryShown() && back.isVisible() && canvas.getLibrary().getLocalBounds().contains (back.getBounds());
+        const auto click = [&] (juce::Component& c) { const auto at = c.getLocalBounds().toFloat().getCentre(); c.mouseDown (mouse (c, at, at)); c.mouseUp (mouse (c, at, at)); };
+        click (back);
+        const bool out = ! canvas.isLibraryShown();
+        canvas.showLibrary (true);
+        canvas.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+        const bool escaped = ! canvas.isLibraryShown();
+        canvas.showLibrary (true);
+        const auto had = s->getProgram();
+        canvas.showQuick (true);
+        say (came && there && out && escaped && ! canvas.isLibraryShown() && s->getProgram() == had, txt ("de la biblioteca se vuelve con Back, con Escape o con una pestaña, y no se pierde lo cargado"));
+
+        // Tocar en su teclado, con otra pista elegida
+        {
+            ui::Canvas own (audio, *inTrack);
+            auto* other = audio.addInstrumentTrack();
+            audio.selectTrack (other);
+            auto& keys = own.getMap();
+            const juce::Point<float> key ((float) keys.getWidth() * 60.5f / 128.0f, (float) keys.getHeight() - 8.0f);
+            keys.mouseDown (mouse (keys, key, key));
+            const bool mine = audio.getSelectedTrack() == track;
+            keys.mouseUp (mouse (keys, key, key));
+            if (other != nullptr) audio.deleteTrack (other);
+            say (other != nullptr && mine, txt ("su teclado lo toca a él, aunque la pista elegida sea otra"));
+        }
+
+        // Lo que se toca es lo que se ve, y mover su final cambia lo que suena
+        auto& wave = canvas.getWave();
+        const auto length = [&] (int note, float velocity) { const auto a = play (*s, { stop(), on (1, note, velocity) }, 340); int last = 0; for (int i = 0; i < a.getNumSamples(); ++i) if (std::abs (a.getSample (0, i)) > 0.01f) last = i; canvas.tick(); return (last - 512) / rate; };
+        play (*s, { stop() }, 4);
+        shared.choose (0);
+        const double whole = length (48, 1.0f);
+        const auto* seen = shared.zone();
+        const bool followed = seen != nullptr && seen->root == 48 && seen->highVel == 127 && seen->lowVel == 71;
+        const float half = (float) wave.getHeight() * 0.7f;
+        const auto was = s->getProgram();
+        dragOn (wave, { wave.xOf (shared.sample()->length) - 7.0f, half }, { wave.xOf (44100) - 7.0f, half });         // a siete puntos de la línea: también se coge
+        const auto cut = s->getProgram();
+        const int edited = shared.front();
+        const double brief = length (48, 1.0f), next = length (48, 1.0f);
+        say (followed && std::abs (cut.zones[(size_t) edited].end - 44100) < 400 && std::abs (juce::jmin (brief, next) - 1.0) < 0.05 && whole > 2.5,
+             fmt ("la zona que se toca es la que se ve, y al mover su final dura %.2f s en vez de %.2f", juce::jmin (brief, next), whole));
+        um->undo();
+        say (s->getProgram() == was, "de un solo paso de deshacer");
+
+        // Con All Zones, todas a la vez y cada una con lo suyo
+        shared.everyZone = true;
+        shared.choose (1);
+        frames (1);
+        dragOn (wave, { wave.xOf (0), half }, { wave.xOf (22050), half });
+        bool all = true;
+        for (auto& z : s->getProgram().zones) all = all && std::abs (z.start - s->getProgram().zones[1].start) <= 1 && z.start > 21600;
+        dragOn (wave, { wave.xOf (shared.sample()->length), half }, { wave.xOf (66150), half });
+        std::set<int> ends;
+        for (auto& z : s->getProgram().zones) ends.insert (z.end - z.start);
+        um->undo(); um->undo();
+        say (all && ends.size() == 1 && *ends.begin() > 43000 && *ends.begin() < 45000 && s->getProgram() == was, "con All Zones, Start y End cambian en todas a la vez");
+        shared.everyZone = false;
+        shared.choose (0);
+
+        // Otra vez en el mismo sitio, la toma de debajo; y suena mientras se aguanta
+        auto& map = canvas.getMap();
+        const auto spot = map.boundsOf (was.zones[0]).getCentre();
+        shared.choose (7);
+        std::set<int> found;
+        bool heard = true;
+        for (int i = 0; i < 2; ++i)
+        {
+            map.mouseDown (mouse (map, spot, spot));
+            heard = heard && play (*s, {}, 20).getMagnitude (0, 20 * 512) > 0.005f;
+            map.mouseUp (mouse (map, spot, spot));
+            wait (220);
+            play (*s, {}, 200);
+            found.insert (shared.front());
+        }
+        say (heard && found.size() == 2 && s->getProgram() == was, "una zona suena al pulsarla, y otro clic pasa a la toma de debajo");
+        play (*s, { stop() }, 4);
+
+        // Todos los mandos: o cambian lo que suena, o dicen por qué no
+        std::vector<ui::Knob*> knobs;
+        std::function<void (juce::Component&)> walk = [&] (juce::Component& c) { for (auto* child : c.getChildren()) { if (auto* k = dynamic_cast<ui::Knob*> (child)) knobs.push_back (k); walk (*child); } };
+        walk (canvas);
+        const auto phrase = [&]
+        {
+            play (*s, { stop() }, 4);
+            s->setProgram (was, "prueba");                      // y las tomas, desde la primera
+            { auto p = was; p.name << " "; s->preview (p); }
+            return play (*s, { on (0, 62, 0.9f), on (30, 65, 0.8f), off (36, 62), on (50, 50, 0.5f), off (56, 65), off (90, 50) }, 170);
+        };
+        const auto differ = [&] (const Audio& a, const Audio& b) { float most = 0; for (int c = 0; c < 2; ++c) for (int i = 0; i < a.getNumSamples(); ++i) most = juce::jmax (most, std::abs (a.getSample (c, i) - b.getSample (c, i))); return most; };
+        juce::StringArray deaf, quiet;
+        int moved = 0;
+        for (int mode : { (int) poly, (int) legato })
+            for (bool bright : { false, true })
+            {
+                s->getParam (voiceMode).setParameter ((float) mode, juce::sendNotificationSync);
+                if (bright)
+                {
+                    s->getParam (filterOn).setParameter (1, juce::sendNotificationSync);
+                    s->getParam (cutoff).setParameter (900, juce::sendNotificationSync);
+                    s->getParam (filterEnv).setParameter (60, juce::sendNotificationSync);
+                    s->getParam (ampS).setParameter (40, juce::sendNotificationSync);
+                    s->getParam (ampD).setParameter (300, juce::sendNotificationSync);
+                    s->getParam (fltD).setParameter (200, juce::sendNotificationSync);
+                    s->getParam (fltS).setParameter (30, juce::sendNotificationSync);
+                    s->getParam (modS).setParameter (50, juce::sendNotificationSync);
+                    s->getParam (route (1, routeSource)).setParameter ((float) fromModEnv, juce::sendNotificationSync);
+                    s->getParam (route (1, routeDest)).setParameter ((float) toPan, juce::sendNotificationSync);
+                    s->getParam (route (1, routeAmount)).setParameter (80, juce::sendNotificationSync);
+                    s->getParam (route (2, routeSource)).setParameter ((float) fromLfo2, juce::sendNotificationSync);
+                    s->getParam (route (2, routeDest)).setParameter ((float) toVolume, juce::sendNotificationSync);
+                    s->getParam (route (2, routeAmount)).setParameter (30, juce::sendNotificationSync);
+                }
+                frames (1);
+                const auto plain = phrase();
+                if (differ (plain, phrase()) > 1.0e-6f) deaf.add ("(la frase no se repite)");
+                for (auto* k : knobs)
+                {
+                    auto& param = s->getParam (k->link.index);
+                    const float value = param.getCurrentValue(), at = param.getCurrentNormalisedValue();
+                    const auto name = specs[(size_t) k->link.index].name + (mode == legato ? " (Legato)" : "") + (bright ? " (con todo)" : "");
+                    if (k->idle && k->idle().isNotEmpty()) { quiet.addIfNotAlreadyThere (specs[(size_t) k->link.index].name); continue; }
+                    if (k->link.index == Param::voices || k->link.index == bendRange) continue;                      // con tres notas y sin rueda no se notan: se prueban en el motor
+                    param.setNormalisedParameter (at > 0.5f ? 0.15f : 0.85f, juce::sendNotificationSync);
+                    if (k->touched) k->touched();
+                    if (differ (plain, phrase()) < 1.0e-3f) deaf.add (name);
+                    ++moved;
+                    param.setParameter (value, juce::sendNotificationSync);
+                    if (! bright) s->getParam (filterOn).setParameter (0, juce::sendNotificationSync);
+                }
+            }
+        say (deaf.isEmpty() && moved > 90, fmt ("cada mando de la ventana cambia lo que suena (%d movimientos) o dice por qué no. ", moved) + (deaf.isEmpty() ? "Avisan, cuando toca: " + quiet.joinIntoString (", ") : "No hacen nada: " + deaf.joinIntoString (", ")));
+        for (int i = 0; i < numParams; ++i) s->getParam (i).setParameter (specs[(size_t) i].def, juce::sendNotificationSync);
+        play (*s, { stop() }, 4);
+        s->setProgram (was, "prueba");
+        ready();
+
+        // Una zona que dice más de lo que hay (el archivo es otro, más corto): se corta y se toca igual
+        {
+            auto p = was;
+            p.quick = true;
+            p.zones = { p.zones[0] };
+            p.samples = { p.samples[(size_t) p.zones[0].sample] };
+            p.zones[0].sample = 0;
+            p.zones[0].start = 40000000;
+            p.zones[0].end = 9000;
+            s->setProgram (p, "prueba");
+            ready();
+            const auto cuts = s->findSlices (0, 0.5f).size() + s->findSlices (8, 0.5f).size();
+            play (*s, { stop(), on (1, 60) }, 20);
+            say (cuts >= 2, txt ("una zona que dice más de lo que mide su muestra no rompe nada"));
+            s->setProgram (was, "prueba");
+            ready();
+        }
+
+        // Cutoff, con el filtro apagado, lo enciende; y se deshace todo junto
+        ui::Knob* cut_ = nullptr;
+        for (auto* k : knobs) if (k->link.index == cutoff) cut_ = k;
+        if (cut_ != nullptr)
+        {
+            cut_->onDragStart();
+            cut_->setValue (0.4, juce::sendNotificationSync);
+            cut_->onDragEnd();
+        }
+        const bool lit = s->getParam (filterOn).getCurrentValue() > 0.5f && s->getParam (cutoff).getCurrentValue() < 5000;
+        um->undo();
+        say (cut_ != nullptr && lit && s->getParam (filterOn).getCurrentValue() < 0.5f && s->getParam (cutoff).getCurrentValue() > 19000, "mover Cutoff enciende el filtro, y se deshace de una vez");
+
+        // Un proyecto de antes: suena igual al abrirlo, y ahora Release hace caso
+        {
+            auto older = was;
+            older.made = {};
+            s->setProgram (older, "prueba");
+            s->getParam (ampR).setParameter (120, juce::sendNotificationSync);
+            const auto tail = [&] (Chameleon& c) { const auto a = play (c, { stop(), on (1, 62), off (40, 62) }, 160); return a.getRMSLevel (0, 60 * 512, 512); };
+            const float then = tail (*s);
+            s->flushPluginStateToValueTree();
+            const auto state = s->state.createCopy();
+            const te::Plugin::Ptr mine (s);                     // loose suelta el que había
+            auto* c = loose (state);
+            const te::Plugin::Ptr also (c);
+            const bool loaded = c != nullptr && waitFor ([&] { return c->getNumLoading() == 0; }, 6000);
+            float now = 0, brief_ = 0;
+            if (loaded) { now = tail (*c); c->getParam (ampR).setParameter (30, juce::sendNotificationSync); brief_ = tail (*c); }
+            say (loaded && std::abs (now / then - 1) < 0.02f && brief_ < now * 0.2f, fmt ("un instrumento de antes suena igual al abrirlo (%.4f y %.4f), y su Release ya hace caso (%.4f)", then, now, brief_));
+            if (c != nullptr) c->baseClassDeinitialise();
+            keep = mine;
+        }
+        s->setProgram (was, "prueba");
+        ready();
+        frames (2);
+        play (*s, { on (0, 62), on (0, 50) }, 20);
+        canvas.tick();
+        picture (canvas, folder.getChildFile ("chameleon_arco.png"));
+        play (*s, { stop() }, 4);
+    }
+
     //--- Una librería de verdad, si se dice dónde está
     if (const juce::File real (juce::SystemStats::getEnvironmentVariable ("VALLEY_CHAMELEON_LIBRERIA", {})); real.exists())
     {
@@ -559,6 +786,16 @@ void runChameleonTests (AudioEngine& audio, const juce::File& folder, const Self
         canvas.getShared().choose ((int) s->getProgram().zones.size() / 2);
         canvas.tick();
         picture (canvas, folder.getChildFile ("chameleon_libreria.png"));
+        for (bool every : { false, true })
+        {
+            canvas.getShared().everyZone = every;
+            auto tick = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < 20; ++i) canvas.getShared().editZones ([i] (Zone& z) { z.start = 100 * i; }, "prueba", false);
+            const double each = (juce::Time::getMillisecondCounterHiRes() - tick) / 20;
+            tick = juce::Time::getMillisecondCounterHiRes();
+            canvas.getShared().editZones ([] (Zone& z) { z.start = 500; }, "prueba");
+            std::cout << "  ..    arrastrar " << (every ? "todas las zonas" : "una zona") << ": " << each << " ms por movimiento y " << (juce::Time::getMillisecondCounterHiRes() - tick) << " al soltar" << std::endl;
+        }
     }
 
     s->baseClassDeinitialise();

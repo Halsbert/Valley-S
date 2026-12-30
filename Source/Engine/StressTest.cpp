@@ -830,8 +830,8 @@ void StressTest::step()
             return;
         }
         auto& c = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (10);
-        note (op + ": " + juce::StringArray { "soltar audio", "soltar audio en zona", "mandos", "zonas", "cortes", "ventana", "carpeta", "vaciar", "vista previa", "todos los mandos" }[what]);
+        const int what = rnd.nextInt (11);
+        note (op + ": " + juce::StringArray { "soltar audio", "soltar audio en zona", "mandos", "zonas", "cortes", "ventana", "carpeta", "vaciar", "vista previa", "principio y final", "todos los mandos" }[what]);
         juce::String text;
         if (what < 2)
         {
@@ -865,6 +865,22 @@ void StressTest::step()
         else if (what == 5) { if (c.windowState->isWindowShowing()) c.windowState->closeWindowExplicitly(); else c.showWindowExplicitly(); }
         else if (what == 6) c.import ({ toneFile, toneFile }, 0, [safe = te::Plugin::Ptr (&c), &c] (chameleon::Chameleon::ImportResult r) { if (r.error.isEmpty() && r.program.samples.size() < 200) c.apply (r); });
         else if (what == 7) c.clearProgram();
+        else if (what == 9)
+        {
+            // Lo que hace quien arrastra el principio y el final mientras suena, y escucha una zona suelta
+            auto p = c.getProgram();
+            for (int i = 0; i < 6 && ! p.isEmpty(); ++i)
+            {
+                auto& z = p.zones[(size_t) rnd.nextInt ((int) p.zones.size())];
+                z.start = rnd.nextInt (20000); z.end = rnd.nextBool() ? 0 : z.start + 64 + rnd.nextInt (60000); z.loopEnd = rnd.nextBool() ? 0 : rnd.nextInt (60000);
+                z.release = rnd.nextBool() ? -1.0f : (float) rnd.nextInt (900);
+                p.made.release = rnd.nextBool() ? -1.0f : (float) rnd.nextInt (900);
+                c.preview (p);
+                c.tryZone (rnd.nextInt ((int) p.zones.size() + 1) - 1);
+            }
+            c.setProgram (p, "Chameleon");
+            c.tryZone (-1);
+        }
         else for (int i = 0; i < chameleon::numParams; ++i) c.getParam (i).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
     }
     else if (op == "origin2")

@@ -84,6 +84,8 @@ std::vector<ParamSpec> makeSpecs()
         add (make (id + "Amount", name + "Amount", -100, 100, r == 1 ? 2.0f : 0.0f, Unit::amount));
         add (pick (id + "Via", name + "Via", sources, r == 1 ? fromWheel : 0));
     }
+    add (make ("chLegTime", "Legato X-Fade", 5, 500, 60, Unit::ms, 80));
+    add (make ("chLegAttack", "Legato Attack", 0, 100, 0, Unit::percent));
     jassert ((int) s.size() == numParams);
     return s;
 }
@@ -158,6 +160,12 @@ juce::String Program::text() const
         for (auto& [k, n] : switchNames) names->setProperty (juce::String (k), n);
         o->setProperty ("switchNames", names);
     }
+    if (made != Made())
+    {
+        juce::Array<juce::var> m;
+        for (float x : { made.attack, made.hold, made.decay, made.sustain, made.release }) m.add (std::round ((double) x * 10000.0) / 10000.0);
+        o->setProperty ("made", m);
+    }
     juce::Array<juce::var> refs, spots;
     for (auto& r : samples)
     {
@@ -196,6 +204,11 @@ Program Program::read (const juce::String& s)
         p.switches = { juce::jlimit (-1, 127, (int) sw[0]), juce::jlimit (-1, 127, (int) sw[1]), juce::jlimit (-1, 127, (int) sw[2]) };
         if (auto* names = v.getProperty ("switchNames", {}).getDynamicObject())
             for (auto& n : names->getProperties()) p.switchNames[juce::jlimit (0, 127, n.name.toString().getIntValue())] = n.value.toString();
+    }
+    if (const auto m = v.getProperty ("made", {}); m.size() == 5)
+    {
+        const auto at = [&m] (int i, double most) { const double x = m[i]; return std::isfinite (x) && x >= 0 ? (float) juce::jmin (x, most) : -1.0f; };
+        p.made = { at (0, 100000), at (1, 100000), at (2, 100000), at (3, 1), at (4, 100000) };
     }
     if (p.quick && (p.zones.size() != 1 || p.samples.size() != 1)) p.quick = false;
     return p;
@@ -292,7 +305,26 @@ private:
 //==============================================================================
 Chameleon::Chameleon (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
 {
+    upgrade();
     refresh (Program::read (state[programKey].toString()));
+}
+
+/** Un proyecto de cuando los mandos de la envolvente no movían las zonas que traen la suya (hasta el 30-12-2026): suena como sonaba con los mandos donde están, y desde ahí, ya las mueven. */
+void Chameleon::adopt (Program& p) const
+{
+    if (p.made != Made()) return;
+    auto& self = *const_cast<Chameleon*> (this);
+    const auto any = [&p] (float Zone::* what) { return std::any_of (p.zones.begin(), p.zones.end(), [what] (const Zone& z) { return z.trigger != Trigger::release && z.*what >= 0; }); };
+    const auto here = [&] (float Zone::* what, int param, float scale) { return any (what) ? self.getParam (param).getCurrentExplicitValue() * scale : -1.0f; };
+    p.made = { here (&Zone::attack, ampA, 1), here (&Zone::hold, ampH, 1), here (&Zone::decay, ampD, 1), here (&Zone::sustain, ampS, 0.01f), here (&Zone::release, ampR, 1) };
+}
+
+void Chameleon::upgrade()
+{
+    auto p = Program::read (state[programKey].toString());
+    if (p.made != Made()) return;
+    adopt (p);
+    if (p.made != Made()) state.setProperty (programKey, p.text(), nullptr);
 }
 
 Chameleon::~Chameleon()
@@ -318,6 +350,7 @@ void Chameleon::restorePluginStateFromValueTree (const juce::ValueTree& v)
     Effect::restorePluginStateFromValueTree (v);
     if (v.hasProperty (programKey)) state.setProperty (programKey, v[programKey], nullptr);
     else state.removeProperty (programKey, nullptr);
+    upgrade();
 }
 
 void Chameleon::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& k)
@@ -417,7 +450,7 @@ void Chameleon::build()
     std::vector<std::shared_ptr<const Sample>> samples;
     for (auto& s : slots) samples.push_back (s->done.load (std::memory_order_acquire) ? s->sample : nullptr);
     const int length = ! samples.empty() && samples.front() != nullptr ? samples.front()->length : 0;
-    publish (Map::make (samples, shown.expanded (length), shown.quick ? Switches() : shown.switches));
+    publish (Map::make (samples, shown.expanded (length), shown.quick ? Switches() : shown.switches, shown.made, kept.empty() ? nullptr : kept.back().get()));
 }
 
 void Chameleon::finishLoading()
@@ -572,7 +605,9 @@ std::vector<int> Chameleon::findSlices (int divisions, float sensitivity) const
     const auto s = getSample (0);
     if (s == nullptr || shown.zones.empty()) return {};
     const auto& z = shown.zones.front();
-    const int from = z.start, to = z.end > 0 ? juce::jmin (z.end, s->length) : s->length;
+    // Si la muestra es más corta de lo que dice la zona (se ha cambiado el archivo), el trozo puede quedarse en nada
+    const int from = juce::jlimit (0, juce::jmax (0, s->length - 1), z.start), to = juce::jmax (from, z.end > 0 ? juce::jmin (z.end, s->length) : s->length);
+    if (to - from < 64) return { from };
     std::vector<int> at;
     if (divisions > 0)
     {
@@ -659,6 +694,13 @@ namespace
             }
         }
         for (auto z : sfz.zones) { z.sample = index[(size_t) z.sample]; if (z.sample >= 0) p.zones.push_back (z); }
+        const auto usual = [] (const char* id) { for (auto& s : makeSpecs()) if (s.id == id) return s.def; return 0.0f; };
+        p.made = Made::take (p.zones, { usual ("chAmpA"), usual ("chAmpH"), usual ("chAmpD"), usual ("chAmpS") * 0.01f, usual ("chAmpR") });
+        const auto fit = [] (float& x, const char* id) { for (auto& s : makeSpecs()) if (s.id == id && x >= 0) x = juce::jlimit (s.min, s.max, x); };
+        fit (p.made.attack, "chAmpA");
+        fit (p.made.hold, "chAmpH");
+        fit (p.made.decay, "chAmpD");
+        fit (p.made.release, "chAmpR");
         for (int k = 0; k < 128; ++k)
         {
             std::set<int> layers;
@@ -781,6 +823,28 @@ void Chameleon::import (const juce::Array<juce::File>& dropped, int articulation
     });
 }
 
+bool Chameleon::importSource (const juce::File& f)
+{
+    juce::String error;
+    if (f.hasFileExtension ("sfz"))
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::atomic<bool> stop { false };
+        const auto r = fromSfz (f, formats, stop);
+        if (r.error.isNotEmpty() || r.program.zones.empty()) return false;
+        apply (r);
+    }
+    else if (f.hasFileExtension (extension))    { if (! load (f, error)) return false; }
+    else
+    {
+        AudioPiece piece;
+        if (! clipaudio::readFile (f, piece, maxSampleSeconds) || ! setSample (piece, error)) return false;
+    }
+    finishLoading();
+    return getNumMissing() == 0;
+}
+
 void Chameleon::apply (const ImportResult& r, bool newStep)
 {
     if (r.program.zones.empty()) return;
@@ -807,6 +871,9 @@ void Chameleon::apply (const ImportResult& r, bool newStep)
         if (auto* um = getUndoManager()) um->beginNewTransaction ("Chameleon Instrument");
         std::vector<float> plain;
         for (auto& spec : getSpecs()) plain.push_back (spec.def);
+        // Y los de la envolvente, donde dice el instrumento: se ve lo que hace, y al moverlos cambia
+        for (auto [i, x] : { std::pair { (int) ampA, p.made.attack }, { (int) ampH, p.made.hold }, { (int) ampD, p.made.decay }, { (int) ampS, p.made.sustain * 100.0f }, { (int) ampR, p.made.release } })
+            if (x >= 0) plain[(size_t) i] = x;
         setAll (plain);
         newStep = false;
     }
@@ -895,6 +962,7 @@ bool Chameleon::load (const juce::File& file, juce::String& error)
         values.push_back (std::isfinite (x) ? juce::jlimit (spec.min, spec.max, x) : spec.def);
     }
     setAll (values);
+    adopt (r.program);
     apply (r, false);
     return true;
 }
@@ -970,6 +1038,11 @@ void Chameleon::applyToBuffer (const te::PluginRenderContext& fc)
             events[(size_t) i] = { type, at, channel, noteNumber, value_ };
         };
         if (midi->isAllNotesOff) add (Midi::allNotesOff, 0, 1, 0, 0);
+        if (const auto t = trial.load(); t != std::exchange (trialSeen, t))
+        {
+            const int zone = (int) ((t >> 8) & 0xffffff) - 1;
+            add (zone >= 0 ? Midi::tryZone : Midi::stopTrying, 0, 1, juce::jmax (0, zone), (float) (t & 0xff) / 127.0f);
+        }
         for (auto& m : *midi)
         {
             // Como el 4OSC de Tracktion: si el tiempo redondea al final del bloque, se queda en la última muestra

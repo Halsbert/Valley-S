@@ -18,7 +18,7 @@ namespace valley::chameleon
 {
     struct Midi
     {
-        enum Type { noteOn, noteOff, bend, slide, press, notePress, wheel, expression, sustain, allNotesOff, allSoundOff };
+        enum Type { noteOn, noteOff, bend, slide, press, notePress, wheel, expression, sustain, allNotesOff, allSoundOff, tryZone, stopTrying };      // tryZone: note es el número de la zona
         Type type = noteOn;
         int position = 0, channel = 1, note = 0;
         float value = 0;
@@ -36,8 +36,8 @@ namespace valley::chameleon
         static constexpr int maxHeads = 24;
         struct Head { std::atomic<int> zone { -1 }; std::atomic<float> position { 0 }, level { 0 }; };      // position, en muestras de la original
         std::array<Head, maxHeads> heads;
-        std::atomic<int> numVoices { 0 }, lastNote { -1 }, switchNow { -1 };
-        std::atomic<float> lastVelocity { 0 }, lfo[numLfos] {}, cutoff { 0 }, peak { 0 };
+        std::atomic<int> numVoices { 0 }, lastNote { -1 }, switchNow { -1 }, lastZone { -1 };                // lastZone: la que ha sonado con la última nota
+        std::atomic<float> lastVelocity { 0 }, lfo[numLfos] {}, cutoff { 0 }, peak { 0 }, wheel { 0 };      // wheel: la rueda, en el canal en que más subida está
         std::atomic<uint64_t> keys[2] {};                                                                   // las teclas pulsadas
         std::atomic<unsigned> strikes { 0 };                                                                // cuántas notas han empezado
     };
@@ -50,7 +50,7 @@ namespace valley::chameleon
         Engine();
         void prepare (double sampleRate);
         void reset();
-        /** Hilo de audio. Lo que suena sigue con lo suyo; si la zona sigue ahí con la misma muestra, coge su bucle y su afinación nuevos. */
+        /** Hilo de audio. Lo que suena sigue con lo suyo; si la zona sigue ahí con la misma muestra, coge lo nuevo: afinación, bucle, final, ganancia… */
         void setMap (const Map*);
         const Map* getMap() const               { return map; }
 
@@ -69,6 +69,7 @@ namespace valley::chameleon
         static float read (const Sample&, int channel, double position, double step);
 
     private:
+        static constexpr int trying = 0;                            // el canal de lo que se escucha desde la ventana: ninguno de verdad
         struct Envelope
         {
             enum Stage { off, attack, hold, decay, release };
@@ -103,13 +104,28 @@ namespace valley::chameleon
             bool stage[2] {}, passed = false, over = false;         // passed: ya ha salido del bucle
             int ended = -1;                                         // en qué muestra del trozo se ha acabado
             int level = 0, cut = 0, kind = -1, turn = 0;            // kind y turn: el tipo de filtro, y lo que queda para acabar de cambiarlo
+            // Al ligar dos muestras: lo que queda de cruce, lo que dura, cuánto se parecen, y si es la que se va
+            int crossLeft = 0, crossLength = 0;
+            float alikeNext = 0;
+            bool leaving = false;
+            /** Suena de verdad: ni se está callando ni se está yendo. */
+            bool stays() const                                      { return on && fadeStep <= 0 && ! leaving; }
         };
+        /** De qué voz viene una nota ligada, y cómo. */
+        struct Tie { const Voice* from = nullptr; int length = 0; float attack = 0; bool slides = false; float alike = 0; };
         struct Held { int note = 0, channel = 1; float velocity = 0; };
 
         void noteOn (int note, int channel, float velocity, const float* p);
         void noteOff (int note, int channel, const float* p);
         void releaseVoices (int note, int channel, const float* p);
-        int startLayers (int note, int channel, float velocity, Trigger, float glideFrom, const float* p, bool softly);
+        int startLayers (int note, int channel, float velocity, Trigger, float glideFrom, const float* p, Tie* tie = nullptr);
+        void begin (int index, int note, int channel, float velocity, Trigger, float glideFrom, const float* p, float random, uint32_t seed, Tie*);
+        void tryZone (int index, float velocity, const float* p);
+        void join (Voice&, Tie&);
+        Voice& split (Voice&, int length);
+        void shape (Voice&, const float* p) const;
+        bool lasts (const Voice&, int note) const;
+        float crossing (const Voice&) const;
         Voice* freeVoice();
         void stop (Voice&);
         void silence (Voice&, float seconds);
@@ -140,9 +156,10 @@ namespace valley::chameleon
         uint32_t rng = 0x2545f491;
         Transport transport;
         double beatNow = 0;
-        int lastNote = -1, switchNow = -1;
+        int lastNote = -1, switchNow = -1, lastZone = -1;
         float lastVelocity = 0, peak = 0, seenCutoff = 0;
         unsigned strikes = 0;
         float out = 1, outGoal = -1, outMove = 0;                   // Volume
+        std::array<float, 13> seenShape {};                         // las envolventes con las que suena lo que suena
     };
 }

@@ -19,7 +19,8 @@ namespace valley::chameleon
         lfoFields = 7,
         route0 = lfo0 + numLfos * lfoFields,
         routeFields = 4,
-        numParams = route0 + numRoutes * routeFields
+        legatoTime = route0 + numRoutes * routeFields, legatoAttack,
+        numParams
     };
     enum LfoField { lfoShape, lfoRate, lfoSync, lfoNote, lfoTrigger, lfoPhase, lfoFade };
     enum RouteField { routeSource, routeDest, routeAmount, routeVia };

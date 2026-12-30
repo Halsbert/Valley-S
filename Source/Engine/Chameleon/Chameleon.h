@@ -42,6 +42,7 @@ namespace valley::chameleon
         std::vector<Zone> zones;
         Switches switches;                                      // las teclas que cambian de articulación
         std::map<int, juce::String> switchNames;
+        Made made;                                              // con qué envolvente suena como lo hicieron
 
         bool isEmpty() const                { return samples.empty(); }
         bool operator== (const Program&) const = default;
@@ -98,6 +99,8 @@ namespace valley::chameleon
         bool addSample (const AudioPiece&, int key, juce::String& error);
         void clearProgram();
 
+        /** Cuántas veces se ha pedido escuchar o callar algo. */
+        unsigned getTrials() const                              { return (unsigned) (trial.load() >> 32); }
         /** Lo que ha salido de repartir unos archivos. */
         struct ImportResult { Program program; juce::StringArray stems; std::vector<int> files; int chosen = 0, unreadable = 0; bool pitched = false; int layers = 1, takes = 1; juce::String error, note; bool canSwitch = false, asMade = false; };
         static constexpr int allArticulations = 9999;           // todas, con teclas para cambiar de una a otra
@@ -106,6 +109,8 @@ namespace valley::chameleon
         bool isImporting() const                                { return importing != nullptr; }
         /** Lo mismo, con un SFZ. */
         void open (const juce::File& sfz, std::function<void (ImportResult)> done)    { import ({ sfz }, 0, std::move (done)); }
+        /** Un SFZ, un .chameleon o un audio, y no vuelve hasta que está cargado: para las pruebas y las demostraciones (--origin-probe). */
+        bool importSource (const juce::File&) override;
         /** Pone lo repartido. Si es corto, lo mete en el proyecto. */
         void apply (const ImportResult&, bool newStep = true);
 
@@ -132,6 +137,8 @@ namespace valley::chameleon
         unsigned getRevision() const                            { return revision; }
 
         const Display& getView() const                          { return view; }
+        /** Escuchar una zona del mapa sola, en su nota, desde la ventana: suena aunque la pista elegida sea otra. −1: calla. */
+        void tryZone (int zone, float velocity = 0.8f)          { trial.store ((trial.load() & ~0xffffffffull) + (1ull << 32) + ((uint64_t) (zone + 1) << 8) + (uint64_t) juce::roundToInt (velocity * 127.0f)); }
         double getRate() const                                  { return rate; }
         /** Los golpes de la muestra de la vista rápida con esa sensibilidad, o en partes iguales. */
         std::vector<int> findSlices (int divisions, float sensitivity) const;
@@ -148,6 +155,8 @@ namespace valley::chameleon
         struct Slot;
         struct Loader;
         void refresh (const Program&);
+        void upgrade();
+        void adopt (Program&) const;
         void collect();
         void setAll (const std::vector<float>&);
         void build();
@@ -160,6 +169,8 @@ namespace valley::chameleon
         Display view;
         std::array<float, numParams> now {};
         std::atomic<bool> panic { false };
+        std::atomic<uint64_t> trial { 0 };                      // lo que se escucha desde la ventana: cuántas van, la zona más uno y la fuerza
+        uint64_t trialSeen = 0;
         std::array<Midi, 1024> events;
         int numEvents = 0, nextEvent = 0, blockPosition = 0;
 

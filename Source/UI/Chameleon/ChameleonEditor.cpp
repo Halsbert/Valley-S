@@ -7,7 +7,7 @@ namespace valley::chameleon::ui
 {
 namespace
 {
-    constexpr int top = 52, mainHeight = 300, stripY = top + mainHeight + 6, stripHeight = 60, voiceY = stripY + stripHeight + 6, voiceHeight = 86, lowY = voiceY + voiceHeight + 6;
+    constexpr int top = 52, voiceY = 470, voiceHeight = 86, lowY = voiceY + voiceHeight + 6;
     const juce::Rectangle<int> filterBox { 8, lowY, 276, Canvas::height - lowY - 8 }, envBox { 290, lowY, 300, filterBox.getHeight() }, lfoBox { 596, lowY, 226, filterBox.getHeight() }, matrixBox { 828, lowY, 364, filterBox.getHeight() };
 
     double noteFrom (const juce::String& text, double fallback)
@@ -17,10 +17,11 @@ namespace
         if (r.note >= 0) return r.note + (60 - (fx::noteName (60).getTrailingIntValue() + 1) * 12);
         return text.containsAnyOf ("0123456789") ? text.getDoubleValue() : fallback;
     }
+    const Idle noIdle;
     juce::String signedText (double v, int places, const char* unit)     { return (v > 0.04 ? "+" : "") + (places > 0 ? juce::String (v, places) : juce::String (juce::roundToInt (v))) + unit; }
 }
 
-Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared), wave (shared), map (shared), envelope (shared), filter (shared), lfoView (shared), library (shared, [this] (const juce::File& f) { openFile (f); }), keep (&s)
+Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared), wave (shared), map (shared), envelope (shared), filter (shared), lfoView (shared), library (shared, [this] (const juce::File& f) { openFile (f); toHear = true; }, [this] { showLibrary (false); }), keep (&s)
 {
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
@@ -30,8 +31,8 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
     // ── Cabecera
     quickTab = &add<Push> ("Quick", [this] { showQuick (true); });
     mapTab = &add<Push> ("Instrument", [this] { showQuick (false); });
-    quickTab->lit = [this] { return shared.program().quick; };
-    mapTab->lit = [this] { return ! shared.program().quick; };
+    quickTab->lit = [this] { return shared.program().quick && ! library.isVisible(); };
+    mapTab->lit = [this] { return ! shared.program().quick && ! library.isVisible(); };
     quickTab->setTooltip ("One sample: play it, loop it or slice it");
     mapTab->setTooltip ("Many samples mapped across keys and velocities");
     openButton = &add<Push> ("Open...", [this] { showMenu(); });
@@ -48,6 +49,7 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
                              {
                                  auto it = shared.program().switchNames.begin();
                                  std::advance (it, i);
+                                 shared.reach();
                                  sendLiveMidi (shared.audio, juce::MidiMessage::noteOn (1, it->first, 0.8f));
                                  sendLiveMidi (shared.audio, juce::MidiMessage::noteOff (1, it->first));
                              });
@@ -59,8 +61,48 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
         auto& f = add<Field> (name, low, high, per, [this, get] { const auto* z = shared.zone(); return z != nullptr ? get (*z) : 0.0; },
                               [this, set, name] (double v, bool commit) { shared.editZones ([&] (Zone& z) { set (z, v); }, name, commit); });
         f.plain = plain;
+        f.say = shared.onMessage;
+        f.holding = [this] (bool b) { shared.busy = b; };
         return f;
     };
+    // El principio y el final, en tiempo: se arrastran y se escriben
+    const auto spotField = [&] (const juce::String& name, bool first) -> Field&
+    {
+        auto& f = add<Field> (name, 0, 100, 0.05, [this, first]
+        {
+            const auto s = shared.sample();
+            const auto* z = shared.zone();
+            return s == nullptr || z == nullptr ? 0.0 : 100.0 * (first ? z->start : z->end > 0 ? juce::jmin (z->end, s->length) : s->length) / s->length;
+        }, [this, first] (double v, bool commit)
+        {
+            const auto s = shared.sample();
+            if (s == nullptr) return;
+            const int at = juce::roundToInt (v * 0.01 * s->length);
+            shared.editZones ([&] (Zone& z)
+            {
+                const int last = z.end > 0 ? juce::jmin (z.end, s->length) : s->length;
+                if (first)  z.start = juce::jlimit (0, juce::jmax (0, last - 64), at);
+                else        z.end = at >= s->length ? 0 : juce::jmax (z.start + 64, at);
+            }, first ? "Sample Start" : "Sample End", commit);
+        });
+        f.words = [this] (double v) { const auto s = shared.sample(); const double t = s != nullptr ? v * 0.01 * s->seconds() : 0; return t < 1 ? juce::String (t * 1000, 1) + " ms" : juce::String (t, 3) + " s"; };
+        f.parse = [this] (const juce::String& t, double was)
+        {
+            const auto s = shared.sample();
+            if (s == nullptr || ! t.containsAnyOf ("0123456789")) return was;
+            const double v = t.replaceCharacter (',', '.').getDoubleValue();
+            return 100.0 * (t.containsIgnoreCase ("s") && ! t.containsIgnoreCase ("ms") ? v : v * 0.001) / s->seconds();
+        };
+        f.plain = first ? 0 : 100;
+        f.say = shared.onMessage;
+        f.holding = [this] (bool b) { shared.busy = b; };
+        f.idle = [this] { return shared.zone() != nullptr && shared.sample() == nullptr ? juce::String ("The sample is still loading, or it is missing") : juce::String(); };
+        f.setTooltip (first ? "Where the sample starts. Drag it, or double-click to type the time" : "Where the sample ends. Drag it, or double-click to type the time");
+        return f;
+    };
+    auto& play_ = add<PlayButton> (shared);
+    auto& startField = spotField ("Start", true);
+    auto& endField = spotField ("End", false);
     const auto keyField = [&] (const juce::String& name, int Zone::* member) -> Field&
     {
         auto& f = zoneField (name, 0, 127, 0.2, [member] (const Zone& z) { return z.*member; }, [member] (Zone& z, double v)
@@ -92,8 +134,8 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
     gain.words = [] (double v) { return signedText (v, 1, " dB"); };
     auto& loop = add<Choice> ("Loop", [] { return juce::StringArray { "Off", "Forward", "Back & Forth", "Sustain" }; }, [this] { const auto* z = shared.zone(); return z != nullptr ? (int) z->loop : -1; }, [this] (int i)
     {
-        const auto sample = shared.sample();
-        shared.editZones ([&] (Zone& z)
+        // Con varias zonas, cada una busca su bucle en su muestra
+        shared.eachZone ([i] (Zone& z, const Sample* sample)
         {
             z.loop = (Loop) i;
             if (z.loop == Loop::off || sample == nullptr || z.loopEnd > 0) return;
@@ -107,6 +149,7 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
         }, "Loop Mode");
     });
     loop.setTooltip ("Sustain loops while the key is held and then plays to the end");
+    const auto noLoop = [this] { const auto* z = shared.zone(); return z != nullptr && z->loop == Loop::off ? juce::String ("Turn Loop on first") : juce::String(); };
     auto& fade = zoneField ("X-Fade", 0, 2000, 1, [this] (const Zone& z) { const auto sample = shared.sample(); return sample != nullptr ? 1000.0 * z.crossfade / sample->rate : 0.0; }, [this] (Zone& z, double v)
     {
         const auto sample = shared.sample();
@@ -115,15 +158,22 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
         z.crossfade = juce::jlimit (0, juce::jmax (0, juce::jmin (z.loopStart, finish - z.loopStart)), juce::roundToInt (v * 0.001 * sample->rate));
     });
     fade.words = [] (double v) { return juce::String (juce::roundToInt (v)) + " ms"; };
+    fade.idle = noLoop;
     auto& snap = add<Push> ("Fit Loop", [this]
     {
-        const auto sample = shared.sample();
-        const auto* z = shared.zone();
-        if (sample == nullptr || z == nullptr || z->loop == Loop::off) return;
-        double alike = 0;
-        shared.editZones ([&] (Zone& q) { int finish = q.loopEnd > 0 ? q.loopEnd : sample->length; alike = fitLoop (*sample, q.loopStart, finish, (int) (sample->rate * 0.025)); q.loopEnd = finish; }, "Fit Loop");
-        say ("Loop end moved to the best match (" + juce::String (juce::roundToInt (juce::jmax (0.0, alike) * 100)) + " %)");
+        double alike = -1;
+        shared.eachZone ([&] (Zone& q, const Sample* sample)
+        {
+            if (sample == nullptr || q.loop == Loop::off) return;
+            int finish = q.loopEnd > 0 ? q.loopEnd : sample->length;
+            const double a = fitLoop (*sample, q.loopStart, finish, (int) (sample->rate * 0.025));
+            if (alike < 0) alike = juce::jmax (0.0, a);
+            q.loopEnd = finish;
+        }, "Fit Loop");
+        if (alike >= 0) say ("Loop end moved to the best match (" + juce::String (juce::roundToInt (alike * 100)) + " %)");
     });
+    snap.idle = noLoop;
+    snap.say = shared.onMessage;
     snap.setTooltip ("Moves the loop end, up to 25 ms, to where the wave looks most like the loop start");
     const auto zoneToggle = [this] (const juce::String& name, std::function<bool (const Zone&)> get, std::function<void (Zone&, bool)> set) -> Toggle&
     {
@@ -156,19 +206,40 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
     group.words = [] (double v) { return v < 0.5 ? juce::String ("Off") : juce::String (juce::roundToInt (v)); };
     group.setTooltip ("Zones in the same group cut each other, like an open and a closed hi-hat");
 
-    quickStrip = { &play, &root, &tuneField, &gain, &loop, &fade, &snap, &reverse, &track };
-    sliceStrip = { &play, &by, &sense, &gain, &gate, &choke, &reverse };
-    zoneStrip = { &root, &tuneField, &low, &high, &lowVel, &highVel, &gain, &panField, &loop, &fade, &snap, &reverse, &track, &fixed, &group };
-    loopFields = { &fade, &snap };
+    auto& scope = add<Choice> ("Edit", [this] { const int n = (int) shared.chosen().size(); return juce::StringArray { n > 1 ? juce::String (n) + " Zones" : juce::String ("This Zone"), "All Zones" }; }, [this] { return shared.everyZone ? 1 : 0; }, [this] (int i)
+    {
+        shared.everyZone = i == 1;
+        say (i == 1 ? "What you change here changes every zone by the same amount" : "What you change here changes only the zones you pick");
+    });
+    scope.setTooltip ("All Zones: Start, End, Tune, Gain, Loop... change in every sample of the instrument at once");
+    auto& follow = add<Toggle> ("Follow Keys", [this] { return shared.isFollowing(); }, [this] (bool b) { shared.setFollow (b); });
+    follow.setTooltip ("The last zone you play is the one you see and edit");
+
+    quickStrip = { &play_, &play, &root, &tuneField, &gain, &startField, &endField, &loop, &fade, &snap, &reverse, &track };
+    sliceStrip = { &play_, &play, &by, &sense, &startField, &endField, &gain, &gate, &choke, &reverse };
+    mapStrip = { &scope, &follow, &root, &tuneField, &gain, &panField, &low, &high, &lowVel, &highVel, &group };
+    zoneStrip = { &play_, &startField, &endField, &loop, &fade, &snap, &reverse, &track, &fixed };
 
     // ── La voz
     const auto knob = [this] (int p, const char* name, bool centred = false) -> Knob& { return add<Knob> (shared, p, name, 36.0f, centred); };
-    auto& mode = add<Choice> (shared, voiceMode, "Voice Mode");
-    voiceStrip = { &knob (volume, "Volume"), &knob (pan, "Pan", true), &knob (transpose, "Transpose", true), &knob (tune, "Fine Tune", true), &mode, &knob (glide, "Glide"), &knob (Param::voices, "Voices"),
-                   &knob (bendRange, "Bend"), &knob (velAmount, "Velocity"), &knob (Param::start, "Start") };
-    static_cast<Knob*> (voiceStrip[5])->setTooltip ("Mono and Legato only");
-    static_cast<Knob*> (voiceStrip[9])->setTooltip ("Skips the beginning of every sample");
-    for (int i = 0, x = 20; i < (int) voiceStrip.size(); ++i, x += 117) voiceStrip[(size_t) i]->setBounds (i == 4 ? juce::Rectangle<int> (x, voiceY + 22, 98, 40) : juce::Rectangle<int> (x, voiceY + 6, 98, voiceHeight - 10));
+    const auto modeIs = [this] (int m) { return juce::roundToInt (shared.value (voiceMode)) == m; };
+    auto& mode = add<Segments> (shared, voiceMode, "Voice Mode");
+    mode.setTooltip ("Legato: overlapping notes join into one line, without a new attack");
+    auto &slide = knob (glide, "Glide"), &blend = knob (legatoTime, "Leg X-Fade"), &attack = knob (legatoAttack, "Leg Attack"), &most = knob (Param::voices, "Voices"), &offset = knob (Param::start, "Offset");
+    slide.setTooltip ("How long the pitch takes to slide from one note to the next, in Mono and Legato");
+    slide.idle = [modeIs] { return modeIs (poly) ? juce::String ("Glide works in Mono and Legato") : juce::String(); };
+    blend.setTooltip ("In Legato, how long one sample takes to turn into the next");
+    attack.setTooltip ("In Legato, how much of the attack of the new note is heard: 0 %, none");
+    blend.idle = attack.idle = [modeIs] { return modeIs (legato) ? juce::String() : juce::String ("Pick Legato first: overlapping notes will join without a new attack"); };
+    most.idle = [modeIs] { return modeIs (poly) ? juce::String() : juce::String ("Mono and Legato play one note at a time"); };
+    offset.setTooltip ("Skips the beginning of every sample");
+    voiceStrip = { &knob (volume, "Volume"), &knob (pan, "Pan", true), &knob (transpose, "Transpose", true), &knob (tune, "Fine Tune", true), &mode, &slide, &blend, &attack, &most, &knob (bendRange, "Bend"), &knob (velAmount, "Velocity"), &offset };
+    for (int i = 0, x = 18; i < (int) voiceStrip.size(); ++i)
+    {
+        const int w = i == 4 ? 204 : 87;
+        voiceStrip[(size_t) i]->setBounds (i == 4 ? juce::Rectangle<int> (x + 6, voiceY + 16, w - 12, 46) : juce::Rectangle<int> (x, voiceY + 6, w, voiceHeight - 10));
+        x += w;
+    }
 
     // ── Filtro
     auto r = filterBox.reduced (8, 6);
@@ -184,6 +255,7 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
     {
         auto& k = add<Knob> (shared, p, name, 32.0f, centred);
         k.setBounds (low_.removeFromLeft (52));
+        k.touched = [this] { shared.wakeFilter(); };
     }
 
     // ── Envolventes
@@ -209,6 +281,16 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
             auto& k = add<Knob> (shared, first + i, names[i], 32.0f);
             k.setBounds (row.removeFromLeft (low_.getWidth() / names.size()));
             envKnobs[e].push_back (&k);
+            // Los que ahora no se oirían dicen por qué
+            if (e == 0 && (names[i] == "Hold" || names[i] == "Decay")) k.idle = [this] { return shared.value (ampS) > 99.95f ? juce::String ("Hold and Decay are heard with Sustain below 100 %") : juce::String(); };
+            if (e == 0 && names[i] == "Release") k.idle = [this]
+            {
+                const auto* z = shared.zone();
+                const auto& now = shared.program();
+                return (now.quick && now.play == Program::Play::oneShot) || (z != nullptr && z->oneShot) ? juce::String ("One-Shot always plays to the end: Release is not used") : juce::String();
+            };
+            if (e == 1) k.idle = [this] { return (shared.value (filterOn) > 0.5f && shared.value (filterEnv) != 0) || whyStill (fromFilterEnv, "Filter Env").isEmpty() ? juce::String() : juce::String ("This envelope moves the filter: turn Env up in the Filter"); };
+            if (e == 2) k.idle = [this] { return whyStill (fromModEnv, "Mod Env"); };
         }
     }
 
@@ -244,6 +326,7 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
             auto& k = add<Knob> (shared, lfo (l, field), name, 32.0f);
             k.setBounds (row.removeFromLeft (low_.getWidth() / 3));
             lfoKnobs[l].push_back (&k);
+            k.idle = [this, l] { return whyStill (fromLfo1 + l, "LFO " + juce::String (l + 1)); };
         }
         lfoNotes[l] = &add<Choice> (shared, lfo (l, lfoNote), "Rate");
         lfoNotes[l]->setBounds (lfoKnobs[l][0]->getBounds().reduced (2, 12));
@@ -265,6 +348,7 @@ Canvas::Canvas (AudioEngine& a, Chameleon& s)  : shared (a, s), animal (shared),
 
     addChildComponent (library);
     library.setBounds (8, top, width - 16, voiceY + voiceHeight - top);
+    addMouseListener (this, true);
     setSize (width, height);
     layoutStrips();
     startTimerHz (30);
@@ -289,27 +373,39 @@ void Canvas::layoutStrips()
     switches->setVisible (! quick && ! shared.program().switchNames.empty());
 
     map.onlyKeys = quick;
+    const int foot = stripTop() - 6;
     if (quick)
     {
-        wave.setBounds (8, top, width - 16, mainHeight - 40);
-        map.setBounds (8, top + mainHeight - 36, width - 16, 36);
+        wave.setBounds (8, top, width - 16, foot - 46 - top);
+        map.setBounds (8, foot - 40, width - 16, 40);
     }
     else
     {
-        map.setBounds (8, top, 838, mainHeight);
-        wave.setBounds (852, top, width - 860, mainHeight);
+        // El mapa y la onda, uno encima de otro y a todo lo ancho: se ven las teclas y se afina el corte
+        map.setBounds (8, top, width - 16, 174);
+        wave.setBounds (8, top + 180, width - 16, foot - top - 180);
     }
 
-    const auto& strip = ! quick ? zoneStrip : slicing ? sliceStrip : quickStrip;
-    for (auto* list : { &quickStrip, &sliceStrip, &zoneStrip }) for (auto* c : *list) c->setVisible (std::find (strip.begin(), strip.end(), c) != strip.end());
-    const int gap = 8;
-    const int wide = juce::jmin (112, (width - 40 - gap * ((int) strip.size() - 1)) / (int) strip.size());
-    int x = 20;
-    for (auto* c : strip)
+    std::vector<std::vector<juce::Component*>*> rows;
+    if (! quick) rows = { &mapStrip, &zoneStrip };
+    else rows = { slicing ? &sliceStrip : &quickStrip };
+    for (auto* list : { &quickStrip, &sliceStrip, &mapStrip, &zoneStrip }) for (auto* c : *list) c->setVisible (false);
+    int y = stripTop();
+    for (auto* row : rows)
     {
-        const bool plain = dynamic_cast<Push*> (c) != nullptr || dynamic_cast<Toggle*> (c) != nullptr;
-        c->setBounds (x, stripY + (plain ? 24 : 9), wide, plain ? 24 : 39);
-        x += wide + gap;
+        constexpr int gap = 8, button = 40;
+        const bool plays = row->front() == quickStrip.front();
+        const int count = (int) row->size() - (plays ? 1 : 0), wide = juce::jmin (124, (width - 40 - (plays ? button + gap : 0) - gap * (count - 1)) / count);
+        int x = 20;
+        for (auto* c : *row)
+        {
+            const bool plain = dynamic_cast<Push*> (c) != nullptr || dynamic_cast<Toggle*> (c) != nullptr;
+            const int w = plays && c == row->front() ? button : wide;
+            c->setVisible (true);
+            c->setBounds (x, y + (plain ? 23 : 8), w, plain ? 26 : 41);
+            x += w + gap;
+        }
+        y += 48;
     }
     for (int e = 0; e < 3; ++e) for (auto* k : envKnobs[e]) k->setVisible (e == env);
     for (int l = 0; l < numLfos; ++l)
@@ -357,7 +453,7 @@ void Canvas::paint (juce::Graphics& g)
     g.setFont (font (12.5f));
     g.drawFittedText (talking ? message : status(), left, 10, width - left - 12, 32, juce::Justification::centredRight, 2, 0.8f);
 
-    panel (g, juce::Rectangle<int> (8, stripY, width - 16, stripHeight).toFloat());
+    panel (g, juce::Rectangle<int> (8, stripTop(), width - 16, stripBottom - stripTop()).toFloat());
     panel (g, juce::Rectangle<int> (8, voiceY, width - 16, voiceHeight).toFloat());
     for (auto& b : { filterBox, envBox, lfoBox, matrixBox }) panel (g, b.toFloat());
     g.setColour (tone::soft);
@@ -390,20 +486,26 @@ void Canvas::tick()
     if (library.isVisible()) library.tick();
     if (message.isNotEmpty() && juce::Time::getMillisecondCounter() > until) { message = {}; repaint (0, 0, width, top); }
     if (const auto now = p.name + status(); now != lastStatus) { lastStatus = now; repaint (0, 0, width, top); }
+    shared.followNotes();
+    if (toHear && ! shared.synth.isImporting() && shared.synth.getNumLoading() == 0) { toHear = false; playMiddle(); }
+
+    // Sin muestra no hay nada que mover; y lo que ahora no haría nada se ve apagado (al tocarlo, dice por qué)
     const bool any = shared.zone() != nullptr;
-    for (auto* list : { &quickStrip, &sliceStrip, &zoneStrip })
-        for (auto* c : *list)
-            if (std::find (loopFields.begin(), loopFields.end(), c) == loopFields.end() && c->isEnabled() != any) { c->setEnabled (any); c->setAlpha (any ? 1.0f : 0.4f); }
-    const bool loops = any && shared.zone()->loop != Loop::off;
-    for (auto* c : loopFields) if (c->isEnabled() != loops) { c->setEnabled (loops); c->setAlpha (loops ? 1.0f : 0.4f); }
+    for (auto* list : { &quickStrip, &sliceStrip, &mapStrip, &zoneStrip }) for (auto* c : *list) if (c->isEnabled() != any) { c->setEnabled (any); c->repaint(); }
 
     for (auto* c : pieces)
     {
         if (! c->isVisible()) continue;
+        const auto* k = dynamic_cast<Knob*> (c);
+        const auto* f_ = dynamic_cast<Field*> (c);
+        const auto* b = dynamic_cast<Push*> (c);
+        const auto& idle = k != nullptr ? k->idle : f_ != nullptr ? f_->idle : b != nullptr ? b->idle : noIdle;
+        if (const float bright = ! c->isEnabled() || (idle && idle().isNotEmpty()) ? 0.42f : 1.0f; c->getAlpha() != bright) c->setAlpha (bright);
         if (auto* d = dynamic_cast<faces::Dial*> (c))   d->sync();
         else if (auto* f = dynamic_cast<Field*> (c))    f->sync();
         else if (auto* o = dynamic_cast<Choice*> (c))   o->sync();
         else if (auto* t = dynamic_cast<Toggle*> (c))   t->sync();
+        else if (auto* m = dynamic_cast<Segments*> (c)) m->sync();
     }
     static constexpr int drawn[] = { ampA, ampH, ampD, ampS, ampR, fltA, fltD, fltS, fltR, modA, modD, modS, modR, filterOn, filterType, cutoff, resonance, lfo (0, lfoShape), lfo (0, lfoPhase), lfo (1, lfoShape), lfo (1, lfoPhase) };
     float sum = 0;
@@ -420,6 +522,7 @@ bool Canvas::keyPressed (const juce::KeyPress& k)
 {
     const auto mods = k.getModifiers();
     if (k == juce::KeyPress::spaceKey) { pressInValley (k); return true; }
+    if (k == juce::KeyPress::escapeKey && library.isVisible()) { showLibrary (false); return true; }
     if ((k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) && ! shared.program().quick && ! shared.chosen().empty())
     {
         const auto gone = shared.chosen();
@@ -451,6 +554,8 @@ void Canvas::slice (int divisions, float sensitivity, bool commit)
 
 void Canvas::showQuick (bool quick)
 {
+    // Desde la biblioteca, las pestañas solo vuelven: que por querer salir no se pierda el instrumento
+    if (library.isVisible()) { showLibrary (false); return; }
     const auto& now = shared.program();
     if (now.quick == quick || now.isEmpty())
     {
@@ -466,9 +571,9 @@ void Canvas::showQuick (bool quick)
     }
     else
     {
-        const auto list = shared.chosen();
-        const size_t i = list.empty() ? 0 : (size_t) list.front();
         if (now.zones.empty()) return;
+        const auto i = (size_t) juce::jmax (0, shared.front());
+        const bool several = now.zones.size() > 1;
         shared.edit ([&] (Program& p)
         {
             auto z = p.zones[i];
@@ -481,7 +586,7 @@ void Canvas::showQuick (bool quick)
             p.slices.clear();
             p.name = ref.name;
         }, "Edit One Sample");
-        if (now.zones.size() == 1) say ("Undo brings the whole instrument back");
+        if (several) say ("Only this sample is left. Undo brings the whole instrument back");
     }
     layoutStrips();
 }
@@ -524,13 +629,55 @@ void Canvas::showLibrary (bool on)
 {
     library.setVisible (on);
     if (on) { library.refresh(); library.toFront (false); }
+    else if (isShowing()) grabKeyboardFocus();
     repaint();
 }
 
+/** Por qué ese origen no mueve nada ahora mismo. Vacío, si la matriz lo lleva a algún sitio. */
+juce::String Canvas::whyStill (int source, const juce::String& name) const
+{
+    const auto at = [this] (int r, int field) { return juce::roundToInt (shared.value (route (r, field))); };
+    const bool down = shared.synth.getView().wheel.load() <= 0;
+    bool waiting = false;
+    for (int r = 0; r < numRoutes; ++r)
+    {
+        if ((at (r, routeSource) != source && at (r, routeVia) != source) || at (r, routeSource) == noSource || at (r, routeDest) == noDest || shared.value (route (r, routeAmount)) == 0) continue;
+        if (! down || (at (r, routeSource) != fromWheel && at (r, routeVia) != fromWheel)) return {};
+        waiting = true;
+    }
+    return waiting ? name + " goes through the Mod Wheel, which is down: raise it, or set Via to None in the matrix" : "Pick " + name + " as a Source in the matrix, and what it moves";
+}
+
+/** Una nota de en medio, para oír lo que se acaba de cargar. Con la canción en marcha, no. */
+void Canvas::playMiddle()
+{
+    const auto& p = shared.program();
+    if (p.zones.empty() || shared.audio.getEdit().getTransport().isPlaying()) return;
+    int best = -1, far = 1000;
+    for (int i = 0; i < (int) p.zones.size(); ++i)
+    {
+        const auto& z = p.zones[(size_t) i];
+        if (z.trigger == Trigger::release || (z.switchKey >= 0 && z.switchKey != p.switches.start) || shared.synth.getSample (z.sample) == nullptr) continue;
+        const int key = juce::jlimit (z.lowKey, juce::jmax (z.lowKey, z.highKey), z.root), away = std::abs (key - 60) * 8 + (100 >= z.lowVel && 100 <= z.highVel ? 0 : 4) + (z.seqPosition > 1 ? 1 : 0);
+        if (away < far) { far = away; best = i; }
+    }
+    if (best < 0) return;
+    shared.choose (best);
+    auto& synth = shared.synth;
+    synth.tryZone (best, 100.0f / 127.0f);
+    juce::Timer::callAfterDelay (1300, [alive = shared.keep, s = &synth, was = synth.getTrials()] { if (s->getTrials() == was) s->tryZone (-1); });
+}
+
 //==============================================================================
-LibraryPanel::LibraryPanel (Shared& s, std::function<void (const juce::File&)> l)  : shared (s), load (std::move (l))
+LibraryPanel::LibraryPanel (Shared& s, std::function<void (const juce::File&)> l, std::function<void()> out)
+    : shared (s), load (std::move (l)), leave (std::move (out)), back (juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xb9  Back")), [this] { leave(); }), keys (s)
 {
     setTitle ("Library");
+    back.setTitle ("Back to the instrument");
+    back.setTooltip ("Back to the instrument (Escape)");
+    addAndMakeVisible (back);
+    keys.onlyKeys = true;
+    addAndMakeVisible (keys);
     auto names = juce::StringArray { "All", "Installed", "My Instruments" };
     names.addArray (Library::groups());
     for (auto& n : names)
@@ -551,17 +698,21 @@ LibraryPanel::LibraryPanel (Shared& s, std::function<void (const juce::File&)> l
     search.setColour (juce::TextEditor::outlineColourId, tone::line);
     search.setColour (juce::TextEditor::focusedOutlineColourId, tone::leaf);
     search.onTextChange = [this] { refresh(); };
-    search.onEscapeKey = [this] { search.clear(); if (auto* p = getParentComponent()) p->grabKeyboardFocus(); };
+    search.onEscapeKey = [this] { if (search.isEmpty()) leave(); else search.clear(); };
     addAndMakeVisible (search);
 }
 
 void LibraryPanel::resized()
 {
     auto r = getLocalBounds().reduced (12);
+    back.setBounds (r.removeFromTop (30).removeFromLeft (190));
+    r.removeFromTop (8);
+    keys.setBounds (r.removeFromBottom (40));
+    r.removeFromBottom (6);
     auto left = r.removeFromLeft (190);
     search.setBounds (left.removeFromTop (28));
-    left.removeFromTop (8);
-    for (int i = 0; i < buttons.size(); ++i) { buttons[i]->setBounds (left.removeFromTop (27).withTrimmedBottom (3)); if (i == 2) left.removeFromTop (8); }
+    left.removeFromTop (6);
+    for (int i = 0; i < buttons.size(); ++i) { buttons[i]->setBounds (left.removeFromTop (27).withTrimmedBottom (3)); if (i == 2) left.removeFromTop (6); }
     r.removeFromLeft (10);
     r.removeFromBottom (22);
     list.setBounds (r);
@@ -570,10 +721,17 @@ void LibraryPanel::resized()
 void LibraryPanel::paint (juce::Graphics& g)
 {
     panel (g, getLocalBounds().toFloat());
+    auto head = getLocalBounds().reduced (12).removeFromTop (30).withTrimmedLeft (204);
+    g.setColour (tone::ink);
+    g.setFont (font (16.0f, true));
+    g.drawText ("Library", head.removeFromLeft (80), juce::Justification::centredLeft, false);
+    g.setFont (font (13.0f));
+    g.setColour (shared.program().isEmpty() ? tone::soft : tone::leaf);
+    g.drawText (shared.program().isEmpty() ? juce::String ("Click an instrument to hear it, then play it on the keys below") : "Now playing: " + shared.program().name, head, juce::Justification::centredLeft, true);
     g.setColour (tone::soft);
     g.setFont (font (11.5f));
-    g.drawFittedText ("Click to play. What is not here yet is downloaded from its GitHub page to Documents/" + appFolderName() + "/Chameleon. VCSL, VSCO 2 CE and Virtuosity Drums by Versilian Studios (CC0); Splendid Grand Piano by AKAI (public domain).",
-                      getLocalBounds().reduced (12).removeFromBottom (18).withTrimmedLeft (200), juce::Justification::centredLeft, 1, 0.7f);
+    g.drawFittedText ("Click to play, double-click to open. What is not here yet is downloaded from its GitHub page to Documents/" + appFolderName() + "/Chameleon. VCSL, VSCO 2 CE and Virtuosity Drums by Versilian Studios (CC0); Splendid Grand Piano by AKAI (public domain).",
+                      getLocalBounds().reduced (12).withTrimmedBottom (46).removeFromBottom (18).withTrimmedLeft (200), juce::Justification::centredLeft, 1, 0.7f);
 }
 
 void LibraryPanel::refresh()
@@ -635,6 +793,12 @@ void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
 }
 
+/** Dos clics: ese es, a tocarlo. */
+void LibraryPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu() && juce::isPositiveAndBelow (row, (int) shown.size()) && shown[(size_t) row].isHere()) leave();
+}
+
 void LibraryPanel::press (int row)
 {
     if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
@@ -648,6 +812,8 @@ void LibraryPanel::press (int row)
 
 void LibraryPanel::tick()
 {
+    keys.tick();
+    if (const auto now = shared.program().name; now != loaded) { loaded = now; repaint(); }
     double sum = 0;
     for (auto& i : shown) if (! i.own) if (auto d = library.find (i)) sum += d->finished.load() + 1000.0 * d->state.load();
     if (sum != seen) { seen = sum; list.repaint(); }
@@ -820,6 +986,7 @@ namespace
         {
             if (! isShowing()) return;
             if (const auto now = shared.program().name + (shared.program().quick ? "q" : "i"); now != last) { last = now; resized(); repaint(); }
+            shared.followNotes();
             for (auto* k : knobs) k->sync();
             wave.tick();
             map.tick();

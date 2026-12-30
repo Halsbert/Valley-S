@@ -78,7 +78,7 @@ Hecho, con los detalles en `docs/PARA_COLABORAR.md`:
 
 Pendiente, por prioridad:
 0. **ORIGIN**, pedido por Alberto el 29-12-2026: meter cualquier efecto de Valley, o un VST3, en su cadena de efectos. Después, la fase 6 (validación final). Falta que Alberto escuche las fases 2 a 5 y los filtros nuevos (§14): nadie los ha oído. Criterios en `docs/ORIGIN_2.md`, §7. Unir la rama a `main`, cuando él lo diga.
-0b. **Chameleon**, pedido por él el 29-12-2026: volver desde la biblioteca, que Start y End hagan caso, que responda mejor en general y legato de verdad. **Más adelante quiere más librerías, sobre todo experimentales y étnicas: recordárselo.**
+0b. **Chameleon:** que Alberto pruebe lo arreglado el 30-12-2026 (`docs/CHAMELEON.md`, «Que haga caso») y el legato. **Más adelante quiere más librerías, sobre todo experimentales y étnicas: recordárselo.**
 1. Que Alberto repita la prueba de rendimiento a 128 con WASAPI o ASIO.
 2. Proceso por adelantado para las pistas que no se graban (como Reaper o Logic). Es lo que más pistas daría. Esfuerzo máximo, varias sesiones, por fases y con la prueba de estrés en cada paso.
 3. Búfer automático: pequeño al grabar y grande al mezclar.

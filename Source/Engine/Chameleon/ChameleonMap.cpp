@@ -71,6 +71,28 @@ namespace
     }
 }
 
+namespace
+{
+    /** Donde el sonido llega a las cuatro quintas partes de lo más fuerte del primer segundo y medio, y 30 ms más, para dejar atrás el golpe. */
+    int attackEnd (const std::vector<float>& left, const std::vector<float>& right, double rate)
+    {
+        const int hop = std::max (1, (int) (rate * 0.005)), hops = std::min ((int) left.size() / hop, 300);
+        if (hops < 8) return 0;
+        std::vector<double> power ((size_t) hops), smooth ((size_t) hops);
+        for (int h = 0; h < hops; ++h)
+            for (int i = h * hop; i < (h + 1) * hop; ++i) power[(size_t) h] += (double) left[(size_t) i] * left[(size_t) i] + (right.empty() ? 0.0 : (double) right[(size_t) i] * right[(size_t) i]);
+        double most = 0;
+        for (int h = 0; h < hops; ++h)
+        {
+            for (int k = std::max (0, h - 2); k <= std::min (hops - 1, h + 2); ++k) smooth[(size_t) h] += power[(size_t) k];
+            most = std::max (most, smooth[(size_t) h]);
+        }
+        int at = 0;
+        while (at < hops && smooth[(size_t) at] < 0.64 * most) ++at;
+        return std::min ((int) left.size() / 2, (at + 6) * hop);
+    }
+}
+
 std::shared_ptr<Sample> Sample::make (const std::vector<float>& left, const std::vector<float>& right, double rate, bool sixteen, int levels)
 {
     if (left.empty() || ! (rate > 0) || (! right.empty() && right.size() != left.size())) return {};
@@ -87,6 +109,7 @@ std::shared_ptr<Sample> Sample::make (const std::vector<float>& left, const std:
             if (! std::isfinite (v)) v = 0;
             s->peak = std::max (s->peak, std::abs (v));
         }
+    s->settled = attackEnd (now[0], now[1], rate);
 
     for (int l = 0; l < std::clamp (levels, 1, maxLevels); ++l)
     {
@@ -117,10 +140,29 @@ std::shared_ptr<Sample> Sample::make (const std::vector<float>& left, const std:
 }
 
 //==============================================================================
-std::shared_ptr<const Map> Map::make (std::vector<std::shared_ptr<const Sample>> samples, std::vector<Zone> zones, Switches switches)
+Made Made::take (std::vector<Zone>& zones, const Made& plain)
+{
+    const auto middle = [&zones] (float Zone::* what, float usual)
+    {
+        if (std::none_of (zones.begin(), zones.end(), [what] (const Zone& z) { return z.trigger != Trigger::release && z.*what >= 0; })) return -1.0f;
+        std::vector<float> all;
+        for (auto& z : zones)
+        {
+            if (z.trigger == Trigger::release) continue;
+            if (z.*what < 0) z.*what = usual;
+            all.push_back (z.*what);
+        }
+        std::nth_element (all.begin(), all.begin() + (std::ptrdiff_t) (all.size() / 2), all.end());
+        return all[all.size() / 2];
+    };
+    return { middle (&Zone::attack, plain.attack), middle (&Zone::hold, plain.hold), middle (&Zone::decay, plain.decay), middle (&Zone::sustain, plain.sustain), middle (&Zone::release, plain.release) };
+}
+
+std::shared_ptr<const Map> Map::make (std::vector<std::shared_ptr<const Sample>> samples, std::vector<Zone> zones, Switches switches, Made made, const Map* before)
 {
     auto m = std::make_shared<Map>();
     m->switches = switches;
+    m->made = made;
     m->samples = std::move (samples);
 
     for (auto z : zones)
@@ -149,9 +191,17 @@ std::shared_ptr<const Map> Map::make (std::vector<std::shared_ptr<const Sample>>
                 if (z.reverse && z.loop == Loop::sustain) z.loop = Loop::forward;
             }
             const int size = z.loopEnd - z.loopStart;
-            const int before = z.reverse ? s->length - z.loopEnd : z.loopStart;
-            z.crossfade = z.loop == Loop::forward || z.loop == Loop::sustain ? std::clamp (z.crossfade, 0, std::min (before, size)) : 0;
-            if (z.crossfade > 0)
+            const int room = z.reverse ? s->length - z.loopEnd : z.loopStart;
+            z.crossfade = z.loop == Loop::forward || z.loop == Loop::sustain ? std::clamp (z.crossfade, 0, std::min (room, size)) : 0;
+            const size_t here = m->zones.size();
+            const auto same = [&]
+            {
+                if (before == nullptr || here >= before->zones.size() || before->zones[here].sample < 0) return false;
+                const auto& o = before->zones[here];
+                return o.loopStart == z.loopStart && o.loopEnd == z.loopEnd && o.crossfade == z.crossfade && o.reverse == z.reverse && before->samples[(size_t) o.sample].get() == s;
+            };
+            if (z.crossfade > 0 && same()) alike = before->blend[here];
+            else if (z.crossfade > 0)
             {
                 // Dos trozos iguales se suman derechos; dos que no se parecen, con la potencia. Aquí se mide cuál de las dos cosas son
                 double ab = 0, aa = 0, bb = 0;

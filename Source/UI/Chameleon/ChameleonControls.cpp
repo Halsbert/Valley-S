@@ -43,16 +43,145 @@ std::vector<int> Shared::chosen() const
     return list;
 }
 
+int Shared::front() const
+{
+    const int n = (int) program().zones.size();
+    if (n == 0) return -1;
+    if (program().quick) return 0;
+    for (int i : selected) if (i >= 0 && i < n) return i;
+    const int last = synth.getView().lastZone.load();
+    return juce::isPositiveAndBelow (last, n) ? last : 0;
+}
+
+std::vector<int> Shared::edited() const
+{
+    const int first = front();
+    if (first < 0) return {};
+    std::vector<int> list { first };
+    if (program().quick) return list;
+    std::vector<bool> in (program().zones.size(), everyZone);
+    for (int i : chosen()) in[(size_t) i] = true;
+    for (int i = 0; i < (int) in.size(); ++i) if (in[(size_t) i] && i != first) list.push_back (i);
+    return list;
+}
+
+namespace
+{
+    /** A otra zona, lo mismo que le ha pasado a la que se ve: lo que se cuenta, sumado; lo que va por la muestra, el mismo rato; lo que se elige, igual. */
+    void copyChange (const Zone& was, const Zone& now, const Sample* seen, Zone& z, const Sample* own)
+    {
+        const auto add = [] (auto& to, auto a, auto b, auto low, auto high) { if (a != b) to = juce::jlimit (low, high, to + (b - a)); };
+        add (z.root, was.root, now.root, 0, 127);
+        add (z.lowKey, was.lowKey, now.lowKey, 0, 127);
+        add (z.highKey, was.highKey, now.highKey, 0, 127);
+        if (was.lowKey != now.lowKey) z.highKey = juce::jmax (z.highKey, z.lowKey); else z.lowKey = juce::jmin (z.lowKey, z.highKey);
+        add (z.lowVel, was.lowVel, now.lowVel, 1, 127);
+        add (z.highVel, was.highVel, now.highVel, 1, 127);
+        if (was.lowVel != now.lowVel) z.highVel = juce::jmax (z.highVel, z.lowVel); else z.lowVel = juce::jmin (z.lowVel, z.highVel);
+        add (z.tune, was.tune, now.tune, -4800.0f, 4800.0f);
+        add (z.gain, was.gain, now.gain, -96.0f, 48.0f);
+        add (z.pan, was.pan, now.pan, -100.0f, 100.0f);
+        const auto same = [] (auto& to, const auto& a, const auto& b) { if (a != b) to = b; };
+        same (z.loop, was.loop, now.loop);
+        same (z.reverse, was.reverse, now.reverse);
+        same (z.oneShot, was.oneShot, now.oneShot);
+        same (z.keyTrack, was.keyTrack, now.keyTrack);
+        same (z.group, was.group, now.group);
+        same (z.offBy, was.offBy, now.offBy);
+        if (seen == nullptr || own == nullptr) return;
+
+        const double ratio = own->rate / seen->rate;
+        const auto later = [ratio] (int a, int b) { return juce::roundToInt ((b - a) * ratio); };
+        const auto last = [&] { return z.end > 0 ? juce::jmin (z.end, own->length) : own->length; };
+        if (was.start != now.start) z.start = juce::jlimit (0, juce::jmax (0, last() - 64), z.start + later (was.start, now.start));
+        // Un final a tanto del principio deja a todas durando eso
+        if (was.end != now.end)
+        {
+            const int at = z.start + later (now.start, now.end);
+            z.end = now.end == 0 || at >= own->length ? 0 : juce::jmax (z.start + 64, at);
+        }
+        if (z.loop == Loop::off) return;
+        const auto turn = [&] { return z.loopEnd > 0 ? juce::jmin (z.loopEnd, last()) : last(); };
+        if (was.loopStart != now.loopStart) z.loopStart = juce::jlimit (0, juce::jmax (0, turn() - 16), z.loopStart + later (was.loopStart, now.loopStart));
+        if (was.loopEnd != now.loopEnd) z.loopEnd = juce::jlimit (juce::jmin (z.loopStart + 16, last()), last(), turn() + later (was.loopEnd > 0 ? was.loopEnd : seen->length, now.loopEnd > 0 ? now.loopEnd : seen->length));
+        if (was.crossfade != now.crossfade) z.crossfade = juce::jlimit (0, juce::jmax (0, juce::jmin (z.loopStart, turn() - z.loopStart)), z.crossfade + later (was.crossfade, now.crossfade));
+    }
+}
+
 void Shared::editZones (const std::function<void (Zone&)>& f, const juce::String& name, bool commit)
 {
-    const auto list = chosen();
-    edit ([&] (Program& p) { for (int i : list) f (p.zones[(size_t) i]); }, name, commit);
+    const auto list = edited();
+    if (list.empty()) return;
+    if (before.size() != program().zones.size()) before = program().zones;
+    const auto first = (size_t) list.front();
+    const auto seen = synth.getSample (before[first].sample);
+    edit ([&] (Program& p)
+    {
+        f (p.zones[first]);
+        for (size_t k = 1; k < list.size(); ++k)
+        {
+            auto z = before[(size_t) list[k]];
+            const auto own = synth.getSample (z.sample);
+            copyChange (before[first], p.zones[first], seen.get(), z, own.get());
+            p.zones[(size_t) list[k]] = z;
+        }
+    }, name, commit);
+    if (commit) before.clear();
+}
+
+void Shared::eachZone (const std::function<void (Zone&, const Sample*)>& f, const juce::String& name)
+{
+    const auto list = edited();
+    if (list.empty()) return;
+    edit ([&] (Program& p) { for (int i : list) { auto& z = p.zones[(size_t) i]; const auto own = synth.getSample (z.sample); f (z, own.get()); } }, name);
 }
 
 const Zone* Shared::zone() const
 {
-    const auto list = chosen();
-    return list.empty() ? nullptr : &program().zones[(size_t) list.front()];
+    const int i = front();
+    return i < 0 ? nullptr : &program().zones[(size_t) i];
+}
+
+void Shared::reach()
+{
+    if (auto* track = AudioEngine::getTrackOf (synth.getParam (0)); track != nullptr && audio.getSelectedTrack() != track) audio.selectTrack (track);
+}
+
+void Shared::listen (int zone, float velocity)
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (zone >= 0)
+    {
+        listening = zone;
+        since = now;
+        synth.tryZone (zone, velocity);
+        return;
+    }
+    if (std::exchange (listening, -1) < 0) return;
+    // Un clic corto también se tiene que oír
+    constexpr int least = 180;
+    const int left = least - (int) (now - since);
+    if (left <= 0) { synth.tryZone (-1); return; }
+    juce::Timer::callAfterDelay (left, [alive = keep, s = &synth, was = synth.getTrials()] { if (s->getTrials() == was) s->tryZone (-1); });
+}
+
+void Shared::followNotes()
+{
+    const auto& view = synth.getView();
+    const auto now = view.strikes.load();
+    if (std::exchange (strikes, now) == now || ! follow || busy || listening >= 0 || program().quick || selected.size() > 1) return;
+    const int z = view.lastZone.load();
+    if (juce::isPositiveAndBelow (z, (int) program().zones.size()) && (selected.empty() || selected.front() != z)) choose (z);
+}
+
+void Shared::wakeFilter()
+{
+    if (value (filterOn) > 0.5f) return;
+    faces::Link on (audio, synth, filterOn);
+    on.begin (false);
+    on.move (1.0f);
+    on.end();
+    say ("Filter on");
 }
 
 std::shared_ptr<const Sample> Shared::sample() const
@@ -112,9 +241,15 @@ void typeOver (juce::Component& over, juce::Rectangle<int> area, const juce::Str
 }
 
 //==============================================================================
-Knob::Knob (Shared& s, int index, const juce::String& name, float d, bool c)  : faces::Dial (s.audio, s.synth, index, name), size (d), centred (c)
+Knob::Knob (Shared& s, int index, const juce::String& name, float d, bool c)  : faces::Dial (s.audio, s.synth, index, name), owner (s), size (d), centred (c)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    onDragStart = [this, start = onDragStart]
+    {
+        start();
+        if (touched) touched();
+        if (const auto why = idle ? idle() : juce::String(); why.isNotEmpty()) owner.say (why);
+    };
     onRightClick = [this] (const juce::MouseEvent&)
     {
         juce::PopupMenu m;
@@ -246,6 +381,49 @@ void Choice::sync()
     if (now != last || text != lastText) { last = now; lastText = text; repaint(); }
 }
 
+Segments::Segments (Shared& s, int p, const juce::String& name)  : shared (s), param (p)
+{
+    setName (name);
+    setTitle (name);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+juce::Rectangle<float> Segments::cell (int i) const
+{
+    const auto r = getLocalBounds().toFloat().withTrimmedTop (15.0f);
+    const float w = r.getWidth() / (float) juce::jmax (1, items().size());
+    return { r.getX() + w * (float) i, r.getY(), w, r.getHeight() };
+}
+
+int Segments::at (juce::Point<float> p) const
+{
+    for (int i = 0; i < items().size(); ++i) if (cell (i).contains (p)) return i;
+    return -1;
+}
+
+void Segments::mouseDown (const juce::MouseEvent& e)
+{
+    if (const int i = at (e.position); i >= 0 && ! e.mods.isPopupMenu()) { faces::Link (shared.audio, shared.synth, param).set ((float) i); repaint(); }
+}
+
+void Segments::paint (juce::Graphics& g)
+{
+    g.setColour (tone::soft);
+    g.setFont (font (11.5f));
+    g.drawFittedText (getName(), getLocalBounds().removeFromTop (15), juce::Justification::centredLeft, 1, 0.8f);
+    const int now = juce::roundToInt (shared.value (param));
+    const auto list = items();
+    well (g, getLocalBounds().toFloat().withTrimmedTop (15.0f), 5.0f);
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto r = cell (i).reduced (2.0f);
+        if (i == now || i == hover) { g.setColour (i == now ? tone::leaf : tone::line.withAlpha (0.7f)); g.fillRoundedRectangle (r, 4.0f); }
+        g.setColour (i == now ? tone::deep : tone::ink);
+        g.setFont (font (12.5f, i == now));
+        g.drawFittedText (list[i], r.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    }
+}
+
 Toggle::Toggle (const juce::String& name, std::function<bool()> g, std::function<void (bool)> s)  : get (std::move (g)), set (std::move (s))
 {
     setName (name);
@@ -278,6 +456,32 @@ void Push::paint (juce::Graphics& g)
     g.drawFittedText (getName(), r.reduced (5, 0).toNearestInt(), juce::Justification::centred, 1, 0.75f);
 }
 
+PlayButton::PlayButton (Shared& s)  : Push ("Play", {}), shared (s)
+{
+    setTitle ("Play this sample");
+    setTooltip ("Hold to hear what you see, on its own and at its original pitch");
+}
+
+void PlayButton::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const bool on = shared.isListening();
+    g.setColour (on ? tone::gold : isMouseOver() ? juce::Colour (0xff3a5147) : juce::Colour (0xff2c3e36));
+    g.fillRoundedRectangle (r, 5.0f);
+    const auto c = r.getCentre();
+    juce::Path p;
+    p.addTriangle (c.x - 4.5f, c.y - 6.5f, c.x - 4.5f, c.y + 6.5f, c.x + 7.0f, c.y);
+    g.setColour (on ? tone::deep : tone::leaf);
+    g.fillPath (p);
+}
+
+void PlayButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) return;
+    if (const int i = shared.front(); i >= 0) shared.listen (i);
+    repaint();
+}
+
 //==============================================================================
 Field::Field (const juce::String& name, double l, double h, double p, std::function<double()> g, std::function<void (double, bool)> s)
     : get (std::move (g)), low (l), high (h), perPoint (p), set (std::move (s))
@@ -303,8 +507,10 @@ void Field::paint (juce::Graphics& g)
 void Field::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) return;
+    if (const auto why = idle ? idle() : juce::String(); why.isNotEmpty()) { if (say) say (why); return; }
     if (e.mods.isCommandDown()) { set (plain, true); return; }
     held = true;
+    if (holding) holding (true);
     moved = false;
     from = now = get();
     repaint();
@@ -325,12 +531,14 @@ void Field::mouseUp (const juce::MouseEvent&)
 {
     if (! std::exchange (held, false)) return;
     if (moved) set (now, true);
+    if (holding) holding (false);
     repaint();
 }
 
 void Field::mouseDoubleClick (const juce::MouseEvent&)
 {
-    held = false;
+    if (idle && idle().isNotEmpty()) return;
+    if (std::exchange (held, false) && holding) holding (false);
     typeOver (*this, getLocalBounds().withTrimmedTop (15), text(), [safe = juce::Component::SafePointer<Field> (this)] (const juce::String& t)
     {
         if (safe == nullptr) return;
@@ -341,7 +549,7 @@ void Field::mouseDoubleClick (const juce::MouseEvent&)
 
 void Field::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    if (held || w.deltaY == 0) return;
+    if (held || w.deltaY == 0 || (idle && idle().isNotEmpty())) return;
     const double step = perPoint >= 0.15 ? 1.0 : perPoint;
     set (juce::jlimit (low, high, std::round (get() / step) * step + (w.deltaY > 0 ? step : -step) * (e.mods.isShiftDown() ? 0.1 : 1.0)), true);
 }
@@ -350,7 +558,7 @@ void Field::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDet
 WaveView::WaveView (Shared& s)  : shared (s)
 {
     setTitle ("Waveform");
-    setTooltip ("Drag the handles to set the start, the end and the loop. Wheel to zoom, Shift+wheel to scroll. In Slice mode, double-click to add a slice and right-click one to delete it.");
+    setTooltip ("Hold the wave to hear it. Drag the handles to set the start, the end and the loop. Wheel to zoom, Shift+wheel to scroll. In Slice mode, double-click to add a slice and right-click one to delete it.");
 }
 
 double WaveView::sampleAt (float x) const
@@ -365,6 +573,24 @@ float WaveView::xOf (double at) const
     const auto s = shared.sample();
     const auto r = area();
     return s != nullptr ? r.getX() + (float) ((at / s->length - from) / (to - from)) * r.getWidth() : 0.0f;
+}
+
+/** El corte que hay en ese sitio, con el número que tiene en el mapa. */
+int WaveView::sliceAt (float x) const
+{
+    const auto s = shared.sample();
+    if (s == nullptr) return -1;
+    const int at = (int) sampleAt (x);
+    const auto zones = shared.program().expanded (s->length);
+    for (int i = 0; i < (int) zones.size(); ++i) if (at >= zones[(size_t) i].start && at < zones[(size_t) i].end) return i;
+    return -1;
+}
+
+juce::String WaveView::timeOf (int at) const
+{
+    const auto s = shared.sample();
+    const double t = s != nullptr ? at / s->rate : 0.0;
+    return t < 1.0 ? juce::String (t * 1000.0, 1) + " ms" : juce::String (t, 3) + " s";
 }
 
 /** El mayor y el menor de cada 256 muestras: una vez por muestra. */
@@ -455,13 +681,15 @@ void WaveView::paint (juce::Graphics& g)
     {
         const bool hot = held == id || hover == id;
         g.setColour (colour.withAlpha (hot ? 1.0f : 0.85f));
-        g.fillRect (x - (hot ? 1.0f : 0.5f), r.getY() - (above ? 12.0f : 0.0f), hot ? 2.0f : 1.0f, r.getHeight() + 12.0f);
-        const float wide = juce::GlyphArrangement::getStringWidth (font (10.5f, true), text) + 8.0f;
-        const juce::Rectangle<float> tag (left ? x - wide : x, above ? r.getY() - 12.0f : r.getBottom(), wide, 13.0f);
+        g.fillRect (x - (hot ? 1.5f : 1.0f), r.getY() - (above ? 14.0f : 0.0f), hot ? 3.0f : 2.0f, r.getHeight() + 14.0f);
+        // Mientras se arrastra, dice dónde está
+        const auto words = held == id && id < slice0 ? text + "  " + timeOf (heldAt) : text;
+        const float wide = juce::GlyphArrangement::getStringWidth (font (11.5f, true), words) + 10.0f;
+        const juce::Rectangle<float> tag (left ? x - wide : x, above ? r.getY() - 14.0f : r.getBottom(), wide, 15.0f);
         g.fillRect (tag);
         g.setColour (tone::deep);
-        g.setFont (font (10.5f, true));
-        g.drawText (text, tag, juce::Justification::centred, false);
+        g.setFont (font (11.5f, true));
+        g.drawText (words, tag, juce::Justification::centred, false);
     };
     if (looped)
     {
@@ -489,13 +717,27 @@ void WaveView::paint (juce::Graphics& g)
             if (cuts[i] >= z->start && cuts[i] < last) flag (xOf (cuts[i]), colourOf (Program::firstSlice + (int) i), juce::String (i + 1), true, false, slice0 + (int) i);
     }
 
+    // Qué muestra es, y cuántas cambian con ella
+    if (! shared.program().quick)
+    {
+        const auto& p = shared.program();
+        auto name = juce::isPositiveAndBelow (z->sample, (int) p.samples.size()) ? p.samples[(size_t) z->sample].name : juce::String();
+        if (const int n = (int) shared.edited().size(); n > 1) name << "  +" << (n - 1);
+        g.setFont (font (11.5f));
+        const auto label = r.reduced (5, 3).removeFromTop (16.0f).removeFromRight (juce::jmin (r.getWidth() * 0.5f, juce::GlyphArrangement::getStringWidth (font (11.5f), name) + 14.0f));
+        g.setColour (tone::deep.withAlpha (0.82f));
+        g.fillRoundedRectangle (label, 3.0f);
+        g.setColour (tone::ink);
+        g.drawText (name, label.reduced (5, 0), juce::Justification::centredRight, true);
+    }
+
     // Por dónde va cada voz
-    const auto list = shared.chosen();
+    const int front = shared.front();
     const auto& view = shared.synth.getView();
     for (auto& h : view.heads)
     {
         const int which = h.zone.load();
-        if (which < 0 || (! shared.program().quick && (list.empty() || which != list.front()))) continue;
+        if (which < 0 || (! shared.program().quick && which != front)) continue;
         const float x = xOf (h.position.load());
         g.setColour (colourOf (view.lastNote.load()).withAlpha (0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, h.level.load())));
         g.fillRect (x - 1.0f, r.getY(), 2.0f, r.getHeight());
@@ -511,35 +753,36 @@ int WaveView::handleAt (juce::Point<float> p) const
     const bool slicing = pr.quick && pr.play == Program::Play::slice, looped = z->loop != Loop::off && ! slicing && ! (pr.quick && pr.play == Program::Play::oneShot);
     const auto r = area();
     const int last = z->end > 0 ? juce::jmin (z->end, s->length) : s->length, loopTo = z->loopEnd > 0 ? juce::jmin (z->loopEnd, last) : last;
-    const auto near = [&] (double at, float reach) { return std::abs (p.x - xOf (at)) < reach; };
-    const auto onTag = [&] (double at, float wide, bool left) { const float x = xOf (at); return left ? p.x > x - wide && p.x < x + 3 : p.x > x - 3 && p.x < x + wide; };
+    const auto onTag = [&] (double at, float wide, bool left) { const float x = xOf (at); return left ? p.x > x - wide && p.x < x + 6 : p.x > x - 6 && p.x < x + wide; };
     if (p.y < r.getY())
     {
-        if (looped && onTag (z->loopStart, 34, false)) return loopStart;
-        if (looped && onTag (loopTo, 56, true)) return loopEnd;
-        if (slicing) for (size_t i = pr.slices.size(); i-- > 0;) if (onTag (pr.slices[i], 18, false)) return slice0 + (int) i;
-        return nothing;
+        if (looped && onTag (z->loopStart, 40, false)) return loopStart;
+        if (looped && onTag (loopTo, 62, true)) return loopEnd;
+        if (slicing) for (size_t i = pr.slices.size(); i-- > 0;) if (onTag (pr.slices[i], 20, false)) return slice0 + (int) i;
     }
     if (p.y > r.getBottom())
     {
-        if (onTag (z->start, 34, false)) return start;
-        if (looped && z->loop != Loop::alternate && z->crossfade > 0 && onTag (loopTo - z->crossfade, 44, true)) return crossfade;
-        if (onTag (last, 30, true)) return end;
-        if (looped && z->loop != Loop::alternate && onTag (loopTo - z->crossfade, 44, true)) return crossfade;
-        return nothing;
+        if (onTag (z->start, 40, false)) return start;
+        if (looped && z->loop != Loop::alternate && z->crossfade > 0 && onTag (loopTo - z->crossfade, 50, true)) return crossfade;
+        if (onTag (last, 36, true)) return end;
+        if (looped && z->loop != Loop::alternate && onTag (loopTo - z->crossfade, 50, true)) return crossfade;
     }
-    if (looped && near (z->loopStart, 4)) return loopStart;
-    if (looped && near (loopTo, 4) && (loopTo < last || p.y < r.getCentreY())) return loopEnd;
-    if (slicing) for (size_t i = 0; i < pr.slices.size(); ++i) if (near (pr.slices[i], 4)) return slice0 + (int) i;
-    if (near (z->start, 4)) return start;
-    if (near (last, 4)) return end;
-    return nothing;
+    // En la onda, la línea más cercana de las que están a mano. Si dos coinciden, arriba manda el bucle y abajo, el principio y el final
+    int best = nothing;
+    float distance = slicing ? 6.0f : 9.0f;
+    const bool upper = p.y < r.getCentreY();
+    const auto consider = [&] (int id, double at, bool preferred) { if (const float d = std::abs (p.x - xOf (at)) - (preferred ? 0.5f : 0.0f); d < distance) { distance = d; best = id; } };
+    consider (start, z->start, ! upper);
+    consider (end, last, ! upper);
+    if (looped) { consider (loopStart, z->loopStart, upper); consider (loopEnd, loopTo, upper); }
+    if (slicing) for (size_t i = 0; i < pr.slices.size(); ++i) consider (slice0 + (int) i, pr.slices[i], upper);
+    return best;
 }
 
 void WaveView::mouseMove (const juce::MouseEvent& e)
 {
     const int h = handleAt (e.position);
-    setMouseCursor (h != nothing ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (h != nothing ? juce::MouseCursor::LeftRightResizeCursor : shared.sample() == nullptr ? juce::MouseCursor::NormalCursor : to - from < 0.999 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::PointingHandCursor);
     if (h != hover) { hover = h; repaint(); }
 }
 
@@ -582,6 +825,14 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
         const int last = z->end > 0 ? juce::jmin (z->end, s->length) : s->length, loopTo = z->loopEnd > 0 ? juce::jmin (z->loopEnd, last) : last;
         const double at = h == start ? z->start : h == end ? last : h == loopStart ? z->loopStart : h == loopEnd ? loopTo : h == crossfade ? loopTo - z->crossfade : shared.program().slices[(size_t) (h - slice0)];
         offset = at - grabbed;
+        heldAt = (int) at;
+        shared.busy = true;
+    }
+    else if (shared.sample() != nullptr && (to - from > 0.999 || (shared.program().quick && shared.program().play == Program::Play::slice)))
+    {
+        // Lo que no es un tirador se escucha mientras se aguanta
+        const int which = shared.program().quick && shared.program().play == Program::Play::slice ? sliceAt (e.position.x) : shared.front();
+        if (which >= 0) shared.listen (which);
     }
     repaint();
 }
@@ -605,6 +856,7 @@ void WaveView::drag (double at, bool commit)
         }, "Move Slice", commit);
         return;
     }
+    heldAt = p;
     static const char* const names[] = { "", "Sample Start", "Sample End", "Loop Start", "Loop End", "Loop Crossfade" };
     shared.editZones ([&] (Zone& z)
     {
@@ -622,6 +874,8 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu()) return;
     if (held != nothing) { drag (sampleAt (e.position.x) + offset, false); repaint(); return; }
     // El fondo se arrastra, si está ampliado
+    if (heldTo - heldFrom > 0.999) return;
+    if (shared.isListening() && e.mouseWasDraggedSinceMouseDown()) shared.listen (-1);
     const double wide = heldTo - heldFrom, move = -e.getDistanceFromDragStartX() / (double) area().getWidth() * wide;
     from = juce::jlimit (0.0, 1.0 - wide, heldFrom + move);
     to = from + wide;
@@ -631,7 +885,9 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
 void WaveView::mouseUp (const juce::MouseEvent& e)
 {
     if (held != nothing && e.mouseWasDraggedSinceMouseDown()) drag (sampleAt (e.position.x) + offset, true);
+    if (held != nothing) shared.busy = false;
     held = nothing;
+    shared.listen (-1);
     repaint();
 }
 
@@ -683,7 +939,7 @@ void WaveView::tick()
 KeyMap::KeyMap (Shared& s)  : shared (s)
 {
     setTitle ("Key Map");
-    setTooltip ("Left to right, keys; bottom to top, velocity. Drag a zone to move it or its edges to resize it. Ctrl+click to select more. Click the keys to play.");
+    setTooltip ("Left to right, keys; bottom to top, velocity. Hold a zone to hear it; click again for the one underneath. Drag it to move it, or its edges to resize it. Ctrl+click to select more.");
 }
 
 int KeyMap::keyAt (float x) const           { const auto r = keys(); return juce::jlimit (0, 127, (int) std::floor ((x - r.getX()) / r.getWidth() * 128.0f)); }
@@ -713,7 +969,8 @@ void KeyMap::paint (juce::Graphics& g)
         {
             uint64_t playingZones[16] {};
             for (auto& h : shared.synth.getView().heads) if (const int z = h.zone.load(); z >= 0 && z < 1024) playingZones[z >> 6] |= 1ull << (z & 63);
-            const auto list = shared.chosen();
+            auto list = shared.chosen();
+            if (list.empty() && shared.front() >= 0) list = { shared.front() };
             const auto draw = [&] (int i, bool chosen)
             {
                 const auto& z = program.zones[(size_t) i];
@@ -812,6 +1069,8 @@ KeyMap::Part KeyMap::partAt (juce::Point<float> p, int i) const
 void KeyMap::play (int key, float velocity)
 {
     if (key == playing) return;
+    // Toca siempre este instrumento, aunque la pista elegida sea otra
+    if (key >= 0 && playing < 0) shared.reach();
     if (playing >= 0) sendLiveMidi (shared.audio, juce::MidiMessage::noteOff (1, playing));
     playing = key;
     if (key >= 0) sendLiveMidi (shared.audio, juce::MidiMessage::noteOn (1, key, velocity));
@@ -844,10 +1103,16 @@ void KeyMap::mouseDown (const juce::MouseEvent& e)
         return;
     }
     if (shared.program().quick) return;
-    const int i = zoneAt (e.position);
+    int i = zoneAt (e.position);
     const auto list = shared.chosen();
+    // Fuera de las zonas no se queda todo sin elegir: se deja la que se veía
+    if (i < 0) { if (list.size() > 1) shared.choose (list.front()); return; }
+    // Otro clic en el mismo sitio: la que haya debajo (otra toma, otra capa)
+    if (! e.mods.isCommandDown() && ! e.mods.isPopupMenu() && list.size() == 1 && list.front() == i && clicked.getDistanceFrom (e.position) < 3)
+        for (int n = (int) shared.program().zones.size(), k = 1; k < n; ++k)
+            if (const int next = (i + k) % n; boundsOf (shared.program().zones[(size_t) next]).contains (e.position)) { i = next; break; }
+    clicked = e.position;
     const bool already = std::find (list.begin(), list.end(), i) != list.end();
-    if (i < 0) { shared.choose (-1); return; }
     if (e.mods.isCommandDown() || ! already) shared.choose (i, e.mods.isCommandDown());
     if (e.mods.isPopupMenu())
     {
@@ -865,13 +1130,19 @@ void KeyMap::mouseDown (const juce::MouseEvent& e)
     held = i;
     part = partAt (e.position, i);
     originals = shared.program().zones;
+    shared.busy = true;
+    const auto& z = originals[(size_t) i];
+    const auto r = grid();
+    shared.listen (i, (float) juce::jlimit (juce::jmax (1, z.lowVel), juce::jmax (1, z.highVel), juce::roundToInt ((r.getBottom() - e.position.y) / r.getHeight() * 127.0f)) / 127.0f);
     repaint();
 }
 
 void KeyMap::mouseDrag (const juce::MouseEvent& e)
 {
     if (playing >= 0) { if (keys().withTop (0).contains (e.position)) play (keyAt (e.position.x), 0.8f); return; }
-    if (held < 0 || part == none || held >= (int) originals.size()) return;
+    if (held < 0 || part == none || held >= (int) originals.size() || ! e.mouseWasDraggedSinceMouseDown()) return;
+    shared.listen (-1);
+    clicked = { -100, -100 };
     const auto r = grid();
     const int keysMoved = juce::roundToInt ((e.position.x - down.x) / r.getWidth() * 128.0f), force = juce::roundToInt ((down.y - e.position.y) / r.getHeight() * 127.0f);
     const auto list = shared.chosen();
@@ -904,7 +1175,9 @@ void KeyMap::mouseUp (const juce::MouseEvent& e)
 {
     if (playing >= 0) { play (-1, 0); return; }
     if (held >= 0 && e.mouseWasDraggedSinceMouseDown() && ! (shared.program().zones == originals)) shared.edit ([] (Program&) {}, "Move Zone");
+    if (held >= 0) shared.busy = false;
     held = -1;
+    shared.listen (-1);
     repaint();
 }
 
@@ -1018,6 +1291,12 @@ void FilterView::paint (juce::Graphics& g)
     g.setColour (colour);
     g.strokePath (p, juce::PathStrokeType (1.8f));
     if (on && seen > 0) { g.setColour (tone::ink.withAlpha (0.8f)); g.fillRect (xOf (seen) - 0.5f, r.getY(), 1.5f, r.getHeight()); }
+}
+
+void FilterView::mouseDown (const juce::MouseEvent& e)
+{
+    faces::DragArea::mouseDown (e);
+    if (! e.mods.isPopupMenu()) shared.wakeFilter();
 }
 
 void FilterView::tick()

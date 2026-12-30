@@ -49,7 +49,7 @@ struct Event { int at; Midi m; };
 std::array<float, numParams> plain()
 {
     std::array<float, numParams> p {};
-    p[voices] = 32; p[bendRange] = 2; p[velAmount] = 100; p[cutoff] = 20000; p[ampS] = 100; p[ampR] = 50; p[fltS] = p[modS] = 100; p[ampD] = p[fltD] = p[modD] = 300; p[fltR] = p[modR] = 100;
+    p[voices] = 32; p[bendRange] = 2; p[velAmount] = 100; p[cutoff] = 20000; p[ampS] = 100; p[ampR] = 50; p[fltS] = p[modS] = 100; p[ampD] = p[fltD] = p[modD] = 300; p[fltR] = p[modR] = 100; p[legatoTime] = 60;
     for (int l = 0; l < numLfos; ++l) { p[lfo (l, lfoRate)] = 2; p[lfo (l, lfoNote)] = 8; }
     return p;
 }
@@ -383,6 +383,167 @@ void shaping()
     e->reset();
 }
 
+/** Lo más que baja y lo más que sube el nivel, en ventanas de size, respecto a lo que hay antes. */
+std::pair<double, double> swing (const Audio& x, int from, int to, int size, double usual)
+{
+    double low = 1e9, high = -1e9;
+    for (int i = from; i + size <= to; i += size / 4) { const double v = dB (rms (x, i, i + size) / usual); low = std::min (low, v); high = std::max (high, v); }
+    return { low, high };
+}
+
+/** Ligar notas que caen en muestras distintas, y que lo que ya suena haga caso a lo que se mueve. */
+void tying()
+{
+    std::puts ("· Ligar notas y mover lo que suena");
+    std::mt19937 rng (5);
+    // Un instrumento de arco de mentira: 120 ms de ataque con ruido y luego una nota quieta. Cada tecla de do, la suya, con otro timbre y otra fase
+    const auto bow = [&rng] (double hz, double second, double turn, int n)
+    {
+        std::vector<double> noise ((size_t) n);
+        for (int i = 0; i < std::min (n, 5000); ++i) noise[(size_t) i] = ((double) rng() / 4294967296.0 - 0.5) * 0.8 * std::exp (-i / 1200.0);
+        return sampleOf (n, 48000, [=] (double i)
+        {
+            const double w = 2 * pi * hz * i / 48000 + turn;
+            return std::min (1.0, i / 5760) * (0.3 * std::sin (w) + second * std::sin (2 * w + 1) + 0.03 * std::sin (3 * w)) + noise[(size_t) i];
+        }, 3);
+    };
+    const double low = 440 * std::exp2 ((48 - 69) / 12.0), high = 440 * std::exp2 ((60 - 69) / 12.0);
+    auto a = bow (low, 0.10, 0.4, 200000), b = bow (high, 0.06, 2.7, 200000);
+    Zone za; za.sample = 0; za.root = 48; za.lowKey = 0; za.highKey = 53;
+    Zone zb; zb.sample = 1; zb.root = 60; zb.lowKey = 54; zb.highKey = 127;
+    auto m = Map::make ({ a, b }, { za, zb });
+    say (a->settled > 5000 && a->settled < 9000, "el ataque de una nota de arco acaba a los %.0f ms", a->settled / 48.0);
+    const auto hiss = [] (const Audio& x, int from, int to) { double s = 0; for (int i = from; i < to; ++i) { const double v = x[(size_t) i] - 2.0 * x[(size_t) i - 1] + x[(size_t) i - 2]; s += v * v; } return std::sqrt (s / (to - from)); };
+
+    auto p = plain();
+    p[velAmount] = 0; p[ampR] = 100;
+    p[voiceMode] = legato;
+    for (float slide : { 0.0f, 90.0f })
+    {
+        p[glide] = slide;
+        auto e = std::make_unique<Engine>();
+        e->setMap (m.get()); e->prepare (48000);
+        const auto o = play (*e, { on (0, 48), on (40000, 60) }, 100000, p);
+        const int sounds = e->getNumVoices();
+        const auto [down, up] = swing (o.L, 39000, 50000, 960, rms (o.L, 30000, 39000));
+        const double calm = hiss (o.L, 60000, 90000), burst = hiss (o.L, 40000, 44000);
+        say (sounds == 1 && std::abs (frequency (o.L, 70000, 20000, high, 48000) - high) < 0.05 && jump (o.L, 39900, 60000) < 1.3 * jump (o.L, 60000, 100000) + 1e-4,
+             "Legato entre dos muestras%s: acaba en su nota y sin chasquido (%.4f)", slide > 0 ? " con Glide" : "", jump (o.L, 39900, 60000));
+        say (down > -2.2 && up < 1.6, "y sin huecos ni bultos en el cruce (de %.1f a %+.1f dB)", down, up);
+        say (dB (burst / calm) < 3, "y sin el ruido del ataque (%.1f dB sobre lo quieto)", dB (burst / calm));
+        const auto back = play (*e, { off (0, 60) }, 60000, p);
+        const auto [down2, up2] = swing (back.L, 0, 9000, 960, rms (o.L, 80000, 100000));
+        say (std::abs (frequency (back.L, 30000, 20000, low, 48000) - low) < 0.05 && down2 > -2.2 && up2 < 1.6 && jump (back.L, 2, 12000) < 1.3 * jump (o.L, 60000, 100000) + 1e-4, "y al soltarla vuelve igual a la de antes (de %.1f a %+.1f dB)", down2, up2);
+        e->reset();
+    }
+    // Con el ataque entero, el ruido vuelve: el mando hace algo. Y en Mono, siempre está
+    p[glide] = 0;
+    p[legatoAttack] = 100;
+    auto whole = once (m, { on (0, 48), on (40000, 60) }, 60000, p);
+    p[legatoAttack] = 0;
+    auto skipped = once (m, { on (0, 48), on (40000, 60) }, 60000, p);
+    say (dB (hiss (whole.L, 40100, 43000) / hiss (skipped.L, 40100, 43000)) > 6, "con Attack al 100 %% se oye el ataque de la nueva (%+.0f dB de ruido)", dB (hiss (whole.L, 40100, 43000) / hiss (skipped.L, 40100, 43000)));
+
+    // Una frase larga con una muestra corta, sin bucle: no se queda muda. Y un pasaje rápido, con cruces encima de otros
+    auto brief = bow (high, 0.06, 0, 60000);
+    auto bm = mapOf (brief);
+    std::vector<Event> phrase, run;
+    const int notes[] = { 60, 62, 64, 65, 67, 65, 64, 62 };
+    for (int i = 0; i < 16; ++i) { phrase.push_back (on (24000 * i, notes[i % 8])); if (i > 0) phrase.push_back (off (24000 * i + 300, notes[(i - 1) % 8])); }
+    for (int i = 0; i < 40; ++i) { run.push_back (on (2400 * i, 48 + (i * 7) % 24)); if (i > 0) run.push_back (off (2400 * i + 200, 48 + ((i - 1) * 7) % 24)); }
+    p[glide] = 30;
+    const auto line = once (bm, phrase, 24000 * 16, p);
+    const auto [thin, thick] = swing (line.L, 6000, 24000 * 16, 1920, rms (line.L, 12000, 23000));
+    say (thin > -3 && thick < 2, "una muestra de 1,25 s aguanta una frase ligada de 8 s sin callarse (de %.1f a %+.1f dB)", thin, thick);
+    auto e = std::make_unique<Engine>();
+    e->setMap (m.get()); e->prepare (48000);
+    const auto fast = play (*e, run, 2400 * 40, p);
+    int most = 0;
+    { auto f = std::make_unique<Engine>(); f->setMap (m.get()); f->prepare (48000); size_t k = 0; for (int i = 0; i < 40; ++i) { std::vector<Event> now; while (k < run.size() && run[k].at < 2400 * (i + 1)) { now.push_back ({ run[k].at - 2400 * i, run[k].m }); ++k; } play (*f, now, 2400, p); most = std::max (most, f->getNumVoices()); } f->reset(); }
+    say (jump (fast.L, 6000, 96000) < 1.6 * jump (once (m, { on (0, 71) }, 60000, p).L, 20000, 60000) + 2e-3 && most <= 4, "y un pasaje de 20 notas por segundo no chasquea (%.4f) ni junta voces (%d)", jump (fast.L, 6000, 96000), most);
+    e->reset();
+
+    // ── Escuchar una zona sola, aunque sea la segunda toma y de otra fuerza, y sin que se entere la nota que ya suena
+    {
+        Zone first = za, second = zb;
+        first.lowKey = 0; first.highKey = 127; first.seqLength = 2; first.seqPosition = 1;
+        second.lowKey = 0; second.highKey = 127; second.seqLength = 2; second.seqPosition = 2; second.lowVel = 100;
+        auto tm = Map::make ({ a, b }, { first, second });
+        auto t = std::make_unique<Engine>();
+        t->setMap (tm.get()); t->prepare (48000);
+        p[glide] = 0;
+        const auto o = play (*t, { on (0, 48, 0.5f), { 40000, { Midi::tryZone, 0, 1, 1, 0.8f } }, { 70000, { Midi::stopTrying, 0, 1, 0, 0 } } }, 100000, p);
+        Display d;
+        t->publish (d);
+        // La de abajo tiene su segundo armónico justo ahí: se mira lo que cambia
+        const double before = fit (o.L, 20000, 38000, high, 48000).first, during = fit (o.L, 50000, 68000, high, 48000).first, after = fit (o.L, 90000, 99000, high, 48000).first;
+        say (std::abs (during - before) > 0.1 && std::abs (after / before - 1) < 0.02 && std::abs (fit (o.L, 90000, 99000, low, 48000).first / fit (o.L, 20000, 38000, low, 48000).first - 1) < 0.02 && d.lastZone.load() == 1,
+             "una zona se escucha sola, en su nota y sin tocar lo que suena (%.2f, %.2f y %.2f)", before, during, after);
+        t->reset();
+    }
+
+    // ── Las zonas que traen su envolvente siguen a los mandos
+    auto flat = sampleOf (480000, 48000, [] (double) { return 0.5; }, 1);
+    Zone z; z.keyTrack = 0; z.sample = 0;
+    std::vector<Zone> own (5, z);
+    for (int i = 0; i < 5; ++i) { own[(size_t) i].lowKey = own[(size_t) i].highKey = 60 + i; if (i > 0) own[(size_t) i].release = 500; }
+    own[1].release = 1000; own[2].attack = 100;
+    auto filled = own;
+    const auto made = Made::take (filled, { 0, 0, 1000, 1, 120 });
+    say (made.release == 500 && made.attack == 0 && made.decay == -1 && filled[0].release == 120 && filled[0].attack == 0, "al abrirlo, los mandos se ponen donde suena como lo hicieron (Attack %.0f ms, Release %.0f)", made.attack, made.release);
+    const auto fall = [&] (int key, float knob, Made how)           // cuánto tarda en bajar 60 dB
+    {
+        auto q = plain();
+        q[ampR] = knob; q[ampA] = 0;
+        const auto o = once (Map::make ({ flat }, filled, {}, how), { on (0, key), off (4800, key) }, 480000, q);
+        int i = 4800;
+        while (i < 479000 && std::abs (o.L[(size_t) i]) > 0.0005) ++i;
+        return (i - 4800) / 48.0;
+    };
+    say (std::abs (fall (63, 500, made) - 500) < 15 && std::abs (fall (61, 500, made) - 1000) < 30 && std::abs (fall (60, 500, made) - 120) < 6, "así, cada zona suelta en lo suyo (%.0f, %.0f y %.0f ms)", fall (63, 500, made), fall (61, 500, made), fall (60, 500, made));
+    say (std::abs (fall (63, 1000, made) - 1000) < 30 && std::abs (fall (61, 1000, made) - 2000) < 60 && std::abs (fall (63, 50, made) - 50) < 5, "y al mover Release se mueven todas (%.0f, %.0f y %.0f ms)", fall (63, 1000, made), fall (61, 1000, made), fall (63, 50, made));
+    say (std::abs (fall (63, 50, {}) - 500) < 15, "un proyecto de antes suena como sonaba (%.0f ms)", fall (63, 50, {}));
+    auto q = plain();
+    q[ampA] = 100;
+    const auto rise = once (Map::make ({ flat }, filled, {}, made), { on (0, 63) }, 12000, q);
+    say (std::abs (rise.L[2400] - 0.25) < 0.003, "Attack también, aunque la zona empezara en cero (%.2f a la mitad)", rise.L[2400]);
+
+    // ── Lo que ya suena
+    auto live = std::make_unique<Engine>();
+    auto fm = Map::make ({ flat }, { z });
+    live->setMap (fm.get()); live->prepare (48000);
+    q = plain(); q[ampD] = 50;
+    play (*live, { on (0, 60) }, 9600, q);
+    q[ampS] = 30;
+    const auto lower = play (*live, {}, 24000, q);
+    q[ampR] = 1500;
+    const auto gone = play (*live, { off (0, 60) }, 48000, q);
+    say (std::abs (lower.L[23000] - 0.15) < 0.002 && std::abs (dB (gone.L[36000] / 0.15) + 30) < 1, "Sustain y Release se oyen en la nota que ya estaba puesta (%.2f; %.0f dB a la mitad)", lower.L[23000], dB (gone.L[36000] / 0.15));
+    live->reset();
+
+    auto calm = sampleOf (400000, 48000, [] (double i) { return 0.4 * std::sin (2 * pi * 110 * i / 48000); }, 1);
+    Zone c; c.sample = 0; c.root = 60;
+    auto c1 = Map::make ({ calm }, { c });
+    c.end = 30000; auto c2 = Map::make ({ calm }, { c });
+    c.end = 0; c.loop = Loop::forward; c.loopStart = 20000; c.loopEnd = 90000; auto c3 = Map::make ({ calm }, { c });
+    c.loopEnd = 20000 + (int) std::lround (48000 / 110.0 * 40); auto c4 = Map::make ({ calm }, { c });
+    live->setMap (c1.get()); live->prepare (48000);
+    Audio all;
+    const auto more = [&] (std::vector<Event> ev, int n) { const auto o = play (*live, std::move (ev), n, plain()); all.insert (all.end(), o.L.begin(), o.L.end()); };
+    more ({ on (0, 60) }, 48000);
+    live->setMap (c2.get());
+    more ({}, 9600);
+    say (live->isSilent() && jump (all, 100, 57000) < 0.003, "acortar el final por detrás de por donde va la calla, sin chasquido (%.4f)", jump (all, 100, 57000));
+    live->setMap (c3.get());
+    all.clear();
+    more ({ on (0, 60) }, 70000);
+    live->setMap (c4.get());
+    more ({}, 60000);
+    say (live->getNumVoices() == 1 && jump (all, 100, 129000) < 0.003 && rms (all, 72000, 129000) > 0.25, "y mover el bucle la deja dando vueltas en el nuevo, sin chasquido (%.4f)", jump (all, 100, 129000));
+    live->reset();
+    say (calm->inUse.load() == 0 && a->inUse.load() == 0 && b->inUse.load() == 0 && brief->inUse.load() == 0 && flat->inUse.load() == 0, "y ninguna muestra se queda cogida");
+}
+
 void robust()
 {
     std::puts ("· Voces y azar");
@@ -428,8 +589,10 @@ void robust()
             if (r (3) == 0) { z.attack = (float) r (200); z.release = (float) r (300); }
             zs.push_back (z);
         }
-        auto m = Map::make (samples, zs);
+        const Made made { (float) (r (4) - 1) * 40, -1, -1, r (2) ? 0.8f : -1.0f, (float) (r (3) - 1) * 90 };
+        auto m = Map::make (samples, zs, {}, made);
         auto q = plain();
+        q[legatoTime] = (float) (5 + r (400)); q[legatoAttack] = (float) r (101);
         q[voiceMode] = (float) r (3); q[glide] = (float) r (300); q[voices] = (float) (1 + r (64)); q[start] = (float) (r (3) ? 0 : r (100)); q[transpose] = (float) (r (49) - 24); q[tune] = (float) (r (200) - 100);
         q[filterOn] = (float) r (2); q[filterType] = (float) r (numFilterTypes); q[cutoff] = (float) (20 + r (19000)); q[resonance] = (float) r (101); q[filterEnv] = (float) (r (200) - 100); q[filterKey] = (float) (r (400) - 200);
         for (int i : { (int) ampA, (int) ampD, (int) ampR, (int) fltA, (int) fltD, (int) modA, (int) modD }) q[(size_t) i] = (float) r (400);
@@ -756,7 +919,7 @@ int main (int argc, char** argv)
     if (argc > 2 && std::string (argv[1]) == "--sfz") { int bad = 0; for (int i = 2; i < argc; ++i) bad += showSfz (argv[i]); return bad; }
     if (argc > 2 && std::string (argv[1]) == "--carpeta") return folder (argv[2]);
     const std::string only = argc > 1 ? argv[1] : "";
-    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "voces", robust }, { "importar", importing }, { "sfz", sfz }, { "coste", cost } };
+    const std::pair<const char*, void (*)()> all[] { { "leer", reading }, { "bucles", loops }, { "zonas", zones }, { "formas", shaping }, { "ligar", tying }, { "voces", robust }, { "importar", importing }, { "sfz", sfz }, { "coste", cost } };
     for (auto& [name, run] : all) if (only.empty() || only == name) run();
     std::puts (wrong == 0 ? "== MOTOR DE CHAMELEON BIEN ==" : "== HAY FALLOS ==");
     return wrong == 0 ? 0 : 1;
