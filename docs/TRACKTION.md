@@ -14,6 +14,8 @@ Se aplican solos al configurar; si ya están, no hacen nada. Si un texto que bus
 | `timestretch/tracktion_TimeStretch.h` | Campo de texto extra en `ElastiqueProOptions` con los ajustes del modo. | Guardar Preservar, Grano, Formantes… en el clip. |
 | `timestretch/tracktion_TimeStretch.cpp` | Lee y escribe ese campo (formato `2/…`, 6 valores). | Compatible con proyectos antiguos (`1/…`). |
 | `plugins/external/tracktion_ExternalPlugin.h/.cpp` | `VALLEY_PLUGIN_GUARD 2`: `prepareToPlay` y `processBlock` de cada VST3 pasan por `valleyGuard` (SEH en Windows, `Source/UI/NativeWindows.cpp`). Si el plugin falla, queda marcado (`hasCrashed`, `getCrashCode`), deja de procesar y no se destruye (se pierde a propósito). | Un plugin que se cuelga ya no cierra Valley S. |
+| Los mismos y `plugins/external/tracktion_ExternalAutomatableParameter.h` | `VALLEY_MOVED 1`: `ExternalPlugin::valleyMove` suma algo a un mando desde el hilo de audio sin cambiar el valor del usuario, y lo que llega de vuelta del plugin mientras tanto solo cuenta si es un gesto en su ventana. | La matriz de ORIGIN mueve los mandos de los VST3 que lleva dentro; sin esto, el valor del usuario se iba con lo movido. |
+| `model/edit/tracktion_EditUtilities.cpp` | `VALLEY_GUEST 1`: `getTrackContainingPlugin` sube por el estado: un plugin que va dentro de otro es de la pista de ese. | Los efectos de la cadena de ORIGIN: sin pista, Tracktion no graba su automatización. |
 | `plugins/effects/tracktion_FourOscPlugin.h/.cpp` + `utilities/tracktion_Oscillators.cpp` | `VALLEY_4OSC 1`: lee el parámetro directo cuando no se está suavizando, guarda los coeficientes del filtro y las tablas de onda viven mientras exista alguna. | Menos CPU por voz y sin rehacer tablas al reconstruir la reproducción. |
 | `utilities/tracktion_CrashTracer.h` | `VALLEY_NO_CRASH_TRACER 1`: las macros `CRASH_TRACER` quedan vacías. | Usaban un cerrojo global: bloques de audio de hasta 1 s con muchos hilos. |
 | `playback/graph/tracktion_EditNodeBuilder.cpp` | `VALLEY_SRC 2`: al exportar, conversión de frecuencia `sincBest`; los clips con modo propio sin tempo ni tono automáticos no pasan por el estirador. | Exportar 44,1 → 48 kHz con el peor componente a −130 dB. |
@@ -23,6 +25,11 @@ Se aplican solos al configurar; si ya están, no hacen nada. Si un texto que bus
 | `utilities/tracktion_AudioFadeCurve.h` | `VALLEY_FADE_CURVE 1`: tipos de fundido de `0x10000` a `0x1ffff` con inclinación y pendiente libres. | Las curvas de fundido de los clips se arrastran como en Ableton Live. |
 
 No es un parche (es API normal de Tracktion): `Edit::proxiesDisabled` como rol del Edit, para que Complex Pro no genere proxies.
+
+## Visto y sin tocar
+- **La caché de archivos usa un cerrojo en cada lectura** (`AudioFileCache::CachedFile::read`), también en directo. En la prueba de estrés del servidor, con 2 núcleos, sale de vez en cuando un bloque de unos 2 s: al pararlo
+  (`VALLEY_STRESS_STOP_ON_SLOW_BLOCK=1`), los hilos de audio daban vueltas esperando ese cerrojo, y lo tenía el hilo principal, que estaba renderizando el mismo clip (soltarlo en Suricaja). Lo que se deduce, sin medirlo: los hilos de
+  audio van en tiempo real y, con los dos núcleos ocupados, no dejan turno al que tiene que soltarlo. Con más núcleos que hilos de audio no debería pasar. En el PC de Alberto no se ha visto.
 
 ## Comprobación automática
 - Local y CI: el paso de configuración de CMake verifica versión y parches.

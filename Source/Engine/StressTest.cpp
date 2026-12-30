@@ -8,6 +8,7 @@
 #include "Chameleon/Chameleon.h"
 #include "Granite/Granite.h"
 #include "Origin2/Origin2.h"
+#include "SelfTestArrange.h"
 #include "Kick/Kickopotamus.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
@@ -125,6 +126,7 @@ void StressTest::start (const Options& o)
     rnd.setSeed (seed);
     toneFile = getTestToneFile();
     projectFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("valley_estres.valleys");
+    tester = findTestPlugin (audio);
     memoryStart = nativeProcessMemoryMB();
 
     std::cout << "== Prueba de estrés ==  semilla " << seed << ", " << o.seconds << " s, un cambio cada "
@@ -445,7 +447,7 @@ void StressTest::step()
         { "deshacer", 4 }, { "rehacer", 2 }, { "warp", 3 }, { "transponer", 2 }, { "envío", 2 }, { "salida a bus", 1 },
         { "track stack", 1 }, { "arrastrar pistas", 3 }, { "sidechain", 1 }, { "instrumento", 1 }, { "metrónomo", 1 }, { "seleccionar", 4 },
         { "grabar", 1 }, { "rebotar", 1 }, { "congelar", 2 }, { "ajuste del motor", 1 }, { "proyecto nuevo", 1 },
-        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 }, { "chameleon", 5 } };
+        { "kickopotamus", 3 }, { "suricaja", 3 }, { "percu", 3 }, { "grillo", 6 }, { "granite", 4 }, { "arrastrar audio", 2 }, { "origin2", 5 }, { "insertados", 4 }, { "chameleon", 5 } };
 
     // VALLEY_ESTRES_MAS=<cambio>: ese sale tanto como todos los demás juntos, para apretar algo concreto
     static const auto favourite = juce::SystemStats::getEnvironmentVariable ("VALLEY_ESTRES_MAS", {});
@@ -883,7 +885,7 @@ void StressTest::step()
         }
         else for (int i = 0; i < chameleon::numParams; ++i) c.getParam (i).setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync);
     }
-    else if (op == "origin2")
+    else if (op == "origin2" || op == "insertados")        // «insertados»: los efectos de la biblioteca metidos en su cadena
     {
         juce::Array<origin2::Origin2*> all;
         for (auto* tr : audio.getTracks())
@@ -898,8 +900,8 @@ void StressTest::step()
         }
 
         auto& o = *all[rnd.nextInt (all.size())];
-        const int what = rnd.nextInt (17);
-        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros", "efectos", "dibujar", "variar", "escuchar" }[what]);
+        const int what = op == "insertados" ? 17 : rnd.nextInt (17);
+        note (op + ": " + juce::StringArray { "mandos", "todos los mandos", "preset", "tabla", "rutas", "A/B", "calidad", "comparar", "ventana", "fuentes", "textura", "soltar audio", "filtros", "efectos", "dibujar", "variar", "escuchar", "efectos de fuera" }[what]);
         juce::String text;
         const auto& presets = origin2::Presets::factory();
 
@@ -976,6 +978,36 @@ void StressTest::step()
                                                         { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeCurve), 200.0f * rnd.nextFloat() - 100.0f }, { origin2::route (r, origin2::routeVia), (float) rnd.nextInt (origin2::numSources) } };
             for (int i = 0; i < origin2::numSteps; ++i) values.push_back ({ origin2::seqStep0 + i, 200.0f * rnd.nextFloat() - 100.0f });
             o.setMany (values, "ORIGIN");
+        }
+        else if (what == 17)
+        {
+            // Efectos de la biblioteca (y el VST3 de prueba, si lo hay): meterlos, cambiarlos, quitarlos, moverlos, tocarlos y modularlos
+            const int i = rnd.nextInt (origin2::numInserts), change = rnd.nextInt (8);
+            auto* inside = o.getInsert (i);
+            const auto params = inside != nullptr ? inside->getAutomatableParameters() : juce::Array<te::AutomatableParameter*>();
+            // «Crash» hace caer al plugin de prueba a propósito: eso lo mira la autoprueba, en Windows
+            const auto any = [&]() -> te::AutomatableParameter* { auto* p = params.isEmpty() ? nullptr : params[rnd.nextInt (params.size())]; return p != nullptr && p->getParameterName() != "Crash" ? p : nullptr; };
+            if (inside == nullptr || change < 2)
+            {
+                const int instead = inside != nullptr && rnd.nextBool() ? i : -1;
+                const auto& types = fx::getEffectTypes();
+                if (tester.name.isNotEmpty() && rnd.nextInt (4) == 0) o.addInsert (tester, text, instead);
+                else o.addInsert (types[(size_t) rnd.nextInt ((int) types.size())].xmlType, text, instead);
+            }
+            else if (change == 2) o.removeInsert (i);
+            else if (change == 3) { for (int k = 0; k < 6; ++k) if (auto* p = any()) p->setNormalisedParameter (rnd.nextFloat(), juce::sendNotificationSync); }
+            else if (change == 4) { if (inside->windowState->isWindowShowing()) inside->windowState->closeWindowExplicitly(); else inside->showWindowExplicitly(); }
+            else if (change < 7)
+            {
+                if (auto* p = any(); p != nullptr && origin2::Origin2::canModulate (*p))
+                {
+                    if (auto* um = o.getUndoManager()) um->beginNewTransaction ("ORIGIN");
+                    const int dest = o.destFor (i, *p, true), r = rnd.nextInt (origin2::numRoutes);
+                    if (dest != origin2::noDest) o.setMany ({ { origin2::route (r, origin2::routeOn), 1.0f }, { origin2::route (r, origin2::routeSource), (float) (1 + rnd.nextInt (origin2::numSources - 1)) }, { origin2::route (r, origin2::routeDest), (float) dest }, { origin2::route (r, origin2::routeAmount), 200.0f * rnd.nextFloat() - 100.0f } }, "ORIGIN", false);
+                }
+            }
+            else o.setMany ({ { origin2::fxp (origin2::insOn + i), (float) rnd.nextInt (2) }, { origin2::fxp (origin2::insMix + i), 100.0f * rnd.nextFloat() }, { origin2::fxp (origin2::fxLane + origin2::fxInsert + i), (float) rnd.nextInt (2) },
+                              { origin2::fxp (origin2::fxSlot + rnd.nextInt (origin2::numFx)), (float) (origin2::fxInsert + i) } }, "ORIGIN");
         }
         else if (what == 10) o.setTextureId (rnd.nextInt (origin2::numOscs), origin2::Textures::id (rnd.nextInt (origin2::Textures::count())));
         else if (what == 11)

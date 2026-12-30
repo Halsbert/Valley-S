@@ -5,6 +5,7 @@
 #include "Chameleon/Chameleon.h"
 #include "Granite/Granite.h"
 #include "Origin2/Origin2.h"
+#include "GuestHost.h"
 #include "Percu/Percuspin.h"
 #include "Grillo/Grillo.h"
 #include "Stretch/Transients.h"
@@ -1510,7 +1511,7 @@ juce::Array<te::AutomatableParameter*> AudioEngine::getTrackParameters (te::Audi
 {
     juce::Array<te::AutomatableParameter*> result;
 
-    for (auto* p : track.pluginList.getPlugins())
+    for (auto* p : GuestHost::with (track.pluginList.getPlugins()))
     {
         if (dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr)
             continue;
@@ -1562,6 +1563,10 @@ juce::String AudioEngine::getParameterDisplayName (te::AutomatableParameter& par
     for (auto& [k, v] : names)
         if (param.paramID == k)
             return p->getName() + ": " + txt (v);
+
+    // Un efecto que va dentro de otro (en la cadena de ORIGIN) dice dónde está: puede haber otro igual detrás, en la pista
+    if (const auto host = GuestHost::hostOf (*p))
+        return host->getName() + " / " + p->getName() + ": " + param.getParameterName();
 
     return p->getName() + ": " + param.getParameterName();
 }
@@ -1729,7 +1734,8 @@ te::AudioTrack* AudioEngine::addTrackLike (te::AudioTrack& src, const juce::Stri
     }
     else if (auto* inst = getInstrumentOf (src))
     {
-        // El mismo instrumento con los mismos ajustes
+        // El mismo instrumento con los mismos ajustes (los de un VST3 no están en su estado hasta que se le piden)
+        inst->flushPluginStateToValueTree();
         auto copy = inst->state.createCopy();
         te::EditItemID::remapIDs (copy, nullptr, *edit);
 
@@ -2709,8 +2715,8 @@ private:
         {
             if (te::Clip::isClipState (n))
                 inClip = true;
-            else if (n.hasType (te::IDs::PLUGIN) && ! plugin.isValid())
-                plugin = n;
+            else if (n.hasType (te::IDs::PLUGIN))
+                plugin = n;     // si va dentro de otro (ORIGIN), cuenta el de fuera, que es el congelado
 
             if (n.hasType (te::IDs::TRACK))
             {
@@ -3273,7 +3279,7 @@ void AudioEngine::checkCrashedPlugins()
 
     lastCrashCount = count;
 
-    for (auto* p : te::getAllPlugins (*edit, false))
+    for (auto* p : GuestHost::all (*edit))
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p))
             if (ext->hasCrashed() && reportedCrashes.insert (ext->itemID.getRawID()).second)
             {
@@ -3345,7 +3351,7 @@ namespace
     {
         std::vector<std::pair<te::Plugin*, juce::Array<te::AutomatableParameter*>>> result;
 
-        for (auto* p : t.pluginList.getPlugins())
+        for (auto* p : GuestHost::with (t.pluginList.getPlugins()))
             result.push_back ({ p, p->getAutomatableParameters() });
 
         return result;

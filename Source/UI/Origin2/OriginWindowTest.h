@@ -10,4 +10,7 @@ namespace valley::origin2::ui
 
     /** Los gestos de la ventana con un ratón simulado: arrastrar un LFO hasta un mando, ajustar el aro, escribir valores, deshacer, teclado y contraste. */
     void checkWindow (AudioEngine&, te::AudioTrack&, const juce::File& folder, const std::function<void (bool ok, const juce::String& what)>& say);
+
+    /** Los efectos metidos en la cadena, desde la página FX (OriginInsertTest.cpp). tester: un VST3 de prueba, si lo hay. */
+    void checkInserts (AudioEngine&, te::AudioTrack&, const juce::PluginDescription& tester, const juce::File& folder, const std::function<void (bool ok, const juce::String& what)>& say);
 }

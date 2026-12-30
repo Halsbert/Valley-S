@@ -112,7 +112,7 @@ jobs:
 
       - name: Autoprueba (guardar, abrir, exportar WAV y MP3)
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
           # Plugin VST3 de prueba: la autoprueba lo busca, lo carga y comprueba su latencia
@@ -155,7 +155,7 @@ jobs:
 
       - name: ORIGIN y Chameleon, dentro de sus límites; y un proyecto antiguo con Granite Keys
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           python -m pip install --quiet --disable-pip-version-check numpy==2.5.3 scipy==1.18.1
           if ($LASTEXITCODE -ne 0) { Write-Error "No se han podido instalar numpy y scipy"; exit 1 }
@@ -177,6 +177,8 @@ jobs:
         timeout-minutes: 8
         run: |
           $exe = Get-ChildItem build/ValleyS_artefacts/Release/*.exe | Select-Object -First 1
+          # Con el plugin de prueba, también dentro de la cadena de ORIGIN
+          $env:VALLEY_TEST_VST3 = (Resolve-Path "build/ValleyTestPlugin_artefacts/Release/VST3/Valley Test Gain.vst3").Path
           $log = "$env:RUNNER_TEMP\stress.log"
           $err = "$env:RUNNER_TEMP\stress.err"
           $p = Start-Process -FilePath $exe.FullName -ArgumentList "--stress", "90", "--virtual" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $err

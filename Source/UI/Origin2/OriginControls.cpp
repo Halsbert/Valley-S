@@ -40,14 +40,47 @@ bool Shared::swings (int s) const
     return goesBothWays (s);
 }
 
-int Shared::connect (int from, int dest, float amount)
+int Shared::targetOf (int insert, const te::AutomatableParameter& p) const
 {
-    for (int r : routesTo (dest)) if (wires[(size_t) r].source == from) return r;
+    if (const int d = synth.destFor (insert, p, false); d != noDest) return d;
+    const auto* plugin = synth.getInsert (insert);
+    const int index = plugin != nullptr ? plugin->getAutomatableParameters().indexOf (const_cast<te::AutomatableParameter*> (&p)) : -1;
+    return index >= 0 ? numDests + insert * 65536 + index : (int) noDest;
+}
+
+juce::String Shared::nameOf (int target) const
+{
+    if (target < numDests) return synth.getDestName (target);
+    const int insert = (target - numDests) / 65536;
+    if (auto* plugin = synth.getInsert (insert)) if (auto p = plugin->getAutomatableParameters()[(target - numDests) % 65536]) return plugin->getName() + " " + p->getParameterName();
+    return {};
+}
+
+int Shared::destOf (int target)
+{
+    if (target < numDests) return target;
+    const int insert = (target - numDests) / 65536;
+    auto* plugin = synth.getInsert (insert);
+    auto p = plugin != nullptr ? plugin->getAutomatableParameters()[(target - numDests) % 65536] : nullptr;
+    return p != nullptr ? synth.destFor (insert, *p, true) : (int) noDest;
+}
+
+int Shared::connect (int from, int target, float amount)
+{
+    for (int r : routesTo (target)) if (wires[(size_t) r].source == from) return r;
+    const auto name = "Modulate " + nameOf (target);
     for (int r = 0; r < numRoutes; ++r)
         if (! wires[(size_t) r].used())
         {
-            synth.setMany ({ { route (r, routeOn), 1.0f }, { route (r, routeSource), (float) from }, { route (r, routeDest), (float) dest }, { route (r, routeAmount), amount * 100.0f } },
-                           "Modulate " + juce::String (destNames()[(size_t) dest]));
+            const bool outside = target >= numDests;
+            if (outside) synth.getUndoManager()->beginNewTransaction (name);
+            const int dest = destOf (target);
+            if (dest == noDest)
+            {
+                say (juce::String (numGuestKnobs) + " controls of added effects are modulated already. Remove one first.");
+                return -1;
+            }
+            synth.setMany ({ { route (r, routeOn), 1.0f }, { route (r, routeSource), (float) from }, { route (r, routeDest), (float) dest }, { route (r, routeAmount), amount * 100.0f } }, name, ! outside);
             refresh();
             choose (from);
             return r;
@@ -884,12 +917,12 @@ void Tab::showMenu()
     juce::PopupMenu m;
     m.addSectionHeader (getTitle());
     const auto safe = juce::Component::SafePointer<Tab> (this);
-    m.addSubMenu ("Assign to", destinationMenu (noDest, [safe] (int d) { if (safe != nullptr) safe->shared.connect (safe->source, d); }));
+    m.addSubMenu ("Assign to", destinationMenu (shared, noDest, [safe] (int d) { if (safe != nullptr) safe->shared.connect (safe->source, d); }));
     if (const auto routes = shared.routesFrom (source); ! routes.empty())
     {
         m.addSeparator();
         for (int r : routes)
-            m.addItem ("Remove from " + juce::String (destNames()[(size_t) shared.wires[(size_t) r].dest]), [safe, r] { if (safe != nullptr) safe->shared.disconnect (r); });
+            m.addItem ("Remove from " + shared.nameOf (shared.wires[(size_t) r].dest), [safe, r] { if (safe != nullptr) safe->shared.disconnect (r); });
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (*this).withDeletionCheck (*this));
 }
@@ -933,7 +966,7 @@ juce::PopupMenu sourceMenu (const Shared& shared, int ticked, std::function<void
     return m;
 }
 
-juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
+juce::PopupMenu destinationMenu (const Shared& shared, int ticked, std::function<void (int)> done)
 {
     juce::PopupMenu m;
     const auto add = [&] (juce::PopupMenu& to, int d, const juce::String& name) { to.addItem (name, true, d == ticked, [done, d] { done (d); }); };
@@ -970,7 +1003,7 @@ juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
     for (int l = 0; l < numLfos; ++l) add (rates, toLfoRate + l, name (toLfoRate + l));
     m.addSubMenu ("LFO Rate", rates, true, nullptr, ticked >= toLfoRate && ticked < toVolume);
     juce::PopupMenu effects;
-    for (int d = toFx; d < numDests; ++d)
+    for (int d = toFx; d < toInsertMix; ++d)
     {
         // Un título por efecto; dentro, sin repetir su nombre
         static constexpr int firsts[] = { toDriveAmount, toEqOneHz, toMultibandMix, toChorusRate, toPhaserCentre, toDelayTime, toReverbSize };
@@ -981,7 +1014,29 @@ juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done)
         if (kind < 0) effects.addSectionHeader ("Lane B");
         add (effects, d, kind < 0 ? juce::String ("B Level") : name (d).substring (skips[kind]));
     }
-    m.addSubMenu ("Effects", effects, true, nullptr, isFxDest (ticked));
+    m.addSubMenu ("Effects", effects, true, nullptr, isFxDest (ticked) && ticked < toInsertMix);
+    // Los metidos en la cadena, cada uno con sus mandos. Si son muchos, de cuarenta en cuarenta
+    for (int i = 0; i < numInserts; ++i)
+        if (auto* plugin = shared.synth.getInsert (i))
+        {
+            juce::PopupMenu s;
+            add (s, toInsertMix + i, "Mix");
+            s.addSeparator();
+            std::vector<std::pair<int, juce::String>> all;
+            for (auto* p : plugin->getAutomatableParameters()) if (Origin2::canModulate (*p)) all.push_back ({ shared.targetOf (i, *p), p->getParameterName() });
+            const bool in = ticked == toInsertMix + i || std::any_of (all.begin(), all.end(), [ticked] (auto& a) { return a.first == ticked; });
+            constexpr size_t most = 40;
+            if (all.size() <= most) for (auto& [d, name_] : all) add (s, d, name_);
+            else for (size_t from = 0; from < all.size(); from += most)
+            {
+                juce::PopupMenu part;
+                bool here = false;
+                const auto to = juce::jmin (all.size(), from + most);
+                for (size_t k = from; k < to; ++k) { add (part, all[k].first, all[k].second); here = here || all[k].first == ticked; }
+                s.addSubMenu (all[from].second + txt ("  …  ") + all[to - 1].second, part, true, nullptr, here);
+            }
+            m.addSubMenu (plugin->getName(), s, true, nullptr, in);
+        }
     add (m, toDrift, "Drift");
     add (m, toVolume, "Volume");
     return m;

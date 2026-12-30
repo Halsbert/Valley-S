@@ -12,7 +12,7 @@ primer hito del encargo «ORIGIN • 2.0»: qué hay hoy, medido; qué herramien
 | Commit de partida | `a928dec` (main, 28-12-2026). La fase 1 parte de `9efd540`; la 2, de `c441a65`; la 3, de `5313383`, y la 4, de `be6b9a7` |
 | Hecho | Hito previo: banco de medida, referencia del motor, ocho proyectos antiguos de prueba y arreglos del ORIGIN de siempre. **Fase 1:** el instrumento nuevo, **ORIGIN 2**, con su motor, su ventana y trece presets (§9). **Fase 2:** las fuentes: granos, armónico, unison, deriva, PM, FM, AM, Ring, Sync, Warp y Fold, y doce presets más (§10). **Fase 3:** dos filtros en serie, en paralelo o por fuente, saturación cálida y ocho presets (§11). **Fase 4:** Curve y Via en la matriz, secuenciador, Follower, LFO dibujados, siete efectos en dos carriles y siete presets (§12). **Fase 5:** el banco de escucha del encargo, buscador con etiquetas y favoritos, variaciones con semilla y candados, y muestras dentro del preset (§13). El ORIGIN de siempre no cambia |
 | Último verificado | `0c44545`: [CI de Windows en verde](https://github.com/Halsbert/Valley-S/actions/runs/52591655739), con la autoprueba, el estrés, el ORIGIN de siempre como su referencia y el motor nuevo dentro de todos los límites. En Linux, además, AddressSanitizer y UBSan sin avisos en la autoprueba, y RealtimeSanitizer sin avisos en los grupos nuevos del motor suelto |
-| Siguiente tarea | Cualquier efecto de Valley, o un VST3, en la cadena de ORIGIN. Que Alberto escuche; después, la fase 6 (validación final, §7) |
+| Siguiente tarea | Que Alberto escuche las fases 2 a 5, los modelos de filtro (§14) y los efectos de la biblioteca dentro de la cadena (§15); después, la fase 6 (validación final, §7) |
 
 Las medidas son en Linux (Xeon a 2,1 GHz, 2 núcleos) a 48 kHz y bloques de 128, salvo donde se dice otra cosa; en Windows el sonido coincide. **No está medido en el PC de
 Alberto, y nadie lo ha escuchado todavía:** lo que suena mejor o peor lo decide él.
@@ -329,7 +329,7 @@ el de Claude trabajando y es una estimación (la fase 2 iba a ser de 3 a 4 h y f
 | **6. Validación final** | Matriz completa de frecuencias y bloques, 10 minutos sin cortes, vídeo e informe | Lo que pide la página 11, en la CI de Windows y en el PC de Alberto | Alto | ~2 h |
 
 ### Lo que hace falta de Alberto
-- **Escuchar:** las fases 2 a 5 y los modelos de filtro (§14) están medidos, no oídos. Qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera lo dice él.
+- **Escuchar:** las fases 2 a 5, los modelos de filtro (§14) y los efectos de la biblioteca en la cadena (§15) están medidos, no oídos. Qué presets se quedan, si Warm es el punto de partida y si los efectos suenan como espera lo dice él.
 - Si tiene algún proyecto con ORIGIN, una copia para las pruebas: los ocho de `Tests/Origin/proyectos` están hechos aquí, con el motor de hoy.
 - Las grabaciones de Glass Insects y Slow Fault iban a ser suyas. Prefirió que se buscaran: son de VCSL, de dominio público (CC0). Si graba las suyas, se arrastran al oscilador y ya está.
 - Mientras dure, que ChatGPT no toque los archivos de ORIGIN (`Source/UI/Origin*.inc`, `Source/Engine/Effects/Origin*`).
@@ -802,3 +802,56 @@ Grupos `modelos` a `coste` de `medir_motor.py` (`Tests/Origin/medir_filtros.py`)
 - Los analógicos siguen el comportamiento conocido de cada circuito; no están medidos contra un aparato de verdad.
 - El tercer y el cuarto punto de Drawn no se automatizan por separado: los mueven Cutoff y Morph.
 - Los presets propios guardados con un modelo nuevo no se abren en una versión anterior de Valley.
+
+## 15. Efectos de la biblioteca dentro de la cadena
+
+Encargo de Alberto del 29-12-2026: «quiero una cosa loca en ORIGIN: que en la cadena de efectos puedas insertar un efecto de la biblioteca (el que yo desee, es posible)».
+Entran **los 27 efectos de Valley y cualquier VST3 que sea un efecto**, hasta cuatro a la vez, junto a los siete propios.
+
+### Cómo se usa
+- **Add Effect,** en la página Effects: el mismo menú que el de la pista. El nuevo entra el último y queda elegido. Se arrastra a cualquier sitio y a cualquiera de los dos carriles; con el botón derecho se apaga, se cambia de carril, se
+  cambia por otro (Replace) o se quita (también con Supr).
+- **Se ve con su propia cara,** la misma que en la pista. Un VST3 no tiene cara nuestra: enseña la lista de sus mandos, con buscador, y un botón abre su ventana. Al tocar algo en esa ventana, la lista lo pone a la vista.
+- **Se modula como lo demás:** un LFO, una envolvente, el secuenciador o un macro se sueltan encima de cualquier mando, en la cara o en la lista. Hasta ocho mandos de fuera a la vez. La cara enseña por dónde va; el valor puesto no cambia.
+- Cada uno tiene su piloto y su **Mix**, con lo limpio y lo procesado alineados.
+- **Van con el sonido:** en el preset (también la muestra de Estuario y el estado de un VST3), en A/B, en Compare, en el proyecto y al duplicar la pista. En el buscador salen por su nombre. Sus mandos se automatizan desde el arreglo («ORIGIN / Auto Filter: Frequency»).
+- Si un preset lleva un VST3 que no está instalado, lo dice, el sonido pasa sin tocar y sus ajustes se guardan para cuando esté.
+
+### Lo medido
+En el servidor. El motor suelto, con efectos de mentira que hacen una cuenta exacta (grupo `insertados` de `medir_motor.py`); lo demás, dentro de Valley (`VALLEY_SELFTEST_SOLO=insertados`).
+
+| Medido | Sale | Límite |
+|---|---|---|
+| Los 48 presets de antes, sin nada metido | Iguales, bit a bit | Iguales |
+| Los 27 de Valley, dentro y sueltos, con el mismo sonido | El que más cambia, a −126 dB | −100 dB |
+| Uno que retrasa, en cualquier sitio, apagado o a medias | Todo sale en su sitio, a la muestra | −200 dB |
+| Los dos carriles, cada uno con su retraso | En fase: −194 dB | −150 dB |
+| Meter, cambiar, quitar y mover con la nota puesta | −102 dBFS lo peor por encima de 9 kHz | −80 dBFS |
+| Un macro en un mando, frente a ponerlo a mano | Igual (−240 dB) | −74 dB |
+| Un VST3: exportar, con el retardo compensado | En su sitio (−180 dB) | −100 dB |
+| Guardar y abrir, preset, deshacer | Suena igual (−240 dB) | −100 dB |
+| Lo que cuestan | Lo mismo que en la pista: Spectra, 5,9 % de un núcleo; Topobajo, 3,5; Estuario, 3,1 (2,1 en la pista); los demás, de 0,1 a 1,2 | Solo informa |
+| Dibujar la página con el que más cuesta (Mutation) | 8 ms, sin tarjeta gráfica | 60 ms |
+| Sanitizadores (Linux) | AddressSanitizer y UBSan, 0 avisos: el motor suelto, la autoprueba y dos estreses de 90 s metiendo y quitando efectos sin parar. RealtimeSanitizer, 0 con los 27 de Valley dentro; con un VST3, solo los cerrojos que Tracktion y JUCE usan ya con cualquiera en una pista | 0 propios |
+
+### Cómo está hecho
+- **El motor no sabe qué son** (`Guest` y `GuestList`, en `OriginFx.h`, sin JUCE): son cuatro sitios más de la cadena, con su piloto, su Mix y su carril, y ocho destinos más en la matriz.
+- **`OriginInserts.cpp`** pone detrás de cada uno un plugin de Tracktion de verdad, que ORIGIN guarda en su estado (`<ORIGININSERT slot="0"><PLUGIN …/>`): así tiene su ventana, su deshacer y la protección si falla.
+  `Source/Engine/GuestHost.h` es por donde el resto de Valley los encuentra (automatización, ventanas, congelar).
+- **Los de Valley se tocan en los mismos trozos de 32 muestras que la cadena,** sin retraso añadido. Los VST3, en trozos seguidos de 64, porque muchos no llevan bien los bloques que cambian de tamaño: son 64 muestras más de retardo.
+- **El retardo de ORIGIN es el suyo (39 muestras) más el de todos los que lleve,** estén en el carril que estén y encendidos o no: así solo cambia al meter o quitar uno, y nunca mientras se toca.
+- **Un cambio de la lista** se prepara entero fuera del audio y se le entrega con un atómico. Si cambia el retardo, la cadena se calla unos milisegundos, se llena y vuelve; si no, se cruza.
+- **La matriz no toca el valor del usuario:** en los de Valley suma antes del suavizado (`Effect::push`); en los VST3 hizo falta un parche (`VALLEY_MOVED`, en `docs/TRACKTION.md`).
+
+### Fallos que han salido por el camino
+- **El mando de un VST3 se iba con la modulación:** Tracktion vuelve a leerlo del plugin y daba por puesto a mano lo que movía la matriz.
+- **Los avisos de un VST3 al cargarse** contaban como cambios del usuario, y un preset recién abierto salía «Edited».
+- **Una caja ya quitada seguía debajo del ratón:** un LFO que esperaba encima de la reverb no la abría.
+- **Al sacar una toma a otra pista,** el VST3 de la copia salía con los ajustes de fábrica: ahora se le piden antes de copiar. Vale para cualquier instrumento, no solo para ORIGIN.
+
+### Lo que no llega a más
+- **Escucharlo:** está medido, y nadie lo ha oído. Con VST3 de verdad tampoco se ha probado: solo con el de prueba. Que Alberto meta los suyos.
+- **El retardo de un VST3 se compensa al reproducir y al exportar, pero al tocar en directo se nota:** el suyo y 64 muestras (1,3 ms). La página dice cuánto suma.
+- Dentro no hay sidechain de otra pista: Compressor, Glue Compressor y Morph escuchan lo que les llega.
+- Un instrumento no entra, ni un ORIGIN dentro de otro.
+- Un preset con efectos de fuera, abierto en una versión anterior de Valley, suena sin ellos.

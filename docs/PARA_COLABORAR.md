@@ -26,7 +26,8 @@ Source/
       MixEffects.inc    EQ Eight, compresores, Delay, Saturator, Transient
     Kick/               Kickopotamus: el motor de Bombo en C++ (KickCore, KickEngines, KickFx, KickRender) y el instrumento
     Grillo/             Grillo: su motor en C++ (GrilloEngine, GrilloVoice, GrilloFx…), la biblioteca de muestras y el instrumento
-    Origin2/            ORIGIN: el motor (OriginEngine, OriginOscillator, OriginFilter, OriginFx, OriginTables, OriginTextures, OriginParams; sin JUCE) y el instrumento (Origin2)
+    Origin2/            ORIGIN: el motor (OriginEngine, OriginOscillator, OriginFilter, OriginFx, OriginTables, OriginTextures, OriginParams; sin JUCE), el instrumento (Origin2) y los efectos de la biblioteca metidos en su cadena (OriginInserts)
+    GuestHost.h         Un plugin que lleva otros dentro (ORIGIN): cómo los encuentran la automatización, las ventanas y la congelación
     Stretch/            Warp propio: Beats, Tones, Texture y Complex Pro
       TracktionStretchHook.h   Enganche al TimeStretcher de Tracktion (lo inserta cmake/PatchTracktion.cmake)
       ComplexPro.cpp    Vocoder de fase (PGHI) con conservación de formantes
@@ -37,7 +38,7 @@ Source/
     ParameterBox.*      Desplegable que elige qué parámetro se automatiza (por submenús en los instrumentos con catálogo)
     GrilloView.cpp      Grillo en la fila de dispositivos
     GrilloEditor.cpp    Ventana de Grillo: Grillo.html dentro de Valley (WebPage.h: lo común a las dos ventanas)
-    Origin2/            Ventana de ORIGIN: mandos (OriginControls), pantallas (OriginScreens), fuentes (OriginSources), filtros y saturación (OriginFilters), efectos (OriginEffects) y páginas (OriginEditor)
+    Origin2/            Ventana de ORIGIN: mandos (OriginControls), pantallas (OriginScreens), fuentes (OriginSources), filtros y saturación (OriginFilters), efectos (OriginEffects; los de fuera, OriginInsertPanel) y páginas (OriginEditor)
 Resources/Kick/         Bombo.html (tal cual), KickBridge.js (lo conecta con Valley) y los presets desempaquetados
 Resources/Grillo/       Grillo.html (tal cual), GrilloBridge.js (lo conecta con Valley) y su proyecto de demostración
 Resources/Origin/       Presets de ORIGIN (salen de Tests/Origin/presets_origin2.py)

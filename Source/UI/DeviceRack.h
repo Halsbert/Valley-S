@@ -1,10 +1,18 @@
 #pragma once
 
 #include "Engine/AudioEngine.h"
+#include "Engine/Effects/Effects.h"
 #include "UI/Widgets.h"
 
 namespace valley
 {
+    /** El menú de añadir un efecto: los de Valley por familias, y los VST3 por fabricante. Llama a la que toque con lo elegido. */
+    void showEffectMenu (AudioEngine&, juce::Component& target, std::function<void (const juce::String& xmlType)> native, std::function<void (const juce::PluginDescription&)> external);
+    /** La vista de Estuario, para ponerla en otro sitio; nada si el efecto es otro. */
+    std::unique_ptr<juce::Component> createEstuarioView (AudioEngine&, fx::Effect&);
+    /** El mando que mueve uno de los controles genéricos (los de Estuario), o nada. */
+    te::AutomatableParameter* genericParameterOf (juce::Component&);
+
     /**
         Fila de dispositivos de una pista (o del máster), como la vista de dispositivos
         de Ableton: el instrumento y, detrás, sus efectos. Cada efecto se puede apagar,

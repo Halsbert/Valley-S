@@ -1,5 +1,6 @@
 #include "Engine/Effects/GraniteKeysLayout.h"
 #include "DeviceRack.h"
+#include "Engine/GuestHost.h"
 #include "AudioDrop.h"
 #include "Engine/Effects/Estuario.h"
 #include "Engine/Benchmark.h"
@@ -2316,7 +2317,19 @@ void DeviceRack::showAddMenu()
     showAddMenuAt (addButton);
 }
 
-void DeviceRack::showAddMenuAt (juce::Component& target)
+std::unique_ptr<juce::Component> createEstuarioView (AudioEngine& a, fx::Effect& e)
+{
+    if (dynamic_cast<fx::ImpulseEditor*> (&e) == nullptr) return {};
+    return std::make_unique<EstuarioView> (a, e, false);
+}
+
+te::AutomatableParameter* genericParameterOf (juce::Component& c)
+{
+    auto* control = dynamic_cast<ParamControl*> (&c);
+    return control != nullptr ? control->param.get() : nullptr;
+}
+
+void showEffectMenu (AudioEngine& audio, juce::Component& target, std::function<void (const juce::String&)> native, std::function<void (const juce::PluginDescription&)> external)
 {
     juce::PopupMenu m;
     const auto& types = fx::getEffectTypes();
@@ -2339,33 +2352,44 @@ void DeviceRack::showAddMenuAt (juce::Component& target)
     m.addSubMenu (txt ("External Plug-ins (VST3)"), externalMenu (externals));
     m.addItem (scanItem, txt ("Scan for Plug-ins..."));
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, externals] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [&audio, externals, native = std::move (native), external = std::move (external)] (int r)
     {
         if (r <= 0)
             return;
 
         if (r == scanItem)
-        {
             PluginScanWindow::show (audio);
-            return;
-        }
+        else if (r >= externalBase && r - externalBase < externals.size())
+            external (externals.getReference (r - externalBase));
+        else if (r <= (int) fx::getEffectTypes().size())
+            native (fx::getEffectTypes()[(size_t) r - 1].xmlType);
+    });
+}
 
-        if (auto* list = getTargetList())
-        {
-            if (r >= externalBase && r - externalBase < externals.size())
-            {
-                if (auto* p = audio.addExternalEffect (*list, externals.getReference (r - externalBase)))
-                    p->showWindowExplicitly();
-            }
-            else if (r <= (int) fx::getEffectTypes().size())
-            {
-                audio.addEffect (*list, fx::getEffectTypes()[(size_t) r - 1].xmlType);
-            }
-        }
-
+void DeviceRack::showAddMenuAt (juce::Component& target)
+{
+    const auto added = [this]
+    {
         rebuild();
         viewport.setViewPositionProportionately (1.0, 0.0);
-    });
+    };
+    const auto safe = juce::Component::SafePointer<DeviceRack> (this);
+
+    showEffectMenu (audio, target,
+                    [safe, added] (const juce::String& type)
+                    {
+                        if (safe == nullptr) return;
+                        if (auto* list = safe->getTargetList()) safe->audio.addEffect (*list, type);
+                        added();
+                    },
+                    [safe, added] (const juce::PluginDescription& d)
+                    {
+                        if (safe == nullptr) return;
+                        if (auto* list = safe->getTargetList())
+                            if (auto* p = safe->audio.addExternalEffect (*list, d))
+                                p->showWindowExplicitly();
+                        added();
+                    });
 }
 
 void DeviceRack::showInstrumentMenu (juce::Component& target)
@@ -2488,7 +2512,7 @@ void DeviceRack::pruneWindows()
 {
     if (! reverbs.isEmpty())
     {
-        const auto plugins = te::getAllPlugins (audio.getEdit(), false);
+        const auto plugins = GuestHost::all (audio.getEdit());
         for (int i = reverbs.size(); --i >= 0;)
         {
             auto* w = static_cast<EstuarioWindow*> (reverbs[i]);

@@ -30,7 +30,7 @@ namespace
 }
 
 //==============================================================================
-void Rack::Buffer::fit (int n)
+void Buffer::fit (int n)
 {
     int wanted = 16;
     while (wanted < n) wanted *= 2;
@@ -40,11 +40,17 @@ void Rack::Buffer::fit (int n)
     size = data != nullptr ? wanted : 0;
 }
 
-float Rack::Line::read (float back) const
+float Line::read (float back) const
 {
     const int whole = (int) back;
     const float t = back - (float) whole, a = tap (whole - 1), b = tap (whole), c = tap (whole + 1), d = tap (whole + 2);
     return b + 0.5f * t * ((c - a) + t * ((2.0f * a - 5.0f * b + 4.0f * c - d) + t * (3.0f * (b - c) + d - a)));
+}
+
+void GuestList::fit()
+{
+    for (size_t i = 0; i < guests.size(); ++i) if (latency[i] > 0) for (auto& l : dry[i]) l.memory.fit (latency[i] + 1);
+    if (const int n = late(); n > 0) for (auto& way : lane) for (auto& l : way) l.memory.fit (n + 1);
 }
 
 float Rack::low2 (Pole2& s, int c, float x, float g, float k)
@@ -121,7 +127,14 @@ void Rack::clear (int kind)
         case fxPhaser:    for (auto& s : pha.stage) for (auto& x : s) x = 0; pha.back[0] = pha.back[1] = 0; pha.keep.clear(); break;
         case fxDelay:     for (auto& l : dly.line) l.empty(); dly.low.clear(); dly.high.clear(); dly.mono.clear(); dly.still = 1 << 30; dly.time = -1; break;
         case fxReverb:    for (auto& l : rev.line) l.empty(); for (auto& l : rev.wait) l.empty(); for (auto& d : rev.diffuse) for (auto& l : d) l.empty(); for (auto& x : rev.damp) x = 0; rev.low.clear(); rev.mono.clear(); rev.still = 1 << 30; rev.size = -1; break;
-        default: break;
+        default:
+            if (auto* g = guestOf (kind))
+            {
+                auto& i = ins[(size_t) (kind - fxInsert)];
+                if (i.cut || i.still < 1 << 30) g->restart();
+                i = {};
+            }
+            break;
     }
 }
 
@@ -139,6 +152,30 @@ void Rack::reset()
     enterB.jump (0);
     asleep = fresh = true;
     quiet = 1 << 30;
+    if (guests != nullptr) { for (auto& way : guests->dry) for (auto& l : way) l.empty(); for (auto& way : guests->lane) for (auto& l : way) l.empty(); }
+    hushState = 1;
+    hush.jump (1);
+    hushed = false;
+    refill = 0;
+}
+
+/** El relevo de los de fuera. Los que siguen en su sitio, siguen como estaban. */
+void Rack::changeGuests()
+{
+    if (guests != nullptr) for (int t = 0; t < numGuestKnobs; ++t) if (std::exchange (given[(size_t) t], 0.0f) != 0) guests->move (t, 0);
+    for (int i = 0; i < numInserts; ++i)
+    {
+        const auto k = (size_t) (fxInsert + i);
+        auto* next = wantedGuests != nullptr ? wantedGuests->guests[(size_t) i] : nullptr;
+        if (next == guestOf ((int) k)) continue;
+        sleeping[k] = true;
+        onState[k] = peakIn[k] = peakOut[k] = 0;
+        on[k].jump (0);
+        feed[k].jump (0);
+        heard[k].jump (0);
+        ins[(size_t) i] = {};
+    }
+    guests = wantedGuests;
 }
 
 std::array<int, numFx> Rack::orderOf (const float* p)
@@ -208,21 +245,40 @@ void Rack::aim (const float* p, double bpm, bool jump)
     // ── Sitios y caminos. Para cambiar algo de sitio, todo se aparta 14 ms (suena lo que entra), se cambia y vuelve
     wantedOrder = orderOf (v);
     for (int k = 0; k < numFx; ++k) wantedLanes[(size_t) k] = choice (v[fxLane + k]) == 1 ? 1 : 0;
-    const bool moving = wantedOrder != order || wantedLanes != lanes;
-    if (moving && (jump || swap <= 0 || asleep))
+    const auto inPlace = [this] { return wantedGuests == guests && wantedOrder == order && wantedLanes == lanes; };
+    const auto delays = [] (const GuestList* g) { return g != nullptr && g->late() > 0; };
+    const bool late = delays (guests) || delays (wantedGuests);
+    if (! inPlace() && (jump || asleep || (swap <= 0 && (! late || hushState <= 0))))
     {
         const bool other = wantedLanes[fxDrive] != lanes[fxDrive];
         order = wantedOrder;
         lanes = wantedLanes;
         // Con todo apartado, las dos esperas llevan lo mismo: lo que entra
         if (other && ! jump) for (int c = 0; c < 2; ++c) for (int i = 0; i < latency; ++i) std::swap (waiting[c][(waitingAt + i) % latency], drv.clean[c][(drv.cleanAt + i) % latency]);
+        if (wantedGuests != guests) changeGuests();
+        if (delays (guests))
+        {
+            for (auto& way : guests->dry) for (auto& l : way) l.empty();
+            for (auto& way : guests->lane) for (auto& l : way) l.empty();
+            refill = jump || asleep ? 0 : guests->late() + latency + grid;
+        }
     }
-    const float apart = step (swap, wantedOrder == order && wantedLanes == lanes);
+    const float apart = step (swap, inPlace());
+    // Hasta que las esperas vuelven a llevar sonido, callado
+    if (late || hushed)
+    {
+        go (hush, step (hushState, ! late || (inPlace() && refill <= 0)));
+        hushed = hushState < 1 || hush.start != 1 || hush.step != 0;
+        refill = std::max (0, refill - grid);
+    }
+    if (guests != nullptr)
+        for (int t = 0; t < numGuestKnobs; ++t)
+            if (const float x = pushed[(size_t) t]; x != 0 || given[(size_t) t] != 0) { guests->move (t, x); given[(size_t) t] = x; }
     const float tailsNow = step (tailsState, v[fxTails] > 0.5f);
     bool anyB = false, ringing = false;
     for (int k = 0; k < numFx; ++k)
     {
-        const bool wanted = v[fxOnParam[k]] > 0.5f;
+        const bool wanted = v[fxOnParam[k]] > 0.5f && (k < fxInsert || guestOf (k) != nullptr);
         anyB = anyB || (wanted && lanes[(size_t) k] == 1);
         ringing = ringing || (hasTail (k) && ! sleeping[(size_t) k] && lanes[(size_t) k] == 1);
         woke[(size_t) k] = jump || (wanted && sleeping[(size_t) k]);
@@ -352,28 +408,34 @@ void Rack::aim (const float* p, double bpm, bool jump)
         go (revWet, wetOf (v[revMix]));
         go (revPreR, std::max (2.0f, v[revPre] * perMs));
     }
+    for (int i = 0; i < numInserts; ++i) if (awake (fxInsert + i)) go (insMixR[(size_t) i], 0.01f * v[insMix + i]);
 }
 
 //==============================================================================
-void Rack::process (float* L, float* R, int n, int at)
+void Rack::process (float* L, float* R, int n, int at, int place)
 {
     float loudest = 0;
+    placeNow = place;
     for (int i = 0; i < n; ++i) loudest = std::max (loudest, std::max (std::abs (L[i]), std::abs (R[i])));
     float bl[grid], br[grid];
-    const bool other = ! laneB.isZero();
-    if (other || lanes[fxDrive] == 1) for (int i = 0; i < n; ++i) { const float g = enterB.at ((float) (at + i)); bl[i] = g * L[i]; br[i] = g * R[i]; }
+    const int late = guests != nullptr ? guests->late() : 0;
+    // El B también anda si Drive está en él, o si hay que esperar a alguno de fuera, aunque no suene: sus esperas tienen que llevar lo último
+    const bool other = ! laneB.isZero() || lanes[fxDrive] == 1 || late > 0;
+    if (other) for (int i = 0; i < n; ++i) { const float g = enterB.at ((float) (at + i)); bl[i] = g * L[i]; br[i] = g * R[i]; }
     lane (0, L, R, n, at);
-    // El B también anda si Drive está en él, aunque no suene: su espera tiene que llevar lo último
-    if (other || lanes[fxDrive] == 1)
+    if (other)
     {
         lane (1, bl, br, n, at);
         for (int i = 0; i < n; ++i) { const float g = laneB.at ((float) (at + i)); L[i] += g * bl[i]; R[i] += g * br[i]; }
     }
+    if (hushed) for (int i = 0; i < n; ++i) { const float g = hush.at ((float) (at + i)); L[i] *= g; R[i] *= g; }
     for (int i = 0; i < n; ++i) loudest = std::max (loudest, std::max (std::abs (L[i]), std::abs (R[i])));
 
-    const bool tail = (! sleeping[fxDelay] && dly.still < (int) dly.time + 2 * grid) || (! sleeping[fxReverb] && rev.still < longestReverb + (int) (0.26 * rate));
+    bool tail = (! sleeping[fxDelay] && dly.still < (int) dly.time + 2 * grid) || (! sleeping[fxReverb] && rev.still < longestReverb + (int) (0.26 * rate)) || refill > 0;
+    for (int i = 0; guests != nullptr && i < numInserts; ++i)
+        if (const auto* g = guests->guests[(size_t) i]; g != nullptr && ! sleeping[(size_t) (fxInsert + i)]) tail = tail || ins[(size_t) i].still < g->rest() + guests->latency[(size_t) i];
     quiet = loudest > 1.0e-5f || tail ? 0 : std::min (1 << 30, quiet + n);
-    asleep = quiet > (int) (0.1 * rate);
+    asleep = quiet > (int) (0.1 * rate) + late;
 }
 
 /** Un camino entero. El que no lleva a Drive espera al principio lo que el otro tarda en él. */
@@ -381,7 +443,7 @@ void Rack::lane (int which, float* L, float* R, int n, int at)
 {
     if (lanes[fxDrive] != which)
     {
-        if (which == 0 || ! laneB.isZero())
+        if (which == 0 || ! laneB.isZero() || (guests != nullptr && guests->late() > 0))
         {
             // Solo hay una espera: con Drive en A, la usa B, y al revés
             for (int i = 0; i < n; ++i)
@@ -393,6 +455,12 @@ void Rack::lane (int which, float* L, float* R, int n, int at)
         }
     }
     for (int k : order) if (lanes[(size_t) k] == which) play (k, L, R, n, at);
+
+    // Y al final, a los de fuera que van por el otro
+    if (guests == nullptr) return;
+    int wait = 0;
+    for (int i = 0; i < numInserts; ++i) if (lanes[(size_t) (fxInsert + i)] != which) wait += guests->latency[(size_t) i];
+    if (wait > 0) { auto& hold = guests->lane[(size_t) which]; for (int i = 0; i < n; ++i) { L[i] = hold[0].swap (L[i], wait); R[i] = hold[1].swap (R[i], wait); } }
 }
 
 /** Un efecto, con su encendido de 14 ms y sus medidores. */
@@ -411,6 +479,12 @@ void Rack::play (int k, float* L, float* R, int n, int at)
                 std::swap (R[i], drv.clean[1][drv.cleanAt]);
                 if (++drv.cleanAt >= latency) drv.cleanAt = 0;
             }
+        if (k >= fxInsert && guests != nullptr)
+            if (const int late = guests->latency[(size_t) (k - fxInsert)]; late > 0)
+            {
+                auto& dry = guests->dry[(size_t) (k - fxInsert)];
+                for (int i = 0; i < n; ++i) { L[i] = dry[0].swap (L[i], late); R[i] = dry[1].swap (R[i], late); }
+            }
         peakIn[k] = peakOut[k] = 0;
         return;
     }
@@ -424,7 +498,7 @@ void Rack::play (int k, float* L, float* R, int n, int at)
         case fxPhaser:    phaser (L, R, n, at); break;
         case fxDelay:     delay (L, R, n, at); break;
         case fxReverb:    reverb (L, R, n, at); break;
-        default: break;
+        default:          insert (k - fxInsert, L, R, n, at); break;
     }
     peakOut[k] = std::max (peakOut[k] * fall, peak());
 }
@@ -711,6 +785,39 @@ void Rack::reverb (float* L, float* R, int n, int at)
         R[i] = dry * R[i] + wet * (m - s);
     }
     if (gate.isZero() && onState[fxReverb] <= 0 && (tails.isZero() || rev.still > longestReverb + (int) (0.26 * rate))) sleeping[fxReverb] = true;
+}
+
+/** Uno de fuera. Lo limpio espera lo mismo que tarda él: encenderlo, apagarlo o mezclarlo no mueve la nota ni quita graves. */
+void Rack::insert (int i, float* L, float* R, int n, int at)
+{
+    const auto k = (size_t) (fxInsert + i);
+    auto* guest = guestOf ((int) k);
+    if (guest == nullptr) { sleeping[k] = true; return; }
+    const int late = guests->latency[(size_t) i];
+    auto& dry = guests->dry[(size_t) i];
+    auto& state = ins[(size_t) i];
+    float l[grid], r[grid], loudest = 0, sum = 0;
+    for (int j = 0; j < n; ++j) { const float enter = feed[k].at ((float) (at + j)); l[j] = enter * L[j]; r[j] = enter * R[j]; loudest = std::max (loudest, std::max (std::abs (l[j]), std::abs (r[j]))); }
+    guest->process (l, r, n, placeNow);
+    for (int j = 0; j < n; ++j) sum += l[j] + r[j];
+    // Lo de fuera no es de fiar: un número roto dejaría mudo para siempre lo que va detrás
+    if (! std::isfinite (sum)) { for (int j = 0; j < n; ++j) l[j] = r[j] = 0; guest->restart(); }
+    for (int j = 0; j < n; ++j)
+    {
+        const float t = (float) (at + j), mix = insMixR[(size_t) i].at (t), clean = 1.0f - on[k].at (t) * mix, wet = mix * heard[k].at (t);
+        const float a = clamp (l[j], -32.0f, 32.0f), b = clamp (r[j], -32.0f, 32.0f);
+        loudest = std::max (loudest, std::max (std::abs (a), std::abs (b)));
+        const float x = late > 0 ? dry[0].swap (L[j], late) : L[j], y = late > 0 ? dry[1].swap (R[j], late) : R[j];
+        L[j] = clean * x + wet * a;
+        R[j] = clean * y + wet * b;
+    }
+    state.still = loudest > 1.0e-5f ? 0 : std::min (1 << 30, state.still + n);
+    if (on[k].isZero() && onState[k] <= 0 && (tails.isZero() || state.still > guest->rest() + late))
+    {
+        sleeping[k] = true;
+        state.cut = state.still <= guest->rest() + late;
+        if (! state.cut) state.still = 1 << 30;         // ya no lleva nada dentro
+    }
 }
 
 void Rack::publish (FxView& v) const

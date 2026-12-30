@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio para escuchar ORIGIN, con el MIDI de cada frase.
 
-    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas y el filtro; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha; 6: los modelos de filtro
+    python Tests/Origin/demo_origin2.py "<Valley S>" <carpeta> [fase]      # sin fase, todo; 1: las tablas y el filtro; 2: las fuentes nuevas; 3: los dos filtros y la saturación; 4: los efectos y el secuenciador; 5: el banco de escucha; 6: los modelos de filtro; 7: efectos de la biblioteca dentro de la cadena
 
 Toca el instrumento de verdad dentro de Valley (--origin-probe). WAV de 24 bits a 48 kHz. Necesita numpy y scipy.
 """
@@ -170,6 +170,7 @@ def main(exe, out, phase=0):
     if phase in (0, 4): play(p, out, FOURTH, "frases4", "ORIGIN - efectos y secuenciador.wav", len(FIRST) + len(SECOND) + len(THIRD) + 1); effects(p, out)
     if phase in (0, 5): play(p, out, BANK, "banco", "ORIGIN - banco de escucha.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + 1); states(p, out)
     if phase in (0, 6): play(p, out, FILTERS, "frases6", "ORIGIN - presets de los filtros nuevos.wav", len(FIRST) + len(SECOND) + len(THIRD) + len(FOURTH) + len(BANK) + 1); models(p, out)
+    if phase in (0, 7): inserts(p, out)
 
 
 # Una vuelta por las familias: modelo, corte por el que empieza y acaba (Hz), Resonance, y Morph al empezar y al acabar
@@ -245,6 +246,44 @@ def effects(p, out):
         pieces.append(x); at += len(x) / SR
     y = np.concatenate(pieces)
     save(os.path.join(out, "Los siete efectos, uno a uno.wav"), y * min(1, 0.89 / np.abs(y).max()))
+
+
+# Efectos de la biblioteca metidos en la cadena de un preset, movidos por los LFO, las envolventes y los macros de ORIGIN: preset, qué es, los efectos y los mandos que se mueven (parte de la frase, mando, valor)
+INSERTS = [
+    ("Tight Pluck", "Topobajo saca un bajo de cada golpe",
+     [dict(type="valleyTopobajo", set={"Note": 5})], [], {}),          # F1, la tónica
+    ("Slow Vowels", "Vortex por el carril B, con su Pitch movido por un LFO lento, y todo a Estuario",
+     [dict(type="valleyVortex", lane=1, set={"Pitch": 174.6, "Feedback": 91, "Dry/Wet": 100}, mod=[["LFO 8", "Pitch", 9]]), dict(type="valleyEstuario", set={"Decay (s)": 7, "Dry/Wet": 38})], [], dict(lfo8Sync=0, lfo8Hz=0.21, fxParallel=-4)),
+    ("Basalt Reese", "Mutation, con el Fold movido por un LFO al tempo, y Rift, que se cierra con un macro",
+     [dict(type="valleyMutation", set={"Fold": 15, "Cutoff": 7000, "Feedback": 30, "Dry/Wet": 70}, mod=[["LFO 8", "Fold", 45]]), dict(type="valleyRift", set={"Cycle": 0.5, "Steps": 4, "Gate": 85, "Dry/Wet": 90}, mod=[["Macro 8", "Gate", -60]])],
+     [(b / 32, "macro8", 100 * b / 32) for b in range(33)], {}),
+    ("Glass Lead", "Flux y Horizon, con el Feedback y la mezcla en un macro",
+     [dict(type="valleyFlux", set={"Cycle": 2, "Cutoff": 500, "Sweep": 75, "Gate": 25, "Dry/Wet": 65}), dict(type="valleyHorizon", set={"Time": 225, "Feedback": 55, "Dry/Wet": 15}, mod=[["Macro 8", "Feedback", 35], ["Macro 8", "Dry/Wet", 40]])],
+     [(b / 32, "macro8", 100 * b / 32) for b in range(33)], {}),
+]
+
+
+def inserts(p, out):
+    """Cada frase dos veces, al mismo volumen: el preset tal cual y con los efectos de la biblioteca dentro."""
+    phrases = {x[0]: x for x in FIRST + SECOND + THIRD + FOURTH}
+    jobs = []
+    for name, _, inside, moves, extra in INSERTS:
+        _, bpm, beats, notes, controls = phrases[name][:5]
+        beat = 60 / bpm
+        midi = [[b * beat, 0x90, n, v] for b, _, n, v in notes] + [[(b + d) * beat, 0x80, n, 0] for b, d, n, _ in notes] + [[b * beat, 0xB0, c, v] for b, c, v in controls]
+        base = dict(type="valleyOrigin2", preset=PRESETS.index(name) + 1, bpm=bpm, playing=True, seconds=beats * beat + 2.5, midi=midi)
+        jobs += [dict(base, name=name + " a"), dict(base, name=name + " b", inserts=inside, set=extra, moves=[[part * beats * beat, what, float(v)] for part, what, v in moves])]
+    _, wav = p.run("insertados", jobs)
+    pieces, at = [], 0.0
+    for name, what, *_ in INSERTS:
+        for take, text in ((" a", "tal cual"), (" b", what)):
+            x = wav(name + take)
+            fade = np.ones(len(x)); fade[-SR // 2:] = np.linspace(1, 0, SR // 2)
+            trim = min(-18 - lufs(x[:-2 * SR], SR), -1 - db(np.abs(x).max()))
+            x = x * fade[:, None] * 10 ** (trim / 20)
+            print(f"  {int(at // 60)}:{int(at % 60):02d}  {name}, {text} ({lufs(x[:-2 * SR], SR):.1f} LUFS, ajuste {trim:+.1f} dB)")
+            pieces.append(x); at += len(x) / SR
+    save(os.path.join(out, "ORIGIN - efectos de la biblioteca dentro.wav"), np.concatenate(pieces))
 
 
 def curves(p, out):

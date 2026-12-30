@@ -115,6 +115,7 @@ Origin2::Origin2 (te::PluginCreationInfo info)  : Effect (info, makeSpecs())
     for (int o = 0; o < numOscs; ++o) { refreshTable (o); refreshTexture (o); }
     refreshShapes();
     refreshDrawings();
+    refreshInserts();
 }
 
 Origin2::~Origin2() = default;
@@ -142,6 +143,12 @@ double Origin2::getTailLength() const
         seconds += std::min (Rack::longestDelay, time) * (1.0 + (back > 0.001 ? std::log (0.001) / std::log (back) : 0.0));
     }
     if (used (revOn)) seconds += most (toReverbDecay) * 0.001 + now_ (fxp (revPre)) * 0.001;
+    for (int i = 0; i < numInserts; ++i)
+        if (auto* p = getInsert (i); p != nullptr && used (insOn + i))
+        {
+            const auto* native = dynamic_cast<const fx::Effect*> (p);
+            seconds += juce::jlimit (0.0, 30.0, native != nullptr ? native->tailSeconds() : p->getTailLength());
+        }
     return juce::jlimit (0.05, 60.0, seconds);
 }
 
@@ -151,6 +158,16 @@ void Origin2::restorePluginStateFromValueTree (const juce::ValueTree& v)
     for (auto* k : { &ids::table[0], &ids::table[1], &ids::table[2], &ids::texture[0], &ids::texture[1], &ids::texture[2], &ids::quality, &ids::presetName, &ids::presetPatch, &ids::macros, &ids::shapes, &ids::drawings, &ids::onB, &ids::otherSlot, &ids::beforeCompare })
         if (v.hasProperty (*k)) state.setProperty (*k, v[*k], nullptr);
         else state.removeProperty (*k, nullptr);
+    if (v == state) return;
+    for (int i = 0; i < numInserts; ++i) if (auto old = insertTree (i); old.isValid()) state.removeChild (old, nullptr);
+    for (auto c : v)
+        if (c.hasType (ids::insert))
+        {
+            auto copy = c.createCopy();
+            te::EditItemID::remapIDs (copy, nullptr, edit);
+            state.appendChild (copy, nullptr);
+        }
+    state.setProperty (ids::knobs, v.getProperty (ids::knobs, {}), nullptr);
 }
 
 void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& k)
@@ -165,8 +182,13 @@ void Origin2::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifi
         if (k == ids::quality) quality.store (getQuality());
         if (k == ids::shapes) refreshShapes();
         if (k == ids::drawings) refreshDrawings();
+        if (k == ids::knobs)
+        {
+            refreshKnobs();
+            if (running) handInserts (false);
+        }
+        Effect::valueTreePropertyChanged (v, k);
     }
-    Effect::valueTreePropertyChanged (v, k);
 }
 
 //==============================================================================
@@ -236,15 +258,19 @@ bool Origin2::isTextureMissing (int o) const
 
 juce::StringArray Origin2::getSampleIds() const
 {
-    // También las del otro lado del A/B y las del preset al que se vuelve con Compare
+    // También las del otro lado del A/B y las del preset al que se vuelve con Compare; y las que use lo que lleve dentro
     juce::StringArray list;
+    for (auto p : getGuests()) if (auto* user = dynamic_cast<kick::SampleUser*> (p)) list.mergeArray (user->getSampleIds());
     const auto add = [&list] (const juce::String& id) { if (isSample (id)) list.addIfNotAlreadyThere (id.upToFirstOccurrenceOf ("|", false, false)); };
     for (int o = 0; o < numOscs; ++o) add (getTextureId (o));
     for (auto* k : { &ids::otherSlot, &ids::beforeCompare, &ids::presetPatch, &ids::original })
         if (const auto text = state.getProperty (*k, {}).toString(); text.isNotEmpty())
         {
-            const auto textures = juce::JSON::parse (text).getProperty ("textures", {});
+            const auto patch = juce::JSON::parse (text);
+            const auto textures = patch.getProperty ("textures", {}), effects = patch.getProperty ("inserts", {});
             for (int i = 0; i < textures.size(); ++i) add (textures[i].toString());
+            for (int i = 0; i < effects.size(); ++i)
+                if (auto* ids_ = effects[i].getProperty ("samples", {}).getArray()) for (auto& id : *ids_) list.addIfNotAlreadyThere (id.toString());
         }
     return list;
 }
@@ -550,7 +576,7 @@ void Origin2::refreshShapes()
 }
 
 //==============================================================================
-juce::var Origin2::makePatch() const
+juce::var Origin2::makePatch (bool whole) const
 {
     auto* values = new juce::DynamicObject();
     const auto& specs = getSpecs();
@@ -576,6 +602,11 @@ juce::var Origin2::makePatch() const
         patch->setProperty ("shapes", juce::StringArray::fromTokens (shapes, "|", {}));
     if (const auto drawings = state.getProperty (ids::drawings, {}).toString(); drawings.isNotEmpty())
         patch->setProperty ("filters", juce::StringArray::fromTokens (drawings, "|", {}));
+    if (const auto inside = insertsPatch (whole); inside.size() > 0)
+    {
+        patch->setProperty ("inserts", inside);
+        if (const auto moved = knobText(); moved.isNotEmpty()) patch->setProperty ("knobs", juce::StringArray::fromTokens (moved, "|", {}));
+    }
     patch->setProperty ("params", juce::var (values));
     return juce::var (patch);
 }
@@ -640,6 +671,8 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
     const auto filterText = filters.joinIntoString ("|");
     state.setProperty (ids::drawings, filterText.containsOnly ("|") ? juce::String() : filterText, um);
 
+    applyInserts (patch, note);
+
     auto* object = values.getDynamicObject();
     if (const int unknown = (object != nullptr ? object->getProperties().size() : 0) - known; unknown > 0)
         note << unknown << (unknown == 1 ? " setting was" : " settings were") << " made with a newer version and ignored.";
@@ -650,6 +683,7 @@ bool Origin2::applyPatch (const juce::var& patch, const juce::String& undoName, 
 bool Origin2::loadPreset (const juce::var& patch, juce::String& note)
 {
     if (! applyPatch (patch, txt ("Load ORIGIN Preset"), note)) return false;
+    settleInserts();
     auto* um = getUndoManager();
     setMany ({ { osc (0, oscSolo), 0.0f }, { osc (1, oscSolo), 0.0f }, { osc (2, oscSolo), 0.0f }, { (int) subSolo, 0.0f } }, {}, false);
     state.removeProperty (ids::beforeCompare, um);
@@ -660,6 +694,7 @@ bool Origin2::loadPreset (const juce::var& patch, juce::String& note)
 
 void Origin2::setPresetName (const juce::String& name)
 {
+    settleInserts();                            // recién guardado: así es como está
     state.setProperty (ids::presetName, name, getUndoManager());
     state.setProperty (ids::presetPatch, juce::JSON::toString (makePatch(), true), getUndoManager());
 }
@@ -669,22 +704,34 @@ juce::String Origin2::soundText (const juce::var& p)
     juce::String text;
     for (auto* part : { "params", "tables", "textures", "shapes" }) text << juce::JSON::toString (p.getProperty (part, {}), true);
     if (p.hasProperty ("filters")) text << juce::JSON::toString (p["filters"], true);
+    // Lo de dentro: los de Valley, por sus valores; un VST3, por si alguien lo ha tocado (dos veces seguidas puede no dar el mismo estado)
+    const auto inside = p.getProperty ("inserts", {});
+    for (int i = 0; i < inside.size(); ++i)
+        if (const auto& w = inside[i]; w.isObject())
+            text << i << w["type"].toString() << w["name"].toString() << (w.hasProperty ("changed") ? w["changed"].toString() : juce::JSON::toString (w["values"], true) + juce::JSON::toString (w.getProperty ("inside", {}), true));
+    if (p.hasProperty ("knobs")) text << juce::JSON::toString (p["knobs"], true);
     return text;
 }
 
 bool Origin2::isEdited() const
 {
-    const auto now_ = makePatch();
-    const auto was = juce::JSON::parse (state.getProperty (ids::presetPatch, {}).toString());
-    if (was.isVoid())
+    const auto now_ = makePatch (false);
+    const auto text = state.getProperty (ids::presetPatch, {}).toString();
+    if (text.getCharPointer() != readPreset.getCharPointer())
+    {
+        readPreset = text;
+        const auto was = juce::JSON::parse (text);
+        readPresetSound = was.isVoid() ? juce::String() : soundText (was);
+    }
+    if (readPresetSound.isEmpty())
     {
         // Recién puesto: el sonido de serie
         auto* object = now_["params"].getDynamicObject();
-        bool changed = (object != nullptr && object->getProperties().size() > 0) || now_.hasProperty ("shapes") || now_.hasProperty ("filters");
+        bool changed = (object != nullptr && object->getProperties().size() > 0) || now_.hasProperty ("shapes") || now_.hasProperty ("filters") || now_.hasProperty ("inserts");
         for (int o = 0; o < numOscs; ++o) changed = changed || getTableId (o) != Factory::id (0) || getTextureId (o) != Textures::id (0);
         return changed;
     }
-    return soundText (now_) != soundText (was);
+    return soundText (now_) != readPresetSound;
 }
 
 //==============================================================================
@@ -709,7 +756,7 @@ void Origin2::storeRecipe (const Recipe& r, juce::UndoManager* um)
 bool Origin2::isVaried() const
 {
     const auto key = state.getProperty (ids::variation, {}).toString();
-    return key.isNotEmpty() && key == juce::String::toHexString (soundText (makePatch()).hashCode64());
+    return key.isNotEmpty() && key == juce::String::toHexString (soundText (makePatch (false)).hashCode64());
 }
 
 void Origin2::vary (const Recipe& recipe)
@@ -741,7 +788,7 @@ void Origin2::vary (const Recipe& recipe)
 
     storeRecipe (recipe, um);
     state.setProperty (ids::original, juce::JSON::toString (original, true), um);
-    state.setProperty (ids::variation, juce::String::toHexString (soundText (makePatch()).hashCode64()), um);
+    state.setProperty (ids::variation, juce::String::toHexString (soundText (makePatch (false)).hashCode64()), um);
 }
 
 void Origin2::backToOriginal()
@@ -819,8 +866,14 @@ void Origin2::compare (bool on)
 void Origin2::prepare (double sr, int)
 {
     // El audio está parado: las tablas entran ya, aunque haya que calcularlas (al exportar no puede faltar ninguna)
+    engine.dropGuests();
     engine.setOversampling (quality.load() == 1 ? 4 : 2);
     engine.prepare (sr);
+    // Y los efectos que lleva dentro, con él
+    wantedChain.store (nullptr);
+    for (auto& x : goneChains) x.store (nullptr);
+    chains.clear();
+    startInserts();
     for (int o = 0; o < numOscs; ++o)
     {
         auto* table = Factory::get (chosen[(size_t) o].load()).get();
@@ -845,6 +898,7 @@ void Origin2::applyToBuffer (const te::PluginRenderContext& fc)
     if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0) return;
 
     numEvents = nextEvent = blockPosition = 0;
+    context = &fc;                              // los de dentro miran aquí la hora de la canción
     if (panic.exchange (false)) engine.reset();
     if (const int q = quality.load(); true) engine.requestOversampling (q == 1 || (q == 2 && fc.isRendering) ? 4 : 2);
 
@@ -864,11 +918,20 @@ void Origin2::applyToBuffer (const te::PluginRenderContext& fc)
             // Como el 4OSC de Tracktion: si el tiempo redondea al final del bloque, se queda en la última muestra
             const int at = juce::jlimit (0, fc.bufferNumSamples - 1, juce::roundToInt (message.getTimeStamp() * rate) - fc.bufferStartSample);
             if (Midi m; Midi::read (message.getRawData(), message.getRawDataSize(), at, m)) add (m);
+            if (const int size = message.getRawDataSize(); size > 0 && size <= 3)
+            {
+                auto& h = heardNotes[numHeard++ % heardNotes.size()];
+                h.at = clock + at;
+                h.size = size;
+                std::copy_n (message.getRawData(), size, h.bytes);
+            }
         }
     }
 
     Effect::applyToBuffer (fc);
     engine.publish (view, now.data());
+    clock += fc.bufferNumSamples;
+    context = nullptr;
 }
 
 void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
@@ -886,6 +949,9 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
         if (auto* t = wanted[(size_t) o].load (std::memory_order_acquire)) engine.setTable (o, t);
         engine.setTexture (o, wantedTexture[(size_t) o].load (std::memory_order_acquire));
     }
+    engine.setGuests (wantedChain.load (std::memory_order_acquire));
+    for (auto& x : goneChains)
+        if (auto* c = x.load (std::memory_order_acquire); c != nullptr && ! engine.usesGuests (c)) x.compare_exchange_strong (c, nullptr);
     for (auto& x : leaving)
         if (auto* t = x.load (std::memory_order_acquire); t != nullptr && ! engine.usesTexture (t) && heard != t && heardSerial.load (std::memory_order_acquire) == heardSeen) x.compare_exchange_strong (t, nullptr);
     std::fill (L, L + n, 0.0f);
@@ -896,6 +962,7 @@ void Origin2::process (float* L, float* R, int n, const fx::BlockInfo& bi)
         const int here = blockPosition + done;
         for (; nextEvent < numEvents && events[(size_t) nextEvent].position <= here; ++nextEvent) engine.handle (events[(size_t) nextEvent], now.data());
         const int m = nextEvent < numEvents ? std::min (n - done, events[(size_t) nextEvent].position - here) : n - done;
+        engine.setPlace (here);
         engine.render (L + done, R + done, m, now.data(), { bi.bpm, bi.beat + done * bi.bpm / (60.0 * rate), bi.playing });
         done += m;
     }
@@ -1003,6 +1070,10 @@ namespace
         const auto textures = patch.getProperty ("textures", {});
         for (int i = 0; i < textures.size(); ++i)
             if (const auto id = textures[i].toString(); Origin2::isSample (id) && ! id.startsWithChar ('|')) list.addIfNotAlreadyThere (id.upToFirstOccurrenceOf ("|", false, false));
+        // Y las que lleven los efectos de dentro (la respuesta de Estuario)
+        const auto inside = patch.getProperty ("inserts", {});
+        for (int i = 0; i < inside.size(); ++i)
+            if (auto* ids = inside[i].getProperty ("samples", {}).getArray()) for (auto& id : *ids) if (juce::Identifier::isValidIdentifier (id.toString())) list.addIfNotAlreadyThere (id.toString());
         return list;
     }
 }
@@ -1042,7 +1113,10 @@ juce::StringArray Presets::tagsOf (const juce::var& patch)
             if (from == fromPressure || from == fromSlide) tags.addIfNotAlreadyThere ("MPE");
         }
     static constexpr const char* fxTags[] = { "Drive", "EQ", "Multiband", "Chorus", "Phaser", "Delay", "Reverb" };
-    for (int k = 0; k < numFx; ++k) if (of (fxp (fxOnParam[k])) > 0.5f) tags.add (fxTags[k]);
+    for (int k = 0; k < numOwnFx; ++k) if (of (fxp (fxOnParam[k])) > 0.5f) tags.add (fxTags[k]);
+    const auto inside = patch.getProperty ("inserts", {});
+    for (int i = 0; i < juce::jmin (numInserts, inside.size()); ++i)
+        if (const auto name = inside[i].getProperty ("name", {}).toString(); name.isNotEmpty() && of (fxp (insOn + i)) > 0.5f) tags.addIfNotAlreadyThere (name);
     return tags;
 }
 

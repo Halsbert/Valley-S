@@ -238,6 +238,12 @@ namespace valley::origin2
         fx (fxParallel, "Parallel", "FX Lane B Level", -60, 6, 0, Shown::dB, -12);
         fx (fxMono, "Mono", "FX Mono Below", lowestCutoff, note (400), note (120), Shown::pitch);
         fx (fxTails, "Tails", "FX Tails", 0, 1, 1, Shown::toggle);
+        for (int i = 0; i < numInserts; ++i)
+        {
+            const auto n = std::to_string (i + 1);
+            fx (insOn + i, "Insert" + n + "On", "Insert " + n + " On", 0, 1, 1, Shown::toggle);
+            fx (insMix + i, "Insert" + n + "Mix", "Insert " + n + " Mix", 0, 100, 100, Shown::percent);
+        }
         return list;
     }
 
@@ -282,6 +288,8 @@ namespace valley::origin2
             for (auto* t : { "Filter 1 Morph", "Filter 2 Morph", "FX Drive Amount", "FX Drive Tone", "FX Drive Mix", "EQ Mid 1 Freq", "EQ Mid 1 Gain", "EQ Mid 2 Freq", "EQ Mid 2 Gain", "Multiband Mix",
                              "Chorus Rate", "Chorus Depth", "Chorus Mix", "Phaser Center", "Phaser Depth", "Phaser Mix", "Delay Time", "Delay Feedback", "Delay Mix",
                              "Reverb Size", "Reverb Decay", "Reverb Mix", "FX Lane B Level" }) n.push_back (t);
+            for (int i = 1; i <= numInserts; ++i)    n.push_back ("Insert " + std::to_string (i) + " Mix");
+            for (int i = 1; i <= numGuestKnobs; ++i) n.push_back ("Insert Control " + std::to_string (i));
             return n;
         }();
         return list;
@@ -289,7 +297,8 @@ namespace valley::origin2
 
     const char* fxName (int kind)
     {
-        static constexpr const char* names[] = { "Drive", "EQ", "Multiband", "Chorus", "Phaser", "Delay", "Reverb" };
+        static constexpr const char* names[] = { "Drive", "EQ", "Multiband", "Chorus", "Phaser", "Delay", "Reverb", "Insert 1", "Insert 2", "Insert 3", "Insert 4" };
+        static_assert (std::size (names) == numFx);
         return names[kind];
     }
 

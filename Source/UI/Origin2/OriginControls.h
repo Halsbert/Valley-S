@@ -32,8 +32,13 @@ namespace valley::origin2::ui
         std::vector<int> routesFrom (int source) const;
         /** Un origen que va de −1 a 1. */
         bool swings (int source) const;
-        /** Crea la ruta (o da la que ya hay). −1 si no queda sitio. */
-        int connect (int source, int dest, float amount = 0.25f);
+        /** Crea la ruta (o da la que ya hay). −1 si no queda sitio. target: un destino, o uno de targetOf. */
+        int connect (int source, int target, float amount = 0.25f);
+        // Los mandos de los efectos metidos en la cadena no son destinos hasta que algo los mueve (caben ocho): mientras, llevan un número por detrás de los de verdad
+        int targetOf (int insert, const te::AutomatableParameter&) const;
+        juce::String nameOf (int target) const;
+        /** El destino de verdad. Si hay que dárselo, dentro del paso de deshacer que esté abierto; noDest si no quedan. */
+        int destOf (int target);
         void disconnect (int route);
         /** Elige un origen: sus destinos se ven resaltados. */
         void choose (int source);
@@ -305,8 +310,8 @@ namespace valley::origin2::ui
     void routeChoice (Shared&, Choice&);
     /** Una letra por oscilador. */
     inline juce::String letterOf (int oscillator)       { return juce::String::charToString ((juce::juce_wchar) ('A' + oscillator)); }
-    /** Los destinos en submenús (OSC A, Filter, ENV 1…). done recibe el elegido. */
-    juce::PopupMenu destinationMenu (int ticked, std::function<void (int)> done);
+    /** Los destinos en submenús (OSC A, Filter, ENV 1…), también los mandos de los efectos metidos en la cadena. done recibe el elegido (Shared::targetOf). */
+    juce::PopupMenu destinationMenu (const Shared&, int ticked, std::function<void (int)> done);
     /** Los orígenes, separados en los que son de cada nota y los que son de todas. none: con «None» delante. */
     juce::PopupMenu sourceMenu (const Shared&, int ticked, std::function<void (int)> done, bool none = false);
     juce::String sourceName (const Origin2&, int source);

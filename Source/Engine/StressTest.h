@@ -67,6 +67,7 @@ namespace valley
         double lastMaxLoad = 0;
         double memoryStart = 0;
         juce::File toneFile, projectFile;
+        juce::PluginDescription tester;          // el VST3 de prueba (VALLEY_TEST_VST3), si lo hay
         std::unique_ptr<Watchdog> watchdog;
     };
 }

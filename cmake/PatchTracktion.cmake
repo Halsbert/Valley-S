@@ -10,6 +10,11 @@
 #   procesar o al prepararse (acceso inválido…), Valley S. lo desactiva y sigue sonando.
 #   La llamada al plugin pasa por una guardia (Source/UI/NativeWindows.cpp, SEH de Windows);
 #   el plugin que ha fallado no se vuelve a llamar ni se destruye (su código podría volver a fallar).
+# - tracktion_ExternalPlugin.h/.cpp y tracktion_ExternalAutomatableParameter.h (VALLEY_MOVED): ORIGIN lleva
+#   plugins dentro y su matriz les mueve los mandos desde el hilo de audio. Lo que suma la matriz se oye, pero
+#   no cambia el valor del usuario: sin esto, al leerlo de vuelta del plugin, se quedaba con lo movido.
+# - tracktion_EditUtilities.cpp (VALLEY_GUEST): un plugin que va dentro de otro (los de la cadena de ORIGIN) es de
+#   la pista de ese: su automatización se graba, y su nombre dice dónde está.
 # - tracktion_FourOscPlugin.h/.cpp y tracktion_Oscillators.cpp (VALLEY_4OSC): el sinte 4OSC gasta mucho
 #   menos sin cambiar su sonido: los parámetros que no se están moviendo no se recalculan (un pow menos
 #   por parámetro, voz y bloque de 32 muestras), el filtro solo recalcula sus coeficientes cuando cambian
@@ -233,6 +238,135 @@ void ExternalPlugin::initialise (const PluginInitialisationInfo& info)
 
         file(WRITE "${f}" "${c}")
         message(STATUS "Valley S.: parche aplicado a tracktion_ExternalPlugin.cpp")
+    endif()
+endfunction()
+
+# Los mandos de un plugin externo, movidos por quien lo lleva dentro (Source/Engine/Origin2/OriginInserts.cpp)
+function(valley_patch_moved_parameters te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_MOVED")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded. */]=] [=[    // VALLEY_MOVED 1 · Valley S.: quien lleva el plugin dentro le mueve un mando desde el hilo de audio. El valor del usuario no cambia
+    static bool valleyCanMove (AutomatableParameter&);                          // si es un mando de un plugin externo (hilo de mensajes)
+    static void valleyMove (AutomatableParameter&, float offset) noexcept;      // solo los que se puede; 0 lo suelta
+
+    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded. */]=] "mandos movidos (cabecera)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_ExternalPlugin.h (mandos movidos)")
+    endif()
+
+    set(f "${te_dir}/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_MOVED")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[void ExternalPlugin::deleteFromParent()
+{]=] [=[// VALLEY_MOVED 1 · Valley S.
+bool ExternalPlugin::valleyCanMove (AutomatableParameter& p)                            { return dynamic_cast<ExternalAutomatableParameter*> (&p) != nullptr; }
+void ExternalPlugin::valleyMove (AutomatableParameter& p, float offset) noexcept        { static_cast<ExternalAutomatableParameter&> (p).valleyMove (offset); }
+
+void ExternalPlugin::deleteFromParent()
+{]=] "mandos movidos")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_ExternalPlugin.cpp (mandos movidos)")
+    endif()
+
+    set(f "${te_dir}/modules/tracktion_engine/plugins/external/tracktion_ExternalAutomatableParameter.h")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_MOVED")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[    void valueChangedByPlugin()
+    {
+        if (auto p = getParam())]=] [=[    // VALLEY_MOVED 1 · Valley S.: lo que suena es el valor del usuario más lo que suma quien lleva el plugin dentro. Hilo de audio
+    void valleyMove (float offset) noexcept
+    {
+        valleyMoved.store (offset != 0.0f, std::memory_order_relaxed);
+
+        if (auto p = getParam())
+            if (const float v = juce::jlimit (0.0f, 1.0f, getCurrentValue() + offset); v != p->getValue())
+                p->setValue (v);
+    }
+
+    void valueChangedByPlugin()
+    {
+        if (valleyMoved.load (std::memory_order_relaxed))
+            return;     // el plugin tiene lo movido, no lo del usuario
+
+        if (auto p = getParam())]=] "mandos movidos (valor)")
+        valley_replace(c [=[    void parameterValueChanged (int index, float /*newValue*/) override
+    {
+        if (parameterIndex == index)
+            triggerAsyncUpdate();
+        else
+            jassertfalse;
+    }]=] [=[    // VALLEY_MOVED: mientras se mueve, del usuario solo es lo que hace con el ratón en la ventana del plugin
+    std::atomic<bool> valleyMoved { false }, valleyTouched { false }, valleyTold { false };
+    std::atomic<float> valleyValue { 0.0f };
+
+    void parameterValueChanged (int index, float newValue) override
+    {
+        if (valleyTouched)
+        {
+            valleyValue = newValue;
+            valleyTold = true;
+        }
+
+        if (parameterIndex == index)
+            triggerAsyncUpdate();
+        else
+            jassertfalse;
+    }]=] "mandos movidos (aviso)")
+        valley_replace(c [=[        if (parameterIndex == index)
+        {
+            if (gestureIsStarting)
+            {]=] [=[        if (parameterIndex == index)
+        {
+            valleyTouched = gestureIsStarting;
+
+            if (gestureIsStarting)
+            {]=] "mandos movidos (gesto)")
+        valley_replace(c [=[        if (automatableEditElement.edit.isLoading() || hasActiveModifierAssignments())
+            return;
+]=] [=[        if (automatableEditElement.edit.isLoading() || hasActiveModifierAssignments())
+            return;
+
+        if (valleyMoved.load (std::memory_order_relaxed))
+        {
+            if (valleyTold.exchange (false))
+                setParameter (valleyValue, juce::sendNotification);
+
+            return;
+        }
+
+        valleyTold = false;
+]=] "mandos movidos (valor del usuario)")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_ExternalAutomatableParameter.h")
+    endif()
+endfunction()
+
+# La pista de un plugin que va dentro de otro
+function(valley_patch_guest_track te_dir)
+    set(f "${te_dir}/modules/tracktion_engine/model/edit/tracktion_EditUtilities.cpp")
+    file(READ "${f}" c)
+
+    if (NOT c MATCHES "VALLEY_GUEST")
+        string(REPLACE "\r\n" "\n" c "${c}")
+        valley_replace(c [=[Track* getTrackContainingPlugin (const Edit& edit, const Plugin* p)
+{]=] [=[Track* getTrackContainingPlugin (const Edit& edit, const Plugin* p)
+{
+    // VALLEY_GUEST 1 · Valley S.: un plugin que va dentro de otro (ORIGIN) es de la pista de ese
+    if (p != nullptr)
+        for (auto v = p->state.getParent(); v.isValid(); v = v.getParent())
+            if (v.hasType (IDs::PLUGIN))
+                if (auto host = p->edit.getPluginCache().getPluginFor (v))
+                    return getTrackContainingPlugin (edit, host.get());
+]=] "pista de un plugin de dentro")
+        file(WRITE "${f}" "${c}")
+        message(STATUS "Valley S.: parche aplicado a tracktion_EditUtilities.cpp")
     endif()
 endfunction()
 
@@ -559,6 +693,8 @@ function(valley_patch_tracktion te_dir)
     valley_check_tracktion_version("${te_dir}")
     valley_patch_src("${te_dir}")
     valley_patch_plugin_guard("${te_dir}")
+    valley_patch_moved_parameters("${te_dir}")
+    valley_patch_guest_track("${te_dir}")
     valley_patch_fourosc("${te_dir}")
     valley_patch_crash_tracer("${te_dir}")
     #==========================================================================

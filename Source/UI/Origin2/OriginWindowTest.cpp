@@ -1,53 +1,13 @@
 #include "OriginEditor.h"
 #include "OriginWindowTest.h"
-#include "UI/ValleyLookAndFeel.h"
+#include "OriginWindowTools.h"
 
 #include <set>
 
 /** La ventana de ORIGIN sin nadie delante: capturas con sonido y gestos hechos con un ratón simulado. */
 namespace valley::origin2::ui
 {
-namespace
-{
-    /** Toca el instrumento fuera de la tarjeta, bloque a bloque. */
-    struct Player
-    {
-        explicit Player (Origin2& s)  : synth (s)   { synth.baseClassInitialise ({ te::TimePosition(), 48000.0, block }); }
-        ~Player()                                   { synth.baseClassDeinitialise(); }
-
-        void run (int blocks, std::vector<juce::MidiMessage> messages = {})
-        {
-            for (int k = 0; k < blocks; ++k, position += block)
-            {
-                te::MidiMessageArray midi;
-                if (k == 0) for (auto& m : messages) midi.addMidiMessage (m, 0.0, te::MPESourceID());
-                buffer.clear();
-                const auto t = te::TimePosition::fromSeconds ((double) position / 48000.0);
-                synth.applyToBuffer (te::PluginRenderContext (&buffer, juce::AudioChannelSet::stereo(), 0, block, &midi, 0.0, { t, t + te::TimeDuration::fromSeconds (block / 48000.0) }, false, false, false, false));
-            }
-        }
-
-        static constexpr int block = 512;
-        Origin2& synth;
-        juce::AudioBuffer<float> buffer { 2, block };
-        juce::int64 position = 0;
-    };
-
-    /** La letra y los menús de Valley, que sin la ventana principal no están puestos. */
-    struct Dressed
-    {
-        Dressed()       { juce::LookAndFeel::setDefaultLookAndFeel (&look); }
-        ~Dressed()      { juce::LookAndFeel::setDefaultLookAndFeel (nullptr); }
-        ValleyLookAndFeel look;
-    };
-
-    void write (const juce::Image& image, const juce::File& file)
-    {
-        file.deleteFile();
-        juce::FileOutputStream out (file);
-        juce::PNGImageFormat().writeImageToStream (image, out);
-    }
-}
+using namespace testing;
 
 void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options, const juce::File& folder, std::function<void (const juce::String& name, double ms)> report)
 {
@@ -170,44 +130,6 @@ void captureWindow (AudioEngine& audio, Origin2& synth, const juce::var& options
 //==============================================================================
 namespace
 {
-    template <typename Type>
-    void collect (juce::Component& c, std::vector<Type*>& into)
-    {
-        for (auto* child : c.getChildren())
-        {
-            if (auto* t = dynamic_cast<Type*> (child)) into.push_back (t);
-            collect (*child, into);
-        }
-    }
-    template <typename Type>
-    Type* find (juce::Component& c, const juce::String& title)
-    {
-        std::vector<Type*> all;
-        collect (c, all);
-        for (auto* t : all) if (t->getTitle() == title) return t;
-        return nullptr;
-    }
-
-    /** Lo que recibiría un componente con el ratón de verdad: pulsar, arrastrar y soltar. */
-    struct Mouse
-    {
-        juce::MouseEvent event (juce::Component& c, juce::Point<float> at, juce::Point<float> from, bool shift, int clicks) const
-        {
-            const auto now = juce::Time::getCurrentTime();
-            const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | (shift ? juce::ModifierKeys::shiftModifier : 0));
-            return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure, 0, 0, 0, 0, &c, &c, now, from, now, clicks, at != from };
-        }
-        void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> to, bool shift = false) const
-        {
-            c.mouseDown (event (c, from, from, shift, 1));
-            for (int i = 1; i <= 4; ++i) c.mouseDrag (event (c, from + (to - from) * ((float) i * 0.25f), from, shift, 1));
-            c.mouseUp (event (c, to, from, shift, 1));
-        }
-        void doubleClick (juce::Component& c, juce::Point<float> at) const      { c.mouseDoubleClick (event (c, at, at, false, 2)); }
-    };
-
-    void wait (int ms)          { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
-
     double contrast (juce::Colour a, juce::Colour b)
     {
         const auto light = [] (juce::Colour c)
@@ -365,9 +287,9 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             canvas.getSynthPage().getFilters().show (0);
             synth->setMany ({ { filterModel, (float) ladderLow24 }, { flt (1, fltModel), (float) ladderLow24 } }, "prueba");
             for (int page = 1; page < 3; ++page) { canvas.showPage (page); canvas.tick(); look (page == 1 ? "Mod Matrix" : "Settings"); }
-            // Los siete efectos, el Follower y el secuenciador
+            // Los efectos, los propios y los de fuera, el Follower y el secuenciador
             canvas.showPage (3);
-            for (int k = 0; k < numFx; ++k) { canvas.getFxPage().show (k); canvas.tick(); look ("efecto " + juce::String (fxName (k))); }
+            for (int k = 0; k < numFx; ++k) { canvas.getFxPage().show (k); canvas.tick(); look ("efecto " + synth->getFxName (k)); }
             canvas.getFxPage().show (0);
             canvas.getEnvelopes().pick (numEnvs);
             canvas.getLfos().pick (numLfos);
@@ -381,6 +303,9 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             canvas.showPage (0);
             canvas.tick();
         };
+        // Con los cuatro sitios de fuera llenos: es cuando más mandos hay y menos sitio queda
+        for (auto* type : { "valleyAutoFilter", "valleyRedux", "valleyEstuario", "valleyGlue" }) canvas.getFxPage().addEffect (type);
+        canvas.tick();
         {
             std::set<int> reached;
             everyView ([&] (const juce::String&)
@@ -427,7 +352,7 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
                     const auto isControl = [] (juce::Component* x) { return dynamic_cast<Control*> (x) != nullptr || dynamic_cast<Push*> (x) != nullptr || dynamic_cast<Tab*> (x) != nullptr; };
                     for (auto* a : parent.getChildren())
                     {
-                        if (! a->isVisible() || dynamic_cast<juce::TooltipWindow*> (a) != nullptr) continue;
+                        if (! a->isVisible() || dynamic_cast<juce::TooltipWindow*> (a) != nullptr || dynamic_cast<faces::Face*> (a) != nullptr) continue;       // las caras de los efectos, en OriginInsertTest.cpp
                         seen += isControl (a) ? 1 : 0;
                         if (! parent.getLocalBounds().contains (a->getBounds())) wrong.addIfNotAlreadyThere (where + ", fuera: " + a->getTitle());
                         if (isControl (a) && a->getTitle().isEmpty()) wrong.addIfNotAlreadyThere (where + ", sin nombre en " + parent.getTitle());
@@ -440,6 +365,8 @@ void checkWindow (AudioEngine& audio, te::AudioTrack& track, const juce::File& f
             });
             say (wrong.isEmpty() && seen > 1000, fmt ("ventana: cada mando cabe, no pisa a otro y tiene su nombre (%d mirados)  ", seen) + wrong.joinIntoString (" / "));
         }
+        for (int i = 0; i < numInserts; ++i) synth->removeInsert (i);
+        canvas.tick();
 
         // ── El camino de la señal: a dónde va cada fuente, y los mandos de lo que se elige
         {

@@ -172,8 +172,9 @@ namespace valley::faces
         virtual void draw (juce::Graphics&) = 0;
         Dial& dial (int index, const juce::String& name, std::function<void (juce::Graphics&, Dial&)>);
         Picker& picker (int index, const juce::String& name);
-        float v (int i) const           { return effect.getParam (i).getCurrentValue(); }
-        float n (int i) const           { return effect.getParam (i).getCurrentNormalisedValue(); }
+        /** Lo que suena ahora: dentro de ORIGIN, con lo que le suma su matriz. */
+        float v (int i) const           { return effect.getMoved (i); }
+        float n (int i) const           { return effect.getMovedNormalised (i); }
 
         AudioEngine& audio;
         fx::Effect& effect;

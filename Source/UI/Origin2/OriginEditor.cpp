@@ -430,7 +430,14 @@ MatrixPage::MatrixPage (Shared& s)  : shared (s)
             std::vector<std::pair<int, float>> values { { route (r, param), (float) value } };
             const bool completes = param == routeSource ? w.dest != noDest : w.source != noSource;
             if (completes && w.amount == 0.0f) values.push_back ({ route (r, routeAmount), 25.0f });
-            safe->shared.synth.setMany (values, param == routeSource ? "Modulation Source" : "Modulation Destination");
+            const bool outside = param == routeDest && value >= numDests;       // un mando de un efecto de fuera: hay que darle un destino, en el mismo paso
+            if (outside)
+            {
+                safe->shared.synth.getUndoManager()->beginNewTransaction ("Modulation Destination");
+                values.front().second = (float) safe->shared.destOf (value);
+                if (values.front().second == (float) noDest) return safe->shared.say (juce::String (numGuestKnobs) + " controls of added effects are modulated already. Remove one first.");
+            }
+            safe->shared.synth.setMany (values, param == routeSource ? "Modulation Source" : "Modulation Destination", ! outside);
             safe->shared.refresh();
             if (param == routeSource) safe->shared.choose (value);
         };
@@ -446,7 +453,7 @@ MatrixPage::MatrixPage (Shared& s)  : shared (s)
         };
         row->to.onClick = [this, r, row, set]
         {
-            destinationMenu (shared.wires[(size_t) r].dest, [set] (int v) { set (routeDest, v); })
+            destinationMenu (shared, shared.wires[(size_t) r].dest, [set] (int v) { set (routeDest, v); })
                 .showMenuAsync (juce::PopupMenu::Options().withTargetComponent (row->to).withDeletionCheck (*this));
         };
         row->remove.onClick = [this, r] { shared.disconnect (r); };
@@ -498,7 +505,7 @@ void MatrixPage::fill (int r)
     const auto& w = shared.wires[(size_t) r];
     row.from.setButtonText (w.source == noSource ? txt ("—") : sourceName (shared.synth, w.source));
     row.via.setButtonText (w.via == noSource ? txt ("—") : sourceName (shared.synth, w.via));
-    row.to.setButtonText (w.dest == noDest ? txt ("—") : juce::String (destNames()[(size_t) w.dest]));
+    row.to.setButtonText (w.dest == noDest ? txt ("—") : shared.nameOf (w.dest));
     const bool any = w.source != noSource || w.dest != noDest;
     row.on.setEnabled (any);
     row.on.setAlpha (any ? 1.0f : 0.35f);
@@ -819,15 +826,15 @@ void LfoPanel::openTargets()
     const auto routes = shared.routesFrom (source());
     juce::PopupMenu m;
     for (int r : routes)
-        m.addItem (juce::String (destNames()[(size_t) shared.wires[(size_t) r].dest]), true, r == current, [safe, r] { if (safe != nullptr) { safe->current = r; safe->tick(); } });
+        m.addItem (shared.nameOf (shared.wires[(size_t) r].dest), true, r == current, [safe, r] { if (safe != nullptr) { safe->current = r; safe->tick(); } });
     if (! routes.empty()) m.addSeparator();
-    m.addSubMenu ("Add Destination", destinationMenu (noDest, [safe] (int d)
+    m.addSubMenu ("Add Destination", destinationMenu (shared, noDest, [safe] (int d)
     {
         if (safe == nullptr) return;
         if (const int r = safe->shared.connect (safe->source(), d); r >= 0) safe->current = r;
         safe->tick();
     }));
-    if (current >= 0) m.addItem ("Remove " + juce::String (destNames()[(size_t) shared.wires[(size_t) current].dest]), [safe] { if (safe != nullptr) { safe->shared.disconnect (safe->current); safe->current = -1; safe->tick(); } });
+    if (current >= 0) m.addItem ("Remove " + shared.nameOf (shared.wires[(size_t) current].dest), [safe] { if (safe != nullptr) { safe->shared.disconnect (safe->current); safe->current = -1; safe->tick(); } });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target).withDeletionCheck (*this));
 }
 
@@ -847,7 +854,7 @@ void LfoPanel::tick()
 
     const auto routes = shared.routesFrom (source());
     if (std::find (routes.begin(), routes.end(), current) == routes.end()) current = routes.empty() ? -1 : routes.front();
-    const auto text = current < 0 ? juce::String ("None") : juce::String (destNames()[(size_t) shared.wires[(size_t) current].dest]) + (routes.size() > 1 ? "  +" + juce::String ((int) routes.size() - 1) : juce::String());
+    const auto text = current < 0 ? juce::String ("None") : shared.nameOf (shared.wires[(size_t) current].dest) + (routes.size() > 1 ? "  +" + juce::String ((int) routes.size() - 1) : juce::String());
     if (target.getButtonText() != text) target.setButtonText (text);
     if (current >= 0 && depth.getIndex() != route (current, routeAmount)) depth.setIndex (route (current, routeAmount));
     if (const float alpha = current >= 0 ? 1.0f : 0.5f; depth.getAlpha() != alpha)
@@ -1465,6 +1472,8 @@ int Canvas::targetAt (juce::Point<int> p)
         if (dynamic_cast<SaturationScreen*> (c) != nullptr) return toSatDrive;
         if (auto* x = dynamic_cast<FxScreen*> (c)) return x->getDest();
         if (auto* x = dynamic_cast<FxModule*> (c)) return x->getDest();
+        // Un mando de un efecto metido en la cadena, en su propia cara
+        if (auto* x = dynamic_cast<InsertPanel*> (c)) { auto* a = x->paramAt (x->getLocalPoint (this, p)); return a != nullptr ? shared.targetOf (x->getShown(), *a) : (int) noDest; }
         // En el camino de la señal: a lo principal de cada sitio
         if (auto* n = dynamic_cast<PathNode*> (c)) return n->getDest();
     }
@@ -1482,7 +1491,7 @@ void Canvas::carry (int source, juce::Point<int> at, bool dropped)
         shared.carried = source;
         shared.carriedOver = over;
         ++shared.version;
-        carriedText = sourceName (synth, source) + (over != noDest ? txt ("  →  ") + destNames()[(size_t) over] : juce::String());
+        carriedText = sourceName (synth, source) + (over != noDest ? txt ("  →  ") + shared.nameOf (over) : juce::String());
     }
     carriedAt = at;
     if (dropped)

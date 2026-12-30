@@ -3,6 +3,7 @@
 #include "OriginWindowTest.h"
 #include "Engine/Effects/Effects.h"
 #include "Engine/Exporter.h"
+#include "Engine/SelfTestArrange.h"
 #include <iostream>
 
 #ifdef VALLEY_RTSAN   // con RealtimeSanitizer de Clang: avisa si, tocando, se pide memoria o se espera un cerrojo
@@ -95,6 +96,36 @@ struct OriginProbe
         return folder.getChildFile ("curvas.jsonl").appendText ("{\"name\": \"" + job["name"].toString() + "\", \"dB\": [" + dB.joinIntoString (", ") + "]}\n");
     }
 
+    /** Un efecto de la biblioteca en su cadena: {"type": "valleyVortex", "set": {"Pitch": 110}, "mod": [["LFO 2", "Pitch", 30]], "lane": 1, "mix": 60}. Los valores, los suyos; los mandos, por su nombre. Con "type": "VST3", el de prueba. */
+    void insert (origin2::Origin2& o, const juce::var& wanted)
+    {
+        using namespace origin2;
+        juce::String error;
+        const int i = wanted["type"].toString() == "VST3" ? o.addInsert (findTestPlugin (audio), error) : o.addInsert (wanted["type"].toString(), error);
+        if (i < 0) { std::cout << "  " << error << std::endl; return; }
+        const auto find = [&] (const juce::String& name) -> te::AutomatableParameter*
+        {
+            for (auto* p : o.getInsert (i)->getAutomatableParameters()) if (p->getParameterName() == name) return p;
+            std::cout << "  " << wanted["type"].toString() << " no tiene " << name << std::endl;
+            return nullptr;
+        };
+        if (auto* values = wanted["set"].getDynamicObject())
+            for (auto& v : values->getProperties()) if (auto* p = find (v.name.toString())) p->setParameter ((float) (double) v.value, juce::sendNotificationSync);
+        o.setMany ({ { fxp (fxLane + fxInsert + i), (float) (int) wanted.getProperty ("lane", 0) }, { fxp (insMix + i), (float) (double) wanted.getProperty ("mix", 100.0) } }, "prueba");
+        for (int k = 0; k < wanted["mod"].size(); ++k)
+        {
+            const auto route_ = wanted["mod"][k];
+            const auto& names = sourceNames();
+            const int source = (int) (std::find (names.begin(), names.end(), route_[0].toString().toStdString()) - names.begin());
+            auto* p = find (route_[1].toString());
+            const int dest = p != nullptr ? o.destFor (i, *p, true) : (int) noDest;
+            int r = 0;
+            while (r < numRoutes && juce::roundToInt (o.getParam (route (r, routeSource)).getCurrentValue()) != noSource) ++r;
+            if (source >= numSources || dest == noDest || r >= numRoutes) { std::cout << "  no se puede conectar " << route_[0].toString() << std::endl; continue; }
+            o.setMany ({ { route (r, routeOn), 1.0f }, { route (r, routeSource), (float) source }, { route (r, routeDest), (float) dest }, { route (r, routeAmount), (float) (double) route_[2] } }, "prueba");
+        }
+    }
+
     /** Un trabajo: ajustes, notas y movimientos de mandos a sus horas. Mide también lo que tarda cada bloque. */
     bool render (const juce::var& job)
     {
@@ -140,6 +171,9 @@ struct OriginProbe
             for (int f = 0; f < job["filters"].size(); ++f)
                 if (origin2::FilterDrawing d; d.read (job["filters"][f].toString().toStdString())) o->setFilterDrawing (f, d);
                 else std::cout << "  no existe ese filtro dibujado" << std::endl;
+
+        if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("inserts"))
+            for (int k = 0; k < job["inserts"].size(); ++k) insert (*o, job["inserts"][k]);
 
         if (auto* o = dynamic_cast<origin2::Origin2*> (synth); o != nullptr && job.hasProperty ("variation"))
         {

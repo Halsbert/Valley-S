@@ -86,7 +86,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/SelfTestCaja.cpp
     Source/Engine/SelfTestPercu.cpp
     Source/Engine/SelfTestGranite.cpp
-    Source/Engine/SelfTestOrigin2.cpp
+    Source/Engine/SelfTestOrigin2.cpp Source/Engine/SelfTestInserts.cpp
     Source/Engine/SelfTestChameleon.cpp
     Source/Engine/SelfTestSamples.cpp
     Source/Engine/SelfTestTopobajo.cpp
@@ -124,7 +124,7 @@ target_sources(ValleyS PRIVATE
     Source/Engine/Origin2/OriginOscillator.cpp
     Source/Engine/Origin2/OriginFilter.cpp Source/Engine/Origin2/OriginModels.cpp Source/Engine/Origin2/OriginKernels.cpp Source/Engine/Origin2/OriginFx.cpp
     Source/Engine/Origin2/OriginEngine.cpp Source/Engine/Origin2/OriginVariation.cpp
-    Source/Engine/Origin2/Origin2.cpp
+    Source/Engine/Origin2/Origin2.cpp Source/Engine/Origin2/OriginInserts.cpp
     Source/Engine/Chameleon/ChameleonMap.cpp
     Source/Engine/Chameleon/ChameleonEngine.cpp
     Source/Engine/Chameleon/ChameleonImport.cpp
@@ -171,11 +171,11 @@ target_sources(ValleyS PRIVATE
     Source/UI/Origin2/OriginControls.cpp
     Source/UI/Origin2/OriginScreens.cpp
     Source/UI/Origin2/OriginSources.cpp
-    Source/UI/Origin2/OriginEffects.cpp
+    Source/UI/Origin2/OriginInsertPanel.cpp Source/UI/Origin2/OriginEffects.cpp
     Source/UI/Origin2/OriginLfoEditor.cpp
     Source/UI/Origin2/OriginFilters.cpp
     Source/UI/Origin2/OriginBrowser.cpp Source/UI/Origin2/OriginEditor.cpp
-    Source/UI/Origin2/OriginWindowTest.cpp Source/UI/Origin2/OriginProbe.cpp
+    Source/UI/Origin2/OriginInsertTest.cpp Source/UI/Origin2/OriginWindowTest.cpp Source/UI/Origin2/OriginProbe.cpp
     Source/UI/Chameleon/ChameleonControls.cpp
     Source/UI/Chameleon/ChameleonEditor.cpp
     Source/UI/Faces/CompressorFace.cpp

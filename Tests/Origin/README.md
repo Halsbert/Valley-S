@@ -38,6 +38,7 @@ Acaba en `== MOTOR DE ORIGIN BIEN ==` o dice qué no llega y sale con 1. Los lí
 | `dibujos` | LFO de puntos libres: rectas, curvas, saltos, punto de bucle, Delay y Rise, frente a la cuenta | 1 % |
 | `seguidor`, `lfos` | Lo que vale el Follower; el LFO dibujado, Once y Smooth | 5 %; 4 % |
 | `efectos` | Que apagados o sin Mix no hagan nada, los dos carriles en fase, el EQ y los cruces frente a su curva, el Drive limpio y al mismo volumen, y el orden | −90 dB; 0,3 dB; −55 dB; 3 LU |
+| `insertados` | Los efectos de fuera, con unos de mentira que hacen una cuenta exacta: retardos, carriles, Mix, la matriz, cambios con la nota puesta, colas, bloques y 60 cadenas al azar. Solo con el motor suelto | −200 dB; −80 dBFS por encima de 9 kHz |
 | `colas` | Tiempos del Delay y de la Reverb, Tails (también en el carril B), silencio al final y todo a tope 20 s | 0,05 ms; 12 %; 0 dBFS |
 | `graves` | Lo que hay por debajo de 60 Hz después de cada efecto estéreo: en el centro y entero | Los lados, −20 dB; 0,5 dB (los cuatro juntos, 1) |
 | `fuentes` | Harmonic (Tilt, Odd/Even, Stretch), las ocho texturas, Density, Seed y Unison | Tilt a 0,1 dB; pares, −80 dB; Density cambia menos de 3 dB el volumen; misma semilla, −120 dBFS; unison, ±1,5 dB y los lados a 1 dB |
@@ -48,13 +49,14 @@ Acaba en `== MOTOR DE ORIGIN BIEN ==` o dice qué no llega y sale con 1. Los lí
 | `cpu` | Coste de 1 a 16 voces: media, mediana y p99 | Solo informa |
 
 - `VALLEY_SELFTEST_SOLO=origin "Valley S" --selftest <carpeta>`: presets, guardar y abrir, deshacer, A/B, Compare, y los gestos de la ventana (arrastrar, Shift, escribir valores).
+- `VALLEY_SELFTEST_SOLO=insertados`: los efectos de la biblioteca metidos en la cadena. Los 27 de Valley, uno a uno, y con `VALLEY_TEST_VST3` también un VST3: sonido, matriz, preset, A/B, proyecto, exportar, automatizar, y la página FX con el ratón. Deja capturas (`origin_dentro_*.png`) y lo que cuesta cada uno.
 - `presets_origin2.py <Origin_motor_test> <carpeta>`: escribe `Resources/Origin/Origin2Presets.json`. El volumen de cada preset sale de medirlo (los que no han
   cambiado conservan el suyo); los sonidos se cambian ahí, no en el JSON.
-- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI). Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno; con `5`, el banco de escucha y sus parejas A/B; con `6`, los presets de los filtros nuevos y la misma frase por un modelo de cada familia.
+- `demo_origin2.py "<Valley S>" <carpeta> [fase]`: una frase con cada preset (WAV y MIDI). Con `2`, solo las fuentes nuevas; con `3`, los filtros y las tres curvas de la saturación al mismo volumen; con `4`, los efectos, uno a uno; con `5`, el banco de escucha y sus parejas A/B; con `6`, los presets de los filtros nuevos y la misma frase por un modelo de cada familia; con `7`, cuatro presets, tal cual y con efectos de la biblioteca dentro.
 - `muestras_libres.py <copia de VCSL>`: hace las dos grabaciones de fábrica (`Resources/Origin/Samples`), de dominio público (CC0).
-- `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés.
+- `"Valley S" --demo-origin2 [preset] --virtual`: lo abre sonando, con su ventana. `VALLEY_ESTRES_MAS=origin2` lo aprieta en la prueba de estrés, y `VALLEY_ESTRES_MAS=insertados`, los efectos de fuera (con `VALLEY_TEST_VST3`, también un VST3).
 - Capturas: un trabajo con `{"jobs":[],"captures2":{"preset":4,"scales":[1.0,1.5,2.0],"tab":2}}` (`tab`: 0 y 1, los filtros; 2, la saturación; `set`, mandos por su id). Con `"models":[0,17,112]`, el panel del filtro con cada uno de esos modelos, en hojas.
-- Trabajos que no suenan: `{"models":1}` escribe la tabla de los modelos en `modelos.jsonl`, y `{"name":"x","curve":[100,1000],"set":{…}}`, lo que dibuja la ventana a esas frecuencias, en `curvas.jsonl`. Los filtros dibujados van en `"filters":["…","…"]`.
+- Trabajos que no suenan: `{"models":1}` escribe la tabla de los modelos en `modelos.jsonl`, y `{"name":"x","curve":[100,1000],"set":{…}}`, lo que dibuja la ventana a esas frecuencias, en `curvas.jsonl`. Los filtros dibujados van en `"filters":["…","…"]`, y los efectos de la biblioteca (solo dentro de Valley), en `"inserts":[{"type":"valleyVortex","set":{"Pitch":110},"mod":[["LFO 2","Pitch",30]],"lane":1,"mix":60}]`.
 
 ## Granite Keys
 Un instrumento antiguo que ya no se ofrece, pero que los proyectos que lo llevan siguen abriendo. Lleva lo que queda del primer motor de ORIGIN

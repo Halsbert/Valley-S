@@ -38,8 +38,11 @@ namespace valley::origin2
     enum { lfoShape, lfoSync, lfoHz, lfoBeats, lfoPhase, lfoTrigger, lfoPolarity, lfoSmooth, lfoDelay, lfoRise, lfoParams };
     enum { routeOn, routeSource, routeDest, routeAmount, routeCurve, routeVia, routeParams };
 
-    /** Los efectos, en el orden en el que salen de serie. Cada uno, con sus mandos seguidos. */
-    enum FxKind { fxDrive, fxEq, fxMultiband, fxChorus, fxPhaser, fxDelay, fxReverb, numFx };
+    /** Cuántos efectos de fuera caben en la cadena (de los de Valley o VST3), y cuántos mandos de esos efectos puede mover la matriz. */
+    inline constexpr int numInserts = 4, numGuestKnobs = 8;
+    /** Los efectos, en el orden en el que salen de serie. Cada uno, con sus mandos seguidos; y detrás de los siete propios, los sitios para los de fuera. */
+    enum FxKind { fxDrive, fxEq, fxMultiband, fxChorus, fxPhaser, fxDelay, fxReverb, fxInsert, numFx = fxInsert + numInserts };
+    inline constexpr int numOwnFx = fxInsert;
     enum FxIndex
     {
         drvOn, drvType, drvAmount, drvLow, drvTone, drvMix, drvOutput,
@@ -52,9 +55,11 @@ namespace valley::origin2
         fxSlot,                                                 // qué efecto hay en cada sitio
         fxLane = fxSlot + numFx,                                // por qué camino va cada efecto
         fxParallel = fxLane + numFx, fxMono, fxTails,
-        numFxParams
+        insOn, insMix = insOn + numInserts,                     // los de fuera: encendido y mezcla. Lo demás es suyo
+        numFxParams = insMix + numInserts
     };
-    inline constexpr int fxOnParam[] = { drvOn, eqOn, mbOn, choOn, phaOn, dlyOn, revOn };
+    inline constexpr int fxOnParam[] = { drvOn, eqOn, mbOn, choOn, phaOn, dlyOn, revOn, insOn, insOn + 1, insOn + 2, insOn + 3 };
+    static_assert (std::size (fxOnParam) == numFx);
 
     enum Index
     {
@@ -149,17 +154,18 @@ namespace valley::origin2
         toFx,                                                   // los de los efectos, en el orden de fxDestParams
         toDriveAmount = toFx, toDriveTone, toDriveMix, toEqOneHz, toEqOneGain, toEqTwoHz, toEqTwoGain, toMultibandMix, toChorusRate, toChorusDepth, toChorusMix,
         toPhaserCentre, toPhaserDepth, toPhaserMix, toDelayTime, toDelayFeedback, toDelayMix, toReverbSize, toReverbDecay, toReverbMix, toParallel,
-        numDests
+        toInsertMix, toGuest = toInsertMix + numInserts,        // toGuest: mandos de los efectos de fuera. Cuál es cada uno lo lleva Origin2
+        numDests = toGuest + numGuestKnobs
     };
     inline constexpr int fxDestParams[] = { drvAmount, drvTone, drvMix, eqOneHz, eqOneGain, eqTwoHz, eqTwoGain, mbMix, choRate, choDepth, choMix,
-                                            phaCentre, phaDepth, phaMix, dlyTime, dlyFeedback, dlyMix, revSize, revDecay, revMix, fxParallel };
-    static_assert (std::size (fxDestParams) == numDests - toFx);
+                                            phaCentre, phaDepth, phaMix, dlyTime, dlyFeedback, dlyMix, revSize, revDecay, revMix, fxParallel, insMix, insMix + 1, insMix + 2, insMix + 3 };
+    static_assert (std::size (fxDestParams) == toGuest - toFx);
     /** Los efectos son de todas las notas: los mueve lo que es de todas y, de lo demás, la última. */
     constexpr bool isFxDest (int d)         { return d >= toFx; }
     /** Los destinos de cada oscilador que llegaron en la fase 2, en el mismo orden. */
     inline constexpr int laterOscParams[] = { oscModAmount, oscWarpAmount, oscFold, oscDetune, oscWidth, grainSize, grainDensity, grainSpray, grainPitch, tilt, oddEven, focus, stretch };
 
-    /** El parámetro que mueve cada destino (−1: Pitch, que no es un mando). El reparto se hace en el recorrido del mando. */
+    /** El parámetro que mueve cada destino (−1: Pitch, que no es un mando, o uno de un efecto de fuera). El reparto se hace en el recorrido del mando. */
     inline int destParam (int d)
     {
         if (d >= toPosition && d < toSemi)      return osc (d - toPosition, oscPosition);
@@ -170,6 +176,7 @@ namespace valley::origin2
         if (d >= toEnv && d < toLfoRate)        return env ((d - toEnv) / 4, (d - toEnv) % 4);
         if (d >= toLfoRate && d < toVolume)     return lfo (d - toLfoRate, lfoHz);
         if (d >= toModAmount && d < toDrift)    return osc ((d - toModAmount) % numOscs, laterOscParams[(d - toModAmount) / numOscs]);
+        if (d >= toGuest)                       return -1;
         if (isFxDest (d))                       return fx0 + fxDestParams[d - toFx];
         switch (d)
         {

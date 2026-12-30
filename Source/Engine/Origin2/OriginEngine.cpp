@@ -204,7 +204,7 @@ void Engine::prepare (double sampleRate)
     chainPlan.tankLength = chainPlan.lineLength * mostStrings;
     combs.fit ((size_t) (chainPlan.tankLength * 2 * numFilters) * (voices.size() + 1));
     for (int d = 1; d < numDests; ++d)
-        ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : Range::of (params()[(size_t) destParam (d)]);
+        ranges[(size_t) d] = d == toPitch ? Range { -0.5f * pitchSpan, 0.5f * pitchSpan, 1.0f } : destParam (d) < 0 ? Range() : Range::of (params()[(size_t) destParam (d)]);
     rack.prepare (rate);
     reset();
 }
@@ -830,7 +830,7 @@ bool Engine::idle (const Voice& v, int o) const
 void Engine::measure (const float* p, Base& b) const
 {
     for (int d = 1; d < numDests; ++d)
-        if (touched[(size_t) d]) b.knob[(size_t) d] = d == toPitch ? 0.5f : ranges[(size_t) d].to (p[destParam (d)]);
+        if (touched[(size_t) d]) b.knob[(size_t) d] = d == toPitch ? 0.5f : destParam (d) < 0 ? 0.0f : ranges[(size_t) d].to (p[destParam (d)]);
     for (int o = 0; o < numOscs; ++o)
     {
         auto& f = b.oscs[(size_t) o];
@@ -1479,7 +1479,7 @@ void Engine::renderSegment (float* L, float* R, int n, const float* p)
         followed[(size_t) ((clock + (uint64_t) i) & (followed.size() - 1))] = std::min (1.0f, follow);
     }
     if (std::exchange (fxPending, false)) { rack.wake(); aimFx (p, true); }
-    rack.process (wetL, wetR, n, (int) (clock % Rack::grid));
+    rack.process (wetL, wetR, n, (int) (clock % Rack::grid), place);
     for (int i = 0; i < n; ++i)
     {
         outGain += outStep;
@@ -1538,7 +1538,7 @@ void Engine::aimFx (const float* p, bool waking)
         fxOffset.fill (0);
         for (int i = 0; i < numSlots; ++i)
             if (const auto& s = slots[(size_t) i]; isFxDest (s.dest)) fxOffset[(size_t) (s.dest - toFx)] += push (s, [this] (int x) { return lastSrc[(size_t) x]; });
-        for (int d = toFx; d < numDests; ++d)
+        for (int d = toFx; d < toGuest; ++d)
             if (touched[(size_t) d])
             {
                 const auto& range = ranges[(size_t) d];
@@ -1546,6 +1546,8 @@ void Engine::aimFx (const float* p, bool waking)
                 fxNow[(size_t) i] = range.from (range.to (p[fx0 + i]) + fxOffset[(size_t) (d - toFx)]);
             }
     }
+    else fxOffset.fill (0);
+    rack.moveGuests (fxOffset.data() + (toGuest - toFx));
     rack.aim (fxNow.data(), bpm, false);
 }
 
@@ -1574,11 +1576,13 @@ void Engine::render (float* L, float* R, int n, const float* p, const Clock& son
             outGain = -1;
             freeSeq += seqRate (p) * m;
             clock += (uint64_t) m;
+            rack.settle();
             if (follow != 0) { follow = 0; followed.fill (0); }
             fxPending = true;
             fresh = true;                       // en silencio los mandos no van a ningún sitio: la nota que venga empieza donde estén
         }
         done += m;
+        place += m;
     }
 }
 

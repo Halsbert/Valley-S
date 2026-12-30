@@ -114,6 +114,14 @@ namespace valley::origin2
         void setDrawing (int f, const FilterDrawing& d)         { drawingBoxes[(size_t) f].write (d); }
         void publish (Display&, const float* params) const;
 
+        /** Los efectos de fuera, metidos en la cadena (Rack::setGuests). Hilo de audio. */
+        void setGuests (GuestList* g)                           { rack.setGuests (g); }
+        bool usesGuests (const GuestList* g) const              { return rack.uses (g); }
+        /** Con el audio parado: se olvida de todos. */
+        void dropGuests()                                       { rack.dropGuests(); }
+        /** Por dónde va el bloque de la tarjeta: para que sepan la hora de la canción. */
+        void setPlace (int samples)                             { place = samples; }
+
         /** Un LFO en esa fase (−1 a 1). Los dos al azar no salen de aquí. */
         static float lfoWave (int shape, double phase);
         /** El secuenciador en ese sitio (en pasos), con su Swing y su Glide. */
@@ -314,6 +322,7 @@ namespace valley::origin2
         std::array<float, 128> followed {};
         float follow = 0;
         uint64_t clock = 0;                                     // muestras desde el principio
+        int place = 0;                                          // y desde el principio del bloque de la tarjeta
         Rack rack;
         std::array<float, numFxParams> fxNow {};
         std::array<float, numSources> lastSrc {};               // lo de la última nota, para los efectos

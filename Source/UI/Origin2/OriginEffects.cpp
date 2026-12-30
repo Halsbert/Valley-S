@@ -1,4 +1,5 @@
 #include "OriginEffects.h"
+#include "UI/DeviceRack.h"
 
 #include <complex>
 
@@ -17,6 +18,7 @@ namespace
         return db <= -89.0f ? minus + "inf dB" : (db < -0.05f ? minus : juce::String()) + juce::String (std::abs (db), 1) + " dB";
     }
     juce::String signedDb (float db)            { return (db > 0.05f ? "+" : db < -0.05f ? minus : juce::String()) + juce::String (std::abs (db), 1) + " dB"; }
+    constexpr const char* moduleTip = "Click to edit. Drag to change the order, or to the other lane. Right-click for more";
     float meterY (float gain)                   { return juce::jlimit (0.0f, 1.0f, 1.0f + juce::Decibels::gainToDecibels (gain, -60.0f) / 48.0f); }
     float topOf (juce::Rectangle<float> r, float v, float low, float high)      { return juce::jmap (juce::jlimit (low, high, v), low, high, r.getBottom(), r.getY()); }
 }
@@ -41,17 +43,20 @@ FxModule::FxModule (Shared& s, int k)  : kind (k), shared (s), power (s, fxp (fx
 {
     setName (fxName (k));
     setTitle (fxName (k));
-    setTooltip ("Click to edit. Drag to change the order, or to the other lane");
+    setTooltip (moduleTip);
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
     addAndMakeVisible (power);
 }
 
-void FxModule::resized()        { power.setBounds (4, (getHeight() - 20) / 2, 20, 20); }
+/** Con muchos efectos en la fila no cabe todo seguido: el nombre arriba, y debajo el piloto y los medidores. */
+void FxModule::resized()        { power.setBounds (isTight() ? juce::Rectangle<int> (3, getHeight() - 17, 16, 16) : juce::Rectangle<int> (4, (getHeight() - 20) / 2, 20, 20)); }
 
 void FxModule::tick()
 {
     const auto& view = shared.synth.getView().fx;
+    if (kind >= fxInsert)
+        if (const auto name = shared.synth.getFxName (kind); name != getName()) { setName (name); setTitle (name); setTooltip (name + ". " + moduleTip); power.setTitle (name + " On"); repaint(); }
     const float a = meterY (view.before[kind].load (std::memory_order_relaxed)), b = meterY (view.after[kind].load (std::memory_order_relaxed));
     const int now = (isOn() ? 1 : 0) | (chosen && chosen() ? 2 : 0) | (shared.carried != noSource ? 4 : 0) | (shared.carriedOver == getDest() ? 8 : 0);
     if (std::abs (a - in) > 0.01f || std::abs (b - out) > 0.01f || now != seen || shared.version != seenVersion) { in = a; out = b; seen = now; seenVersion = shared.version; repaint(); }
@@ -71,10 +76,22 @@ void FxModule::paint (juce::Graphics& g)
         g.drawRoundedRectangle (r.reduced (0.6f), 3.5f, over ? 1.8f : 1.0f);
     }
     g.setColour (tone::text.withAlpha (on ? 1.0f : 0.72f));
-    g.setFont (font (g, 12.5f, picked));
-    g.drawText (getName(), r.withTrimmedLeft (28.0f).withTrimmedRight (18.0f), juce::Justification::centredLeft, false);
+    const bool tight = isTight();
+    auto f = font (g, tight ? 11.5f : 12.5f, picked);
+    const auto words = tight ? r.reduced (5.0f, 0).withHeight (18.0f) : r.withTrimmedLeft (28.0f).withTrimmedRight (18.0f);
+    if (const float wide = widthOf (f, getName()); wide > words.getWidth()) f = f.withHorizontalScale (juce::jmax (0.8f, words.getWidth() / wide));
+    g.setFont (f);
+    g.drawText (getName(), words, juce::Justification::centredLeft, true);
     // Lo que entra y lo que sale
-    for (int side = 0; side < 2; ++side)
+    for (int side = 0; side < 2 && tight; ++side)
+    {
+        const juce::Rectangle<float> bar (r.getX() + 24.0f, r.getBottom() - 13.0f + 5.0f * (float) side, r.getWidth() - 31.0f, 3.0f);
+        g.setColour (tone::groove.withAlpha (on ? 1.0f : 0.35f));
+        g.fillRect (bar);
+        g.setColour (side == 0 ? tone::trace : picked ? tone::ember : tone::amber);
+        g.fillRect (bar.withWidth (bar.getWidth() * (side == 0 ? in : out)));
+    }
+    for (int side = 0; side < 2 && ! tight; ++side)
     {
         const juce::Rectangle<float> bar (r.getRight() - 15.0f + 6.0f * (float) side, r.getY() + 6.0f, 4.0f, r.getHeight() - 12.0f);
         g.setColour (tone::groove.withAlpha (on ? 1.0f : 0.35f));
@@ -89,7 +106,8 @@ void FxModule::paint (juce::Graphics& g)
 void FxModule::mouseDown (const juce::MouseEvent& e)
 {
     carrying = false;
-    if (! e.mods.isPopupMenu() && onPick) onPick();
+    if (onPick) onPick();
+    if (e.mods.isPopupMenu() && onMenu) onMenu();
 }
 
 void FxModule::mouseDrag (const juce::MouseEvent& e)
@@ -107,6 +125,8 @@ void FxModule::mouseUp (const juce::MouseEvent& e)
 bool FxModule::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::returnKey) { if (onPick) onPick(); return true; }
+    if (k.getKeyCode() == juce::KeyPress::F10Key && k.getModifiers().isShiftDown()) { if (onMenu) onMenu(); return true; }
+    if (kind >= fxInsert && (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey))) { if (onDelete) onDelete(); return true; }
     const int x = k == juce::KeyPress::rightKey ? 1 : k == juce::KeyPress::leftKey ? -1 : 0, y = k == juce::KeyPress::downKey ? 1 : k == juce::KeyPress::upKey ? -1 : 0;
     if (x == 0 && y == 0) return false;
     if (onMove) onMove (x, y);
@@ -123,7 +143,7 @@ std::unique_ptr<juce::AccessibilityHandler> FxModule::createAccessibilityHandler
             const auto state = AccessibilityHandler::getCurrentState().withCheckable();
             return module.chosen && module.chosen() ? state.withChecked() : state;
         }
-        juce::String getTitle() const override      { return juce::String (fxName (module.kind)) + (module.isOn() ? ", on" : ", off") + ", lane " + (module.shared.choice (fxp (fxLane + module.kind)) == 1 ? "B" : "A"); }
+        juce::String getTitle() const override      { return module.shared.synth.getFxName (module.kind) + (module.isOn() ? ", on" : ", off") + ", lane " + (module.shared.choice (fxp (fxLane + module.kind)) == 1 ? "B" : "A"); }
         FxModule& module;
     };
     return std::make_unique<Handler> (*this);
@@ -677,7 +697,7 @@ void FxScreen::paintReverb (juce::Graphics& g)
 
 //==============================================================================
 FxPage::FxPage (Shared& s, Listener& l)
-    : shared (s), listener (l), screen_ (s), level (s, fxp (fxParallel), "B Level", 52, toParallel), monoBelow (s, fxp (fxMono), "Mono Below", 78), tails (s, fxp (fxTails), "FX Tails", "Tails"), power (s, fxp (fxOnParam[0]), "Effect On")
+    : add ("Add Effect", "Put any Valley effect or VST3 in the chain, up to four"), shared (s), listener (l), screen_ (s), inserts (s), level (s, fxp (fxParallel), "B Level", 52, toParallel), monoBelow (s, fxp (fxMono), "Mono Below", 78), tails (s, fxp (fxTails), "FX Tails", "Tails"), power (s, fxp (fxOnParam[0]), "Effect On")
 {
     setInterceptsMouseClicks (false, true);
     seenPlaces.fill (-1);
@@ -690,20 +710,29 @@ FxPage::FxPage (Shared& s, Listener& l)
         {
             carried = dropped ? -1 : k;
             carriedAt = at;
-            if (dropped && at.y < stripHeight + 20)
-                place (k, juce::jlimit (0, numFx - 1, (at.x - cell (0, 0).getX()) / (cell (1, 0).getX() - cell (0, 0).getX())), at.y > (cell (0, 0).getBottom() + cell (0, 1).getY()) / 2 ? 1 : 0);
+            if (dropped && at.y < stripHeight + 20) place (k, placeAt (at), at.y > (cell (0, 0).getBottom() + cell (0, 1).getY()) / 2 ? 1 : 0);
             layOut();
             repaint (0, 0, getWidth(), stripHeight + 40);
         };
         m->onMove = [this, k] (int places, int lanes)
         {
-            const auto now = order();
+            const auto now = row();
             const int at = (int) (std::find (now.begin(), now.end(), k) - now.begin());
-            place (k, juce::jlimit (0, numFx - 1, at + places), juce::jlimit (0, 1, laneOf (k) + lanes));
+            place (k, juce::jlimit (0, (int) now.size() - 1, at + places), juce::jlimit (0, 1, laneOf (k) + lanes));
             layOut();
         };
-        addAndMakeVisible (m);
+        m->onMenu = [this, m, k] { moduleMenu (k).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (m).withDeletionCheck (*m)); };
+        m->onDelete = [this, k] { removeEffect (k - fxInsert); };
+        addChildComponent (m);
     }
+    add.textSize = 12.5f;
+    add.setBounds (712, 6, 104, 25);
+    add.onClick = [this] { openMenu (add); };
+    addAndMakeVisible (add);
+    inserts.onReplace = [this] (juce::Component& button) { openMenu (button, inserts.getShown()); };
+    inserts.onRemove = [this] { removeEffect (inserts.getShown()); };
+    inserts.setBounds (0, stripHeight + 4, 1092, 348);
+    addChildComponent (inserts);
     level.setTooltip ("How much of the parallel lane is added to lane A");
     monoBelow.setTooltip ("Chorus and Phaser leave everything below this frequency untouched, and Delay and Reverb keep it in the center");
     tails.setTooltip ("On: echoes and reverb ring out when you switch them off. Off: they stop at once");
@@ -795,7 +824,24 @@ FxPage::FxPage (Shared& s, Listener& l)
     show (fxDrive);
 }
 
-juce::Rectangle<int> FxPage::cell (int position, int lane) const     { return { 74 + 118 * position, lane == 0 ? 40 : 90, 108, 34 }; }
+/** Los siete de siempre van holgados; con los que se metan, más juntos, para que quepan todos. */
+juce::Rectangle<int> FxPage::cell (int position, int lane) const
+{
+    const int pitch = juce::jmin (118, 829 / juce::jmax (1, (int) row().size()));
+    return { 74 + pitch * position, lane == 0 ? 40 : 90, pitch - (pitch < 100 ? 7 : 10), 34 };
+}
+
+int FxPage::placeAt (juce::Point<int> p) const
+{
+    return juce::jlimit (0, (int) row().size() - 1, (p.x - cell (0, 0).getX()) / (cell (1, 0).getX() - cell (0, 0).getX()));
+}
+
+std::vector<int> FxPage::row() const
+{
+    std::vector<int> list;
+    for (int k : order()) if (modules[k] != nullptr ? modules[k]->isPresent() : k < fxInsert) list.push_back (k);
+    return list;
+}
 
 std::array<int, numFx> FxPage::order() const
 {
@@ -806,32 +852,104 @@ std::array<int, numFx> FxPage::order() const
 
 void FxPage::layOut()
 {
-    const auto now = order();
-    for (int i = 0; i < numFx; ++i)
-        modules[now[(size_t) i]]->setBounds (cell (i, laneOf (now[(size_t) i])));
+    const auto now = row();
+    for (int i = 0; i < (int) now.size(); ++i) modules[now[(size_t) i]]->setBounds (cell (i, laneOf (now[(size_t) i])));
+    for (auto* m : modules) m->setVisible (m->isPresent());
 }
 
 void FxPage::place (int kind, int position, int lane)
 {
-    const auto now = order();
+    const auto was = row();
     std::vector<int> list;
-    for (int k : now) if (k != kind) list.push_back (k);
+    for (int k : was) if (k != kind) list.push_back (k);
     list.insert (list.begin() + juce::jlimit (0, (int) list.size(), position), kind);
+    const bool moved = laneOf (kind) != lane || list != was;
+    // Los sitios vacíos, detrás de todo
+    for (int k : order()) if (std::find (list.begin(), list.end(), k) == list.end()) list.push_back (k);
     std::vector<std::pair<int, float>> values;
-    bool moved = laneOf (kind) != lane;
-    for (int i = 0; i < numFx; ++i) { values.push_back ({ fxp (fxSlot + i), (float) list[(size_t) i] }); moved = moved || list[(size_t) i] != now[(size_t) i]; }
+    for (int i = 0; i < numFx; ++i) values.push_back ({ fxp (fxSlot + i), (float) list[(size_t) i] });
     values.push_back ({ fxp (fxLane + kind), (float) lane });
-    if (moved) shared.synth.setMany (values, "Move " + juce::String (fxName (kind)));
+    if (moved) shared.synth.setMany (values, "Move " + shared.synth.getFxName (kind));
+}
+
+juce::PopupMenu FxPage::moduleMenu (int kind)
+{
+    const auto safe = juce::Component::SafePointer<FxPage> (this);
+    const auto act = [safe] (std::function<void (FxPage&)> f) { return [safe, f] { if (safe != nullptr) f (*safe); }; };
+    juce::PopupMenu m;
+    m.addSectionHeader (shared.synth.getFxName (kind));
+    const bool on = modules[kind]->isOn();
+    const int lane = laneOf (kind);
+    m.addItem (on ? "Turn Off" : "Turn On", act ([kind, on] (FxPage& p) { faces::Link (p.shared.audio, p.shared.synth, fxp (fxOnParam[kind])).set (on ? 0.0f : 1.0f); }));
+    m.addItem (lane == 0 ? "Move to Lane B" : "Move to Lane A", act ([kind, lane] (FxPage& p)
+    {
+        const auto now = p.row();
+        p.place (kind, (int) (std::find (now.begin(), now.end(), kind) - now.begin()), 1 - lane);
+        p.layOut();
+    }));
+    if (kind < fxInsert) return m;
+    m.addSeparator();
+    const int i = kind - fxInsert;
+    if (auto* p = shared.synth.getInsert (i); dynamic_cast<te::ExternalPlugin*> (p) != nullptr && ! Origin2::isMissing (*p)) m.addItem ("Open Window", act ([i] (FxPage& x) { if (auto* q = x.shared.synth.getInsert (i)) q->showWindowExplicitly(); }));
+    m.addItem ("Replace...", act ([kind, i] (FxPage& p) { p.openMenu (p.getModule (kind), i); }));
+    m.addItem ("Remove", act ([i] (FxPage& p) { p.removeEffect (i); }));
+    return m;
+}
+
+void FxPage::openMenu (juce::Component& target, int instead)
+{
+    const auto safe = juce::Component::SafePointer<FxPage> (this);
+    showEffectMenu (shared.audio, target, [safe, instead] (const juce::String& type) { if (safe != nullptr) safe->addEffect (type, instead); },
+                    [safe, instead] (const juce::PluginDescription& d) { if (safe != nullptr) safe->addEffect (d, instead); });
+}
+
+void FxPage::addEffect (const juce::String& type, int instead)
+{
+    juce::String error;
+    const int i = shared.synth.addInsert (type, error, instead);
+    added (i, error, false);
+}
+
+void FxPage::addEffect (const juce::PluginDescription& d, int instead)
+{
+    juce::String error;
+    const int i = shared.synth.addInsert (d, error, instead);
+    added (i, error, true);
+}
+
+void FxPage::added (int insert, const juce::String& error, bool openWindow)
+{
+    if (insert < 0) return shared.say (error);
+    shared.refresh();
+    layOut();
+    show (fxInsert + insert);
+    inserts.tick();
+    if (openWindow) if (auto* p = shared.synth.getInsert (insert)) p->showWindowExplicitly();
+    repaint();
+}
+
+void FxPage::removeEffect (int insert)
+{
+    if (insert < 0) return;
+    shared.synth.removeInsert (insert);
+    shared.refresh();
+    layOut();
+    show (fxDrive);
+    repaint();
 }
 
 void FxPage::show (int kind)
 {
-    if (kind == shown) return;
+    if (kind == shown || (kind >= fxInsert && ! modules[kind]->isPresent())) return;
     shown = kind;
     for (int k = 0; k < numFx; ++k) for (auto* c : controls[(size_t) k]) c->setVisible (k == kind);
-    screen_.show (kind);
+    const bool inside = kind >= fxInsert;
+    screen_.setVisible (! inside);
+    if (! inside) screen_.show (kind);
+    inserts.setVisible (inside);
+    inserts.show (inside ? kind - fxInsert : -1);
     power.setIndex (fxp (fxOnParam[kind]));
-    power.setTitle (juce::String (fxName (kind)) + " On");
+    power.setTitle (shared.synth.getFxName (kind) + " On");
     for (auto* m : modules) m->tick();
     repaint();
 }
@@ -839,7 +957,7 @@ void FxPage::show (int kind)
 void FxPage::waitOver (juce::Point<int> p)
 {
     const FxModule* over = nullptr;
-    for (auto* m : modules) if (m->kind != shown && m->getBounds().contains (p)) over = m;
+    for (auto* m : modules) if (m->isVisible() && m->kind != shown && m->getBounds().contains (p)) over = m;
     const auto now = juce::Time::getMillisecondCounter();
     if (over != waiting) { waiting = over; waitingSince = now; }
     else if (over != nullptr && now - waitingSince > 350) { show (over->kind); waiting = nullptr; }
@@ -848,11 +966,12 @@ void FxPage::waitOver (juce::Point<int> p)
 void FxPage::paint (juce::Graphics& g)
 {
     const float top = (float) stripHeight + 4.0f;
-    still.paint (g, *this, [this, top] (juce::Image& image, float scale)
+    const bool inside = shown >= fxInsert;
+    (inside ? bare : still).paint (g, *this, [this, top, inside] (juce::Image& image, float scale)
     {
         panel (image, scale, { 0.0f, 0.0f, (float) getWidth(), (float) stripHeight });
         panel (image, scale, { 0.0f, top, (float) getWidth(), (float) getHeight() - top });
-        screen (image, scale, screen_.getBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f));
+        if (! inside) screen (image, scale, screen_.getBounds().toFloat().withTrimmedLeft (30.0f).withTrimmedBottom (17.0f));
         juce::Graphics t (image);
         t.addTransform (juce::AffineTransform::scale (scale));
         t.setColour (tone::text);
@@ -860,7 +979,7 @@ void FxPage::paint (juce::Graphics& g)
         t.drawText ("Effects", juce::Rectangle<float> (14.0f, 8.0f, 80.0f, 20.0f), juce::Justification::centredLeft, false);
         t.setFont (font (t, 12.5f));
         t.setColour (tone::soft);
-        t.drawText ("Drag to change the order. The lower lane runs in parallel and is added at B Level.", juce::Rectangle<float> (84.0f, 8.0f, 640.0f, 20.0f), juce::Justification::centredLeft, false);
+        t.drawText ("Drag to change the order. The lower lane runs in parallel and is added at B Level.", juce::Rectangle<float> (84.0f, 8.0f, 616.0f, 20.0f), juce::Justification::centredLeft, false);
         t.setColour (tone::text);
         t.drawText ("In", juce::Rectangle<float> (12.0f, 47.0f, 20.0f, 20.0f), juce::Justification::centredLeft, false);
         t.drawText ("Out", juce::Rectangle<float> (1058.0f, 47.0f, 28.0f, 20.0f), juce::Justification::centredLeft, false);
@@ -868,7 +987,7 @@ void FxPage::paint (juce::Graphics& g)
 
     // El camino: el A, de lado a lado; el B sale de la entrada y se suma al final
     bool parallel_ = false;
-    for (int k = 0; k < numFx; ++k) parallel_ = parallel_ || (laneOf (k) == 1 && modules[k]->isOn());
+    for (int k = 0; k < numFx; ++k) parallel_ = parallel_ || (laneOf (k) == 1 && modules[k]->isOn() && modules[k]->isPresent());
     const float a = (float) cell (0, 0).getCentreY(), b = (float) cell (0, 1).getCentreY(), fork = 44.0f, join = 1040.0f;
     const auto wire = [&g] (std::initializer_list<juce::Point<float>> points, bool on)
     {
@@ -902,7 +1021,7 @@ void FxPage::paint (juce::Graphics& g)
 
     // El elegido
     const auto put = [&g] (const juce::String& t, juce::Rectangle<float> r, juce::Justification j, juce::Colour c = tone::text, float size = 12.5f, bool bold = false) { g.setFont (font (g, size, bold)); g.setColour (c); g.drawText (t, r, j, false); };
-    put (fxName (shown), { 40.0f, top + 10.0f, 160.0f, 22.0f }, juce::Justification::centredLeft, tone::text, 15.0f, true);
+    put (shared.synth.getFxName (shown), { 40.0f, top + 10.0f, 260.0f, 22.0f }, juce::Justification::centredLeft, tone::text, 15.0f, true);
     put (levels, { 240.0f, top + 10.0f, 404.0f, 22.0f }, juce::Justification::centredRight, tone::soft);
     if (shown == fxPhaser) put ("Stages", { 664.0f, top + 9.0f, 56.0f, 24.0f }, juce::Justification::centredLeft);
     if (shown == fxEq)
@@ -920,7 +1039,7 @@ void FxPage::paintOverChildren (juce::Graphics& g)
     if (carried < 0) return;
     if (carriedAt.y < stripHeight + 20)
     {
-        const int position = juce::jlimit (0, numFx - 1, (carriedAt.x - cell (0, 0).getX()) / 118), lane = carriedAt.y > (cell (0, 0).getBottom() + cell (0, 1).getY()) / 2 ? 1 : 0;
+        const int position = placeAt (carriedAt), lane = carriedAt.y > (cell (0, 0).getBottom() + cell (0, 1).getY()) / 2 ? 1 : 0;
         const auto r = cell (position, lane).toFloat();
         g.setColour (tone::amber.withAlpha (0.35f));
         g.fillRoundedRectangle (r, 4.0f);
@@ -934,21 +1053,23 @@ void FxPage::paintOverChildren (juce::Graphics& g)
     g.drawRoundedRectangle (box, 4.0f, 1.4f);
     g.setColour (tone::light);
     g.setFont (font (g, 12.5f, true));
-    g.drawText (fxName (carried), box, juce::Justification::centred, false);
+    g.drawText (shared.synth.getFxName (carried), box, juce::Justification::centred, false);
 }
 
 void FxPage::tick (bool heard)
 {
     std::array<int, numFx * 2> places {};
     const auto now = order();
-    for (int i = 0; i < numFx; ++i) { places[(size_t) i] = now[(size_t) i]; places[(size_t) (numFx + i)] = laneOf (i) + (modules[i]->isOn() ? 2 : 0); }
+    for (int i = 0; i < numFx; ++i) { places[(size_t) i] = now[(size_t) i]; places[(size_t) (numFx + i)] = laneOf (i) + (modules[i]->isOn() ? 2 : 0) + (modules[i]->isPresent() ? 4 : 0); }
     if (places != seenPlaces) { seenPlaces = places; layOut(); repaint (0, 0, getWidth(), stripHeight); }
+    if (! modules[shown]->isPresent()) show (fxDrive);          // lo han quitado (al deshacer, con otro preset…)
+    if (const bool room = (int) row().size() < numFx; add.isEnabled() != room) add.setEnabled (room);
     for (auto* m : modules) m->tick();
     const float alpha = modules[shown]->isOn() ? 1.0f : 0.42f;
     const bool synced = shared.value (fxp (dlySync)) > 0.5f;
     for (auto* c : controls[(size_t) shown])
         if (const float x = c == delayTime && synced ? 0.42f : c == delayBeats && ! synced ? 0.42f : alpha; c->getAlpha() != x) c->setAlpha (x);
-    screen_.tick (listener, heard);
+    if (shown >= fxInsert) inserts.tick(); else screen_.tick (listener, heard);
     if (slowly++ % 4 == 0)
     {
         const auto& view = shared.synth.getView().fx;

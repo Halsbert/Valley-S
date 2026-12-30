@@ -1127,21 +1127,40 @@ Effect::Effect (te::PluginCreationInfo info, std::vector<ParamSpec> s)
     }
 
     smoothed = std::make_unique<std::atomic<float>[]> (std::max<size_t> (1, params.size()));
+    pushed = std::make_unique<std::atomic<float>[]> (std::max<size_t> (1, params.size()));
     rampTarget.assign (params.size(), std::numeric_limits<float>::quiet_NaN());
     rampStep.assign (params.size(), 0.0f);
     snapSmoothing();
 }
 
+void Effect::push (int i, float offset)
+{
+    pushed[(size_t) i].store (offset, std::memory_order_relaxed);
+    if (offset != 0.0f) anyPushed.store (true, std::memory_order_relaxed);
+}
+
+float Effect::getMoved (int i) const
+{
+    const float v = params[(size_t) i]->getCurrentValue();
+    if (! anyPushed.load (std::memory_order_relaxed)) return v;
+    const float offset = pushed[(size_t) i].load (std::memory_order_relaxed);
+    if (offset == 0.0f) return v;
+    const auto& r = ranges[(size_t) i];
+    return r.snapToLegalValue (r.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, r.convertTo0to1 (v) + offset)));
+}
+
+float Effect::getMovedNormalised (int i) const      { return ranges[(size_t) i].convertTo0to1 (getMoved (i)); }
+
 void Effect::snapSmoothing()
 {
     for (size_t i = 0; i < params.size(); ++i)
-        smoothed[i].store (params[i]->getCurrentValue(), std::memory_order_relaxed);
+        smoothed[i].store (getMoved ((int) i), std::memory_order_relaxed);
 }
 
 bool Effect::parametersMoving() const
 {
     for (size_t i = 0; i < params.size(); ++i)
-        if (params[i]->getCurrentValue() != smoothed[i].load (std::memory_order_relaxed))
+        if (getMoved ((int) i) != smoothed[i].load (std::memory_order_relaxed))
             return true;
 
     return false;
@@ -1149,16 +1168,17 @@ bool Effect::parametersMoving() const
 
 void Effect::stepSmoothing (int numSamples, bool automated)
 {
+    const bool anyOffset = anyPushed.load (std::memory_order_relaxed);
     for (size_t i = 0; i < params.size(); ++i)
     {
-        const float target = params[i]->getCurrentValue();
+        const float target = getMoved ((int) i);
         const float cur = smoothed[i].load (std::memory_order_relaxed);
 
         if (cur == target)
             continue;
 
-        // Botones y selectores, en seco; lo automatizado ya llega en pasos de 32 muestras: tal cual, sin retraso
-        if (! smoothable[i] || (automated && params[i]->isAutomationActive()))
+        // Botones y selectores, en seco; lo automatizado (y lo que mueve quien lo lleva dentro) ya llega en pasos de 32 muestras: tal cual, sin retraso
+        if (! smoothable[i] || (automated && params[i]->isAutomationActive()) || (anyOffset && pushed[i].load (std::memory_order_relaxed) != 0.0f))
         {
             smoothed[i].store (target, std::memory_order_relaxed);
             continue;

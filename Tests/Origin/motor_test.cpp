@@ -28,6 +28,72 @@ template <class V> static double number (const V& v, const char* key, double fal
     return v.hasObjectMember (key) ? v[key].template getWithDefault<double> (fallback) : fallback;
 }
 
+/** Un efecto de fuera de mentira, con las cuentas justas para comprobar la cadena: qué hace, cuánto retrasa y por dónde le dicen que va el bloque. */
+struct Toy final : Guest
+{
+    std::string kind;
+    float value = 1, extra = 0;             // extra: lo que le suma la matriz
+    int late = 0, at = 0, echo = 0, lost = 0, restarts = 0, quiet = 4800;
+    std::vector<float> wait[2], tape[2];
+    static inline int from = 0, to = 0;     // el trozo del bloque que se está pidiendo
+
+    void process (float* L, float* R, int n, int here) override
+    {
+        if (here < from || here + n > to) ++lost;
+        from = std::max (from, here);
+        float* ch[] = { L, R };
+        const float v = value + extra;
+        for (int i = 0; i < n; ++i, ++at)
+            for (int c = 0; c < 2; ++c)
+            {
+                float x = ch[c][i], y = x;
+                if (kind == "gain")     y = v * x;
+                if (kind == "add")      y = x + v;
+                if (kind == "clip")     y = std::tanh (v * x);
+                if (kind == "broken")   y = (at / 4800) % 2 == 1 ? std::nanf ("") : x;
+                if (kind == "echo")     { auto& t = tape[c][(size_t) (at % echo)]; y = x + t; t = v * y; }
+                if (late > 0) std::swap (y, wait[c][(size_t) (at % late)]);
+                ch[c][i] = y;
+            }
+    }
+    int rest() const override   { return quiet; }
+    void restart() override     { ++restarts; for (int c = 0; c < 2; ++c) { std::fill (wait[c].begin(), wait[c].end(), 0.0f); std::fill (tape[c].begin(), tape[c].end(), 0.0f); } }
+};
+struct Toys final : GuestList
+{
+    std::array<std::shared_ptr<Toy>, numInserts> own;
+    std::array<int, numGuestKnobs> knobs {};
+    void move (int t, float offset) override    { if (auto& toy = own[(size_t) knobs[(size_t) t]]) toy->extra = offset; }
+};
+/** [{"insert": 0, "kind": "gain", "value": 0.5, "latency": 100, "rest": 4800}, …]. Lo que siga igual que en `before` es el mismo efecto, no otro. */
+template <class V> static std::unique_ptr<Toys> makeToys (const V& list, const Toys* before)
+{
+    auto toys = std::make_unique<Toys>();
+    for (uint32_t i = 0; i < list.size(); ++i)
+    {
+        const auto t = list[i];
+        const auto place = (size_t) number (t, "insert", i);
+        const std::string kind (t["kind"].getString());
+        if (before != nullptr && before->own[place] != nullptr && number (t, "same", 0) > 0) toys->own[place] = before->own[place];
+        else
+        {
+            auto toy = std::make_shared<Toy>();
+            toy->kind = kind;
+            toy->value = (float) number (t, "value", 1);
+            toy->late = (int) number (t, "latency", 0);
+            toy->echo = (int) number (t, "echo", 4800);
+            toy->quiet = (int) number (t, "rest", 4800);
+            for (int c = 0; c < 2; ++c) { toy->wait[c].assign ((size_t) toy->late, 0.0f); toy->tape[c].assign ((size_t) toy->echo, 0.0f); }
+            toys->own[place] = toy;
+        }
+        toys->guests[place] = toys->own[place].get();
+        toys->latency[place] = toys->own[place]->late;
+        for (int k = 0; k < numGuestKnobs; ++k) if ((int) number (t, "knob", -1) == k) toys->knobs[(size_t) k] = (int) place;
+    }
+    toys->fit();
+    return toys;
+}
+
 int main (int argc, char** argv)
 {
     if (argc < 3) return std::cerr << "Origin_motor_test trabajos.json carpeta\n", 2;
@@ -69,7 +135,20 @@ int main (int argc, char** argv)
         const bool playing = number (job, "playing", 0) > 0;
 
         engine->setOversampling ((int) number (job, "over", 2));
+        engine->dropGuests();
         engine->prepare (rate);
+        // Los efectos de fuera: "guests": [makeToys], y "guestMoves": [[segundos, [makeToys]], …] para cambiarlos sonando
+        std::vector<std::unique_ptr<Toys>> lists;
+        struct Relay { int at; Toys* list; };
+        std::vector<Relay> relays;
+        if (job.hasObjectMember ("guests")) { lists.push_back (makeToys (job["guests"], nullptr)); engine->setGuests (lists.back().get()); }
+        if (job.hasObjectMember ("guestMoves"))
+            for (uint32_t i = 0; i < job["guestMoves"].size(); ++i)
+            {
+                lists.push_back (makeToys (job["guestMoves"][i][1], lists.empty() ? nullptr : lists.back().get()));
+                relays.push_back ({ (int) std::lround (job["guestMoves"][i][0].getWithDefault<double> (0) * rate), lists.back().get() });
+            }
+        size_t nextRelay = 0;
         for (int o = 0; o < numOscs; ++o) { engine->setTable (o, factory.get (0).get()); engine->setTexture (o, Textures::get (0).get()); }
         Sound sound;
         sound.textures.fill (Textures::get (0).get());
@@ -224,6 +303,8 @@ int main (int argc, char** argv)
             for (; nextMove < moves.size() && moves[nextMove].at <= pos; ++nextMove) set (moves[nextMove].id, moves[nextMove].value, false);
             const auto before = std::chrono::steady_clock::now();
             __rtsan_realtime_enter();
+            for (; nextRelay < relays.size() && relays[nextRelay].at <= pos; ++nextRelay) engine->setGuests (relays[nextRelay].list);
+            engine->setPlace (0);
             for (int done = 0; done < n;)
             {
                 const bool moving = std::any_of (left.begin(), left.end(), [] (int c) { return c > 0; });
@@ -239,6 +320,8 @@ int main (int argc, char** argv)
                     for (auto& s : song)
                         if (s.at <= here) part = &s;
                         else { m = std::min (m, s.at - here); break; }
+                    Toy::from = done + from;
+                    Toy::to = Toy::from + m;
                     engine->render (L.data() + here, R.data() + here, m, now.data(), { part->bpm, part->beat + (here - part->at) / rate * part->bpm / 60.0, playing });
                     from += m;
                 }
@@ -261,7 +344,16 @@ int main (int argc, char** argv)
         const double mean = sum / (double) times.size();
         std::sort (times.begin(), times.end());
         const auto at = [&times] (double q) { return times[(size_t) std::min ((double) times.size() - 1.0, q * (double) times.size())]; };
-        report << "{\"name\": \"" << name << "\", \"mean\": " << mean << ", \"median\": " << at (0.5) << ", \"p99\": " << at (0.99) << ", \"max\": " << times.back() << "}\n";
+        report << "{\"name\": \"" << name << "\", \"mean\": " << mean << ", \"median\": " << at (0.5) << ", \"p99\": " << at (0.99) << ", \"max\": " << times.back();
+        if (! lists.empty())
+        {
+            // Las listas que ya no usa (se podrían borrar), y si alguno de los de fuera ha perdido el hilo de por dónde va el bloque
+            int freed = 0, lost = 0, restarts = 0;
+            for (auto& l : lists) { freed += engine->usesGuests (l.get()) ? 0 : 1; for (auto& t : l->own) if (t != nullptr) { lost += t->lost; restarts += t->restarts; } }
+            report << ", \"lists\": " << lists.size() << ", \"freed\": " << freed << ", \"lost\": " << lost << ", \"restarts\": " << restarts;
+            engine->dropGuests();
+        }
+        report << "}\n";
     }
     std::cout << "ORIGIN_PROBE" << std::endl;
 }

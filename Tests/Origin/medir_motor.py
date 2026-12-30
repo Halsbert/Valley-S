@@ -477,6 +477,7 @@ def toDest(name):
     names = ["Off", "Pitch"] + [f"{c} {w}" for w in o for c in "ABC"] + ["Sub Level"] + [f"Filter 1 {w}" for w in FILTER]
     names += [f"ENV {e} {w}" for e in range(1, 5) for w in ("Attack", "Decay", "Sustain", "Release")] + [f"LFO {l} Rate" for l in range(1, 9)] + ["Volume"]
     names += [f"{c} {w}" for w in LATER for c in "ABC"] + ["Drift"] + [f"Filter 2 {w}" for w in FILTER] + [f"Sat {w}" for w in ("Drive", "Bias", "Tone", "Dynamics", "Mix", "Output")] + ["Filter 1 Morph", "Filter 2 Morph"] + list(FX_DESTS)
+    names += [f"Insert Control {i}" for i in range(1, 9)]
     return names.index(name) if name else len(names) - 1
 
 
@@ -484,7 +485,8 @@ FILTER = ("Cutoff", "Resonance", "Drive", "Env", "Mix")
 # Los destinos de los efectos, con el mando que mueven
 FX_DESTS = {"FX Drive Amount": "fxDriveAmount", "FX Drive Tone": "fxDriveTone", "FX Drive Mix": "fxDriveMix", "EQ Mid 1 Freq": "fxEqMid1Hz", "EQ Mid 1 Gain": "fxEqMid1Gain", "EQ Mid 2 Freq": "fxEqMid2Hz", "EQ Mid 2 Gain": "fxEqMid2Gain",
             "Multiband Mix": "fxMultiMix", "Chorus Rate": "fxChorusRate", "Chorus Depth": "fxChorusDepth", "Chorus Mix": "fxChorusMix", "Phaser Center": "fxPhaserCenter", "Phaser Depth": "fxPhaserDepth", "Phaser Mix": "fxPhaserMix",
-            "Delay Time": "fxDelayTime", "Delay Feedback": "fxDelayFeedback", "Delay Mix": "fxDelayMix", "Reverb Size": "fxReverbSize", "Reverb Decay": "fxReverbDecay", "Reverb Mix": "fxReverbMix", "FX Lane B Level": "fxParallel"}
+            "Delay Time": "fxDelayTime", "Delay Feedback": "fxDelayFeedback", "Delay Mix": "fxDelayMix", "Reverb Size": "fxReverbSize", "Reverb Decay": "fxReverbDecay", "Reverb Mix": "fxReverbMix", "FX Lane B Level": "fxParallel",
+            **{f"Insert {i} Mix": f"fxInsert{i}Mix" for i in range(1, 5)}}
 FX = ("Drive", "Eq", "Multi", "Chorus", "Phaser", "Delay", "Reverb")
 SEQ, FOLLOWER = 28, 29          # sus números como origen
 
@@ -587,8 +589,14 @@ def everything(p):
     plain = {k: v for k, v in base.items() if not k.startswith("mod")}
 
     jobs, pairs = [], []
-    def compare(name, one, other, midi=notes):
-        for tag, s in (("a", one), ("b", other)): jobs.append(dict(name=f"{len(pairs)}{tag}", seconds=1.3, set=s, midi=midi))
+    # Los sitios para efectos de fuera no hacen nada vacíos: llevan cuatro de mentira, y el primero con los mandos que mueve la matriz (con el motor suelto; en Valley se miran en su autoprueba)
+    alone = "ORIGIN" in os.path.basename(p.exe).upper().replace("VALLEY", "")
+    def compare(name, one, other, midi=notes, knob=0):
+        if name.startswith(("fxInsert", "Insert")) or name in [f"fx{w}{i}" for w in ("Slot", "Lane") for i in range(8, 12)]:
+            if not alone: return
+            extra = dict(guests=[dict(insert=i, kind="clip", value=[1.5, 2, 3, 0.7][i], **({"knob": knob} if i == 0 else {})) for i in range(4)])
+        else: extra = {}
+        for tag, s in (("a", one), ("b", other)): jobs.append(dict(name=f"{len(pairs)}{tag}", seconds=1.3, set=s, midi=midi, **extra))
         pairs.append(name)
     def fitting(ident):
         """Lo que hay que tener puesto para que ese mando (o ese destino) haga algo."""
@@ -611,8 +619,11 @@ def everything(p):
                      fxDriveMix=80, fxDriveLow=CUT(90), fxDriveTone=CUT(8000), fxMultiDown=60, fxMultiUp=30, fxMultiTime=100, fxMultiMix=80, fxMultiLowHz=CUT(150), fxMultiHighHz=CUT(2500),
                      fxChorusRate=0.5, fxChorusDepth=40, fxChorusDelay=8, fxChorusFeedback=20, fxChorusWidth=80, fxChorusMix=50, fxPhaserStages=1, fxPhaserRate=0.3, fxPhaserDepth=50, fxPhaserCenter=CUT(900), fxPhaserFeedback=30, fxPhaserWidth=50, fxPhaserMix=50,
                      fxDelaySync=0, fxDelayBeats=13, fxDelayTime=120, fxDelayFeedback=40, fxDelayLow=CUT(180), fxDelayHigh=CUT(6500), fxDelayMix=30, fxReverbSize=40, fxReverbDecay=1500, fxReverbPre=12, fxReverbLow=CUT(180), fxReverbDamp=CUT(5500), fxReverbWidth=80, fxReverbMix=30, fxTails=1, fxMono=CUT(120)))
-            for i in range(1, 8): s[f"fxSlot{i}"] = i - 1
-            if ident == "fxSlot7": s.update(fxSlot1=2, fxSlot2=3, fxSlot3=4, fxSlot4=5, fxSlot5=6, fxSlot6=6, fxSlot7=0)      # el último solo manda si hay sitios repetidos
+            for i in range(1, 12): s[f"fxSlot{i}"] = i - 1
+            if ident.startswith("fxInsert"): s[ident[:9] + "Mix"], s[ident[:9] + "On"] = 80, 1
+            for i in range(1, 5): s.setdefault(f"fxInsert{i}Mix", 100), s.setdefault(f"fxInsert{i}On", 1)
+            if ident == "fxSlot7": s.update(fxSlot1=2, fxSlot2=3, fxSlot3=4, fxSlot4=5, fxSlot5=6, fxSlot6=6, fxSlot7=0)      # los que no salen van detrás: sin nada metido, los de más allá del séptimo no cuentan
+            if ident == "fxSlot11": s.update({f"fxSlot{i}": (i if i < 11 else 0) for i in range(1, 11)}, fxSlot10=10, fxSlot9=10, fxSlot11=9)      # el último solo manda si hay sitios repetidos
             if ident == "fxDelayBeats": s["fxDelaySync"] = 1
             if ident == "fxParallel": s.update(fxLane3=1, fxLane7=1, fxParallel=-12)
         return s
@@ -635,7 +646,12 @@ def everything(p):
         for free in ((0, 1) if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate") else (0,)):
             new = toDest("A Mod Amount") <= d < toDest("Drift")
             context = fitting(f"osc{'ABC'[(d - toDest('A Mod Amount')) % 3]}{later[LATER[(d - toDest('A Mod Amount')) // 3]]}") if new else base
-            if d >= toDest("FX Drive Amount"): context = fitting(list(FX_DESTS.values())[d - toDest("FX Drive Amount")])
+            if toDest("FX Drive Amount") <= d < toDest("Insert Control 1"): context = fitting(list(FX_DESTS.values())[d - toDest("FX Drive Amount")])
+            if d >= toDest("Insert 1 Mix"):
+                s = dict(fitting("fxInsert1Mix"), mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
+                name = f"Insert {d - toDest('Insert 1 Mix') + 1} Mix" if d < toDest("Insert Control 1") else f"Insert Control {d - toDest('Insert Control 1') + 1}"
+                compare(name, s, dict(s, mod16Amount=-20 if d < toDest("Insert Control 1") else 20), knob=d - toDest("Insert Control 1"))
+                continue
             if d in (toDest("Filter 1 Morph"), toDest("Filter 2 Morph")): context = fitting("filterMorph" if d == toDest("Filter 1 Morph") else "filter2Morph")
             s = dict(context, mod16Source=source("Macro 1"), mod16Dest=d, macro1=100)
             if toDest("LFO 1 Rate") <= d <= toDest("LFO 8 Rate"): s.update({f"lfo{d - toDest('LFO 1 Rate') + 1}Sync": 0, f"lfo{d - toDest('LFO 1 Rate') + 1}Trigger": free})
@@ -733,8 +749,8 @@ def parameters():
               PhaserOn=(0, 1, 1), PhaserStages=(0, 3, 1), PhaserRate=(0.01, 10, 0), PhaserDepth=pc, PhaserCenter=(CUT(100), CUT(10000), 0), PhaserFeedback=(-95, 95, 0), PhaserWidth=pc, PhaserMix=pc,
               DelayOn=(0, 1, 1), DelayMode=(0, 1, 1), DelaySync=(0, 1, 1), DelayBeats=(0, 19, 1), DelayTime=(1, 2000, 0), DelayFeedback=pc, DelayLow=(low, CUT(2000), 0), DelayHigh=(CUT(500), high, 0), DelayMix=pc,
               ReverbOn=(0, 1, 1), ReverbSize=pc, ReverbDecay=(100, 30000, 0), ReverbPre=(0, 250, 0), ReverbLow=(low, CUT(1000), 0), ReverbDamp=(CUT(500), high, 0), ReverbWidth=pc, ReverbMix=pc)
-    out += [("fx" + k, *v) for k, v in fx.items()] + [(f"fxSlot{i}", 0, 6, 1) for i in range(1, 8)] + [(f"fxLane{i}", 0, 1, 1) for i in range(1, 8)]
-    out += [("fxParallel", -60, 6, 0), ("fxMono", low, CUT(400), 0), ("fxTails", 0, 1, 1)]
+    out += [("fx" + k, *v) for k, v in fx.items()] + [(f"fxSlot{i}", 0, 10, 1) for i in range(1, 12)] + [(f"fxLane{i}", 0, 1, 1) for i in range(1, 12)]
+    out += [("fxParallel", -60, 6, 0), ("fxMono", low, CUT(400), 0), ("fxTails", 0, 1, 1)] + [(f"fxInsert{i}On", 0, 1, 1) for i in range(1, 5)] + [(f"fxInsert{i}Mix", *pc) for i in range(1, 5)]
     return out
 
 
@@ -993,6 +1009,8 @@ import medir_banco
 GROUPS.update(medir_banco.groups(globals()))
 import medir_filtros
 GROUPS.update(medir_filtros.groups(globals()))
+import medir_insertados
+GROUPS.update(medir_insertados.groups(globals()))
 
 if __name__ == "__main__":
     args = sys.argv[1:]

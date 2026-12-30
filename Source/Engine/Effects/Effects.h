@@ -43,6 +43,13 @@ namespace valley::fx
         te::AutomatableParameter& getParam (int i)          { return *params[(size_t) i]; }
         int getNumParams() const                            { return (int) specs.size(); }
 
+        /** Lo que le suma a un parámetro quien lleva el efecto dentro (la matriz de ORIGIN), en su recorrido de 0 a 1; 0 lo suelta. Solo cambia lo que suena: lo guardado
+            se queda como estaba. Desde el hilo de audio, antes de cada trozo. */
+        void push (int i, float offset);
+        /** El valor con eso sumado: lo que está sonando, para dibujarlo. */
+        float getMoved (int i) const;
+        float getMovedNormalised (int i) const;
+
         /** Texto del valor de un parámetro con su unidad. */
         static juce::String format (const ParamSpec&, float value);
         /** Lo contrario: lo que alguien ha escrito a mano, con o sin unidad («1.2k», «-6 dB», «30 L», «A3», «Square»). Lo que no se entiende da `fallback`. */
@@ -155,6 +162,8 @@ namespace valley::fx
         std::vector<juce::NormalisableRange<float>> ranges;
         std::vector<char> smoothable;
         std::vector<float> rampTarget, rampStep;   // solo en el hilo de audio
+        std::unique_ptr<std::atomic<float>[]> pushed;   // lo que suma quien lo lleva dentro
+        std::atomic<bool> anyPushed { false };          // desde la primera vez: los que nadie mueve no miran nada más
         int preparedBlock = 64;                     // bloque máximo con el que se preparó el efecto
         bool parametersMoving() const;
         void stepSmoothing (int numSamples, bool automated);
