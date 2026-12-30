@@ -31,11 +31,12 @@ namespace
     juce::Point<float> middle (juce::Component& c)                  { return c.getLocalBounds().getCentre().toFloat(); }
 }
 
-void checkInserts (AudioEngine& audio, te::AudioTrack& track, const juce::PluginDescription& tester, const juce::File& folder, const std::function<void (bool, const juce::String&)>& say)
+void checkInserts (AudioEngine& audio, const juce::PluginDescription& tester, const juce::File& folder, const std::function<void (bool, const juce::String&)>& say)
 {
-    auto* synth = dynamic_cast<Origin2*> (audio.setNativeInstrument (track, Origin2::xmlTypeName));
+    // Suelto, fuera de una pista: si hay tarjeta de sonido, no lo toca ella a la vez que la prueba
+    te::Plugin::Ptr keep (audio.getEdit().getPluginCache().createNewPlugin (Origin2::xmlTypeName, {}));
+    auto* synth = dynamic_cast<Origin2*> (keep.get());
     if (synth == nullptr) { say (false, "ventana: no hay instrumento"); return; }
-    te::Plugin::Ptr keep (synth);
     juce::String note;
     synth->loadPreset (Presets::factory()[0].patch, note);
     synth->finishLoading();
@@ -360,5 +361,19 @@ void checkInserts (AudioEngine& audio, te::AudioTrack& track, const juce::Plugin
     synth->loadPreset (Presets::factory()[0].patch, note);
     canvas.tick();
     say (page.getShown() == fxDrive && page.cell (6, 0).getWidth() == 108 && orderNow().size() == (size_t) numOwnFx && ! panel.isVisible(), "ventana: al cargar otro preset, la fila vuelve a los siete de siempre");
+
+    // ── Los medidores de las caras no tiemblan con un grave, aunque ahí dentro el sonido vaya en trozos de 32 muestras
+    {
+        page.addEffect ("valleyGate");
+        auto* gate = dynamic_cast<fx::Effect*> (synth->getInsert (0));
+        player.run (120, { juce::MidiMessage::noteOff (1, 45), juce::MidiMessage::noteOff (1, 52) });
+        const float before = gate->displayState().input.load();
+        player.run (60, { juce::MidiMessage::noteOn (1, 31, 0.8f) });
+        float low = 1.0e9f, high = 0;
+        for (int i = 0; i < 80; ++i) { player.run (3); const float v = gate->displayState().input.load(); low = std::min (low, v); high = std::max (high, v); }
+        const float swing = juce::Decibels::gainToDecibels (high) - juce::Decibels::gainToDecibels (low);
+        say (before < 1.0e-3f && high > 0.01f && swing < 6.0f, fmt ("ventana: con una nota de 49 Hz, el medidor de una cara se mueve %.1f dB (en silencio, %.5f)", swing, before));
+        player.run (1, { juce::MidiMessage::noteOff (1, 31) });
+    }
 }
 }

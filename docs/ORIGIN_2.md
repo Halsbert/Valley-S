@@ -847,6 +847,8 @@ En el servidor. El motor suelto, con efectos de mentira que hacen una cuenta exa
 - **El mando de un VST3 se iba con la modulación:** Tracktion vuelve a leerlo del plugin y daba por puesto a mano lo que movía la matriz.
 - **Los avisos de un VST3 al cargarse** contaban como cambios del usuario, y un preset recién abierto salía «Edited».
 - **Una caja ya quitada seguía debajo del ratón:** un LFO que esperaba encima de la reverb no la abría.
+- **Los medidores de las caras temblaban con los graves:** en 32 muestras no cabe la onda entera de una nota de 49 Hz. En bloques de menos de 256 el pico se sostiene un momento (3,9 dB de vaivén, con un límite de 6). También se nota en las
+  pistas con un búfer pequeño. Solo cambia lo que se enseña.
 - **Al sacar una toma a otra pista,** el VST3 de la copia salía con los ajustes de fábrica: ahora se le piden antes de copiar. Vale para cualquier instrumento, no solo para ORIGIN.
 
 ### Lo que no llega a más

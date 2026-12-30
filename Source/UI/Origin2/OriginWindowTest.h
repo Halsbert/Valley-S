@@ -12,5 +12,5 @@ namespace valley::origin2::ui
     void checkWindow (AudioEngine&, te::AudioTrack&, const juce::File& folder, const std::function<void (bool ok, const juce::String& what)>& say);
 
     /** Los efectos metidos en la cadena, desde la página FX (OriginInsertTest.cpp). tester: un VST3 de prueba, si lo hay. */
-    void checkInserts (AudioEngine&, te::AudioTrack&, const juce::PluginDescription& tester, const juce::File& folder, const std::function<void (bool ok, const juce::String& what)>& say);
+    void checkInserts (AudioEngine&, const juce::PluginDescription& tester, const juce::File& folder, const std::function<void (bool ok, const juce::String& what)>& say);
 }

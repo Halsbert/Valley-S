@@ -1376,7 +1376,7 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         float in = 0.0f;
         for (int c = 0; c < std::min (2, b.getNumChannels()); ++c)
             in = std::max (in, peak (b.getReadPointer (c, start)));
-        display.input.store (in, std::memory_order_relaxed);
+        display.input.store (heldPeak (display.input, in, n), std::memory_order_relaxed);
         if (scL != nullptr)
             in = std::max ({ in, peak (scL), peak (scR) });
 
@@ -1493,10 +1493,11 @@ void Effect::applyToBuffer (const te::PluginRenderContext& fc)
         const float leftPeak = b.getMagnitude (0, start, n);
         const float rightPeak = b.getNumChannels() > 1 ? b.getMagnitude (1, start, n) : leftPeak;
         const float out = std::max (leftPeak, rightPeak);
-        display.left.store (leftPeak, std::memory_order_relaxed);
-        display.right.store (rightPeak, std::memory_order_relaxed);
+        const float left = heldPeak (display.left, leftPeak, n), right = heldPeak (display.right, rightPeak, n);
+        display.left.store (left, std::memory_order_relaxed);
+        display.right.store (right, std::memory_order_relaxed);
 
-        display.peak.store (out, std::memory_order_relaxed);
+        display.peak.store (std::max (left, right), std::memory_order_relaxed);
         display.sampleRate.store ((float) rate, std::memory_order_relaxed);
         display.frame.fetch_add (1, std::memory_order_release);
         if (out < 1.0e-5f)

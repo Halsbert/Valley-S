@@ -533,11 +533,7 @@ void runInsertTests (AudioEngine& audio, const juce::File& folder, const SelfTes
     }
 
     //--- Desde la ventana
-    if (auto* track = audio.addInstrumentTrack())
-    {
-        ui::checkInserts (audio, *track, tester, folder, say);
-        audio.deleteTrack (track);
-    }
+    ui::checkInserts (audio, tester, folder, say);
 
     //--- Lo que cuestan, en trozos de 32 (en este ordenador)
     {

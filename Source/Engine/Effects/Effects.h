@@ -127,6 +127,12 @@ namespace valley::fx
         const Traces* getTraces() const noexcept    { return traces.load (std::memory_order_acquire); }
 
     protected:
+        /** El pico que se enseña. En un bloque pequeño (y dentro de ORIGIN, en trozos de 32) no cabe entera la onda de un grave, y el medidor temblaría: ahí se sostiene un momento. */
+        float heldPeak (const std::atomic<float>& shown, float now, int n) const
+        {
+            return n >= 256 ? now : std::max (now, shown.load (std::memory_order_relaxed) * std::exp (-(float) n / (0.04f * (float) rate)));
+        }
+
         /** Valor que debe usar el sonido: sigue al parámetro sin escalones (cada cambio de un mando se reparte en
             30 ms; la automatización, al momento y cada 32 muestras). Los selectores y botones cambian en seco. */
         float value (int i) const       { return smoothed[(size_t) i].load (std::memory_order_relaxed); }
