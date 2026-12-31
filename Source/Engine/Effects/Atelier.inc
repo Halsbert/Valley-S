@@ -277,7 +277,22 @@ class Mutation final : public Atelier<ProcessKind::Mutation>, public mutation::C
 {
 public:
     VALLEY_EFFECT_NAMES ("Mutation", "valleyMutation")
-    explicit Mutation (te::PluginCreationInfo info) : Atelier (info, {
+    // Tracktion creates a fresh built-in with only the type property. Set
+    // defaults before attaching CachedValues, for rack, ORIGIN and direct
+    // creation alike. Never replace the state of a loaded or copied effect.
+    static te::PluginCreationInfo withCircuit (te::PluginCreationInfo info)
+    {
+        if (info.isNewPlugin && info.state.getNumProperties()==1
+            && info.state.hasProperty (te::IDs::type) && info.state.getNumChildren()==0)
+        {
+            info.state.setProperty ("muModel",1.f,nullptr);
+            info.state.setProperty ("atPlegado",42.f,nullptr);
+            info.state.setProperty ("atCorte",6800.f,nullptr);
+            info.state.setProperty ("atMezcla",75.f,nullptr);
+        }
+        return info;
+    }
+    explicit Mutation (te::PluginCreationInfo info) : Atelier (withCircuit (info), {
         p ("atPlegado", "Fold", 0, 100, 23, Unit::percent),
         p ("atRetorno", "Feedback", 0, 90, 19, Unit::plain),
         p ("atCorte", "Cutoff", 240, 16000, 2850, Unit::hz),
@@ -302,13 +317,6 @@ public:
         p ("muLfo","LFO",0,100,0,Unit::percent),
         p ("muLocks","DNA Lock",0,31,0,Unit::count) }) {}
 
-    void startNewInstance() override
-    {
-        getParam (mutation::model).setParameter (1.f,juce::sendNotificationSync);
-        getParam (mutation::fold).setParameter (42.f,juce::sendNotificationSync);
-        getParam (mutation::cutoff).setParameter (6800.f,juce::sendNotificationSync);
-        getParam (mutation::mix).setParameter (75.f,juce::sendNotificationSync);
-    }
     void prepare (double sr,int block) override
     {
         modern.prepare (float (sr));

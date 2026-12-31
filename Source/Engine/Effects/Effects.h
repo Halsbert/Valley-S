@@ -69,7 +69,6 @@ namespace valley::fx
         /** Retardo que añade el efecto (sobremuestreo, anticipación). Tracktion lo compensa en las demás
             pistas para que todo siga alineado: sin esto, una pista con Limiter o Saturator sonaría unos
             milisegundos tarde (y en paralelo, con filtro peine). Debe ser fijo mientras suena. */
-        virtual void startNewInstance() {}  // Called on insert only, never on project restore.
         virtual int latencyInSamples() const     { return 0; }
         double getLatencySeconds() override      { const int n = latencyInSamples(); return n > 0 && rate > 0.0 ? n / rate : 0.0; }
 
