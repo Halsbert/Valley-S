@@ -1,5 +1,6 @@
 #include "GraniteKeysLayout.h"
 #include "Effects.h"
+#include "MutationCapture.h"
 #include "Estuario.h"
 #include "Engine/Kick/Kickopotamus.h"
 #include "Engine/Kick/KickSamples.h"
@@ -1592,7 +1593,7 @@ const std::vector<EffectType>& getEffectTypes()
         { Abyss::xmlTypeName, "Abyss", "Envelope-triggered sub hits", EffectFamily::resonance, true, txt ("sub bass impact envelope") },
         { Estuario::xmlTypeName, "Estuario", txt ("Hybrid reverb. Drop a clip to use it as an impulse response."), EffectFamily::space, true, txt ("hybrid reverb convolution IR room tail freeze") },
         { Horizon::xmlTypeName, "Horizon", "Space with cross-channel reflections", EffectFamily::space, true, txt ("reverb reflections ambience delay") },
-        { Mutation::xmlTypeName, "Mutation", "Wavefolding with a full-bodied echo", EffectFamily::drive, true, txt ("fold wavefolding lo-fi feedback") },
+        { Mutation::xmlTypeName, "Mutation", "Analog-style saturation, wavefolding and evolving textures", EffectFamily::drive, true, txt ("fold wavefolding lo-fi feedback") },
         { Strata::xmlTypeName, "Strata", "Mid and high saturation above the crossover", EffectFamily::drive, true, txt ("multiband warmth mids") },
         { Spectra::xmlTypeName, "Spectra", "24-band resynthesis and freeze", EffectFamily::spectral, true, txt ("resynthesis freeze") },
         { Vortex::xmlTypeName, "Vortex", "Stereo detuned resonator", EffectFamily::resonance, true, txt ("feedback stereo comb") },

@@ -273,7 +273,7 @@ public:
         p ("atMezcla", "Dry/Wet", 0, 100, 34, Unit::percent) }) {}
 };
 
-class Mutation final : public Atelier<ProcessKind::Mutation>
+class Mutation final : public Atelier<ProcessKind::Mutation>, public mutation::Capture
 {
 public:
     VALLEY_EFFECT_NAMES ("Mutation", "valleyMutation")
@@ -282,7 +282,89 @@ public:
         p ("atRetorno", "Feedback", 0, 90, 19, Unit::plain),
         p ("atCorte", "Cutoff", 240, 16000, 2850, Unit::hz),
         p ("atSubmuestreo", "Downsample", 1, 16, 1, Unit::bits),
-        p ("atMezcla", "Dry/Wet", 0, 100, 53, Unit::percent) }) {}
+        p ("atMezcla", "Dry/Wet", 0, 100, 53, Unit::percent),
+        choice ("muModel","Circuit",{"Classic","Triode","Tape","Push-Pull","Console","Carbon","Valve","Knee","Clip","Diode","Flux","Sine Fold","Triangle","Parallel","Ripple","Ring","Rectify","Power","Notch","Cascade","Hybrid"},0),
+        choice ("muMode","Evolve",{"Off","Organic","Neural","Fracture","Mechanical","Chaos","Hybrid"},0),
+        p ("muDepth","Intensity",0,100,65,Unit::percent),
+        p ("muEntropy","Entropy",0,100,75,Unit::percent),
+        p ("muRate","Rate",.05f,24,2,Unit::hz,2),
+        choice ("muSync","Sync",{"Free","1/32","1/16","1/8","1/4","1/2","1 bar","2 bars"},4),
+        p ("muComplex","Complexity",1,5,5,Unit::count),
+        p ("muGravity","Gravity",0,100,14,Unit::percent),
+        p ("muSmooth","Smoothness",0,100,31,Unit::percent),
+        p ("muBody","Body",0,100,85,Unit::percent),
+        p ("muSeed","Seed",1,65535,137,Unit::count),
+        p ("muFreeze","Freeze",0,1,0,Unit::toggle),
+        p ("muReact","Audio React",0,100,0,Unit::percent),
+        p ("muGrain","Grains",0,100,0,Unit::percent),
+        p ("muRing","Resonance",0,100,7,Unit::percent),
+        p ("muTrim","Output",-24,12,0,Unit::dB),
+        p ("muLfo","LFO",0,100,0,Unit::percent),
+        p ("muLocks","DNA Lock",0,31,0,Unit::count) }) {}
+
+    void startNewInstance() override
+    {
+        getParam (mutation::model).setParameter (1.f,juce::sendNotificationSync);
+        getParam (mutation::fold).setParameter (42.f,juce::sendNotificationSync);
+        getParam (mutation::cutoff).setParameter (6800.f,juce::sendNotificationSync);
+        getParam (mutation::mix).setParameter (75.f,juce::sendNotificationSync);
+    }
+    void prepare (double sr,int block) override
+    {
+        modern.prepare (float (sr));
+        allocateCapture (int (sr));
+        Atelier::prepare (sr,block);
+    }
+    void clear() override
+    {
+        Atelier::clear();
+        modern.reset();
+        classicDelay={}; cursor=0; modernMix=-1;
+    }
+    int latencyInSamples() const override { return mutation::Engine::latency; }
+    void process (float* l,float* r,int n,const BlockInfo& bi) override
+    {
+        mutation::Patch patch {};
+        for (int j=0;j<mutation::count;++j) patch[size_t (j)]=value (j);
+        const float target=patch[mutation::model]>.5f ? 1.f : 0.f;
+        if (modernMix<0) modernMix=target;
+        for (int pos=0;pos<n;pos+=128)
+        {
+            const int len=std::min (128,n-pos);
+            float a[128],b[128];
+            auto* x=l+pos; auto* y=r+pos;
+            if (modernMix<1 || target==0)
+            {
+                std::copy_n (x,len,a); std::copy_n (y,len,b);
+                Atelier::process (a,b,len,bi);
+                for (int i=0;i<len;++i)
+                {
+                    std::swap (a[i],classicDelay[0][cursor]);
+                    std::swap (b[i],classicDelay[1][cursor]);
+                    cursor=(cursor+1)%mutation::Engine::latency;
+                }
+            }
+            if (modernMix>0 || target>0)
+            {
+                if (!target) patch[mutation::model]=float (std::max (1,modern.current));
+                modern.process (x,y,len,patch,bi.bpm);
+            }
+            if (modernMix<1 || target==0)
+                for (int i=0;i<len;++i)
+                {
+                    modernMix+=std::clamp (target-modernMix,-.002f,.002f);
+                    x[i]=a[i]+modernMix*(x[i]-a[i]);
+                    y[i]=b[i]+modernMix*(y[i]-b[i]);
+                }
+        }
+        if (target>0) display.capture (l,r,n);
+        captureBlock (l,r,n);
+    }
+private:
+    mutation::Engine modern;
+    std::array<std::array<float,mutation::Engine::latency>,2> classicDelay {};
+    int cursor=0;
+    float modernMix=-1;
 };
 
 class Strata final : public Atelier<ProcessKind::Strata>

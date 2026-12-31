@@ -1,5 +1,6 @@
 // Las caras de la familia de saturación: Overdrive, Redux, Mutation y Strata.
 #include "Panel.h"
+#include "Engine/Effects/MutationCapture.h"
 #include "BinaryData.h"
 
 namespace valley::faces
@@ -262,9 +263,11 @@ private:
 };
 
 //==============================================================================
+#include "MutationStrip.inc"
 /** Mutation: a la izquierda, la curva que pliega; a la derecha, la onda ya plegada. */
 class MutationFace final  : public PanelFace
 {
+    MutationStrip strip;
     enum { fold, back, cut, downsample, mix };
 public:
     MutationFace (AudioEngine& a, fx::Effect& e)
@@ -272,8 +275,11 @@ public:
                              juce::Colour (0x8c0c060e), juce::Colour (0xffe08fc0), juce::Colour (0xfff4f1ea), 46.0f },
                      { 62.0f, 44.0f, 66.0f, 330.0f, -20.0f, 1.24f, 0.66f },
                      BinaryData::mando_grafito_png, BinaryData::mando_grafito_pngSize, { 660, 520 },
-                     txt ("Drag horizontally for Cutoff, vertically for Fold."))
+                     txt ("Drag horizontally for Cutoff, vertically for Fold.")), strip (a,e,look)
     {
+        addAndMakeVisible (strip);
+        strip.layout=[this] { resized(); repaint(); };
+        for (int j=5;j<mutation::count;++j) shown.insert (j);
         knob (fold, "Fold"); knob (back, "Feedback").words = [] (float x) { return juce::String (juce::roundToInt (x)); }; knob (cut, "Cutoff");
         knob (downsample, "Downsample").words = [] (float x) { return juce::String (juce::jmax (1, (int) x)); };
         knob (mix, "Dry/Wet");
@@ -283,7 +289,9 @@ public:
     void arrange() override
     {
         row (screenOverRow(), { dials[0], dials[1], dials[2], dials[3], dials[4] });
-        auto all = screens[0];
+        strip.setBounds (12,35,getWidth()-24,strip.expanded() ? getHeight()-40 : 27);
+        strip.toFront (false);
+        auto all = screens[0].withTrimmedTop (20.f);
         const float square = juce::jmin (all.getHeight() + 10.0f, all.getWidth() * 0.32f);
         const auto left = all.removeFromLeft (square);
         all.removeFromLeft (12.0f);
@@ -292,6 +300,7 @@ public:
 
     bool listen (bool on) override
     {
+        strip.repaint();
         if (on) scope.read (effect, 6000, false);
         float peak = 0.0f;
         if (on) for (size_t i = scope.wave.in.size() - 1200; i < scope.wave.in.size(); ++i) peak = juce::jmax (peak, std::abs (scope.wave.in[i]));
@@ -303,7 +312,8 @@ public:
     void live (juce::Graphics& g) override
     {
         const auto a = screens[1].reduced (14.0f), b = screens[0].reduced (12.0f, 14.0f);
-        const float gain = 1.0f + v (fold) * 0.047f, wet = v (mix) / 100.0f;
+        const int circuit = juce::roundToInt (v (mutation::model));
+        const float gain = circuit ? std::exp2 (v (fold)*.054f) : 1.0f + v (fold) * 0.047f, wet = v (mix) / 100.0f;
         const juce::Colour faint = look.ink.withAlpha (0.10f), hot (0xfff3b3d6);
         g.setColour (faint);
         g.fillRect (a.getX(), a.getCentreY(), a.getWidth(), 0.8f);
@@ -314,7 +324,7 @@ public:
         straight.startNewSubPath (a.getBottomLeft());
         straight.lineTo (a.getTopRight());
         dashed (g, straight, look.ink.withAlpha (0.30f), 1.0f);
-        const auto at = [&] (float x) { return juce::Point<float> (a.getCentreX() + x * a.getWidth() * 0.5f, a.getCentreY() - std::sin (x * gain) * a.getHeight() * 0.46f); };
+        const auto at = [&] (float x) { return juce::Point<float> (a.getCentreX() + x * a.getWidth() * 0.5f, a.getCentreY() - mutation::curve (circuit,x * gain) * a.getHeight() * 0.46f); };
         glow (g, curve (240, [&] (float t) { return at (2.0f * t - 1.0f); }), hot, 2.0f, 6.0f);
         if (level > 0.0f)
         {
@@ -333,7 +343,7 @@ public:
             const auto s = [] (float t) { const float q = t * 2.0f; return std::exp (-(q - std::floor (q)) * 2.1f) * (0.95f - 0.35f * std::floor (juce::jmin (q, 1.9f))) * std::sin (t * 24.0f * twoPi); };
             const float half = b.getHeight() * 0.5f;
             line (g, curve (600, [&] (float t) { return juce::Point<float> (b.getX() + t * b.getWidth(), b.getCentreY() - half * s (t)); }), look.ink.withAlpha (0.24f), 1.0f);
-            line (g, curve (1000, [&] (float t) { return juce::Point<float> (b.getX() + t * b.getWidth(), b.getCentreY() - half * (s (t) + (0.70f * std::sin (s (t) * gain) + 0.26f * s (t) - s (t)) * wet)); }), hot.withAlpha (0.72f), 1.3f);
+            line (g, curve (1000, [&] (float t) { return juce::Point<float> (b.getX() + t * b.getWidth(), b.getCentreY() - half * (s (t) + (0.70f * mutation::curve (circuit,s (t) * gain) + 0.26f * s (t) - s (t)) * wet)); }), hot.withAlpha (0.72f), 1.3f);
         }
         write (g, "In", { screens[0].getRight() - 52.0f, screens[0].getY() + 17.0f }, look.words (12.0f), look.ink.withAlpha (0.55f), juce::Justification::right);
         write (g, "Out", { screens[0].getRight() - 14.0f, screens[0].getY() + 17.0f }, look.words (12.0f), hot, juce::Justification::right);

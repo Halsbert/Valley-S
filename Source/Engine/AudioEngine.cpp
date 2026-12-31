@@ -2046,6 +2046,11 @@ te::Plugin* AudioEngine::addEffect (te::PluginList& list, const juce::String& xm
     if (plugin == nullptr)
         return nullptr;
 
+    // Existing sessions without muModel retain the original five-control circuit.
+    if (xmlType == "valleyMutation")
+        if (auto* fxUnit = dynamic_cast<fx::Effect*> (plugin.get()))
+            fxUnit->startNewInstance();
+
     list.insertPlugin (plugin, effectInsertIndex (list), nullptr);
 
     if (onEffectsChanged)

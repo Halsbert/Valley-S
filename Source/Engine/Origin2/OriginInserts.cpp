@@ -532,6 +532,11 @@ int Origin2::addInsert (const juce::String& xmlType, juce::String& error, int in
     if (auto* um = getUndoManager()) um->beginNewTransaction ("Add Effect to ORIGIN");
     auto p = edit.getPluginCache().createNewPlugin (xmlType, {});
     if (p == nullptr) { error = "The effect could not be created."; return -1; }
+    // Existing sessions without muModel retain the original five-control circuit.
+    if (xmlType == "valleyMutation")
+        if (auto* fxUnit = dynamic_cast<fx::Effect*> (p.get()))
+            fxUnit->startNewInstance();
+
     return putInsert (p, instead, error);
 }
 
